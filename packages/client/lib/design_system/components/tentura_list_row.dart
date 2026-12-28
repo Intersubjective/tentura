@@ -13,6 +13,10 @@ enum TenturaListRowInset {
   /// Content inset for rows whose ink fills a section card to its edges.
   card,
 
+  /// A filter beside the content: the text starts under the page title, and
+  /// the narrow pane gives a long label what it can at the end.
+  filterPane,
+
   /// Keeps the Material 3 list alignment on existing lists.
   material,
 }
@@ -74,6 +78,10 @@ class TenturaListRow extends StatelessWidget {
       ),
       TenturaListRowInset.card => EdgeInsetsDirectional.symmetric(
         horizontal: tt.cardPadding.horizontal / 2,
+      ),
+      TenturaListRowInset.filterPane => EdgeInsetsDirectional.only(
+        start: gutter,
+        end: tt.iconTextGap,
       ),
       TenturaListRowInset.material =>
         ListTileTheme.of(context).contentPadding ??

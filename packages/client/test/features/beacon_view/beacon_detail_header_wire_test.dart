@@ -183,10 +183,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
+    expectToolbarNamesRequest(_title);
     expect(
       tester.getSize(find.byType(BeaconRoomSurface)).width,
-      closeTo(770.1, 0.5),
+      closeTo(556, 0.5),
     );
   });
 

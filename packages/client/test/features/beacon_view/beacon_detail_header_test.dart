@@ -27,7 +27,7 @@ void main() {
   for (final size in [const Size(390, 844), const Size(1440, 900)]) {
     for (final brightness in Brightness.values) {
       testWidgets(
-        'Overview uses the body header at $size in ${brightness.name}',
+        'The Request is named once at $size in ${brightness.name}',
         (
           tester,
         ) async {
@@ -45,20 +45,21 @@ void main() {
           expect(tester.takeException(), isNull);
           final bar = find.byType(TenturaTopBar);
           final phone = size.width == 390;
-          if (phone) {
-            expect(
-              inside(bar, find.text(_title)),
-              findsNothing,
-              reason: 'The title stands once while Overview shows it',
-            );
-          } else {
-            expectNoAppBarTitleText(tester);
+          if (!phone) {
+            expectToolbarNamesRequest(_title);
+            expect(requestDetailHeader, findsNothing);
+            return;
           }
+          expect(
+            inside(bar, find.text(_title)),
+            findsNothing,
+            reason: 'The title stands once while Overview shows it',
+          );
           expect(requestDetailHeader, findsOneWidget);
           final title = inside(requestDetailHeader, find.text(_title));
           final pill = requestStatusPill;
           expect(title, findsOneWidget);
-          expect(inside(bar, pill), phone ? findsOneWidget : findsNothing);
+          expect(inside(bar, pill), findsOneWidget);
           expect(pill, findsOneWidget);
           expect(
             inside(find.byType(TenturaTopBar), requestDetailHeader),
@@ -73,31 +74,24 @@ void main() {
           expect(Theme.of(context).brightness, brightness);
           expect(
             text.style,
-            switch (tester.getSize(requestDetailHeader).width) {
-              _ when phone => TenturaText.sectionTitle(context.tt.text),
-              < 480 => TenturaText.sectionTitle(context.tt.text),
-              < 600 => TenturaText.headlineSmall(context.tt.text),
-              _ => TenturaText.detailTitle(context),
-            },
+            TenturaText.sectionTitle(context.tt.text),
           );
-          expect(text.maxLines, size.width == 390 ? isNull : equals(3));
+          expect(text.maxLines, isNull);
           expect(text.softWrap, isNot(false));
-          if (size.width == 390) {
-            final paragraph = tester.renderObject<RenderParagraph>(title);
-            expect(
-              paragraph
-                  .getBoxesForSelection(
-                    const TextSelection(
-                      baseOffset: 0,
-                      extentOffset: _title.length,
-                    ),
-                  )
-                  .map((box) => box.top)
-                  .toSet()
-                  .length,
-              greaterThan(1),
-            );
-          }
+          final paragraph = tester.renderObject<RenderParagraph>(title);
+          expect(
+            paragraph
+                .getBoxesForSelection(
+                  const TextSelection(
+                    baseOffset: 0,
+                    extentOffset: _title.length,
+                  ),
+                )
+                .map((box) => box.top)
+                .toSet()
+                .length,
+            greaterThan(1),
+          );
         },
       );
     }

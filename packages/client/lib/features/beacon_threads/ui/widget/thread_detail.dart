@@ -76,30 +76,23 @@ class ThreadDetail extends StatelessWidget {
     // own menu stays off for as long as the room is up (#456, #623).
     return BrowserContextMenuHold(
       child: ThreadHost(
-        child: TenturaChatColumn(
-          child: Column(
-            key: ValueKey(thread.threadId),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: BeaconRoomBody(
-                  beaconAuthorId: beaconAuthorId,
-                  beaconAuthor: beaconAuthor,
-                  onCoordinationSaved: onCoordinationSaved,
-                  onOpenCoordinationItem: onOpenCoordinationItem,
-                  capabilities: capabilities,
-                  postRoot: postRoot,
-                  postArchived: postArchived,
-                  postExpiresAt: postExpiresAt,
-                  postForwardPolicyOpen: postForwardPolicyOpen,
-                  postNow: postNow,
-                  postMuted: postMuted,
-                  postPinned: postPinned,
-                  onOpenPostPeople: onOpenPostPeople,
-                  closureHadNoFinalCheck: closureHadNoFinalCheck,
-                ),
-              ),
-            ],
+        child: KeyedSubtree(
+          key: ValueKey(thread.threadId),
+          child: BeaconRoomBody(
+            beaconAuthorId: beaconAuthorId,
+            beaconAuthor: beaconAuthor,
+            onCoordinationSaved: onCoordinationSaved,
+            onOpenCoordinationItem: onOpenCoordinationItem,
+            capabilities: capabilities,
+            postRoot: postRoot,
+            postArchived: postArchived,
+            postExpiresAt: postExpiresAt,
+            postForwardPolicyOpen: postForwardPolicyOpen,
+            postNow: postNow,
+            postMuted: postMuted,
+            postPinned: postPinned,
+            onOpenPostPeople: onOpenPostPeople,
+            closureHadNoFinalCheck: closureHadNoFinalCheck,
           ),
         ),
       ),

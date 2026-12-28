@@ -9,6 +9,7 @@ import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
@@ -23,6 +24,7 @@ import '../bloc/activity_offers_cubit.dart';
 import '../bloc/activity_quiet_cubit.dart';
 import '../bloc/inbox_cubit.dart';
 import '../bloc/quiet_offer_cubit.dart';
+import '../widget/activity_filter_pane.dart';
 import '../widget/activity_stream_view.dart';
 import '../widget/quiet_offer_notice.dart';
 
@@ -89,6 +91,9 @@ class _InboxScreenState extends State<InboxScreen> {
   var _lastHandledReceiptsOpenCount = 0;
   final ScrollController _activityScrollController = ScrollController();
   final _pageTitleKey = GlobalKey();
+
+  /// The stream's counts, for the filters beside it.
+  final _activitySummary = ValueNotifier<String?>(null);
   var _titleScrolledOff = false;
 
   @override
@@ -124,6 +129,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void dispose() {
     _activityScrollController.dispose();
+    _activitySummary.dispose();
     super.dispose();
   }
 
@@ -184,11 +190,14 @@ class _InboxScreenState extends State<InboxScreen> {
                 );
                 context.read<InboxCubit>().clearPendingMovedNudge();
               },
-              child: Builder(
-                builder: (context) {
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final hasFilterPane = TenturaFilterPaneLayout.fits(
+                    context,
+                    constraints.maxWidth,
+                  );
                   final scheme = Theme.of(context).colorScheme;
                   final l10n = L10n.of(context)!;
-                  final tt = context.tt;
 
                   return Scaffold(
                     backgroundColor: scheme.surface,
@@ -197,17 +206,35 @@ class _InboxScreenState extends State<InboxScreen> {
                       tone: TenturaTopBarTone.primary,
                       title: TenturaPageTitle.toolbarTitle(
                         context,
-                        _titleScrolledOff ? l10n.inbox : null,
+                        _titleScrolledOff && !hasFilterPane ? l10n.inbox : null,
                       ),
-                      actions: const [_InboxOverflowMenu()],
+                      // The filter pane lists all that the menu holds.
+                      actions: hasFilterPane
+                          ? null
+                          : const [_InboxOverflowMenu()],
                       account: homeTopBarAccount(context),
                     ),
                     body: SafeArea(
-                      minimum: EdgeInsets.symmetric(
-                        horizontal: tt.screenHPadding,
+                      minimum: TenturaFilterPaneLayout.screenPadding(
+                        context,
+                        besidePane: hasFilterPane,
                       ),
-                      child: TenturaContentColumn(
-                        child: TenturaPageTitle.watchScroll(
+                      child: TenturaFilterPaneLayout(
+                        pane: hasFilterPane
+                            ? ValueListenableBuilder(
+                                valueListenable: _activitySummary,
+                                builder: (context, summary, _) =>
+                                    ActivityFilterPane(
+                                      section: ActivitySection.current,
+                                      summary: summary,
+                                      onSection: (section) => unawaited(
+                                        _openArchive(context, section),
+                                      ),
+                                      footer: const _DismissAllAction(),
+                                    ),
+                              )
+                            : null,
+                        content: TenturaPageTitle.watchScroll(
                           context,
                           titleKey: _pageTitleKey,
                           onScrolledOff: (scrolled) {
@@ -221,7 +248,10 @@ class _InboxScreenState extends State<InboxScreen> {
                                 child: _inboxActivityFeedBody(
                                   context,
                                   scrollController: _activityScrollController,
-                                  pageTitleKey: _pageTitleKey,
+                                  pageTitleKey: hasFilterPane
+                                      ? null
+                                      : _pageTitleKey,
+                                  summary: _activitySummary,
                                 ),
                               ),
                               // Only the route provides it.
@@ -297,7 +327,8 @@ class _InboxMovedSnackBarDismisser extends StatelessWidget {
 Widget _inboxActivityFeedBody(
   BuildContext context, {
   required ScrollController scrollController,
-  required GlobalKey pageTitleKey,
+  required GlobalKey? pageTitleKey,
+  required ValueNotifier<String?> summary,
 }) {
   final userId = context.read<ProfileCubit>().state.profile.id;
   return MultiBlocProvider(
@@ -318,6 +349,7 @@ Widget _inboxActivityFeedBody(
     child: ActivityStreamView(
       scrollController: scrollController,
       pageTitleKey: pageTitleKey,
+      summary: summary,
       // Only the route provides them.
       statements: context.read<StatementActivityCubit?>(),
       feedback: context.read<FeedbackPromptCubit?>(),
@@ -460,11 +492,11 @@ class _InboxOverflowMenu extends StatelessWidget {
               if (!context.mounted) return;
               switch (selected) {
                 case 'watching':
-                  unawaited(openInboxWatchingArchive(context));
+                  unawaited(_openArchive(context, ActivitySection.watching));
                 case 'rejected':
-                  unawaited(openInboxRejectedArchive(context));
+                  unawaited(_openArchive(context, ActivitySection.rejected));
                 case 'history':
-                  unawaited(openNotificationHistory(context));
+                  unawaited(_openArchive(context, ActivitySection.history));
                 case 'dismissAll':
                   unawaited(_runDismissAll(context, attention));
               }
@@ -473,6 +505,62 @@ class _InboxOverflowMenu extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// «Dismiss all» under the filters, when Activity has no menu.
+class _DismissAllAction extends StatelessWidget {
+  const _DismissAllAction();
+
+  @override
+  Widget build(BuildContext context) {
+    final attention = GetIt.I<AttentionCase>();
+    return StreamBuilder<AttentionSurfaceSummary>(
+      stream: attention.surfaceSummary,
+      initialData: const AttentionSurfaceSummary(),
+      builder: (context, snapshot) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TenturaTextAction(
+            label: L10n.of(context)!.inboxDismissAllMenuItem,
+            flushStart: true,
+            flushEnd: true,
+            inActionRow: true,
+            onPressed: snapshot.data?.forYouSweepEligible ?? false
+                ? () => unawaited(_runDismissAll(context, attention))
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _openArchive(BuildContext context, ActivitySection section) =>
+    switch (section) {
+      ActivitySection.current => Future.value(),
+      ActivitySection.watching => openInboxWatchingArchive(context),
+      ActivitySection.rejected => openInboxRejectedArchive(context),
+      ActivitySection.history => openNotificationHistory(context),
+    };
+
+/// From one of Activity's lists to another, beside the filters: it takes the
+/// place of the open one, so that Back always leads to Activity.
+Future<void> switchActivitySection(
+  BuildContext context,
+  ActivitySection section,
+) async {
+  final router = context.router;
+  switch (section) {
+    case ActivitySection.current:
+      await GetIt.I<AppNavigator>().openHomeTab(HomeTab.inbox);
+    case ActivitySection.watching:
+      await router.replace(InboxWatchingRoute());
+    case ActivitySection.rejected:
+      await router.replace(const InboxRejectedRoute());
+    case ActivitySection.history:
+      await router.replace(const UpdatesRoute());
   }
 }
 

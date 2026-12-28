@@ -13,6 +13,7 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 
@@ -180,7 +181,7 @@ void main() {
       activityRow: true,
       locale: const Locale('ru'),
     );
-    expect(find.text('6 дн.'), findsOneWidget);
+    expect(activityRowAge('6 дн.'), findsOneWidget);
   });
 
   testWidgets(
@@ -236,7 +237,7 @@ void main() {
         activityRow: true,
         locale: const Locale('ru'),
       );
-      expect(find.text(ageText), findsOneWidget);
+      expect(activityRowAge(ageText), findsOneWidget);
 
       await _pumpTile(
         tester,

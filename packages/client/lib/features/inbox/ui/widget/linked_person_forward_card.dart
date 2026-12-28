@@ -59,7 +59,7 @@ class _LinkedPersonForwardCardState extends State<LinkedPersonForwardCard> {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     return Padding(
-      padding: tt.listRowPadding,
+      padding: tt.cardPadding,
       child: TenturaTechCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

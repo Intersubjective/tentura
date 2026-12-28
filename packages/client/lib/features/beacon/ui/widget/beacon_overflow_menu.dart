@@ -25,6 +25,8 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onPreviewAsOthers,
     this.onCloseBeacon,
     this.closeActionLabel,
+    this.onSumUp,
+    this.onCloseNow,
     this.onCancelBeacon,
     this.onEdit,
     this.onCreateFrom,
@@ -61,6 +63,12 @@ class BeaconOverflowMenu extends StatelessWidget {
   final VoidCallback? onPreviewAsOthers;
   final Future<void> Function()? onCloseBeacon;
   final String? closeActionLabel;
+
+  /// Author, while the Request wraps up: open the review that ends it.
+  final Future<void> Function()? onSumUp;
+
+  /// Author, while the Request wraps up and may be closed already.
+  final Future<void> Function()? onCloseNow;
   final Future<void> Function()? onCancelBeacon;
   final VoidCallback? onEdit;
   final Future<void> Function()? onCreateFrom;
@@ -116,6 +124,8 @@ class BeaconOverflowMenu extends StatelessWidget {
         PopupMenuItem<String>(
           key: switch (value) {
             'close_beacon' => TestIds.key(TestIds.beaconOverflowClose),
+            'sum_up' => TestIds.key(TestIds.beaconOverflowSumUp),
+            'close_now' => TestIds.key(TestIds.beaconOverflowCloseNow),
             'request_status' => TestIds.key(
               TestIds.beaconOverflowRequestStatus,
             ),
@@ -171,6 +181,22 @@ class BeaconOverflowMenu extends StatelessWidget {
         'close_beacon',
         Icons.lock_outline,
         closeActionLabel ?? l10n.closeBeacon,
+      );
+    }
+    if (onSumUp != null) {
+      add(
+        'sum_up',
+        Icons.fact_check_outlined,
+        l10n.closureAuthorTitle,
+        subtitle: l10n.beaconHudActEffectSumUp,
+      );
+    }
+    if (onCloseNow != null) {
+      add(
+        'close_now',
+        Icons.lock_outline,
+        l10n.beaconReviewCloseNowAction,
+        subtitle: l10n.beaconHudActEffectCloseNow,
       );
     }
     if (onCancelBeacon != null && beacon.status == BeaconStatus.open) {
@@ -316,6 +342,10 @@ class BeaconOverflowMenu extends StatelessWidget {
           _deferSync(context, onPreviewAsOthers);
         case 'close_beacon':
           unawaited(_deferPopupAction(context, onCloseBeacon));
+        case 'sum_up':
+          unawaited(_deferPopupAction(context, onSumUp));
+        case 'close_now':
+          unawaited(_deferPopupAction(context, onCloseNow));
         case 'cancel_beacon':
           unawaited(_deferPopupAction(context, onCancelBeacon));
         case 'edit':

@@ -74,6 +74,8 @@ Future<List<String>> populatedScreenGeometry(
   );
   final request = await createPublishedBeacon(
     title: uniqueRunId('screen-gutters'),
+    // The wide page names the Request in its top bar; tags stay in the header.
+    needSlug: 'transport',
   );
   final post = await createPublishedPost(
     body: uniqueRunId('post-gutters'),
@@ -127,8 +129,7 @@ Future<List<String>> populatedScreenGeometry(
   await widths(
     'Request',
     detail,
-    // The header's own scroll: the split's outer scroll, or Overview's
-    // CustomScrollView in a single pane; both span the content column.
+    // The header scrolls with Overview, whose scroll view spans the column.
     (w) => gutters('Request', w, detail, parent(detail, Scrollable)),
   );
   await goToPath(tester, kPathInbox);

@@ -12,6 +12,7 @@ import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
 import '../../support/tag_participants_harness.dart';
+import '../../support/typography_expectations.dart';
 
 void main() {
   testWidgets('participant tagging is opt-in on the shared menu', (
@@ -40,6 +41,57 @@ void main() {
     await pumpTagParticipantsOverflow(tester, state: state);
     await openRequestOverflow(tester);
     await selectTagParticipants(tester, tagParticipantsEn);
+  });
+
+  testWidgets("the author's wrap-up menu fits a small phone whole", (
+    tester,
+  ) async {
+    // Labels wrap as on the phone, not as in the wide test font.
+    await loadBundledBodyFont();
+    // The view, not only the surface: the width class comes from MediaQuery.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.reset);
+    final now = DateTime.utc(2026, 6, 19);
+    void action() {}
+    Future<void> asyncAction() async {}
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        locale: const Locale('ru'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: TenturaResponsiveScope(
+          child: Scaffold(
+            body: BeaconOverflowMenu(
+              beacon: Beacon(createdAt: now, updatedAt: now),
+              onRequestStatus: asyncAction,
+              onActivityLog: action,
+              onPreviewAsOthers: action,
+              onCloseNow: asyncAction,
+              onEdit: action,
+              onCreateFrom: asyncAction,
+              onAddPlan: action,
+              onArchive: asyncAction,
+              onForwardsGraph: action,
+              onTagParticipants: asyncAction,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(TestIds.key(TestIds.beaconOverflowMenu)));
+    await tester.pumpAndSettle();
+    final rows = find.byType(ListTile);
+    expect(rows, findsNWidgets(10));
+    for (var i = 0; i < 10; i++) {
+      final row = tester.getRect(rows.at(i));
+      expect(row.height, greaterThanOrEqualTo(48));
+      expect(row.bottom, lessThanOrEqualTo(kPhoneSurface.height));
+    }
+    final list = Scrollable.of(tester.element(rows.last)).position;
+    expect(list.maxScrollExtent, 0);
   });
 
   testWidgets(
@@ -71,6 +123,8 @@ void main() {
               onActivityLog: () => activityOpens++,
               onPreviewAsOthers: action,
               onCloseBeacon: asyncAction,
+              onSumUp: asyncAction,
+              onCloseNow: asyncAction,
               onCancelBeacon: asyncAction,
               onEdit: action,
               onCreateFrom: asyncAction,
@@ -98,6 +152,8 @@ void main() {
 
       for (final id in [
         TestIds.beaconOverflowClose,
+        TestIds.beaconOverflowSumUp,
+        TestIds.beaconOverflowCloseNow,
         TestIds.beaconOverflowRequestStatus,
         TestIds.beaconOverflowActivity,
         TestIds.beaconOverflowAddPlan,
@@ -106,20 +162,27 @@ void main() {
         expect(find.byKey(TestIds.key(id)), findsOneWidget, reason: id);
       }
       final destructiveLabels = {l10n.deleteBeacon, l10n.cancelBeacon};
+      final explanations = {
+        l10n.actionWatch: l10n.actionWatchExplanation,
+        l10n.closureAuthorTitle: l10n.beaconHudActEffectSumUp,
+        l10n.beaconReviewCloseNowAction: l10n.beaconHudActEffectCloseNow,
+      };
       final menuLabels = <(Widget child, String label, bool destructive)>[];
       for (final element in find.byType(TenturaMenuItemLabel).evaluate()) {
         final menuLabel = element.widget as TenturaMenuItemLabel;
         final row = find.byWidget(menuLabel);
         final labelText = menuLabel.label;
-        final subtitle = find.descendant(
-          of: row,
-          matching: find.text(l10n.actionWatchExplanation),
-        );
         expect(
-          subtitle,
-          labelText == l10n.actionWatch ? findsOneWidget : findsNothing,
-          reason: 'Only Follow has the explanation',
+          menuLabel.subtitle,
+          explanations[labelText],
+          reason: 'Only Follow and the wrap-up actions explain themselves',
         );
+        if (menuLabel.subtitle case final explanation?) {
+          expect(
+            find.descendant(of: row, matching: find.text(explanation)),
+            findsOneWidget,
+          );
+        }
         final destructive = destructiveLabels.contains(labelText);
         final scheme = Theme.of(tester.element(row)).colorScheme;
         final tinted = find.descendant(
@@ -136,7 +199,11 @@ void main() {
       }
       expect(
         menuLabels.map((item) => item.$2),
-        containsAll([...destructiveLabels, l10n.labelBeaconTabLog]),
+        containsAll([
+          ...destructiveLabels,
+          ...explanations.keys,
+          l10n.labelBeaconTabLog,
+        ]),
       );
 
       final activity = find.byKey(TestIds.key(TestIds.beaconOverflowActivity));

@@ -10,6 +10,7 @@ import 'package:tentura/app/platform/landing_locale_handoff.dart';
 import 'package:tentura/app/platform/landing_locale_handoff_logic.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/config/app_build_info.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -78,6 +79,16 @@ class SettingsCubit extends Cubit<SettingsState> {
         themeMode: ThemeMode.values.firstWhere(
           (themeMode) => themeMode.name == themeModeName,
           orElse: () => ThemeMode.system,
+        ),
+        chatBackground: (
+          tint:
+              TenturaChatTint.values.asNameMap()[await settingsRepository
+                  .getChatTintName()] ??
+              kTenturaChatBackgroundDefault.tint,
+          pattern:
+              TenturaChatPattern.values.asNameMap()[await settingsRepository
+                  .getChatPatternName()] ??
+              kTenturaChatBackgroundDefault.pattern,
         ),
       ),
     );
@@ -149,6 +160,32 @@ class SettingsCubit extends Cubit<SettingsState> {
     try {
       await _settingsRepository.setThemeMode(themeMode.name);
       emit(state.copyWith(themeMode: themeMode));
+    } catch (e) {
+      _effects.emit(ShowError(e));
+    }
+  }
+
+  Future<void> setChatTint(TenturaChatTint tint) async {
+    try {
+      await _settingsRepository.setChatTint(tint.name);
+      emit(
+        state.copyWith(
+          chatBackground: (tint: tint, pattern: state.chatBackground.pattern),
+        ),
+      );
+    } catch (e) {
+      _effects.emit(ShowError(e));
+    }
+  }
+
+  Future<void> setChatPattern(TenturaChatPattern pattern) async {
+    try {
+      await _settingsRepository.setChatPattern(pattern.name);
+      emit(
+        state.copyWith(
+          chatBackground: (tint: state.chatBackground.tint, pattern: pattern),
+        ),
+      );
     } catch (e) {
       _effects.emit(ShowError(e));
     }

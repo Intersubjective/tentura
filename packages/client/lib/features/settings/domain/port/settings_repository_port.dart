@@ -32,6 +32,14 @@ abstract class SettingsRepositoryPort {
 
   Future<void> setThemeMode(String value);
 
+  Future<String?> getChatTintName();
+
+  Future<void> setChatTint(String value);
+
+  Future<String?> getChatPatternName();
+
+  Future<void> setChatPattern(String value);
+
   Future<String?> getLocalePreference();
 
   Future<void> setLocalePreference(String value);

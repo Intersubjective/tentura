@@ -301,19 +301,28 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     final text = name != null
         ? l10n.beaconRoomTypingOne(name)
         : l10n.beaconRoomTypingMany(ids.length);
+    final tt = context.tt;
     return Padding(
       padding: kPaddingH,
       child: Align(
         alignment: AlignmentDirectional.centerStart,
-        // A live region, so screen readers announce who started typing.
-        child: Semantics(
-          liveRegion: true,
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+        // Someone reading older messages has a message behind the line.
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: tt.card,
+            shape: const StadiumBorder(),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
+            // A live region, so screen readers announce who started typing.
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
             ),
           ),
         ),

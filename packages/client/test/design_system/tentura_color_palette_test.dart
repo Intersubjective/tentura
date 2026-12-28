@@ -673,6 +673,7 @@ void main() {
       insetStrong: TenturaColorPalette.light.insetStrong,
       frame: TenturaColorPalette.light.frame,
       navSurface: TenturaColorPalette.light.navSurface,
+      chatTints: TenturaColorPalette.light.chatTints,
       navDivider: TenturaColorPalette.light.navDivider,
       paneBorder: TenturaColorPalette.light.paneBorder,
       divider: TenturaColorPalette.light.divider,

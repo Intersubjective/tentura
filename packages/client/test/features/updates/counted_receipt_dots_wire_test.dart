@@ -263,9 +263,13 @@ void main() {
       'Read all leaves counted forwards and obligations dotted on both filters in RU ${phone ? 'phone' : 'desktop'}',
       (tester) async {
         if (phone) {
-          await usePhoneSurface(tester);
+          // The window too: the row has another layout from 600 px up.
+          tester.view
+            ..physicalSize = kPhoneSurface
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
         } else {
-          await tester.binding.setSurfaceSize(const Size(1280, 900));
+          await tester.binding.setSurfaceSize(const Size(1280, 1200));
           addTearDown(() => tester.binding.setSurfaceSize(null));
         }
         await _withHistory(tester, (cubit, attention, repository, gates) async {
@@ -405,7 +409,7 @@ void main() {
         if (phone) {
           await usePhoneSurface(tester);
         } else {
-          await tester.binding.setSurfaceSize(const Size(1280, 900));
+          await tester.binding.setSurfaceSize(const Size(1280, 1200));
           addTearDown(() => tester.binding.setSurfaceSize(null));
         }
         await _withHistory(tester, (cubit, attention, repository, gates) async {

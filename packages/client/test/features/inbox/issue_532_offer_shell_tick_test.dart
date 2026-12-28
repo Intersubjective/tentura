@@ -9,6 +9,8 @@ import 'package:tentura/features/inbox/ui/widget/activity_offer_bounded_shell.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/activity_row_finders.dart';
+
 /// #532 — the bounded offer card on the Requests desk read its age once, at
 /// build time. It follows the shared ticking clock, with no data change.
 final _created = DateTime.utc(2026, 10, 14, 12);
@@ -45,12 +47,12 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('now'), findsOneWidget);
+    expect(activityRowAge('now'), findsOneWidget);
 
     clock = clock.add(const Duration(minutes: 2));
     await tester.pump(const Duration(minutes: 2));
-    expect(find.text('now'), findsNothing);
-    expect(find.text('2m'), findsOneWidget);
+    expect(activityRowAge('now'), findsNothing);
+    expect(activityRowAge('2m'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('2 minutes ago')), findsWidgets);
     semantics.dispose();
   });

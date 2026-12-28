@@ -148,6 +148,7 @@ void main() {
         findsNothing,
       );
       expect(find.textContaining('Return the cart'), findsOneWidget);
+      expect(find.textContaining('—'), findsNothing);
       expect(find.byKey(PlanPeopleMatrix.nowLineKey), findsOneWidget);
 
       // A 30-min open-ended block is as wide as half an hour.

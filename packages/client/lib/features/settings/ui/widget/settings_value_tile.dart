@@ -50,22 +50,49 @@ class _SettingsValueTileState<T extends Object>
   }
 
   @override
+  Widget build(BuildContext context) => SettingsValueRow(
+    icon: widget.icon,
+    title: widget.title,
+    value: widget.choices[widget.selected] ?? '',
+    valueKey: _valueKey,
+    onTap: () => unawaited(_choose()),
+  );
+}
+
+/// The row of a [SettingsValueTile]; on its own when the choices need a page.
+class SettingsValueRow extends StatelessWidget {
+  const SettingsValueRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onTap,
+    this.valueKey,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback onTap;
+  final Key? valueKey;
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => TenturaMenuTile(
-      icon: widget.icon,
-      title: widget.title,
+      icon: icon,
+      title: title,
       // A long value or large text wraps and leaves half the row to the title.
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
         child: Text(
-          key: _valueKey,
-          widget.choices[widget.selected] ?? '',
+          key: valueKey,
+          value,
           textAlign: TextAlign.end,
           style: TenturaText.bodyMedium(context.tt.textMuted),
         ),
       ),
       keepChevron: true,
-      onTap: () => unawaited(_choose()),
+      onTap: onTap,
     ),
   );
 }

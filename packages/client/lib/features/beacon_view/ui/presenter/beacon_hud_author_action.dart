@@ -18,6 +18,18 @@ enum BeaconHudAuthorAction {
   closeNow,
 }
 
+/// Ending the Request is rare: these are offered in the Request's ⋮ menu (and
+/// the status sheet), never as a button in the page body.
+bool beaconHudAuthorActionIsMenuOnly(BeaconHudAuthorAction action) =>
+    switch (action) {
+      BeaconHudAuthorAction.wrapUpForReview ||
+      BeaconHudAuthorAction.sumUp ||
+      BeaconHudAuthorAction.closeNow => true,
+      BeaconHudAuthorAction.resolveBlocker ||
+      BeaconHudAuthorAction.reviewOffers ||
+      BeaconHudAuthorAction.markEnoughHelp => false,
+    };
+
 /// How the author HUD ACT exposes its effect copy.
 enum BeaconHudAuthorActEffectPresentation {
   /// Muted subtitle under the CTA.

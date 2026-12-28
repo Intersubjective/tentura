@@ -174,10 +174,11 @@ void main() {
             locale: const Locale('en'),
             wire: PostsTabWire(_mixedRows()),
             body: (h) async {
-              expect(postsChipRow, findsOneWidget);
+              final pane = viewport.size.width >= 840;
+              expect(postsChipRow, pane ? findsNothing : findsOneWidget);
               final chips = find.descendant(
-                of: postsChipRow,
-                matching: find.byType(FilterChip),
+                of: postsFilters,
+                matching: find.byType(pane ? TenturaListRow : FilterChip),
               );
               expect(chips, findsNWidgets(4));
               const labels = ['Active', 'Mine', 'Drafts', 'Archived'];
@@ -187,15 +188,18 @@ void main() {
               for (var i = 1; i < labels.length; i++) {
                 final previous = labels[i - 1];
                 final next = labels[i];
+                final offset =
+                    tester.getTopLeft(postsFilterChip(next)) -
+                    tester.getTopLeft(postsFilterChip(previous));
                 expect(
-                  tester.getTopLeft(postsFilterChip(next)).dx,
-                  greaterThan(tester.getTopLeft(postsFilterChip(previous)).dx),
-                  reason: '$next must appear to the right of $previous',
+                  pane ? offset.dy : offset.dx,
+                  greaterThan(0),
+                  reason: '$next must appear after $previous',
                 );
               }
               expect(
                 find.descendant(
-                  of: postsChipRow,
+                  of: postsFilters,
                   matching: find.byType(TenturaCountBadge),
                 ),
                 findsOneWidget,
@@ -746,20 +750,20 @@ void _registerReachabilityTests() {
         '${size.width.toInt()}×${size.height.toInt()} ${locale.languageCode}',
         (tester) async {
           await tester.runAsync(loadBundledBodyFont);
-          late Map<String, double> desktopFontSizes;
+          late Map<String, double> tabletFontSizes;
           await withPostsTab(
             tester,
-            size: const Size(1280, 800),
+            size: const Size(800, 1280),
             locale: locale,
             wire: oneDraftPostsWire(),
             body: (_) async {
               final row = PostsFilterRowProbe(tester, labels);
-              desktopFontSizes = _expectIntactLabels(tester, labels);
+              tabletFontSizes = _expectIntactLabels(tester, labels);
               if (locale.languageCode == 'en') {
                 expect(row.horizontal?.maxScrollExtent ?? 0, 0);
                 labels.forEach(row.expectVisible);
                 row
-                  ..recordFades('all chips fit on desktop')
+                  ..recordFades('all chips fit on a tablet')
                   ..expectRecordedFades();
               }
             },
@@ -781,8 +785,8 @@ void _registerReachabilityTests() {
                 // The global paint transforms include different translations.
                 expect(
                   phoneFontSizes[label],
-                  closeTo(desktopFontSizes[label]!, 0.01),
-                  reason: '$label keeps its desktop painted font size',
+                  closeTo(tabletFontSizes[label]!, 0.01),
+                  reason: '$label keeps its tablet painted font size',
                 );
               }
               expect(row.horizontal?.extentBefore ?? 0, closeTo(0, 0.01));

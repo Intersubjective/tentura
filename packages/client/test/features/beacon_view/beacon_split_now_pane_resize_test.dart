@@ -46,15 +46,15 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await dragInBursts(5);
-      expect(tester.getCenter(handle).dx, closeTo(before + 100, 2));
+      await dragInBursts(-5);
+      expect(tester.getCenter(handle).dx, closeTo(before - 100, 2));
       expect(
         tester.getSize(discussion).width,
-        closeTo(discussionBefore + 100, 2),
+        closeTo(discussionBefore - 100, 2),
       );
-      expect(tester.getSize(detail).width, closeTo(detailBefore - 100, 2));
+      expect(tester.getSize(detail).width, closeTo(detailBefore + 100, 2));
 
-      await dragInBursts(-5);
+      await dragInBursts(5);
       expect(tester.getCenter(handle).dx, closeTo(before, 2));
       expect(tester.getSize(discussion).width, closeTo(discussionBefore, 2));
       expect(tester.getSize(detail).width, closeTo(detailBefore, 2));

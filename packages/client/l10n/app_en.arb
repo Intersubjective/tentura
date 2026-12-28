@@ -407,8 +407,6 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
-  "peopleDetailHintTitle": "Select a person",
-  "peopleDetailHintBody": "Their profile and actions will appear here",
   "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
   "@peopleRootSubtitle": {
     "description": "Counts of trusted and new people on the People screen",
@@ -469,7 +467,7 @@
   "@friendsScanInviteCode": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleSearch": "Search trusted people",
+  "friendsPeopleSearch": "Search people",
   "@friendsPeopleSearch": {
     "context": "FriendsScreen",
     "description": "People tab: search icon tooltip and inline field hint"
@@ -2562,6 +2560,66 @@
   "@labelTheme": {
     "context": "ThemeSwitchButton"
   },
+  "chatBackgroundTitle": "Chat background",
+  "@chatBackgroundTitle": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintHeading": "Colour",
+  "@chatBackgroundTintHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternHeading": "Pattern",
+  "@chatBackgroundPatternHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintNeutral": "Grey",
+  "@chatBackgroundTintNeutral": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSand": "Sand",
+  "@chatBackgroundTintSand": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSage": "Green",
+  "@chatBackgroundTintSage": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintRose": "Pink",
+  "@chatBackgroundTintRose": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintLilac": "Lilac",
+  "@chatBackgroundTintLilac": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternNone": "No pattern",
+  "@chatBackgroundPatternNone": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDoodles": "Drawings",
+  "@chatBackgroundPatternDoodles": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDots": "Dots",
+  "@chatBackgroundPatternDots": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternWaves": "Waves",
+  "@chatBackgroundPatternWaves": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewName": "Neighbour",
+  "@chatBackgroundPreviewName": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewIncoming": "Hi! When can I pick up the keys?",
+  "@chatBackgroundPreviewIncoming": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewOutgoing": "Any time after six.",
+  "@chatBackgroundPreviewOutgoing": {
+    "context": "ChatBackgroundScreen"
+  },
   "labelLanguage": "Language",
   "@labelLanguage": {
     "context": "LanguageSwitchButton"
@@ -2745,6 +2803,10 @@
   "attentionRelationHelping": "Helping",
   "@attentionRelationHelping": {
     "description": "First-person relation chip on a Request card when the viewer offered help (issue #171 spec 6.1). The following counterpart is inboxWatching."
+  },
+  "activityFilterCurrent": "Current",
+  "@activityFilterCurrent": {
+    "description": "First filter beside Activity on a wide window: the live feed, as opposed to Following, Dismissed and the history."
   },
   "inboxWatching": "Following",
   "@inboxWatching": {
@@ -8971,10 +9033,6 @@
   "planNoAssignee": "no assignee",
   "@planNoAssignee": {
     "description": "Step row: the step has nobody assigned."
-  },
-  "planUntimed": "—",
-  "@planUntimed": {
-    "description": "Step row time slot of a step without time."
   },
   "planUntimedSemantics": "no time",
   "@planUntimedSemantics": {

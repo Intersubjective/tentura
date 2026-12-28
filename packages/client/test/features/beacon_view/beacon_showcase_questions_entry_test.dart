@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
@@ -16,9 +17,11 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 
 import '../beacon_lobby/fake_lobby_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 import 'questions_chat_support.dart';
 
@@ -63,6 +66,7 @@ void main() {
       beaconState: author.copyWith(
         beacon: author.beacon.copyWith(
           description: 'Help us move on Saturday.',
+          images: const [ImageEntity(id: 'cover')],
           accessLevel: BeaconAccessLevel.observer,
           viewerCanForward: true,
         ),
@@ -157,6 +161,21 @@ void main() {
       greaterThan(tester.getSize(details).width),
     );
     expect(tester.getSize(details).width, greaterThanOrEqualTo(440));
+    // The top bar over both panes names the Request; its photo waits below the
+    // gist.
+    expectToolbarNamesRequest(beaconViewHarnessAuthorState().beacon.title);
+    expect(
+      inside(find.byType(TenturaTopBar), find.byIcon(Icons.more_vert)),
+      findsOneWidget,
+    );
+    final photo = find.byType(BeaconImageGallery);
+    expect(photo, findsOneWidget);
+    expect(
+      tester.getTopLeft(photo).dy,
+      greaterThan(
+        tester.getBottomLeft(find.text('Help us move on Saturday.')).dy,
+      ),
+    );
     expect(
       tester.getSize(find.byType(RoomMessageTextBody).first).width,
       lessThanOrEqualTo(TenturaSpacing.chatBubbleMaxWidth),
@@ -210,6 +229,12 @@ void main() {
       expect(find.byKey(BeaconLobbyEntryRow.entryKey), findsNothing);
       expect(find.byType(BeaconLobbyChat), findsNothing);
       expect(port.calls, contains('access'));
+      final title = beaconViewHarnessAuthorState().beacon.title;
+      if (name == 'desktop') {
+        expectToolbarNamesRequest(title);
+      } else {
+        expect(inside(requestDetailHeader, find.text(title)), findsOneWidget);
+      }
     });
   }
 }

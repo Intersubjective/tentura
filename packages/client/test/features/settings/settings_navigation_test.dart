@@ -12,11 +12,12 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
 import 'package:tentura/features/notification_settings/ui/screen/notification_settings_screen.dart';
-import 'package:tentura/features/settings/ui/screen/assistant_onboarding_screen.dart';
+import 'package:tentura/features/settings/ui/screen/chat_background_screen.dart';
 import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/features/statement/ui/screen/statements_screen.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 import '../credentials/connected_assistants_test_support.dart';
 
@@ -25,11 +26,9 @@ void main() {
   final l10n = lookupL10n(locale);
 
   Finder row(String title) => find.descendant(
-    of: find.byType(SettingsListPane),
+    of: find.byType(SettingsScreen),
     matching: find.widgetWithText(TenturaMenuTile, title),
   );
-  bool selected(WidgetTester tester, String title) =>
-      tester.widget<TenturaMenuTile>(row(title)).selected;
 
   // The view feeds MediaQuery, the surface size feeds layout.
   Future<void> useDesktop(WidgetTester tester) async {
@@ -38,47 +37,88 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
 
-  accessWidgetTest('a wide window opens each page beside the list', (
+  // The test server answers no preferences: the error snack bar would cover
+  // the controls.
+  Future<void> clearErrors(WidgetTester tester) async {
+    tester
+        .firstState<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .clearSnackBars();
+    await settleAccessScreen(tester);
+  }
+
+  /// The page fills the pane right of the rail, its content a centred column.
+  void expectOwnPage(WidgetTester tester, Type screen, {required String back}) {
+    expect(find.byType(screen), findsOneWidget);
+    final page = tester.getRect(
+      find.descendant(of: find.byType(screen), matching: find.byType(Scaffold)),
+    );
+    final rail = tester.getRect(find.byType(NavigationRail));
+    expect(page.left, closeTo(rail.right, 1));
+    expect(page.right, 1440);
+    final column = tester.getRect(
+      find
+          .descendant(
+            of: find.descendant(
+              of: find.byType(screen),
+              matching: find.byType(TenturaContentColumn),
+            ),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
+    );
+    expect(column.width, lessThan(page.width));
+    expect(column.center.dx, closeTo(page.center.dx, 1));
+    expect(
+      tester
+          .widget<AutoLeadingWithFallback>(
+            find.descendant(
+              of: find.byType(screen),
+              matching: find.byType(AutoLeadingWithFallback),
+            ),
+          )
+          .fallbackPath,
+      back,
+    );
+  }
+
+  accessWidgetTest('a wide window opens each page in place of the list', (
     tester,
     app,
   ) async {
     await useDesktop(tester);
     await app.start(path: kPathSettings, locale: locale);
     await settleAccessScreen(tester);
-
-    // The first page fills the pane before anything is chosen.
-    expect(find.byType(CredentialsScreen), findsOneWidget);
-    expect(selected(tester, l10n.signInsAndAccess), isTrue);
+    expectOwnPage(tester, SettingsScreen, back: kPathProfile);
+    expect(find.byType(CredentialsScreen), findsNothing);
 
     for (final (title, screen) in [
+      (l10n.signInsAndAccess, CredentialsScreen),
+      (l10n.chatBackgroundTitle, ChatBackgroundScreen),
       (l10n.notificationSettings, NotificationSettingsScreen),
       (l10n.statementsManage, StatementsScreen),
-      (l10n.assistantOnboardingTitle, AssistantOnboardingScreen),
     ]) {
-      // The test server answers no preferences: the error snack bar would
-      // cover the list.
-      tester
-          .firstState<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
-          .clearSnackBars();
+      await clearErrors(tester);
+      await tester.ensureVisible(row(title));
       await settleAccessScreen(tester);
-      await tapAccessControl(tester, row(title));
-      expect(find.byType(screen), findsOneWidget, reason: title);
-      expect(find.byType(SettingsListPane), findsOneWidget);
-      expect(selected(tester, title), isTrue);
-      expect(selected(tester, l10n.signInsAndAccess), isFalse);
-    }
-    expect(app.router.currentPath, kPathAssistantOnboarding);
+      final before = tester.getTopLeft(row(title));
 
-    // The pages replaced each other: one Back leads to Settings itself.
-    expect(await app.router.maybePop(), isTrue);
-    await settleAccessScreen(tester);
-    expect(app.router.currentPath, kPathSettings);
+      await tapAccessControl(tester, row(title));
+      expectOwnPage(tester, screen, back: kPathSettings);
+      expect(find.byType(SettingsScreen), findsNothing);
+
+      await clearErrors(tester);
+      await tapAccessControl(tester, find.byType(BackButton));
+      expect(app.router.currentPath, kPathSettings);
+      expect(find.byType(screen), findsNothing);
+      // The list is where the person left it.
+      expect(tester.getTopLeft(row(title)), before, reason: title);
+    }
     expect(tester.takeException(), isNull);
     // Let the request deadlines of the visited pages pass.
     await tester.pump(const Duration(seconds: 15));
   });
 
-  accessWidgetTest('a link to a page shows the list beside it', (
+  accessWidgetTest('a link to a page leads Back to the list', (
     tester,
     app,
   ) async {
@@ -86,8 +126,9 @@ void main() {
     await app.start(path: kPathStatements, locale: locale);
     await settleAccessScreen(tester);
 
-    expect(find.byType(StatementsScreen), findsOneWidget);
-    expect(selected(tester, l10n.statementsManage), isTrue);
+    expectOwnPage(tester, StatementsScreen, back: kPathSettings);
+    await tapAccessControl(tester, find.byType(AutoLeadingWithFallback));
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
   accessWidgetTest('the seed is read again when it is asked for', (
@@ -125,9 +166,9 @@ void main() {
     await tapAccessControl(tester, row(l10n.notificationSettings));
 
     expect(find.byType(NotificationSettingsScreen), findsOneWidget);
-    expect(find.byType(SettingsListPane), findsNothing);
+    expect(find.byType(SettingsScreen), findsNothing);
     expect(await app.router.maybePop(), isTrue);
     await settleAccessScreen(tester);
-    expect(find.byType(SettingsListPane), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 }

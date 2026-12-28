@@ -179,28 +179,28 @@ void main() {
   });
 
   testWidgets(
-    'the filter pane stands right before the cards, and the cards in the '
-    'middle while the side gutter holds it',
+    'the filter pane stands right before the cards, and the cards always in '
+    'the middle',
     (tester) async {
       await mountRequests(
         tester,
         stubRequestsDesk(loadedRequests(inProgress: 2)),
         size: requestsDesktop,
       );
-      for (final (width, centred) in [
-        (1920.0, true),
-        (1440.0, true),
-        (944.0, false),
+      for (final (width, paneWidth, cardsWidth) in [
+        (1920.0, 240.0, 560.0),
+        (1440.0, 240.0, 560.0),
+        (944.0, 192.0, 496.0),
       ]) {
         tester.view.physicalSize = Size(width, 900);
         await tester.pumpAndSettle();
         final pane = tester.getRect(requestsFilterPane);
         final cards = tester.getRect(_list);
         final gap = tester.element(_list).tt.sectionGap;
-        expect(pane.width, centred ? 240 : 184);
-        expect(cards.width, 560);
+        expect(pane.width, paneWidth);
+        expect(cards.width, cardsWidth);
         expect(cards.left - pane.right, closeTo(gap, 0.5));
-        expect((cards.center.dx - width / 2).abs() < 0.5, centred);
+        expect(cards.center.dx, closeTo(width / 2, 0.5));
         expect(pane.left, greaterThanOrEqualTo(0));
         expect(requestsChipRow, findsNothing);
         expect(tester.takeException(), isNull);
@@ -223,10 +223,10 @@ void main() {
       size: requestsDesktop,
       locale: const Locale('ru'),
     );
-    tester.view.physicalSize = const Size(840, 900);
+    tester.view.physicalSize = const Size(928, 900);
     await tester.pumpAndSettle();
     expect(requestsFilterPane, findsOneWidget);
-    expect(tester.getSize(requestsFilterPane).width, 184);
+    expect(tester.getSize(requestsFilterPane).width, 192);
     final texts = descendantOf(requestsFilterPane, find.byType(RichText));
     for (final element in texts.evaluate()) {
       final paragraph = element.renderObject! as RenderParagraph;

@@ -300,8 +300,7 @@ void main() {
   );
 
   testWidgets(
-    'split Request keeps the full header in the detail pane beside Discussion '
-    'and an untitled toolbar',
+    'split Request is named in the toolbar over Discussion and the detail pane',
     (tester) async {
       await pumpBeaconViewHarness(
         tester,
@@ -318,12 +317,8 @@ void main() {
         findsOneWidget,
         reason: 'The split screen still has its toolbar to inspect',
       );
-      expect(requestDetailHeader, findsOneWidget);
-      expect(
-        inside(requestDetailHeader, find.text(kRequestLongRuTitle)),
-        findsOneWidget,
-      );
-      expect(inside(_bar, requestDetailHeader), findsNothing);
+      expectToolbarNamesRequest(kRequestLongRuTitle);
+      expect(_barAvatar, findsOneWidget);
       final room = find.byType(BeaconRoomSurface);
       final detailPane = find.byType(PaneScaffoldMessenger);
       expect(
@@ -332,23 +327,15 @@ void main() {
         reason: 'Discussion keeps its own pane in the split',
       );
       expect(
-        inside(detailPane, requestDetailHeader),
-        findsOneWidget,
-        reason: 'The detail pane keeps the full header',
-      );
-      expect(
         tester.getRect(room).right,
         lessThanOrEqualTo(tester.getRect(detailPane).left),
         reason: 'Discussion and the detail pane sit side by side',
       );
       expect(
         tester.getTopLeft(find.byType(BeaconSurfaceTabs)).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(requestDetailHeader).dy),
-        reason: 'The detail pane keeps its header above the tabs',
+        moreOrLessEquals(tester.getTopLeft(detailPane).dy),
+        reason: 'The detail pane starts with its tabs',
       );
-      expect(_barTitle, findsNothing);
-      expect(_barAvatar, findsNothing);
-      expectNoAppBarTitleText(tester);
       expect(tester.takeException(), isNull);
     },
   );

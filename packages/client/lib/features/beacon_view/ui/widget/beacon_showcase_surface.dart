@@ -30,6 +30,7 @@ import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
+import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 import 'package:tentura/ui/widget/tentura_selection_area.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 
@@ -43,7 +44,7 @@ class BeaconShowcaseSurface extends StatelessWidget {
     required this.screenCubit,
     this.isPreview = false,
     this.showQuestionsEntry = true,
-    this.headerTrailing,
+    this.titleInToolbar = false,
     super.key,
   });
 
@@ -53,8 +54,9 @@ class BeaconShowcaseSurface extends StatelessWidget {
   /// False beside the Questions pane, which replaces the card.
   final bool showQuestionsEntry;
 
-  /// At the end of the title row (the split keeps its menu there).
-  final Widget? headerTrailing;
+  /// On a wide window the toolbar names the Request; the gist comes before
+  /// the photos then, as in a member's Overview.
+  final bool titleInToolbar;
 
   /// The author previewing their own showcase: actions are inert.
   final bool isPreview;
@@ -124,7 +126,7 @@ class BeaconShowcaseSurface extends StatelessWidget {
                   L10n.of(context)!,
                   state,
                 ).presentation,
-                trailing: headerTrailing,
+                titleInToolbar: titleInToolbar,
                 showAuthor: true,
                 onAuthorTap: isPreview
                     ? null
@@ -146,6 +148,10 @@ class BeaconShowcaseSurface extends StatelessWidget {
                     text: beacon.description,
                   ),
                 ),
+              ],
+              if (titleInToolbar && beacon.hasPicture) ...[
+                SizedBox(height: tt.cardGap),
+                BeaconImageGallery(beacon: beacon, collage: true),
               ],
               SizedBox(height: tt.rowGap),
               BeaconShowcaseTeamStrip(

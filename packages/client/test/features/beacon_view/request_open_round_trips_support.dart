@@ -90,10 +90,12 @@ void expectOpenRounds(
 /// admitted helper). Besides the Request it holds one forward edge sent by
 /// the viewer, the Request's display status (Cancel allowed) and, while
 /// wrapping up, a final-check snapshot at epoch 2, so a test can check those
-/// still reach the screen. Every other read answers empty.
+/// still reach the screen. Every other read answers empty. [canCloseNow]
+/// defaults to what the server allows this viewer first: the author only.
 GraphqlRoundTripServer openRoundsServer({
   required String viewerId,
   required BeaconStatus status,
+  bool? canCloseNow,
 }) {
   final isAuthor = viewerId == kOpenRoundsAuthorId;
   return GraphqlRoundTripServer(
@@ -127,7 +129,7 @@ GraphqlRoundTripServer openRoundsServer({
       ('v2_BeaconDisplayStatus', 'phase') => 'coordinating',
       ('v2_ClosureState', 'status') => status.smallintValue,
       ('v2_ClosureState', 'epoch') => 2,
-      ('v2_ClosureState', 'canCloseNow') => isAuthor,
+      ('v2_ClosureState', 'canCloseNow') => canCloseNow ?? isAuthor,
       ('v2_ClosureState', 'role') => isAuthor ? 'author' : 'voter',
       _ => GraphqlRoundTripServer.auto,
     },

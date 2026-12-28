@@ -4,7 +4,6 @@
 @TestOn('vm')
 library;
 
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,30 +39,6 @@ void main() {
       expect(regular.mediaMaxWidth, 520);
       expect(expanded.mediaMaxWidth, 640);
     });
-  });
-
-  test('the Request split takes its 57 percent share from a token', () {
-    final dynamic expanded = TenturaTokens.light.applyWindowClass(
-      WindowClass.expanded,
-    );
-    final screen = File(
-      'lib/features/beacon_view/ui/screen/beacon_view_screen.dart',
-    ).readAsStringSync();
-    expect(
-      '0.57'.allMatches(screen).map((match) => match.start),
-      isEmpty,
-      reason: 'The Request screen must not hard-code the share',
-    );
-    expect(
-      (
-        share: readToken(() => expanded.discussionPaneTargetShare),
-        screenUsesShareToken: RegExp(
-          r'\bdiscussionPaneTargetShare\b',
-        ).hasMatch(screen),
-      ),
-      (share: 0.57, screenUsesShareToken: true),
-      reason: 'TenturaTokens.discussionPaneTargetShare must supply the share',
-    );
   });
 
   group('Responsive layout tokens', () {
@@ -165,9 +140,6 @@ void main() {
           expect(
             {
               'avatarSize': tokens.avatarSize,
-              'activityActorAvatarSize': readToken(
-                () => proposedTokens.activityActorAvatarSize,
-              ),
               'metadataAvatarSize': tokens.metadataAvatarSize,
               'thumbnailSize': readToken(() => proposedTokens.thumbnailSize),
               'categoryTileSize': readToken(
@@ -184,9 +156,6 @@ void main() {
               'settingRowHeight': readToken(
                 () => proposedTokens.settingRowHeight,
               ),
-              'discussionPaneWidth': readToken(
-                () => proposedTokens.discussionPaneWidth,
-              ),
               // The spacing constant is the canonical token. A theme
               // getter, if provided, must expose that same width.
               'listPaneWidth': readToken(
@@ -196,7 +165,6 @@ void main() {
             },
             {
               'avatarSize': 40,
-              'activityActorAvatarSize': 32,
               'metadataAvatarSize': 24,
               'thumbnailSize': 64,
               'categoryTileSize': 44,
@@ -205,7 +173,6 @@ void main() {
               'inlineMetaIconSize': 18,
               'listRowHeight': 72,
               'settingRowHeight': 56,
-              'discussionPaneWidth': 400,
               'listPaneWidth': 360,
             },
           );

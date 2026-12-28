@@ -450,7 +450,7 @@ Future<SettingsCubit> _openSettings(
       NamedRouteDef(
         name: 'Settings',
         path: '/',
-        builder: (_, _) => const SettingsListPane(),
+        builder: (_, _) => const SettingsScreen(),
       ),
     ],
   );

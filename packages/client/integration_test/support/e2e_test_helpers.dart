@@ -435,8 +435,6 @@ String _screenDump() {
     'resolveBlocker',
     'reviewOffers',
     'markEnoughHelp',
-    'wrapUpForReview',
-    'closeNow',
     'forward',
   ]) {
     final f = find.byKey(TestIds.key(TestIds.beaconHudAuthorAction(action)));
@@ -1117,12 +1115,9 @@ Future<void> popToChatIfNeeded(WidgetTester tester) async {
 Future<void> popToThreadsListIfNeeded(WidgetTester tester) =>
     popToChatIfNeeded(tester);
 
-Finder _hudAction(String action) =>
-    find.byKey(TestIds.key(TestIds.beaconHudAuthorAction(action)));
-
 /// Once the closure allows it, closes the request now via My Work's "Close
-/// request" card CTA when visible, otherwise the beacon detail HUD `closeNow`
-/// action (and its confirm sheet).
+/// request" card CTA (and its confirm sheet). The Request page itself has
+/// this action in its ⋮ menu only.
 ///
 /// Nothing closes on its own before the author does: the request is still
 /// wrapping up here, and the Finished card with Archive only appears after the
@@ -1134,11 +1129,7 @@ Future<void> triggerCloseNow(WidgetTester tester) async {
         w.key is ValueKey<String> &&
         (w.key! as ValueKey<String>).value.startsWith('my_work.close_now.'),
   );
-  final hudCloseNow = _hudAction('closeNow');
-  await _awaitMyWorkDeskAction(
-    tester,
-    () => finderHasMatch(myWorkClose) || finderHasMatch(hudCloseNow),
-  );
+  await _awaitMyWorkDeskAction(tester, () => finderHasMatch(myWorkClose));
   // The request is still wrapping up, so no Finished/Archive card may be on
   // the desk yet.
   expect(
@@ -1146,16 +1137,11 @@ Future<void> triggerCloseNow(WidgetTester tester) async {
     isFalse,
     reason: 'Request closed without an explicit author close',
   );
-  // Both entries open the same shared close-now confirm sheet, and nothing is
-  // closed until it is confirmed: the card CTA and the HUD
-  // action both go through `showBeaconCloseNowConfirmSheet`. Tapping
-  // the entry alone left the request in review, and the wait for the Finished
-  // card below then timed out with the close CTA still on screen (#191).
-  if (finderHasMatch(myWorkClose)) {
-    await tapAndSettle(tester, myWorkClose.first);
-  } else {
-    await tapAndSettle(tester, hudCloseNow.first);
-  }
+  // The CTA opens the shared close-now confirm sheet, and nothing is closed
+  // until it is confirmed. Tapping the entry alone left the request in review,
+  // and the wait for the Finished card below then timed out with the close CTA
+  // still on screen (#191).
+  await tapAndSettle(tester, myWorkClose.first);
   final closeNowConfirm = find.byKey(
     TestIds.key(TestIds.beaconCloseNowConfirm),
   );

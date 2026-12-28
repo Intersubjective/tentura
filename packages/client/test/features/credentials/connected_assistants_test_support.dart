@@ -40,6 +40,7 @@ import 'package:tentura/features/notification/domain/entity/notification_permiss
 import 'package:tentura/features/notification/domain/port/direct_notification_probe_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -315,6 +316,7 @@ class AccessApp {
             BlocProvider.value(value: GetIt.I<AuthCubit>()),
             BlocProvider.value(value: GetIt.I<SettingsCubit>()),
             BlocProvider.value(value: GetIt.I<ProfileCubit>()),
+            BlocProvider.value(value: GetIt.I<PresenceCubit>()),
           ],
           child: UiEffectHandler(
             effects: GetIt.I<UiEffectPort>(),

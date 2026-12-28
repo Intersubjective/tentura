@@ -1013,6 +1013,23 @@ void main() {
         _expectPostAboveHome(tester, router);
         expect(hasPane, isFalse);
         expect(hasPlaceholder, isFalse);
+        // The same two panes, in the same frame, as a wide Request
+        // (request_desktop_frame_test.dart).
+        final chat = find.byType(BeaconChatPane);
+        final details = find.byKey(TenturaSupportingPaneLayout.supportingKey);
+        if (size.width < 1024) {
+          expect(chat, findsNothing);
+          expect(details, findsNothing);
+        } else {
+          final (left, width) = size.width == 1024
+              ? (89.0, 935.0)
+              : (221 + (1219 - 1008) / 2, 1008.0);
+          expect(tester.getRect(chat).left, closeTo(left, 0.5));
+          expect(tester.getRect(chat).top, 68);
+          expect(tester.getRect(details).right, closeTo(left + width, 0.5));
+          expect(tester.getSize(details).width, 360);
+        }
+        expect(tester.takeException(), isNull);
         expect(
           feed.width,
           inInclusiveRange(1, 720),

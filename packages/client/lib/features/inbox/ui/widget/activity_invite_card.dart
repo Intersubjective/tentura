@@ -85,7 +85,11 @@ class ActivityInviteCard extends StatelessWidget {
           children: [
             if (profile != null) ...[
               ExcludeSemantics(
-                child: TenturaAvatar.small(profile: profile),
+                child: TenturaAvatar.small(
+                  profile: profile,
+                  // In Activity as every other row there.
+                  size: framed ? tt.avatarSize : null,
+                ),
               ),
               SizedBox(width: tt.avatarTextGap),
             ],

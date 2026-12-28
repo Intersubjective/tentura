@@ -18,7 +18,8 @@ import '../../support/typography_expectations.dart';
 /// Ceiling asserted at 360 dp / 1.3x text (spec §9, overseer addition 4).
 /// Measured worst case (forward + 3-line note + 3 capability chips): see the
 /// journal entry for U14a; the constant leaves one line of headroom.
-const double kMiniCardCeiling360Scale13 = 224;
+// 4 dp over the measured 224: the age has a line of its own under the event.
+const double kMiniCardCeiling360Scale13 = 228;
 
 const _anna = Profile(id: 'u1', displayName: 'Anna');
 

@@ -37,7 +37,7 @@ class RoomDateSeparator extends StatelessWidget {
       child: Center(
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: tt.inset,
+            color: tt.card,
             shape: const StadiumBorder(),
           ),
           child: Padding(

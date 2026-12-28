@@ -634,10 +634,21 @@ Future<void> settlePostsTab(WidgetTester tester) async {
 
 Finder get postsChipRow => find.byKey(TenturaFilterChipRow.scrollKey);
 
-/// The filter chip with the given visible label (not just the label text).
+/// The filters: a row of chips above the feed, or the pane beside it on a wide
+/// window.
+Finder get postsFilters => find.byWidgetPredicate(
+  (widget) =>
+      widget.key == TenturaFilterChipRow.scrollKey ||
+      widget.key == PostsFilterPane.paneKey,
+  description: 'the Posts filters',
+);
+
+/// The filter with the given visible label (not just the label text).
 Finder postsFilterChip(String label) => find.ancestor(
-  of: find.descendant(of: postsChipRow, matching: find.text(label)),
-  matching: find.byType(FilterChip),
+  of: find.descendant(of: postsFilters, matching: find.text(label)),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is FilterChip || widget is TenturaListRow,
+  ),
 );
 
 Finder postsDraftBadge(String label, {int? count}) => find.descendant(
@@ -650,8 +661,10 @@ Finder postsDraftBadge(String label, {int? count}) => find.descendant(
 );
 
 Finder selectedPostsChip(String label) => find.ancestor(
-  of: find.descendant(of: postsChipRow, matching: find.text(label)),
-  matching: find.byWidgetPredicate((w) => w is FilterChip && w.selected),
+  of: find.descendant(of: postsFilters, matching: find.text(label)),
+  matching: find.byWidgetPredicate(
+    (w) => w is FilterChip && w.selected || w is TenturaListRow && w.selected,
+  ),
 );
 
 /// The visible labels of the open overflow menu, top to bottom.
@@ -669,15 +682,18 @@ Future<void> pickPostsFilter(
   final chip = postsFilterChip(next);
   expect(chip, findsOneWidget);
   // Reveal the chip within the row without moving the vertical feed or title.
-  final position = Scrollable.of(
+  // The pane shows all its filters.
+  final position = Scrollable.maybeOf(
     tester.element(chip),
     axis: Axis.horizontal,
-  ).position;
+  )?.position;
   for (final policy in [
-    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    if (position != null) ...[
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ],
   ]) {
-    await position.ensureVisible(
+    await position!.ensureVisible(
       tester.renderObject(chip),
       alignmentPolicy: policy,
     );

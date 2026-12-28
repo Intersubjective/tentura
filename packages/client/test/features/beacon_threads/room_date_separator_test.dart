@@ -9,7 +9,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 void main() {
   for (final brightness in Brightness.values) {
     testWidgets(
-      'The day divider is a noninteractive inset pill in ${brightness.name}',
+      'The day divider is a noninteractive card pill in ${brightness.name}',
       (
         tester,
       ) async {
@@ -91,16 +91,16 @@ void main() {
               ),
             ):
               expect(border?.dimensions ?? EdgeInsets.zero, EdgeInsets.zero);
-              expect(color, context.tt.inset);
+              expect(color, context.tt.card);
               expectPillRadius(borderRadius ?? BorderRadius.zero);
             case DecoratedBox(
               decoration: ShapeDecoration(:final color, :final shape),
             ):
               expectPillShape(shape);
-              expect(color, context.tt.inset);
+              expect(color, context.tt.card);
             case Material(:final color, :final shape):
               expectPillShape(shape);
-              expect(color, context.tt.inset);
+              expect(color, context.tt.card);
             default:
               fail('The date must be painted as a pill');
           }

@@ -13,7 +13,8 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
-import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
@@ -181,14 +182,14 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
           for (final person in fieldPeople)
             if (person.ownTagIds.contains(widget.tagId)) person,
         ];
-        return SettingsDetailFrame(
-          detail: SettingsDetail.peopleTags,
-          fallbackPath: kPathPeopleTags,
-          nested: true,
-          builder: (context, leading) => Scaffold(
+        return HomeRailFrame(
+          selectedTab: HomeTab.me,
+          child: Scaffold(
             appBar: TenturaTopBar.of(
               context,
-              leading: leading,
+              leading: const AutoLeadingWithFallback(
+                fallbackPath: kPathPeopleTags,
+              ),
               title: Text(tag?.name ?? ''),
               actions: [
                 if (tag != null)

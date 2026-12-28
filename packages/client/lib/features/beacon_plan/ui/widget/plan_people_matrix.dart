@@ -488,7 +488,7 @@ class _Block extends StatelessWidget {
     ].join();
     final semantics = [
       step.title,
-      planStepTimeLabel(startAt: step.startAt, endAt: step.endAt, l10n: l10n),
+      ?planStepTimeLabel(startAt: step.startAt, endAt: step.endAt, l10n: l10n),
       if (block.openStart) l10n.planMatrixOpenStart,
       if (block.openEnd) l10n.planMatrixOpenEnd,
       if (overdue) l10n.planStepOverdueSemantics(step.title),

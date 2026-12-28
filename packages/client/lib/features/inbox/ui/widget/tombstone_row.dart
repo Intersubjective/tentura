@@ -5,12 +5,9 @@ import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/relative_time.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
-import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import 'activity_forward_outcome_copy.dart';
-import 'attention_mini_card.dart' show kMiniCardAgeWidthShare;
+import 'activity_row.dart';
 
 /// A tombstone: one compact row saying *something was here* (card spec §8).
 ///
@@ -96,18 +93,6 @@ class TombstoneRow extends StatelessWidget {
     // The outcome tick (#601-a): somebody else relabelled the forward and
     // the viewer has not seen it yet.
     final ticked = isInUnreadView(receipt);
-    final localCreatedAt = receipt.createdAt.toLocal();
-    // #189: the card's short age, so a tombstone and the card beside it
-    // read the same way; both follow the shared clock (#532).
-    String age() => relativeOrDate(
-      when: receipt.createdAt,
-      now: RelativeTimestampTicker.now(),
-      l10n: l10n,
-    );
-    final absoluteTime =
-        '${dateFormatDay(localCreatedAt, locale: l10n.localeName)} '
-        '${timeFormatHm(localCreatedAt, locale: l10n.localeName)}';
-
     return Semantics(
       // The whole sentence, so the outcome is never carried by chrome alone
       // (§11).
@@ -120,138 +105,58 @@ class TombstoneRow extends StatelessWidget {
       excludeSemantics: false,
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: ActivityRow(
           onTap: onOpenBeacon,
-          child: Padding(
-            padding: tt.listRowPadding,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The frame is kept even without a resolved forwarder, so a
-                // list of tombstones keeps one text column.
-                // A neutral glyph rather than blank space: an empty 36-44 dp
-                // square read as a missing picture.
-                profile == null
-                    ? _NoForwarderGlyph(size: tt.avatarSize)
-                    : TenturaAvatar.medium(profile: profile),
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      LayoutBuilder(
-                        builder: (context, rowConstraints) => Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // The title keeps the lion's share; the age is
-                            // flexible and ellipsises, because an absolute date
-                            // at 2x text is wide enough to push the row into
-                            // overflow on a 360 dp screen.
-                            Expanded(
-                              flex: 4,
-                              child: Text(
-                                headline,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TenturaText.titleSmall(
-                                  tt.text,
-                                ).copyWith(fontWeight: FontWeight.w500),
-                              ),
-                            ),
-                            if (ticked) ...[
-                              SizedBox(width: tt.iconTextGap),
-                              Padding(
-                                padding: EdgeInsets.only(top: tt.tightGap),
-                                child: const TenturaUnreadDot(
-                                  key: TombstoneRow.unreadDotKey,
-                                ),
-                              ),
-                            ],
-                            SizedBox(width: tt.iconTextGap),
-                            // The age keeps its own width ("80d ago" was cut to
-                            // "80d …" while the title had room), capped so a
-                            // long absolute date at 2x text still fits 360 dp;
-                            // #609: past the cap it wraps, so an earlier year
-                            // («Sun, Nov 1, 2026») is never cut before the year.
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth:
-                                    rowConstraints.maxWidth *
-                                    kMiniCardAgeWidthShare,
-                              ),
-                              child: Tooltip(
-                                message: absoluteTime,
-                                excludeFromSemantics: true,
-                                child: RelativeTimestampTicker(
-                                  builder: (_) => Text(
-                                    age(),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TenturaText.withTabular(
-                                      TenturaText.bodySmall(tt.textMuted),
-                                    ),
-                                    semanticsLabel: '',
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (from != null)
-                        Text(
-                          from,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TenturaText.bodySmall(tt.textMuted),
-                        ),
-                      if (sentence != null) ...[
-                        SizedBox(height: tt.tightGap),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                sentence,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TenturaText.bodySmall(tt.textMuted),
-                              ),
-                            ),
-                            // #725: a declined invitation has no Undo — it
-                            // could only re-pin the row, not bring the
-                            // invitation back; the Request page says the
-                            // viewer can still offer help.
-                            if (receipt.forwardOutcome ==
-                                    AttentionForwardOutcome.notInterested &&
-                                !activityForwardDeclinedInvite(
-                                  receipt.presentationPayloadJson,
-                                ))
-                              TenturaTextAction(
-                                key: TombstoneRow.restoreKey,
-                                label: l10n.activityForwardRestore,
-                                onPressed: onRestore,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                // Beside the whole text block, not inside the title line: a
-                // 48 dp target in that line pushed the outcome sentence ~28 dp
-                // below its title.
-                SizedBox(width: tt.tightGap),
-                Transform.translate(
-                  offset: Offset(0, -tt.cardPadding.top / 2),
-                  child: TenturaDismissButton(
-                    key: dismissKey,
-                    label: l10n.attentionEventDismiss,
-                    onPressed: onDismiss,
-                  ),
-                ),
-              ],
+          // The frame is kept even without a resolved forwarder, so a list of
+          // tombstones keeps one text column. A neutral glyph rather than
+          // blank space: an empty square read as a missing picture.
+          leading: profile == null
+              ? _NoForwarderGlyph(size: tt.avatarSize)
+              : TenturaAvatar.medium(profile: profile),
+          title: TenturaUnreadTitle(
+            title: Text(
+              headline,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TenturaText.titleSmall(
+                tt.text,
+              ).copyWith(fontWeight: FontWeight.w500),
             ),
+            unread: ticked,
+            dotKey: unreadDotKey,
+          ),
+          subtitle: from == null
+              ? null
+              : Text(
+                  from,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
+          meta: ActivityRowMeta(
+            when: receipt.createdAt,
+            detail: sentence ?? '',
+            spoken: false,
+          ),
+          // #725: a declined invitation has no Undo — it could only re-pin
+          // the row, not bring the invitation back; the Request page says the
+          // viewer can still offer help.
+          action:
+              receipt.forwardOutcome == AttentionForwardOutcome.notInterested &&
+                  !activityForwardDeclinedInvite(
+                    receipt.presentationPayloadJson,
+                  )
+              ? TenturaTextAction(
+                  key: TombstoneRow.restoreKey,
+                  label: l10n.activityForwardRestore,
+                  flushStart: true,
+                  onPressed: onRestore,
+                )
+              : null,
+          end: TenturaDismissButton(
+            key: dismissKey,
+            label: l10n.attentionEventDismiss,
+            onPressed: onDismiss,
           ),
         ),
       ),

@@ -478,6 +478,36 @@ bool _updatesFeedHasScrollBody({
   return !state.isEmpty;
 }
 
+/// The history's All / Unread among the filters beside it: the same choice as
+/// the tabs of [UpdatesFeedPane], which are then left out.
+class UpdatesViewFilter extends StatelessWidget {
+  const UpdatesViewFilter({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    return BlocBuilder<UpdatesFeedCubit, UpdatesFeedState>(
+      buildWhen: (p, c) => p.view != c.view || p.summary != c.summary,
+      builder: (context, state) => TenturaFilterPaneRows<AttentionView>(
+        group: (
+          label: l10n.myWorkShowSectionLabel,
+          items: [
+            for (final view in UpdatesFeedPane.kDefaultUpdatesFeedOfferedViews)
+              (
+                value: view,
+                label: _labelForView(l10n, view),
+                count: _badgeForView(state.summary, view) ?? 0,
+              ),
+          ],
+        ),
+        selected: state.view,
+        onSelected: context.read<UpdatesFeedCubit>().setView,
+        itemKey: (view) => ValueKey(_tabIdForView(view)),
+      ),
+    );
+  }
+}
+
 String _labelForView(L10n l10n, AttentionView view) => switch (view) {
   AttentionView.all => l10n.updatesAll,
   AttentionView.unread => l10n.updatesUnread,

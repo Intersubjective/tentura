@@ -70,12 +70,12 @@ void main() {
   setUp(resetBeaconSplitNowPaneWidth);
   tearDown(unregisterBeaconViewHarnessGetIt);
 
-  for (final (window, bodyWidth, roomWidth) in [
-    (1280, 1191, 678.9),
-    (1440, 1351, 770.1),
-    (1920, 1831, 1043.7),
+  for (final (window, bodyWidth) in [
+    (1280, 1059),
+    (1440, 1219),
+    (1920, 1699),
   ]) {
-    testWidgets('Discussion and detail fill the $window px desktop split', (
+    testWidgets('Discussion and detail stand centred at $window px', (
       tester,
     ) async {
       await _openAuthorRequest(tester, size: Size(window.toDouble(), 900));
@@ -85,21 +85,18 @@ void main() {
       final detail = tester.getRect(_detailPane);
       final body = tester.getRect(_body(tester));
       expect(tester.element(_body(tester)).windowClass, WindowClass.expanded);
-      expect(tester.element(_room).tt.discussionPaneWidth, 400);
       expect(
         [body.width, room.width],
-        [closeTo(bodyWidth, 0.01), closeTo(roomWidth, 0.5)],
+        [closeTo(bodyWidth, 0.01), closeTo(556, 0.5)],
         reason:
-            'Request body after the 88 px rail and hairline, then Discussion',
+            'Request body after the 220 px rail and hairline, then Discussion',
       );
       expect(handle.width, closeTo(12, 0.01));
-      expect(detail.width, closeTo(bodyWidth - roomWidth - 12, 0.5));
-      expect(detail.width, greaterThanOrEqualTo(440));
-      expect(room.width, greaterThan(detail.width));
-      expect(room.left, closeTo(body.left, 0.01));
+      expect(detail.width, closeTo(440, 0.5));
       expect(room.right, closeTo(handle.left, 0.01));
       expect(detail.left, closeTo(handle.right, 0.01));
-      expect(detail.right, closeTo(body.right, 0.01));
+      expect(room.left - body.left, closeTo((bodyWidth - 1008) / 2, 0.01));
+      expect(room.left - body.left, closeTo(body.right - detail.right, 0.01));
       expect(tester.takeException(), isNull);
     });
   }
@@ -114,7 +111,7 @@ void main() {
 
     await tester.drag(
       _handle,
-      const Offset(100, 0),
+      const Offset(-50, 0),
       kind: PointerDeviceKind.mouse,
     );
     await tester.pumpAndSettle();
@@ -127,11 +124,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.getSize(_room).width, closeTo(360, 0.01));
-    expect(detailAfter, closeTo(detailBefore - 100, 1));
+    expect(detailAfter, closeTo(detailBefore + 50, 1));
     expect(
       [roomBefore, roomAfter],
-      [closeTo(770.1, 0.5), closeTo(870.1, 1)],
-      reason: 'Discussion widths before and after the +100 px drag',
+      [closeTo(556, 0.5), closeTo(506, 1)],
+      reason: 'Discussion widths before and after the -50 px drag',
     );
     expect(tester.takeException(), isNull);
   });
@@ -192,24 +189,16 @@ void main() {
     );
   });
 
-  testWidgets('the Request title and only overflow belong to the detail pane', (
+  testWidgets('the Request title and only overflow belong to the toolbar', (
     tester,
   ) async {
     final state = beaconViewHarnessAuthorState();
     await _openAuthorRequest(tester, authorState: state);
-    final title = find.text(state.beacon.title);
     final overflow = find.byIcon(Icons.more_vert);
-    expect(title, findsOneWidget);
-    expect(requestDetailHeader, findsOneWidget);
-    expect(inside(_detailPane, requestDetailHeader), findsOneWidget);
-    expect(inside(requestDetailHeader, title), findsOneWidget);
-    for (final other in [_room, _toolbar]) {
-      expect(inside(other, title), findsNothing);
-      expect(inside(other, requestDetailHeader), findsNothing);
-      expect(inside(other, overflow), findsNothing);
-    }
+    expectToolbarNamesRequest(state.beacon.title);
+    expect(requestDetailHeader, findsNothing);
     expect(overflow, findsOneWidget);
-    expect(inside(_detailPane, overflow.hitTestable()), findsOneWidget);
+    expect(inside(_toolbar, overflow.hitTestable()), findsOneWidget);
   });
 
   testWidgets('a 932 px body fits the details beside a wider Discussion', (
@@ -270,7 +259,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(_handle, findsOneWidget);
-        expect(inside(_detailPane, requestDetailHeader), findsOneWidget);
+        expectToolbarNamesRequest(beaconViewHarnessAuthorState().beacon.title);
         expect(
           inside(_room, find.text('Discussion').hitTestable()),
           findsOneWidget,
@@ -327,7 +316,7 @@ void main() {
         inside(_room, find.byType(BeaconInvolvedPeopleFacePile)),
         findsNothing,
       );
-      expect(tester.getSize(_room).width, closeTo(770.1, 0.5));
+      expect(tester.getSize(_room).width, closeTo(556, 0.5));
     },
   );
 
