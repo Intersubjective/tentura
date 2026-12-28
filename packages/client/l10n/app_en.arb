@@ -12,14 +12,6 @@
   },
   "requestReachNotSent": "Not sent to anyone yet",
   "requestReachLiveInField": "Live in the Field",
-  "requestPinnedFacts": "Pinned · {count}",
-  "@requestPinnedFacts": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "requestHelpersNoneYet": "None yet — accept an offer to add one",
   "requestYouBackupOffers": "{count, plural, one{1 backup offer} other{{count} backup offers}}",
   "@requestYouBackupOffers": {

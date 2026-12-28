@@ -632,10 +632,11 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                                       onSurfaceSelected(BeaconSurface.people),
                                   onOpenSubrequests: () =>
                                       _scrollTo(_subrequestsKey),
-                                  onOpenFacts: () => unawaited(
+                                  onOpenFacts: (fact) => unawaited(
                                     showBeaconPinnedFactsSheet(
                                       context,
                                       cubit: beaconViewCubit,
+                                      initialFactId: fact.id,
                                     ),
                                   ),
                                   onForward: onForward,

@@ -5,7 +5,6 @@
   "requestReachForwardedTo": "{count, plural, one{Отправлено {count} человеку} few{Отправлено {count} людям} many{Отправлено {count} людям} other{Отправлено {count} людям}}",
   "requestReachNotSent": "Ещё никому не отправлен",
   "requestReachLiveInField": "Виден в Поле",
-  "requestPinnedFacts": "Закреплено · {count}",
   "requestHelpersNoneYet": "Пока нет — примите отклик",
   "requestYouBackupOffers": "{count, plural, one{{count} резервный отклик} few{{count} резервных отклика} many{{count} резервных откликов} other{{count} резервного отклика}}",
   "requestYouBatonAsks": "{count, plural, one{{count} просьба в обсуждении} few{{count} просьбы в обсуждении} many{{count} просьб в обсуждении} other{{count} просьбы в обсуждении}}",

@@ -23,10 +23,10 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
+import 'pinned_facts_carousel_fixtures.dart';
 
 class _NoopBeaconWritePort implements BeaconWritePort {
   @override
@@ -92,126 +92,136 @@ void main() {
     status: BeaconFactCardStatusBits.active,
   );
 
-  testWidgets('NOW surface buildWhen rebuilds when pinnedFactsSeenAt changes', (
-    tester,
-  ) async {
-    final case_ = buildTestBeaconViewCase(
-      beaconRepo: TrackingBeaconRepository()
-        ..fetchByIdHandler = (_) async => readableBeacon(),
-      factCardsRepo: FakeBeaconViewFactCardRepository(
-        cards: [
-          fact(id: 'old', createdAt: t0),
-          fact(id: 'new', createdAt: t1),
-        ],
-      ),
-    );
-    case_.baselinePinnedFactsIfNeeded(
-      beaconId: beaconId,
-      userId: myProfile.id,
-      facts: [fact(id: 'old', createdAt: t0)],
-    );
-    final cubit = BeaconViewCubit(
-      id: beaconId,
-      myProfile: myProfile,
-      beaconViewCase: case_,
-      effects: FakeUiEffectPort(),
-    );
-    addTearDown(cubit.close);
+  for (final fromSheet in [false, true]) {
+    testWidgets(
+      'only the unseen fact loses its New badge ${fromSheet ? 'after closing the sheet' : 'when marked seen'}',
+      (
+        tester,
+      ) async {
+        final case_ = buildTestBeaconViewCase(
+          beaconRepo: TrackingBeaconRepository()
+            ..fetchByIdHandler = (_) async => readableBeacon(),
+          factCardsRepo: FakeBeaconViewFactCardRepository(
+            cards: [
+              fact(id: 'old', createdAt: t0),
+              fact(id: 'new', createdAt: t1),
+            ],
+          ),
+        );
+        case_.baselinePinnedFactsIfNeeded(
+          beaconId: beaconId,
+          userId: myProfile.id,
+          facts: [fact(id: 'old', createdAt: t0)],
+        );
+        final cubit = BeaconViewCubit(
+          id: beaconId,
+          myProfile: myProfile,
+          beaconViewCase: case_,
+          effects: FakeUiEffectPort(),
+        );
+        addTearDown(cubit.close);
 
-    final screenCubit = ScreenCubit.local();
-    addTearDown(screenCubit.close);
+        final screenCubit = ScreenCubit.local();
+        addTearDown(screenCubit.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        locale: const Locale('en'),
-        home: MultiBlocProvider(
-          providers: [
-            BlocProvider<ProfileCubit>.value(
-              value: _MockProfileCubit(myProfile),
-            ),
-            BlocProvider<ThreadsCubit>.value(
-              value: _MockThreadsCubit(
-                const ThreadsState(status: StateIsSuccess()),
-              ),
-            ),
-            BlocProvider<BeaconHierarchyCubit>.value(
-              value: BeaconHierarchyCubit(
-                beaconId: beaconId,
-                hierarchyCase: buildBeaconHierarchyCaseForTest(
-                  FakeBeaconHierarchyRepositoryPort(
-                    capabilities: const BeaconHierarchyCapabilities(
-                      canListChildren: false,
-                      canCreateChild: false,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            locale: const Locale('en'),
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider<ProfileCubit>.value(
+                  value: _MockProfileCubit(myProfile),
+                ),
+                BlocProvider<ThreadsCubit>.value(
+                  value: _MockThreadsCubit(
+                    const ThreadsState(status: StateIsSuccess()),
+                  ),
+                ),
+                BlocProvider<BeaconHierarchyCubit>.value(
+                  value: BeaconHierarchyCubit(
+                    beaconId: beaconId,
+                    hierarchyCase: buildBeaconHierarchyCaseForTest(
+                      FakeBeaconHierarchyRepositoryPort(
+                        capabilities: const BeaconHierarchyCapabilities(
+                          canListChildren: false,
+                          canCreateChild: false,
+                        ),
+                      ),
+                      createCase: buildBeaconCreateCase(
+                        beacons: _NoopBeaconWritePort(),
+                        images: _NoopImageRepo(),
+                      ),
+                      beacons: _NoopBeaconWritePort(),
+                      commandStore: InMemoryBeaconChildCommandStore(),
                     ),
                   ),
-                  createCase: buildBeaconCreateCase(
-                    beacons: _NoopBeaconWritePort(),
-                    images: _NoopImageRepo(),
+                ),
+              ],
+              child: TenturaResponsiveScope(
+                child: Scaffold(
+                  body: BeaconNowSurface(
+                    beaconViewCubit: cubit,
+                    screenCubit: screenCubit,
+                    beaconState: cubit.state,
+                    onSurfaceSelected: (_) {},
+                    onActivatePeopleTabAttention: () {},
+                    onFocusCoordinationItem: (_) {},
+                    onOpenGeneralThread: () {},
                   ),
-                  beacons: _NoopBeaconWritePort(),
-                  commandStore: InMemoryBeaconChildCommandStore(),
                 ),
               ),
             ),
-          ],
-          child: TenturaResponsiveScope(
-            child: Scaffold(
-              body: BeaconNowSurface(
-                beaconViewCubit: cubit,
-                screenCubit: screenCubit,
-                beaconState: cubit.state,
-                onSurfaceSelected: (_) {},
-                onActivatePeopleTabAttention: () {},
-                onFocusCoordinationItem: (_) {},
-                onOpenGeneralThread: () {},
-              ),
-            ),
           ),
-        ),
-      ),
-    );
-    await tester.pump();
-    for (var i = 0; i < 30 && !cubit.state.beaconContextLoaded; i++) {
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-    expect(cubit.state.beaconContextLoaded, isTrue);
-    expect(cubit.state.factCards, hasLength(2));
+        );
+        await tester.pump();
+        for (var i = 0; i < 30 && !cubit.state.beaconContextLoaded; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        expect(cubit.state.beaconContextLoaded, isTrue);
+        expect(cubit.state.factCards, hasLength(2));
 
-    final l10n = await L10n.delegate.load(const Locale('en'));
-    final factsOpen = find.byKey(TestIds.key(TestIds.beaconFactsOpen));
-    expect(factsOpen, findsOneWidget);
-    expect(
-      find.descendant(
-        of: factsOpen,
-        matching: find.text(l10n.beaconYouNewCount(1)),
-      ),
-      findsOneWidget,
-    );
+        final overview = find.byType(BeaconNowSurface);
+        final badge = find.text(
+          factL10n.beaconPinnedFactNewBadge,
+          findRichText: true,
+        );
+        final newCard = factCardWithText(overview, 'Fact new');
+        final oldCard = factCardWithText(overview, 'Fact old');
+        await revealCarousel(tester);
+        expect(newCard, findsOneWidget);
+        expect(oldCard, findsOneWidget);
+        expect(find.descendant(of: newCard, matching: badge), findsOneWidget);
+        expect(find.descendant(of: oldCard, matching: badge), findsNothing);
 
-    cubit.markPinnedFactsSeen();
-    expect(cubit.state.pinnedFactsSeenAt, t1);
-    await tester.idle();
-    await tester.pump();
+        if (fromSheet) {
+          await tester.tap(newCard);
+          await tester.pumpAndSettle();
+          expectCardInFactsSheet(tester, 'Fact new');
+          Navigator.of(tester.element(factsSheetTitle)).pop();
+          await tester.pumpAndSettle();
+        } else {
+          cubit.markPinnedFactsSeen();
+        }
+        expect(cubit.state.pinnedFactsSeenAt, t1);
+        await tester.idle();
+        await tester.pump();
 
-    expect(
-      tester
-          .widget<BeaconOperationalHeaderCard>(
-            // Built but empty while the viewer has no action.
-            find.byType(BeaconOperationalHeaderCard, skipOffstage: false),
-          )
-          .state
-          .pinnedFactsSeenAt,
-      t1,
+        expect(
+          tester
+              .widget<BeaconOperationalHeaderCard>(
+                // Built but empty while the viewer has no action.
+                find.byType(BeaconOperationalHeaderCard, skipOffstage: false),
+              )
+              .state
+              .pinnedFactsSeenAt,
+          t1,
+        );
+        expect(newCard, findsOneWidget);
+        expect(find.descendant(of: overview, matching: badge), findsNothing);
+      },
     );
-    expect(
-      find.descendant(
-        of: find.byKey(TestIds.key(TestIds.beaconFactsOpen)),
-        matching: find.text(l10n.beaconYouNewCount(1)),
-      ),
-      findsNothing,
-    );
-  });
+  }
 }

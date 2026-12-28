@@ -15,7 +15,6 @@ import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import '../../data/repository/contact_import_operation_store.dart';
 import '../../data/service/contact_import_file.dart';
-import '../../domain/entity/imported_contact.dart';
 import '../../domain/use_case/contact_import_case.dart';
 import '../bloc/contact_import_cubit.dart';
 

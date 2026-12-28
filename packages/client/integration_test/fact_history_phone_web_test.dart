@@ -16,6 +16,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 const _original = 'Ключ';
 const _edited = 'Ключ у двери';
@@ -31,8 +32,11 @@ Finder get _originAction =>
     _inHistory(find.widgetWithText(TextButton, 'Открыть'));
 
 Future<void> _openHistory(WidgetTester tester, String factId, L10n l10n) async {
-  final card = find.byWidgetPredicate(
-    (widget) => widget is BeaconPinnedFactCard && widget.fact.id == factId,
+  final card = inPinnedFactsSheet(
+    l10n,
+    find.byWidgetPredicate(
+      (widget) => widget is BeaconPinnedFactCard && widget.fact.id == factId,
+    ),
   );
   await pumpUntilVisible(tester, card);
   final visibleCard = card.hitTestable().last;

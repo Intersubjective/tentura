@@ -49,6 +49,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 const _pinnedText = 'The community hall key is in the blue box by the door';
 const _firstQuoteBody = 'Bringing the key note over from the other Request';
@@ -61,8 +62,11 @@ const _roomAccessAdmitted = 3;
 
 Finder _action(String label) => find.widgetWithText(ListTile, label).last;
 
-Finder _pinnedFactCard(String factId) => find.byWidgetPredicate(
-  (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+Finder _pinnedFactCard(String factId) => inPinnedFactsSheet(
+  _l10n,
+  find.byWidgetPredicate(
+    (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+  ),
 );
 
 Finder _originLineOn(Finder card) => find.descendant(
@@ -521,11 +525,14 @@ void main() {
             .toList();
         expect(listed, [copyB]);
         expect(
-          find.byWidgetPredicate(
-            (w) =>
-                w is BeaconPinnedFactCard &&
-                w.fact.beaconId == beaconB &&
-                w.fact.factText == _pinnedText,
+          inPinnedFactsSheet(
+            _l10n,
+            find.byWidgetPredicate(
+              (w) =>
+                  w is BeaconPinnedFactCard &&
+                  w.fact.beaconId == beaconB &&
+                  w.fact.factText == _pinnedText,
+            ),
           ),
           findsOneWidget,
         );

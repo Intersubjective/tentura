@@ -14,7 +14,6 @@ import 'package:tentura/domain/capability/prompt_state_value.dart';
 import 'package:tentura/domain/capability/tag_evidence.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
-import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
 

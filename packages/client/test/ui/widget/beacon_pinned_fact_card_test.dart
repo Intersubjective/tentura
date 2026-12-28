@@ -7,13 +7,18 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart'
     show BeaconRoomMessageAttachmentKind;
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_fact_card.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
+
+import '../../features/beacon_view/beacon_view_screen_harness.dart';
+import '../../features/beacon_view/pinned_facts_carousel_fixtures.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   Uri? launchedUserLink;
@@ -99,6 +104,133 @@ void main() {
 
   tearDown(() async {
     await GetIt.I.reset();
+  });
+
+  group('Overview previews compared with full fact cards', () {
+    tearDown(unregisterBeaconViewHarnessGetIt);
+
+    testWidgets(
+      'the preview ellipsizes long text and leaves provenance, origin and manage to the sheet',
+      (tester) async {
+        final text = List.generate(40, (i) => 'Gate instruction $i').join('\n');
+        final fact = carouselFact(0, text: text).copyWith(
+          originBeaconKind: BeaconKind.request.value,
+        );
+        await pumpFactOverview(
+          tester,
+          [fact],
+          size: carouselDesktop,
+          platform: TargetPlatform.macOS,
+        );
+        final preview = carouselCards;
+        expect(preview, findsOneWidget);
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        final provenance = find.textContaining(
+          fact.pinnedByTitle,
+          findRichText: true,
+        );
+        final origin = find.text(
+          factL10n.beaconRoomFactOriginFromRequest,
+          findRichText: true,
+        );
+        final manage = find.byTooltip(factL10n.beaconRoomFactManageSheetTitle);
+        RenderParagraph paragraphIn(Finder card) =>
+            tester.renderObject<RenderParagraph>(
+              insideFactSurface(
+                card,
+                find.byWidgetPredicate(
+                  (w) =>
+                      w is RichText &&
+                      w.text.toPlainText().startsWith('Gate instruction 0'),
+                ),
+              ),
+            );
+        final paragraph = paragraphIn(preview);
+        expect(paragraph.maxLines, inInclusiveRange(1, 3));
+        expect(paragraph.overflow, TextOverflow.ellipsis);
+        expect(paragraph.didExceedMaxLines, isTrue);
+        expect(
+          paragraph.getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: 1),
+          ),
+          isNotEmpty,
+        );
+        final pointer = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await pointer.addPointer(location: tester.getCenter(preview));
+        addTearDown(pointer.removePointer);
+        await tester.pumpAndSettle();
+        for (final detail in [
+          provenance,
+          origin,
+          manage,
+          find.byIcon(Icons.more_horiz),
+        ]) {
+          expect(insideFactSurface(preview, detail), findsNothing);
+        }
+
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+        expect(factsSheetTitle, findsOneWidget);
+        final full = factCardWithText(factsSheet, text);
+        final fullParagraph = paragraphIn(full);
+        expect(fullParagraph.maxLines, 6);
+        expect(fullParagraph.overflow, TextOverflow.ellipsis);
+        expect(fullParagraph.didExceedMaxLines, isTrue);
+        for (final detail in [provenance, origin, manage]) {
+          expect(insideFactSurface(full, detail), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('each preview shows one thumbnail, a file mark, or neither', (
+      tester,
+    ) async {
+      final facts = [
+        carouselFact(0, attachments: [_image('front'), _image('back')]),
+        carouselFact(
+          1,
+          attachments: const [
+            RoomMessageAttachment(
+              id: 'pdf',
+              kind: BeaconRoomMessageAttachmentKind.file,
+              position: 0,
+              mime: 'application/pdf',
+              sizeBytes: 64,
+              fileName: 'gate.pdf',
+            ),
+          ],
+        ),
+        carouselFact(2),
+      ];
+      await pumpFactOverview(tester, facts, size: carouselDesktop);
+      await revealCarousel(tester);
+      for (final (index, fact) in facts.indexed) {
+        final card = factCardWithText(
+          find.byType(BeaconNowSurface),
+          fact.factText,
+        );
+        expect(card, findsOneWidget);
+        final photo = insideFactSurface(card, find.byType(TenturaPhoto));
+        expect(photo, index == 0 ? findsOneWidget : findsNothing);
+        expect(
+          insideFactSurface(
+            card,
+            find.byIcon(Icons.insert_drive_file_outlined),
+          ),
+          index == 1 ? findsOneWidget : findsNothing,
+        );
+        if (index == 0) {
+          final thumbnail = tester.getSize(photo);
+          final preview = tester.getSize(card);
+          expect(thumbnail.width, lessThan(preview.width));
+          expect(thumbnail.height, lessThan(preview.height));
+        }
+      }
+    });
   });
 
   testWidgets('fact text link opens URL', (tester) async {

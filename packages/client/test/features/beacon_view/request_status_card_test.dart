@@ -11,6 +11,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/filled_button_emphasis.dart';
+import 'pinned_facts_carousel_fixtures.dart';
 import 'beacon_view_screen_harness.dart';
 
 Finder _inside(Finder parent, Finder child) =>
@@ -97,7 +98,7 @@ void main() {
 
   group('Overview status card', () {
     for (final (size, width) in [
-      (const Size(390, 844), 'phone'),
+      (const Size(375, 667), 'phone'),
       (const Size(1440, 900), 'desktop'),
     ]) {
       for (final brightness in Brightness.values) {
@@ -135,15 +136,18 @@ void main() {
                   .toList();
               expect(positions[0], lessThan(positions[1]));
               expect(positions[1], lessThan(positions[2]));
-              final pinned = find.textContaining('Pinned · ');
+              expect(
+                find.textContaining('Pinned · ', findRichText: true),
+                findsNothing,
+              );
               if (facts == 0) {
-                expect(pinned, findsNothing);
+                expect(carouselCards, findsNothing);
               } else {
-                expect(pinned, findsOneWidget);
-                expect(_inside(cards, find.text('Pinned · 2')), findsOneWidget);
+                expect(horizontalFacts, findsOneWidget);
+                expect(carouselCards, findsNWidgets(2));
                 expect(
-                  tester.getTopLeft(pinned).dy,
-                  greaterThan(tester.getTopLeft(rows.last).dy),
+                  tester.getRect(horizontalFacts).top,
+                  greaterThanOrEqualTo(tester.getRect(_reachRow).bottom),
                 );
               }
             },
@@ -266,20 +270,20 @@ void main() {
                   .evaluate()
                   .length,
               if (locale.languageCode == 'ru')
-                'localized pinned count': _inside(
-                  find.ancestor(
-                    of: stepRow,
-                    matching: find.byType(TenturaTechCard),
-                  ),
-                  find.text('Закреплено · 2'),
-                ).evaluate().length,
+                'localized pinned count': find
+                    .text('Закреплено · 2', findRichText: true)
+                    .evaluate()
+                    .length,
+              if (locale.languageCode == 'ru')
+                'fact previews': carouselCards.evaluate().length,
             },
             {
               'empty step in row': 1,
               'empty helpers in row': 1,
               'neutral helpers icon': true,
               'old input-specific instruction': 0,
-              if (locale.languageCode == 'ru') 'localized pinned count': 1,
+              if (locale.languageCode == 'ru') 'localized pinned count': 0,
+              if (locale.languageCode == 'ru') 'fact previews': 2,
             },
           );
         },

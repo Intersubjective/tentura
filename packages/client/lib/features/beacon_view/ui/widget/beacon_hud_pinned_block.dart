@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/coordination_participant_profile.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_readers_sheet.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
@@ -24,6 +27,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/widget/tentura_focus_semantics.dart';
 
 import 'beacon_hud_plan_rows.dart';
+import 'beacon_pinned_fact_card.dart';
 
 /// Personal cues and the Request status card, above the rest of Overview.
 class BeaconHudPinnedBlock extends StatelessWidget {
@@ -53,7 +57,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
   final bool offerReviewInOverview;
   final VoidCallback? onOpenTeam;
   final VoidCallback? onOpenSubrequests;
-  final VoidCallback? onOpenFacts;
+  final ValueChanged<BeaconFactCard>? onOpenFacts;
   final VoidCallback? onForward;
   final VoidCallback? onRetryFinalCheck;
   final int batonAsks;
@@ -148,12 +152,6 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     final tt = context.tt;
     final beacon = state.beacon;
     final status = beacon.status;
-    final facts = activePinnedFacts(state.factCards);
-    final newFacts = pinnedFactsNewCount(
-      facts: state.factCards,
-      seenAt: state.pinnedFactsSeenAt,
-      viewerUserId: state.myProfile.id,
-    );
     final roster = state.admittedHelpersLoaded
         ? state.admittedHelperRoster
         : beacon.admittedHelperUsers;
@@ -243,16 +241,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
                   child: Text(l10n.labelForward),
                 ),
         ),
-      if (facts.isNotEmpty)
-        beaconHudStatusRow(
-          key: TestIds.key(TestIds.beaconFactsOpen),
-          label: l10n.requestPinnedFacts(facts.length),
-          leading: icon(Icons.push_pin_outlined),
-          head: newFacts > 0
-              ? TenturaMetaText(l10n.beaconYouNewCount(newFacts))
-              : const SizedBox.shrink(),
-          onTap: onOpenFacts,
-        ),
+      if (onOpenFacts case final open?)
+        if (activePinnedFacts(state.factCards) case final facts
+            when facts.isNotEmpty)
+          _factCarousel(facts, l10n, open),
     ];
     return [
       if (gist case final gist?) ...[
@@ -263,6 +255,67 @@ class BeaconHudPinnedBlock extends StatelessWidget {
         _card(tt, [...stepRows, ...peopleRows]),
     ];
   }
+
+  Widget _factCarousel(
+    List<BeaconFactCard> facts,
+    L10n l10n,
+    ValueChanged<BeaconFactCard> open,
+  ) => LayoutBuilder(
+    builder: (context, constraints) {
+      final gap = context.tt.rowGap;
+      final width = constraints.maxWidth;
+      const preferredWidth = TenturaSpacing.factPreviewWidth;
+      final widthPerFact = (width + gap) / facts.length - gap;
+      final wholeCards = math.max(1, (width / (preferredWidth + gap)).floor());
+      // A wide window can still host Overview in a narrow split pane. Show
+      // all the facts when they fit at a readable width; otherwise leave a peek.
+      final cardWidth =
+          facts.length == 1 ||
+              widthPerFact >= TenturaSpacing.factPreviewMinWidth
+          ? math.min(widthPerFact, preferredWidth)
+          : math.max<double>(
+              0,
+              (width - TenturaSpacing.factPreviewPeek) / wholeCards - gap,
+            );
+      final behavior = ScrollConfiguration.of(context);
+      return FocusTraversalGroup(
+        // Unlike reading order, this includes cards clipped by the viewport.
+        policy: WidgetOrderTraversalPolicy(),
+        child: ScrollConfiguration(
+          behavior: behavior.copyWith(
+            dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: gap,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (index, fact) in facts.indexed)
+                  SizedBox(
+                    key: ValueKey(fact.id),
+                    width: cardWidth,
+                    child: BeaconPinnedFactCard.compact(
+                      key: index == 0
+                          ? TestIds.key(TestIds.beaconFactsOpen)
+                          : null,
+                      fact: fact,
+                      l10n: l10n,
+                      isNew: pinnedFactIsNew(
+                        fact: fact,
+                        seenAt: state.pinnedFactsSeenAt,
+                        viewerUserId: state.myProfile.id,
+                      ),
+                      onOpen: () => open(fact),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   Widget _card(TenturaTokens tt, List<Widget> rows) => TenturaTechCard(
     child: Column(
