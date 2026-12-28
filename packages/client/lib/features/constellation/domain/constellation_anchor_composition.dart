@@ -637,23 +637,12 @@ ConstellationLabelDisplayPlan _buildLabelDisplayPlan({
               ...anchorOverlay.pinnedRequests,
             ]
             .map(
-              (request) => (
-                id: request.id,
-                needs: request.needs.toSet(),
-                primaryNeedSlug: request.primaryNeedSlug,
-                startAt: request.startAt,
-                endAt: request.endAt,
-                lastActivityAt: request.lastActivityAt,
-                addressLabel: request.addressLabel,
-                hasCoordinates: request.hasCoordinates,
-              ),
+              constellationRequestRef,
             )
             .followedBy(
               activePosts.map(
                 (post) => (
                   id: post.id,
-                  needs: const <String>{},
-                  primaryNeedSlug: null,
                   startAt: null,
                   endAt: null,
                   lastActivityAt: post.lastActivityAt,
@@ -765,16 +754,7 @@ bool _requestMatchesLocalFilters(
   if (request.isPlaceholder) return true;
   return filterRequestIds(
     requests: [
-      (
-        id: request.id,
-        needs: request.needs.toSet(),
-        primaryNeedSlug: request.primaryNeedSlug,
-        startAt: request.startAt,
-        endAt: request.endAt,
-        lastActivityAt: request.lastActivityAt,
-        addressLabel: request.addressLabel,
-        hasCoordinates: request.hasCoordinates,
-      ),
+      constellationRequestRef(request),
     ],
     filters: filters,
     asOfUtc: asOfUtc,

@@ -124,6 +124,41 @@ class RunTestsLaneConcurrencyTest(unittest.TestCase):
             'exec /usr/bin/awk "$@"\n',
         )
 
+        # Run the real profile command against an isolated proc/cgroup view.
+        self.cgroupfs = self.repo.root / "cgroup"
+        membership = self.repo.root / "membership"
+        membership.write_text("0::/runner.slice/gate.service\n")
+        (self.cgroupfs / "runner.slice/gate.service").mkdir(parents=True)
+        runner = self.repo.root / RUNNER
+        runner.write_text(runner.read_text()
+                          .replace("/proc/self/cgroup", str(membership))
+                          .replace("/sys/fs/cgroup", str(self.cgroupfs)))
+
+    def set_cgroup_memory(self, group, *, usage, high="max", limit="max"):
+        directory = self.cgroupfs / group
+        for name, mib in (("current", usage), ("high", high), ("max", limit)):
+            value = mib * 1024 * 1024 if isinstance(mib, int) else mib
+            (directory / f"memory.{name}").write_text(f"{value}\n")
+
+    def test_paired_client_budget_respects_a_parent_cgroup_memory_high(self):
+        self.set_available_memory(40_000)
+        self.set_cgroup_memory("runner.slice/gate.service", usage=7000)
+        self.set_cgroup_memory("runner.slice", usage=17_500, high=22_528, limit=28_672)
+        result = self.repo.run("bash", RUNNER, "--dry-run", "server-mr", "client-all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("stage 1 concurrent: server-mr client-all", result.stderr)
+        self.assertIn("dart test -j 1 ", result.stderr)
+        self.assertIn("flutter test -j 3 ", result.stderr)
+        self.assert_memory_and_jobs_reported(result.stderr, 40_000, 3)
+
+    def test_smallest_cgroup_headroom_wins_and_keeps_one_job(self):
+        self.set_available_memory(40_000)
+        self.set_cgroup_memory("runner.slice/gate.service", usage=1000, high=9000)
+        self.set_cgroup_memory("runner.slice", usage=7000, limit=7000)
+        result = self.repo.run("bash", RUNNER, "--dry-run", "client-all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("flutter test -j 1 ", result.stderr)
+
     @staticmethod
     def meminfo(mib):
         return f"MemAvailable: {mib * 1024} kB\n"

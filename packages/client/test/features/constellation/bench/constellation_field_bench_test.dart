@@ -21,7 +21,6 @@ const _benchDir = 'build/bench';
 Map<String, double> _timeLayout(int size) {
   final field = syntheticConstellationField(size: size);
   const filters = (
-    capabilitySlugs: <String>{},
     location: LocationFilter.any,
     timing: TimingFilterAny(),
     activityRecency: ActivityRecencyFilterAny(),

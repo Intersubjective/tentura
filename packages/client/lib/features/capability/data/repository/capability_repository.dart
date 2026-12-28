@@ -412,16 +412,9 @@ class CapabilityRepository implements CapabilityRepositoryPort {
   }
 
   @override
-  Future<void> inviteSeedPromptAnswer({
-    required String subjectId,
-    required List<String> slugs,
-  }) => _remoteApiService
+  Future<void> inviteSeedPromptAnswer(String subjectId) => _remoteApiService
       .request(
-        GInviteSeedPromptAnswerReq(
-          (r) => r
-            ..vars.subjectId = subjectId
-            ..vars.slugs.addAll(slugs),
-        ),
+        GInviteSeedPromptAnswerReq((r) => r..vars.subjectId = subjectId),
       )
       .firstLinkResponse(label: _label)
       .then((r) => r.dataOrThrow(label: _label));

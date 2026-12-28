@@ -46,6 +46,7 @@ Future<void> withRemoteWire(
   String sessionSubject = 'Uviewer000001',
   List<String>? requestPaths,
   List<Map<String, String>>? requestHeaders,
+  void Function(WireSent request, String document)? onOperation,
   bool useSeedAuth = false,
   void Function(Future<void> Function())? deferClose,
   Map<String, dynamic> Function(String query, Map<String, dynamic> data)?
@@ -96,6 +97,7 @@ Future<void> withRemoteWire(
           .cast<String, dynamic>(),
     );
     sent.add(wireRequest);
+    onOperation?.call(wireRequest, json['query'] as String);
     requestPaths?.add(request.url.path);
     requestHeaders?.add(request.headers);
     final status = httpStatusFor?.call(wireRequest) ?? 200;

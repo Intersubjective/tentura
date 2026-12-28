@@ -173,6 +173,7 @@ const tenturaDirectOperationNames = {
   'ForwardRemovalUndo',
   'ForwardRemove',
   'ForwardRequestToPlaceholder',
+  'ForwardSuggestions',
   'ForwardUpdate',
   'HelpOffersWithCoordination',
   'InboxCantHelp',

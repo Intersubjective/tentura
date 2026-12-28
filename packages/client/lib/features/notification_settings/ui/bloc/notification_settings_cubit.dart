@@ -63,6 +63,9 @@ class NotificationSettingsCubit extends Cubit<NotificationSettingsState> {
   Future<void> setDigest(NotificationDigestCadence cadence) =>
       _persist(state.settings.copyWith(emailDigest: cadence));
 
+  Future<void> setStatementReviewDigest(bool value) =>
+      _persist(state.settings.copyWith(statementReviewDigest: value));
+
   Future<void> setLockScreenSafe(bool value) =>
       _persist(state.settings.copyWith(lockScreenSafe: value));
 

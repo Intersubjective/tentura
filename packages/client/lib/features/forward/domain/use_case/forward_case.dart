@@ -10,11 +10,12 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/attribute_search_quotes.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -89,6 +90,25 @@ final class ForwardCase {
   static List<ForwardCandidate> applyContactOverlayAll(
     List<ForwardCandidate> candidates,
   ) => candidates.map(applyContactOverlay).toList();
+
+  /// Emits when the evidence of [fetchSuggestions] may no longer be visible.
+  Stream<void> get relationshipChanges =>
+      _forwardRepository.relationshipChanges;
+
+  /// Who can help with the Request, best first, each with the statement that
+  /// says so and its author's name.
+  Future<List<ConstellationFieldSearchPersonHit>> fetchSuggestions({
+    required String beaconId,
+    required String context,
+    required String query,
+  }) async {
+    final people = await _forwardRepository.fetchSuggestions(
+      beaconId: beaconId,
+      context: context,
+      query: query,
+    );
+    return attributeSearchQuotes(people, _profileRepository);
+  }
 
   Future<Iterable<Profile>> fetchForwardCandidates({
     String context = '',
@@ -266,7 +286,7 @@ final class ForwardCase {
 
     final myId = await getCurrentAccountId();
 
-    var candidates =
+    final candidates =
         profiles
             .where((p) => p.id != myId)
             .map(
@@ -290,27 +310,6 @@ final class ForwardCase {
             )
             .toList()
           ..sort((a, b) => b.mrScore.compareTo(a.mrScore));
-
-    final ids = candidates.map((c) => c.id).toList();
-    if (ids.isNotEmpty) {
-      try {
-        final needs = involvement.beacon.needs;
-        final prioritizeList =
-            needs.map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
-              ..sort();
-        final topCaps = await fetchTopCapabilitiesForCandidates(
-          ids,
-          prioritizeSlugs: prioritizeList,
-        );
-        candidates = candidates
-            .map(
-              (c) => c.copyWith(topCapabilities: topCaps[c.id] ?? []),
-            )
-            .toList();
-      } catch (_) {
-        // Non-critical: capability hints are best-effort.
-      }
-    }
 
     final profileById = {
       for (final c in candidates) c.id: c.profile,
@@ -500,16 +499,6 @@ final class ForwardCase {
         if (f.visibility == BeaconFactCardVisibilityBits.public) f,
     ];
   }
-
-  Future<Map<String, List<String>>> fetchTopCapabilitiesForCandidates(
-    List<String> subjectIds, {
-    int limit = 2,
-    List<String> prioritizeSlugs = const [],
-  }) => GetIt.I<CapabilityRepositoryPort>().fetchTopCapabilitiesBatch(
-    subjectIds: subjectIds,
-    limit: limit,
-    prioritizeSlugs: prioritizeSlugs,
-  );
 
   Future<ForwardDeliveryResult> forwardBeacon({
     required String beaconId,

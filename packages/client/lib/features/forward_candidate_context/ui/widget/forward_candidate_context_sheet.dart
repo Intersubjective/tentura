@@ -7,6 +7,8 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
+import 'package:tentura/features/constellation/ui/widget/person_search_quote.dart';
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
@@ -182,6 +184,9 @@ class _ForwardCandidateContextSheetState
         final candidate = _currentCandidate(state) ?? widget.candidate;
         return _SheetBody(
           candidate: candidate,
+          suggestion: state.suggestions
+              .where((hit) => hit.id == candidate.id)
+              .firstOrNull,
           relevanceLabel: widget.relevanceLabel,
           isPost: widget.isPost || state.profile == ForwardTargetProfile.post,
           selected: state.selectedIds.contains(candidate.id),
@@ -220,11 +225,16 @@ class _SheetBody extends StatelessWidget {
     required this.onClose,
     this.onEditForward,
     this.onCancelForward,
+    this.suggestion,
     this.relevanceLabel,
     this.dismissedHint,
   });
 
   final ForwardCandidate candidate;
+
+  /// Why the server suggests them now; its words go as soon as it takes them
+  /// back.
+  final ConstellationFieldSearchPersonHit? suggestion;
   final String? relevanceLabel;
   final bool isPost;
 
@@ -257,7 +267,8 @@ class _SheetBody extends StatelessWidget {
             candidate.lineageReasonCode ?? '',
             arg: candidate.lineageReasonArg,
           );
-    final effectiveRelevance = relevanceLabel ?? lineageLabel;
+    final effectiveRelevance = (relevanceLabel ?? lineageLabel ?? '').trim();
+    final quote = suggestion?.quote;
     final today = availabilityTodayUtc();
     final chain = forwardRecipientChainStatus(l10n, candidate, isPost: isPost);
     final myNote = candidate.myForwardNote?.trim() ?? '';
@@ -313,18 +324,27 @@ class _SheetBody extends StatelessWidget {
                   SizedBox(height: tt.rowGap),
                   _ConnectionSection(candidate: candidate),
                 ],
-                if (effectiveRelevance != null &&
-                    effectiveRelevance.trim().isNotEmpty) ...[
+                if (effectiveRelevance.isNotEmpty || quote != null) ...[
                   SizedBox(height: tt.sectionGap),
                   Text(
                     l10n.forwardCandidateRelevanceHeading,
                     style: TenturaText.titleSmall(tt.text),
                   ),
-                  SizedBox(height: tt.tightGap),
-                  TenturaStatusText(
-                    effectiveRelevance,
-                    tone: TenturaTone.info,
-                  ),
+                  if (effectiveRelevance.isNotEmpty) ...[
+                    SizedBox(height: tt.tightGap),
+                    TenturaStatusText(
+                      effectiveRelevance,
+                      tone: TenturaTone.info,
+                    ),
+                  ],
+                  if (quote != null) ...[
+                    SizedBox(height: tt.tightGap),
+                    PersonSearchQuote(
+                      quote: quote,
+                      isSelfDescription: suggestion!.isSelfDescription,
+                      name: profile.shownName,
+                    ),
+                  ],
                 ],
                 if (profile.description.trim().isNotEmpty) ...[
                   SizedBox(height: tt.sectionGap),

@@ -382,6 +382,7 @@ Future<void> _exercise(
           'quietHoursEnd': null,
           'tzOffsetMinutes': 0,
           'emailDigest': 'daily',
+          'statementReviewDigest': false,
           'snoozeUntil': null,
           'lockScreenSafe': false,
           'locale': 'ru',

@@ -175,7 +175,7 @@ check() {
 # 375x667 content viewport; the "@1" suffix is an equivalent spelling.
 SHEET_VIEWPORT='375x667|375x667@1'
 check "sheet frames keep the pinned phone viewport" "$SHARED_FIXTURE_TARGET" "$SHEET_VIEWPORT"
-for t in constellation_preview_actions_web_test constellation_person_panel_shared_work_web_test; do
+for t in constellation_preview_actions_web_test constellation_person_panel_shared_work_web_test post_chat_message_link_test; do
   check "$t gets the 375x667 viewport its setup asserts" "integration_test/$t.dart" "$SHEET_VIEWPORT"
 done
 
@@ -186,7 +186,7 @@ for t in constellation_add_person_gestures_test constellation_tag_hull_drag_test
   constellation_placeholder_map_accessibility_phone_test constellation_placeholder_tag_focus_phone_test \
   constellation_trust_chain_edges_phone_test request_lifecycle_create_forward_inbox_test \
   fact_history_phone_web_test fact_pick_from_available_test \
-  fact_quote_photo_album_test post_bud_invite_phone_web_test post_chat_message_link_test; do
+  fact_quote_photo_album_test post_bud_invite_phone_web_test; do
   check "$t keeps 375x810" "integration_test/$t.dart" 375x810
 done
 

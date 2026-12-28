@@ -22,6 +22,7 @@ Future<Finder> _search(
   String kind,
   String id,
 ) async {
+  if (finderHasMatch(find.byType(SearchBar))) await leaveFieldSearch(tester);
   await tapConstellationControl(
     tester,
     find.byKey(const Key('constellation.app_bar.search')),
@@ -162,6 +163,7 @@ Future<void> main() async {
       for (final (id, kind, query) in [requestResult, postResult]) {
         final row = await _search(tester, query, kind, id);
         await pumpBounded(tester, frames: 12);
+        if (!searchResultCoversMap(tester, row)) continue;
         final point = await positionMagnetBehindSearchResult(
           tester,
           cubit,

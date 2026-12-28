@@ -88,7 +88,7 @@ void main() {
       expect(find.byIcon(Icons.flag_outlined), findsNothing);
     });
 
-    testWidgets('FieldBeaconNode symbol cover uses capability glyph', (
+    testWidgets('FieldBeaconNode symbol cover is neutral whatever the needs', (
       tester,
     ) async {
       await _pumpNode(
@@ -107,7 +107,8 @@ void main() {
         ),
       );
 
-      expect(find.byType(TenturaCapabilityGlyph), findsOneWidget);
+      expect(find.byType(BeaconIdentityNeutralGlyph), findsOneWidget);
+      expect(find.byType(TenturaCapabilityGlyph), findsNothing);
       expect(find.byType(Image), findsNothing);
     });
   });

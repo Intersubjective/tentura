@@ -1,10 +1,10 @@
 {
-  "version": 1,
+  "version": 2,
   "owner": "A01",
   "status": "current",
   "name": "FieldSearch",
   "request": {
-    "query": "query FieldSearch($query: String!, $context: String!) {\n  fieldSearch(query: $query, context: $context) {\n    people {\n      id\n      displayName\n      handle\n    }\n    requests {\n      id\n      authorId\n      title\n      status\n      hidden\n      lastActivityAt\n    }\n    posts {\n      id\n      authorId\n      rootExcerpt\n      status\n      hidden\n      lastActivityAt\n      expiresAt\n    }\n  }\n}\n",
+    "query": "query FieldSearch($query: String!, $context: String!, $cursor: String) {\n  fieldSearch(query: $query, context: $context, cursor: $cursor) {\n    people {\n      id\n      displayName\n      handle\n      reason\n      quote {\n        authorId\n        text\n        highlights {\n          start\n          end\n        }\n      }\n    }\n    requests {\n      id\n      authorId\n      title\n      status\n      hidden\n      lastActivityAt\n      reason\n    }\n    posts {\n      id\n      authorId\n      rootExcerpt\n      status\n      hidden\n      lastActivityAt\n      expiresAt\n      reason\n    }\n    availability\n    emptyReason\n    nextCursor\n  }\n}\n",
     "variables": {
       "query": "Willow",
       "context": ""
@@ -14,7 +14,9 @@
     "people": [
       "id",
       "displayName",
-      "handle"
+      "handle",
+      "reason",
+      "quote"
     ],
     "requests": [
       "id",
@@ -22,7 +24,8 @@
       "title",
       "status",
       "hidden",
-      "lastActivityAt"
+      "lastActivityAt",
+      "reason"
     ],
     "posts": [
       "id",
@@ -31,7 +34,11 @@
       "status",
       "hidden",
       "lastActivityAt",
-      "expiresAt"
-    ]
+      "expiresAt",
+      "reason"
+    ],
+    "availability": "String!",
+    "emptyReason": "String",
+    "nextCursor": "String"
   }
 }

@@ -1737,7 +1737,7 @@
       }
     }
   },
-  "constellationIncludeUnspecified": "Include requests without a capability or date",
+  "constellationIncludeUnspecified": "Include requests without a date",
   "@constellationIncludeUnspecified": {
     "context": "ConstellationFilterBar"
   },
@@ -1748,15 +1748,6 @@
   "constellationFiltersOpen": "Filters",
   "@constellationFiltersOpen": {
     "context": "ConstellationAppBar"
-  },
-  "constellationFilterCapability": "Capability",
-  "@constellationFilterCapability": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationFilterCapabilityAny": "Any",
-  "@constellationFilterCapabilityAny": {
-    "context": "ConstellationFilterBar",
-    "description": "Capability filter chip that clears the capability filter (every capability)"
   },
   "constellationFilterLocation": "Location",
   "@constellationFilterLocation": {
@@ -2725,6 +2716,9 @@
   "notificationDigestOff": "Off",
   "notificationDigestDaily": "Daily",
   "notificationDigestWeekly": "Weekly",
+  "notificationStatementReviews": "Statement reviews",
+  "notificationStatementReviewsDesc": "Include new reviews at most once a week. No individual review emails.",
+  "notificationStatementReviewsDigestOff": "Choose Daily or Weekly to include statement reviews.",
   "notificationQuietHours": "Quiet hours",
   "notificationQuietHoursEnable": "Mute push during quiet hours",
   "notificationQuietHoursFrom": "From",
@@ -2783,15 +2777,6 @@
     },
     "description": "Accessibility label for the My Work nav icon obligation count badge"
   },
-  "activityPromptCollapsedTitle": "{count, plural, one{Set up access for {count} person} other{Set up access for {count} people}}",
-  "@activityPromptCollapsedTitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "activityPromptCollapsedMeta": "Joined via your invites",
   "activityPromptSingleTitle": "{name} joined via your invite",
   "@activityPromptSingleTitle": {
     "placeholders": {
@@ -2800,15 +2785,6 @@
       }
     }
   },
-  "activityPromptSingleMeta": "Set what {name} can see",
-  "@activityPromptSingleMeta": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "activityPromptSetupAccess": "Set up access",
   "inboxTabRejectedEmpty": "No dismissed requests or posts",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
@@ -5835,14 +5811,6 @@
   "@capabilitySearchEmpty": {
     "description": "Shown in a picker when the search has no matches."
   },
-  "capabilityCueMyLabels": "My tags: {tags}",
-  "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "capabilityGroupLogistics": "Logistics",
   "capabilityGroupCommunication": "Communication",
   "capabilityGroupKnowledge": "Knowledge",
@@ -5906,14 +5874,6 @@
   "capabilityTagTime": "Time",
   "capabilityTagContact": "Contact",
   "capabilityTagOther": "Other",
-  "capabilityCueForwardedFor": "Often forwarded for: {tags}",
-  "@capabilityCueForwardedFor": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "helpOfferRoleLabelField": "Role",
   "@helpOfferRoleLabelField": {
     "description": "Editable short role label on People help-offer card and chat peek sheet"
@@ -5946,22 +5906,6 @@
   "forwardViewInvitations": "View invitations",
   "logoutConfirmTitle": "Log out?",
   "logoutConfirmBody": "You’ll need to sign in again to use Tentura on this device.",
-  "capabilityCueHelpOffered": "Offered help: {tags}",
-  "@capabilityCueHelpOffered": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueAcknowledged": "Helped with: {tags}",
-  "@capabilityCueAcknowledged": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "beaconRoomCreatePoll": "Create poll",
   "beaconRoomSendPollButton": "Send poll",
   "beaconRoomPollSendHint": "Add a question and two options",
@@ -6474,7 +6418,7 @@
   "@updatesInviteAcceptedBodyExistingAccount": {
     "context": "Updates"
   },
-  "inviteSeedPromptQuestion": "What kinds of requests would you feel comfortable sending {name}?",
+  "inviteSeedPromptQuestion": "What can {name} help with?",
   "@inviteSeedPromptQuestion": {
     "placeholders": {
       "name": {
@@ -6484,71 +6428,33 @@
   },
   "inviteAcceptedSetupAddDetails": "Add details",
   "inviteAcceptedSetupRetry": "Try again",
-  "inviteAcceptedSetupTitle": "Set up connection",
+  "inviteAcceptedSetupTitle": "{name} joined Tentura",
+  "@inviteAcceptedSetupTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "inviteAcceptedSetupChangePrivateName": "Change private name",
   "inviteAcceptedSetupPrivateNameLabel": "Private name",
   "inviteAcceptedSetupPrivateNameHelper": "Only you can see this name.",
   "inviteAcceptedSetupSave": "Save",
   "inviteAcceptedSetupSkip": "Skip",
   "inviteAcceptedSetupDiscardTitle": "Discard setup changes?",
-  "inviteAcceptedSetupDiscardBody": "Your capability and private-name edits will be lost. The update will stay unread.",
+  "inviteAcceptedSetupDiscardBody": "Your private-name edit will be lost. The update will stay unread.",
   "inviteAcceptedSetupDiscardConfirm": "Discard changes",
   "inviteAcceptedSetupDiscardKeepEditing": "Keep editing",
-  "inviteAcceptedSetupSelectCapabilityError": "Choose at least one capability.",
-  "inviteAcceptedSetupRenameError": "Couldn't save the private name. Capabilities were not submitted.",
-  "inviteAcceptedSetupCapabilitiesError": "Couldn't save capabilities. Try again.",
-  "inviteAcceptedSetupPartialSuccessError": "The private name was saved, but capabilities were not. Try saving again.",
+  "inviteAcceptedSetupRenameError": "Couldn't save the private name.",
   "inviteAcceptedSetupSkipError": "Couldn't skip setup. Try again.",
-  "promptBatchSkipAll": "Skip all ({count})",
-  "@promptBatchSkipAll": {
-    "description": "Action in the title row of the batch sheet for pending «Set up connection» prompts (#259). Skips setup for every pending prompt in the sheet after a confirm.",
+  "inviteAcceptedSetupReceipt": "Accepted your invitation",
+  "inviteAcceptedSetupHint": "Write a short example. {name} decides whether to publish it.",
+  "@inviteAcceptedSetupHint": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "name": {
+        "type": "String"
       }
     }
-  },
-  "promptBatchSkipAllConfirmTitle": "{count, plural, =1{Skip setup for 1 person?} other{Skip setup for {count} people?}}",
-  "@promptBatchSkipAllConfirmTitle": {
-    "description": "Confirm dialog title before Skip all in the invite prompt batch sheet (#259).",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "promptBatchSkipAllConfirmBody": "You can still set them up later from their profiles.",
-  "@promptBatchSkipAllConfirmBody": {
-    "description": "Confirm dialog body before Skip all in the invite prompt batch sheet (#259)."
-  },
-  "promptBatchSkipAllConfirm": "Skip all",
-  "@promptBatchSkipAllConfirm": {
-    "description": "Confirm button of the Skip all dialog in the invite prompt batch sheet (#259)."
-  },
-  "promptBatchSkipAllDone": "Skipped {count}",
-  "@promptBatchSkipAllDone": {
-    "description": "Shown after Skip all skipped every pending prompt (#259). The count is what was actually skipped.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "promptBatchSkipAllPartial": "Skipped {done} of {total}",
-  "@promptBatchSkipAllPartial": {
-    "description": "Shown in the batch sheet when Skip all skipped only some prompts (#259). Never claims a count it did not achieve; a Retry action follows.",
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "promptBatchSkipAllRetry": "Retry",
-  "@promptBatchSkipAllRetry": {
-    "description": "Retries Skip all for the prompts that were not skipped yet (#259)."
   },
   "updatesFallbackTitleNeedsMe": "Asked of you",
   "updatesFallbackBodyNeedsMe": "Action needed on a request.",
@@ -10762,6 +10668,10 @@
   "@constellationViewModeList": {
     "context": "Field view switch: the list of people on the field (#253)"
   },
+  "constellationSearchBackToResults": "Back to results",
+  "@constellationSearchBackToResults": {
+    "context": "Field preview opened from a search result: returns to the results"
+  },
   "constellationSearchPeople": "Find a person on the field",
   "@constellationSearchPeople": {
     "context": "Field map: tooltip of the search button that finds and centres a person (#253)"
@@ -10819,6 +10729,30 @@
     "description": "When the Field search query failed (timeout or server error) and local name matches are shown instead (#1046)",
     "context": "ConstellationField"
   },
+  "constellationFieldSearchKeywordOnly": "Searching by keyword only",
+  "@constellationFieldSearchKeywordOnly": {"description": "Notice above Field search results while search by meaning is off or fails", "context": "ConstellationField"},
+  "constellationFieldSearchClosestStatements": "Closest statements",
+  "@constellationFieldSearchClosestStatements": {"description": "Header of people whose statements match the query by meaning only", "context": "ConstellationField"},
+  "constellationFieldSearchWeakHint": "Try a different phrase or search by name.",
+  "@constellationFieldSearchWeakHint": {"description": "Under people found by meaning only", "context": "ConstellationField"},
+  "constellationFieldSearchRelated": "Related",
+  "@constellationFieldSearchRelated": {"description": "Label of a Request or Post found by meaning only", "context": "ConstellationField"},
+  "constellationFieldSearchNoResults": "No results for this search",
+  "@constellationFieldSearchNoResults": {"description": "Field search: no hits", "context": "ConstellationField"},
+  "constellationFieldSearchNoResultsAdvice": "Try a different phrase or look for someone by name.",
+  "@constellationFieldSearchNoResultsAdvice": {"description": "Field search: what to do when there are no hits", "context": "ConstellationField"},
+  "constellationFieldSearchNoPeople": "No people in your network yet",
+  "@constellationFieldSearchNoPeople": {"description": "Field search in an empty network", "context": "ConstellationField"},
+  "constellationFieldSearchInvite": "Invite someone",
+  "@constellationFieldSearchInvite": {"description": "Field search in an empty network: opens the invitations", "context": "ConstellationField"},
+  "constellationFieldSearchNoStatements": "No shared statements yet",
+  "@constellationFieldSearchNoStatements": {"description": "Field search: nobody has published a statement this account can see", "context": "ConstellationField"},
+  "constellationFieldSearchNoStatementsExample": "When people write about each other, you can search their words. For example: “Alex helped me fix my bike.”",
+  "@constellationFieldSearchNoStatementsExample": {"description": "Field search without statements: what would be found, with an example", "context": "ConstellationField"},
+  "constellationFieldSearchShowMore": "Show more",
+  "@constellationFieldSearchShowMore": {"description": "Loads the next page of Field search results", "context": "ConstellationField"},
+  "constellationFieldSearchMoreFailed": "Couldn't load more results.",
+  "@constellationFieldSearchMoreFailed": {"description": "Field search: the next page failed; the button below asks for it again", "context": "ConstellationField"},
   "constellationFieldSearchStatusHidden": "Hidden",
   "@constellationFieldSearchStatusHidden": {
     "description": "Status suffix on a hidden Field search hit",
@@ -12566,15 +12500,6 @@
     "context": "BeaconCreateScreen: one-line note above a new child request, e.g. one made from a discussion message, naming the request it will belong to (#735)",
     "placeholders": {
       "title": {
-        "type": "String"
-      }
-    }
-  },
-  "inviteAcceptedSetupAddDetailsFor": "Add what {name} can help with",
-  "@inviteAcceptedSetupAddDetailsFor": {
-    "description": "Activity row action after someone joined via your invite: opens the sheet where you note what they can help with (#721). Name is the new connection.",
-    "placeholders": {
-      "name": {
         "type": "String"
       }
     }

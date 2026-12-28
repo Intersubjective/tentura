@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/graph/ui/util/graph_scene_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -840,7 +841,7 @@ void main() {
       );
       addTearDown(harness.cubit.close);
 
-      harness.cubit.setFilterCapabilitySlugs({'logistics'});
+      harness.cubit.setFilterLocation(LocationFilter.hasLocation);
       expect(harness.cubit.hiddenPinnedBeaconCount, 2);
     });
 

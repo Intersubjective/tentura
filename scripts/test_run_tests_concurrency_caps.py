@@ -69,8 +69,15 @@ class MultiConnectionBudgetDryRunTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
         (self.repo / "scripts").mkdir()
-        for name in ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py"):
+        for name in ("test_tags.py", "affected_tests.py", "ci_select_tests.py"):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        # These tests cover the host budget in isolation; a real ancestor's
+        # cgroup limit must not influence the generated commands.
+        membership = self.repo / "cgroup-membership"
+        membership.touch()
+        (self.repo / "scripts/run_tests.sh").write_text(
+            SCRIPT.read_text().replace("/proc/self/cgroup", str(membership)),
+        )
         tests = {
             MULTI: "@Tags(['pg', 'multi-connection'])\nlibrary;\n\n"
                    "import 'package:test/test.dart';\n\nvoid main() {}\n",

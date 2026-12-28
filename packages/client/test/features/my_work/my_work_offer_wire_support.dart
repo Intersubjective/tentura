@@ -30,6 +30,7 @@ import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/burst_coalescer_test_timing.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -483,13 +484,16 @@ final wireReviewOffer = descendantOf(
   find.widgetWithText(FilledButton, 'Review offer'),
 );
 
+/// Polls the live desk until [ready]. The deadline only stops a hung test: it
+/// is wall-clock time that includes the hint coalescer's window, and a loaded
+/// test host can be many times slower than an idle one.
 Future<void> waitForOfferDesk(
   WidgetTester tester,
   bool Function() ready, {
   required String reason,
 }) async {
   final deadline = Stopwatch()..start();
-  while (deadline.elapsed < const Duration(seconds: 4)) {
+  while (deadline.elapsed < burstCoalescerSettleTimeout * 10) {
     await tester.pump(const Duration(milliseconds: 25));
     if (ready()) return;
     await Future<void>.delayed(const Duration(milliseconds: 10));

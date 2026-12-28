@@ -1051,17 +1051,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
     }
     if (constellationSelectionTap(context, cubit, node)) return;
     cubit.selectMapNode(node);
-    if (cubit.state.isComposing) {
-      return;
-    }
-    if (node case FieldPersonNode(
-      :final person,
-    ) when person.id != cubit.viewerId) {
-      context.read<GraphPersonContextCubit>().selectProfile(
-        person,
-        intentional: true,
-      );
-    }
   }
 
   /// Use the same marker and label positions for the box and graph, even
@@ -1096,7 +1085,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
   /// the panel goes away with it, so it comes back to the map, where Tab and
   /// Escape keep working; focus already on a map node stays there.
   void _closePanelOnEscape(ConstellationCubit cubit) {
-    if (!cubit.state.hasContextPanel) return;
+    if (!cubit.state.hasContextPanel) {
+      cubit.fieldSearch.close();
+      return;
+    }
     cubit.clearInspection();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1441,10 +1433,23 @@ class _ConstellationBodyState extends State<ConstellationBody>
       onCompactDetentExpandedChanged: useDetents
           ? _onCompactSheetDetentExpanded
           : null,
-      child: Listener(
-        onPointerDown: (_) => cubit.cancelPersonFocusTimeout(),
-        child: child,
-      ),
+      child: cubit.fieldSearch.isPreviewing
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const Key('constellation.field_search.back_to_results'),
+                  onPressed: cubit.fieldSearch.back,
+                  icon: const Icon(Icons.undo),
+                  label: Text(
+                    L10n.of(context)!.constellationSearchBackToResults,
+                  ),
+                ),
+                SizedBox(height: context.tt.tightGap),
+                Expanded(child: child),
+              ],
+            )
+          : child,
     );
   }
 
@@ -1807,6 +1812,18 @@ class _ConstellationBodyState extends State<ConstellationBody>
                     previous.selectedPhantomId != current.selectedPhantomId),
             listener: (context, state) {
               final panelVisible = state.hasContextPanel;
+              // The panel offers the same actions however it was opened.
+              if (state.selectedPersonId case final id?) {
+                final person = context
+                    .read<ConstellationCubit>()
+                    .profileForPersonId(id);
+                if (person != null) {
+                  context.read<GraphPersonContextCubit>().selectProfile(
+                    person,
+                    intentional: true,
+                  );
+                }
+              }
               _stopReveal();
               _syncCompactPanelSideEffects(context, panelVisible);
               // A new compact sheet reports its extent after first layout.
@@ -1852,7 +1869,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.tagView != current.tagView ||
               previous.rearrangePreview != current.rearrangePreview ||
               previous.loadedAt != current.loadedAt ||
-              previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
               previous.filterLocation != current.filterLocation ||
               previous.filterTiming != current.filterTiming ||
               previous.filterIncludeUnspecified !=

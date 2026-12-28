@@ -54,7 +54,6 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
     ConstellationPathResolution? paths,
     @Default(<String>{}) Set<String> keptPeerIds,
     @Default(false) bool capped,
-    @Default(<String>{}) Set<String> filterCapabilitySlugs,
     @Default(LocationFilter.any) LocationFilter filterLocation,
     @Default(TimingFilterAny()) TimingFilter filterTiming,
     @Default(ActivityRecencyFilterAny())
@@ -121,7 +120,6 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
   }
 
   ConstellationFilters get filters => (
-    capabilitySlugs: filterCapabilitySlugs,
     location: filterLocation,
     timing: filterTiming,
     activityRecency: filterActivityRecency,

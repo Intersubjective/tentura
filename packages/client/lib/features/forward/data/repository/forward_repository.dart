@@ -16,6 +16,7 @@ import 'package:tentura/domain/entity/help_offer_status.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 
 import '../../domain/entity/forward_delivery_result.dart';
 import '../../domain/entity/forward_reach.dart';
@@ -47,6 +48,7 @@ import '../gql/_g/forward_preapproval_revoke.req.gql.dart';
 import '../gql/_g/forward_mark_read.req.gql.dart';
 import '../gql/_g/forward_update.req.gql.dart';
 import '../gql/_g/forward_candidates_fetch.req.gql.dart';
+import '../gql/_g/forward_suggestions.req.gql.dart';
 import '../gql/_g/forward_edges_fetch.req.gql.dart';
 import '../../domain/entity/placeholder_forward.dart';
 import '../gql/_g/forward_reasons_fetch.req.gql.dart';
@@ -84,7 +86,9 @@ class ForwardRepository {
     this._remoteApiService,
     this._beaconRepository,
     RealtimeSyncPort realtimeSync,
-  ) {
+  ) : relationshipChanges = realtimeSync.entityChanges
+          .where((change) => change.kind == RealtimeEntityKind.relationship)
+          .map((_) {}) {
     _helpOfferInvalidationSub = realtimeSync.entityChanges
         .where((change) => change.kind == RealtimeEntityKind.helpOffer)
         .listen(
@@ -96,6 +100,9 @@ class ForwardRepository {
         .where((change) => change.kind == RealtimeEntityKind.forward)
         .listen((change) => notifyForwardChanged(change.aggregateId));
   }
+
+  /// Emits when who the viewer can see, or what about them, may have changed.
+  final Stream<void> relationshipChanges;
 
   final RemoteRequestClient _remoteApiService;
   final BeaconRepository _beaconRepository;
@@ -267,6 +274,39 @@ class ForwardRepository {
 
   /// Reach payload from the latest [fetchForwardCandidates] call on this repo.
   ForwardReach? forwardReachFor(String userId) => _forwardReachByUserId[userId];
+
+  /// Who can help with the Request, best first, and the words that say so (V2
+  /// `forwardSuggestions`). An empty [query] ranks by the Request's own text.
+  Future<List<ConstellationFieldSearchPersonHit>> fetchSuggestions({
+    required String beaconId,
+    required String context,
+    required String query,
+  }) => _remoteApiService
+      .request(
+        GForwardSuggestionsReq(
+          (r) => r.vars
+            ..beaconId = beaconId
+            ..context = context
+            ..query = query.isEmpty ? null : query,
+        ),
+      )
+      .firstLinkResponse(label: _label)
+      .then(
+        (r) => [
+          for (final person
+              in r.dataOrThrow(label: _label).forwardSuggestions.people)
+            ConstellationFieldSearchPersonHit(
+              id: person.id,
+              quote: switch (person.quote) {
+                null => null,
+                final quote => ConstellationFieldSearchQuote(
+                  authorId: quote.authorId,
+                  text: quote.text,
+                ),
+              },
+            ),
+        ],
+      );
 
   /// Users mutually visible to the viewer (V2 `forwardCandidates`).
   Future<Iterable<Profile>> fetchForwardCandidates({String context = ''}) =>

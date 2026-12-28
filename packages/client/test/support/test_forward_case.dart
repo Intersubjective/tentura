@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
+import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -16,6 +17,8 @@ import 'test_realtime_sync.dart';
 ForwardCase buildTestForwardCase(
   ForwardRepository repository, {
   String accountId = '',
+  ProfileRepositoryPort? profiles,
+  PostBudPort? postBudPort,
 }) {
   final store = ContactNameStore();
   final realtime = buildTestRealtimeSync();
@@ -37,9 +40,10 @@ ForwardCase buildTestForwardCase(
     repository,
     authLocal,
     _UnusedFactCards(),
-    _UnusedProfiles(),
+    profiles ?? _UnusedProfiles(),
     contacts,
     noopBlockCase(),
+    postBudPort: postBudPort,
   );
 }
 

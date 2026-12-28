@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_filter_bar.dart';
 
@@ -17,27 +18,30 @@ ConstellationRequestRef _request({
   String? addressLabel,
   bool hasCoordinates = false,
 }) {
-  return (
-    id: id,
-    needs: needs,
-    primaryNeedSlug: primaryNeedSlug,
-    startAt: startAt,
-    endAt: endAt,
-    lastActivityAt: lastActivityAt,
-    addressLabel: addressLabel,
-    hasCoordinates: hasCoordinates,
+  return constellationRequestRef(
+    ConstellationRequest(
+      id: id,
+      authorId: 'author',
+      title: id,
+      status: 0,
+      needs: [...needs],
+      primaryNeedSlug: primaryNeedSlug,
+      startAt: startAt,
+      endAt: endAt,
+      lastActivityAt: lastActivityAt,
+      addressLabel: addressLabel,
+      hasCoordinates: hasCoordinates,
+    ),
   );
 }
 
 ConstellationFilters _filters({
-  Set<String> capabilitySlugs = const {},
   LocationFilter location = LocationFilter.any,
   TimingFilter timing = timingFilterAny,
   ActivityRecencyFilter activityRecency = activityRecencyFilterAny,
   bool includeUnspecified = true,
 }) {
   return (
-    capabilitySlugs: capabilitySlugs,
     location: location,
     timing: timing,
     activityRecency: activityRecency,
@@ -51,7 +55,7 @@ void main() {
       tester,
     ) async {
       await withListSurface(tester, (cubit) async {
-        cubit.setFilterCapabilitySlugs({'ride'});
+        cubit.setFilterTiming(timingFilterWithinDays(7));
         cubit.setFilterIncludeUnspecified(false);
         await tester.pumpAndSettle();
         final notices = tester
@@ -158,65 +162,103 @@ void main() {
       expect(filtered, originalIds);
     });
 
-    group('capability', () {
-      test('unspecified capability follows includeUnspecified in identified group', () {
-        final unspecified = _request(id: 'unspecified');
-        final requests = [unspecified];
+    group('needs', () {
+      final now = DateTime.utc(2026, 6, 1);
+      final soon = now.add(const Duration(days: 2));
+      final idle = now.subtract(const Duration(days: 60));
 
-        final retained = filterRequestIds(
-          requests: requests,
-          filters: _filters(capabilitySlugs: {'drill'}),
-          asOfUtc: DateTime.utc(2026, 6, 1),
-        );
-        expect(retained, {'unspecified'});
-
-        final excluded = filterRequestIds(
-          requests: requests,
-          filters: _filters(
-            capabilitySlugs: {'drill'},
+      for (final (name, filters, expected) in [
+        ('no filter', _filters(), {'plain', 'place', 'soon', 'idle'}),
+        (
+          'only dated Requests',
+          _filters(
+            timing: timingFilterWithinDays(7),
             includeUnspecified: false,
           ),
-          asOfUtc: DateTime.utc(2026, 6, 1),
-        );
-        expect(excluded, isEmpty);
-      });
-
-      test('needs match without primaryNeedSlug', () {
-        final request = _request(id: 'r1', needs: {'drill'});
-        final filtered = filterRequestIds(
-          requests: [request],
-          filters: _filters(capabilitySlugs: {'drill'}),
-          asOfUtc: DateTime.utc(2026, 6, 1),
-        );
-        expect(filtered, {'r1'});
-      });
-
-      test('primaryNeedSlug contributes to capability union', () {
-        final request = _request(id: 'r1', primaryNeedSlug: 'drill');
-        final filtered = filterRequestIds(
-          requests: [request],
-          filters: _filters(capabilitySlugs: {'drill'}),
-          asOfUtc: DateTime.utc(2026, 6, 1),
-        );
-        expect(filtered, {'r1'});
-      });
+          {'soon'},
+        ),
+        (
+          'undated Requests left out without a date filter',
+          _filters(includeUnspecified: false),
+          {'plain', 'place', 'soon', 'idle'},
+        ),
+        (
+          'a location',
+          _filters(location: LocationFilter.hasLocation),
+          {'place'},
+        ),
+        (
+          'no date',
+          _filters(timing: timingFilterUndated),
+          {
+            'plain',
+            'place',
+            'idle',
+          },
+        ),
+        (
+          'recent activity',
+          _filters(activityRecency: activityRecencyFilterWithinDays(30)),
+          {'plain', 'place', 'soon'},
+        ),
+      ]) {
+        test('never change what $name shows', () {
+          for (final (needs, primary) in [
+            (const <String>{}, null),
+            (const {'drill'}, null),
+            (const <String>{}, 'drill'),
+            (const {'ride', 'drill'}, 'ride'),
+          ]) {
+            ConstellationRequestRef request(
+              String id, {
+              String? address,
+              DateTime? endAt,
+              DateTime? activity,
+            }) => _request(
+              id: id,
+              needs: needs,
+              primaryNeedSlug: primary,
+              addressLabel: address,
+              endAt: endAt,
+              lastActivityAt: activity ?? now,
+            );
+            expect(
+              filterRequestIds(
+                requests: [
+                  request('plain'),
+                  request('place', address: 'Main St'),
+                  request('soon', endAt: soon),
+                  request('idle', activity: idle),
+                ],
+                filters: filters,
+                asOfUtc: now,
+              ),
+              expected,
+              reason: '$needs, first $primary',
+            );
+          }
+        });
+      }
     });
 
     group('location', () {
-      test('unspecified selects requests with neither address nor coordinates', () {
-        final noLocation = _request(id: 'none');
-        final withLabel = _request(id: 'label', addressLabel: 'Main St');
-        final withCoords = _request(id: 'coords', hasCoordinates: true);
-        final blankLabel = _request(id: 'blank', addressLabel: '   ');
+      test(
+        'unspecified selects requests with neither address nor coordinates',
+        () {
+          final noLocation = _request(id: 'none');
+          final withLabel = _request(id: 'label', addressLabel: 'Main St');
+          final withCoords = _request(id: 'coords', hasCoordinates: true);
+          final blankLabel = _request(id: 'blank', addressLabel: '   ');
 
-        final filtered = filterRequestIds(
-          requests: [noLocation, withLabel, withCoords, blankLabel],
-          filters: _filters(location: LocationFilter.unspecified),
-          asOfUtc: DateTime.utc(2026, 6, 1),
-        );
+          final filtered = filterRequestIds(
+            requests: [noLocation, withLabel, withCoords, blankLabel],
+            filters: _filters(location: LocationFilter.unspecified),
+            asOfUtc: DateTime.utc(2026, 6, 1),
+          );
 
-        expect(filtered, {'none', 'blank'});
-      });
+          expect(filtered, {'none', 'blank'});
+        },
+      );
 
       test('no request is classified remote', () {
         final remoteLike = _request(id: 'remote', addressLabel: 'Remote');
@@ -438,16 +480,19 @@ void main() {
         );
       });
 
-      test('compareConstellationBeaconRecency uses id order when both null', () {
-        expect(
-          compareConstellationBeaconRecency(
-            aId: 'req-a',
-            bId: 'post-a',
-            lastActivityAtById: const {},
-          ),
-          greaterThan(0),
-        );
-      });
+      test(
+        'compareConstellationBeaconRecency uses id order when both null',
+        () {
+          expect(
+            compareConstellationBeaconRecency(
+              aId: 'req-a',
+              bId: 'post-a',
+              lastActivityAtById: const {},
+            ),
+            greaterThan(0),
+          );
+        },
+      );
     });
   });
 }

@@ -218,9 +218,24 @@ VALUES (@root, @post, @author, @body)
         expect(ids(data['requests']), [card]);
         expect(ids(data['posts']), [post]);
         final shape = fixture['responseShape']! as Json;
-        expect(shape.keys, unorderedEquals(['people', 'requests', 'posts']));
+        const groups = ['people', 'requests', 'posts'];
+        expect(
+          shape.keys,
+          unorderedEquals([
+            ...groups,
+            'availability',
+            'emptyReason',
+            'nextCursor',
+          ]),
+        );
         expect(data.keys, unorderedEquals(shape.keys));
-        for (final group in data.keys) {
+        expect(
+          data['availability'],
+          isIn(['disabled', 'unavailable', 'degraded', 'ready']),
+        );
+        expect(data['emptyReason'], isNull, reason: 'There are hits');
+        expect(data['nextCursor'], isNull, reason: 'One page holds them all');
+        for (final group in groups) {
           final fields = shape[group]! as List<Object?>;
           expect(fields, contains('id'));
           for (final row in jsonRows(data[group])) {

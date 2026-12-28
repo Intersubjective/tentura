@@ -163,27 +163,20 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
     final result = await InviteAcceptedSetupSheet.show(
       context: context,
       subjectId: subjectId,
-      profile: profile,
+      profile: profileWithContactOverlay(profile),
       prompt: prompt,
       setupCase: _setupCase,
     );
     if (!mounted) return;
     setState(() => _openingSetup = false);
     if (result == null) {
-      // A rename may already have persisted before capability submission
-      // failed. Reconcile that projection without settling the prompt.
+      // A rename may have persisted before the sheet was closed. Reconcile
+      // that projection without settling the prompt.
       unawaited(_loadProfile(subjectId));
       return;
     }
     setState(() => _inviteeProfile = result.profile);
-    widget.onPromptSettled?.call(
-      subjectId,
-      prompt.copyWith(
-        state: result.action == InviteAcceptedSetupAction.saved
-            ? PromptStateValue.answered
-            : PromptStateValue.skipped,
-      ),
-    );
+    widget.onPromptSettled?.call(subjectId, result.prompt);
     await _markSeenForModalOutcome();
   }
 
@@ -206,14 +199,13 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
         },
       );
 
-  /// Says what the setup is for and whom (#721): «Add what Carol can help
-  /// with»; the bare «Add details» only when no name is known. A raw server
-  /// title «Name · @handle» gives just the name.
+  /// Asks about the person by name (#721); the bare «Add details» only when
+  /// no name is known. A raw server title «Name · @handle» gives just the name.
   static String _setupLabel(L10n l10n, String title) {
     final name = title.split(' · ').first.trim();
     return name.isEmpty || name == l10n.updatesFallbackTitleInviteAccepted
         ? l10n.inviteAcceptedSetupAddDetails
-        : l10n.inviteAcceptedSetupAddDetailsFor(name);
+        : l10n.inviteSeedPromptQuestion(name);
   }
 
   @override
@@ -232,7 +224,7 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
           identifier: TestIds.inviteAcceptedSetupOpen,
           child: FilledButton.tonal(
             onPressed: _openingSetup ? null : _openSetup,
-            child: Text(l10n.activityPromptSetupAccess),
+            child: Text(_setupLabel(l10n, copy.title)),
           ),
         ),
       );
@@ -241,6 +233,7 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
         label: _setupLabel(l10n, copy.title),
         semanticsIdentifier: TestIds.inviteAcceptedSetupOpen,
         flushStart: true,
+        inActionRow: true,
         onPressed: _openingSetup ? null : _openSetup,
       );
     } else if (phase == _PromptLoadPhase.error) {
@@ -286,11 +279,7 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
           ),
           final title => l10n.attentionCardInviteAccepted(title),
         },
-        whyLine:
-            isPinnedPrompt &&
-                copy.title != l10n.updatesFallbackTitleInviteAccepted
-            ? l10n.activityPromptSingleMeta(copy.title)
-            : copy.body,
+        whyLine: copy.body,
         createdAt: receipt.createdAt,
         showUnseenDot: !receipt.isSeen,
         onBodyTap: widget.onTap,

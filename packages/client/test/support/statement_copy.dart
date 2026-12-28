@@ -70,6 +70,11 @@ class StatementCopy {
     return labels;
   }
 
+  /// The messages that read [english] in English, apart from placeholders.
+  Set<String> translationsOf(String english) => _where(
+    (_, message) => copyOf(message.replaceAll(_placeholder, ' ')) == english,
+  );
+
   Set<String> get retry =>
       _where((_, english) => english == 'Retry' || english == 'Try again');
 

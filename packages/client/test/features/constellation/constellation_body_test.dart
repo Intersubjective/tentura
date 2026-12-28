@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
@@ -582,7 +583,7 @@ void main() {
         // Filter the request out so its node widget is destroyed, then restore.
         cubit
           ..setFilterIncludeUnspecified(false)
-          ..setFilterCapabilitySlugs({'tools'});
+          ..setFilterLocation(LocationFilter.hasLocation);
         await tester.pump();
         expect(
           find.byKey(TestIds.key(TestIds.graphNode('req-in-2'))),
@@ -1053,6 +1054,8 @@ void main() {
       await tester.pump();
       cubit.selectPerson(null);
       await tester.pump();
+      // Selecting from anywhere loads the panel; count the tap alone.
+      contextCubit.selectProfileCalls = 0;
 
       final amNode = find.bySemanticsIdentifier('constellation.mapNode:fp:am');
       expect(amNode, findsOneWidget);

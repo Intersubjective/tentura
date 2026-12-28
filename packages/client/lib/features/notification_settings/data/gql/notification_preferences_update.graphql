@@ -7,6 +7,7 @@ mutation NotificationPreferencesUpdate(
   $clearQuietHours: Boolean
   $tzOffsetMinutes: Int
   $emailDigest: String
+  $statementReviewDigest: Boolean
   $snoozeUntil: String
   $clearSnooze: Boolean
   $lockScreenSafe: Boolean
@@ -21,6 +22,7 @@ mutation NotificationPreferencesUpdate(
     clearQuietHours: $clearQuietHours
     tzOffsetMinutes: $tzOffsetMinutes
     emailDigest: $emailDigest
+    statementReviewDigest: $statementReviewDigest
     snoozeUntil: $snoozeUntil
     clearSnooze: $clearSnooze
     lockScreenSafe: $lockScreenSafe
@@ -34,6 +36,7 @@ mutation NotificationPreferencesUpdate(
     quietHoursEnd
     tzOffsetMinutes
     emailDigest
+    statementReviewDigest
     snoozeUntil
     lockScreenSafe
     locale

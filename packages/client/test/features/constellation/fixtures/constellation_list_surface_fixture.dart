@@ -5,8 +5,10 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../../support/constellation_field_wire_fixture.dart';
 import '../../../support/constellation_store_fixture.dart';
@@ -38,6 +40,13 @@ Finder _related(Finder keyed, Finder component) {
 Finder listPersonCard(String id) =>
     _related(listPerson(id), find.byType(TenturaTechCard));
 
+/// The line under a Request's title on its List card.
+String listRequestMeta(ConstellationCubit cubit, String id, L10n l10n) =>
+    constellationRequestCardText(
+      l10n,
+      cubit.state.field!.requests.firstWhere((request) => request.id == id),
+    ).meta!;
+
 Finder noticeForKey(String key) {
   final keyed = find.byKey(Key(key));
   expect(keyed, findsOneWidget);
@@ -58,6 +67,7 @@ Map<String, dynamic> _request(
   'status': status,
   'needs': ['physical_help'],
   'primaryNeedSlug': 'physical_help',
+  'endAt': now.add(const Duration(days: 30)).toIso8601String(),
   'lastActivityAt': now.toIso8601String(),
   'hasCoordinates': false,
   'isMine': false,

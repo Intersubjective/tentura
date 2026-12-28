@@ -230,10 +230,6 @@ Future<void> _checkFilterDimensions(
     find.byKey(TestIds.key(TestIds.constellationFilterParticipatedOnly)),
   );
   expect(field.state.membershipFilters.participatedOnly, isTrue);
-  await _tap(tester, control('capability.tools'));
-  expect(field.state.filterCapabilitySlugs, {'tools'});
-  await _tap(tester, control('capability.any'));
-  expect(field.state.filterCapabilitySlugs, isEmpty);
   await _tap(tester, control('location.hasLocation'));
   expect(field.state.filterLocation, LocationFilter.hasLocation);
   await _tap(tester, control('timing.undated'));

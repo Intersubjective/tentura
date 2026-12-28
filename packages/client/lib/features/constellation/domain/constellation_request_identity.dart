@@ -3,15 +3,14 @@ import 'package:tentura/domain/entity/profile.dart';
 
 import 'entity/constellation_field.dart';
 
-/// Supplies the inputs that [Beacon.resolveIdentity] uses in the Request header.
+/// The Request's cover for its marker on the Field; without one the marker is
+/// neutral, whatever the Request needs.
 Beacon constellationRequestAsIdentityBeacon(ConstellationRequest request) {
   final coverImage = request.coverImage;
   return Beacon.empty.copyWith(
     id: request.id,
     title: request.title,
     author: Profile(id: request.authorId),
-    needs: request.needs.toSet(),
-    primaryNeedSlug: request.primaryNeedSlug,
     coverSource: request.coverSource,
     coverThumb: request.coverThumb,
     coverImageId: coverImage?.key,

@@ -1,5 +1,6 @@
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
 import '../../domain/entity/candidate_involvement.dart';
@@ -79,6 +80,10 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     @Default('') String note,
     @Default([]) List<ForwardCandidate> candidates,
     @Default([]) List<ForwardCandidate> lineageSuggestions,
+
+    /// Server order and visible evidence for the current search only. Never
+    /// used as the source of eligibility, selection or delivery data.
+    @Default([]) List<ConstellationFieldSearchPersonHit> suggestions,
     @Default({}) Set<String> selectedIds,
 
     /// Tag id → every member of a tag the list is narrowed by. Local to the
@@ -237,6 +242,23 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     return list;
   }
 
+  /// «Can help»: the server's people in its order, then those known only from
+  /// earlier Requests. The server's people must be listed anyway.
+  List<ForwardCandidate> get suggestedRecipients {
+    final byId = {
+      for (final c in candidates)
+        if (_isListed(c)) c.id: c,
+      for (final c in lineageSuggestions) c.id: c,
+    };
+    return [
+      for (final hit in suggestions) ?byId.remove(hit.id),
+      for (final c in lineageSuggestions) ?byId.remove(c.id),
+    ];
+  }
+
+  bool _isListed(ForwardCandidate c) =>
+      c.isUnseen || _inInvolvedScope(c) || viewerCanSeeCandidate(c);
+
   /// The listed people, MR-sorted except Post bud invites, which keep the
   /// server's member order. Suggested people have a section of their own.
   ///
@@ -245,13 +267,11 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   List<ForwardCandidate> get visibleRecipients {
     if (showsChain) return chainRecipients;
     final suggested = profile.setsAsideLineage
-        ? {for (final c in lineageSuggestions) c.id}
+        ? {for (final c in suggestedRecipients) c.id}
         : const <String>{};
     final list = [
       for (final c in candidates)
-        if (!suggested.contains(c.id) &&
-            (c.isUnseen || _inInvolvedScope(c) || viewerCanSeeCandidate(c)))
-          c,
+        if (!suggested.contains(c.id) && _isListed(c)) c,
     ];
     if (profile != ForwardTargetProfile.postBudInvite) {
       _sortByMr(list);
@@ -272,21 +292,13 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     return list;
   }
 
-  /// Up to three eligible people outside [memberIds], those matching the
-  /// Request's capability labels first, then by score.
+  /// Up to three eligible people outside [memberIds], by score.
   List<ForwardCandidate> outsideTagSuggestions(Iterable<String> memberIds) {
     final members = memberIds.toSet();
-    final needs = beacon?.needs ?? const <String>{};
-    int matches(ForwardCandidate c) =>
-        c.topCapabilities.where(needs.contains).length;
-    final list =
-        candidates
-            .where((c) => !members.contains(c.id) && c.canForwardTo)
-            .toList()
-          ..sort((a, b) {
-            final byMatch = matches(b).compareTo(matches(a));
-            return byMatch != 0 ? byMatch : _compareByMr(a, b);
-          });
+    final list = candidates
+        .where((c) => !members.contains(c.id) && c.canForwardTo)
+        .toList();
+    _sortByMr(list);
     return list.take(3).toList();
   }
 }

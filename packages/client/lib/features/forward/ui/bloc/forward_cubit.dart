@@ -7,6 +7,7 @@ import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/ui/bloc/reload_when_online.dart';
@@ -136,6 +137,8 @@ class ForwardCubit extends Cubit<ForwardState> {
   StreamSubscription<void>? _blockChangesSub;
 
   StreamSubscription<void>? _peopleTagsSub;
+
+  StreamSubscription<void>? _relationshipChangesSub;
 
   PeopleTagsCase? get _peopleTags =>
       GetIt.I.isRegistered<PeopleTagsCase>() ? GetIt.I<PeopleTagsCase>() : null;
@@ -352,6 +355,7 @@ class ForwardCubit extends Cubit<ForwardState> {
           status: const StateIsSuccess(),
         ),
       );
+      if (isInitialLoad) unawaited(_loadSuggestions());
       unawaited(_loadSenders(forwardCase, isCurrentLoad));
       final placeholders = _loadPlaceholders(forwardCase, isCurrentLoad);
       if (initialTagIds.isNotEmpty && !_appliedInitialTags) {
@@ -377,6 +381,74 @@ class ForwardCubit extends Cubit<ForwardState> {
         _emitSnackError(e);
       }
     }
+  }
+
+  static const _suggestionsDebounce = Duration(milliseconds: 300);
+
+  /// What the search field of the open picker says; null before there is one.
+  String? _searchQuery;
+  Timer? _suggestionsTimer;
+  int _suggestionsGeneration = 0;
+
+  /// A picker opened with an empty field: suggests for the Request's text as
+  /// it is now.
+  void startSearch() {
+    _setSearchQuery('');
+    unawaited(_loadSuggestions());
+  }
+
+  /// Suggests for [text] once typing pauses, or for the Request's own text
+  /// when it is blank.
+  void search(String text) {
+    final query = text.trim();
+    if (query == _searchQuery) return;
+    _setSearchQuery(query);
+    _suggestionsTimer = Timer(_suggestionsDebounce, _loadSuggestions);
+  }
+
+  /// People found for another text are no longer an answer.
+  void _setSearchQuery(String query) {
+    _searchQuery = query;
+    _suggestionsTimer?.cancel();
+    _suggestionsGeneration++;
+    if (state.suggestions.isNotEmpty) emit(state.copyWith(suggestions: []));
+  }
+
+  /// One request for a burst of changes; a steady stream cannot postpone it.
+  void _refreshSuggestions() {
+    if (_suggestionsTimer?.isActive ?? false) return;
+    _suggestionsTimer = Timer(_suggestionsDebounce, _loadSuggestions);
+  }
+
+  /// Ranks «Can help». The people are already on screen and stay usable
+  /// without it; a failure also drops the evidence it could not confirm.
+  Future<void> _loadSuggestions() async {
+    final forwardCase = _forwardCase;
+    final query = _searchQuery;
+    if (forwardCase == null ||
+        query == null ||
+        isClosed ||
+        state.beaconId.isEmpty ||
+        !state.candidatesLoad.isLoaded ||
+        state.profile != ForwardTargetProfile.request) {
+      return;
+    }
+    final generation = ++_suggestionsGeneration;
+    var people = const <ConstellationFieldSearchPersonHit>[];
+    try {
+      _relationshipChangesSub ??= forwardCase.relationshipChanges.listen(
+        (_) => _refreshSuggestions(),
+      );
+      people = await forwardCase.fetchSuggestions(
+        beaconId: state.beaconId,
+        context: state.context,
+        query: query,
+      );
+    } catch (_) {
+      // Nobody is suggested.
+    }
+    if (isClosed || generation != _suggestionsGeneration) return;
+    emit(state.copyWith(suggestions: people));
   }
 
   /// Recipient id → who forwarded to them, from the last loaded graph.
@@ -743,11 +815,13 @@ class ForwardCubit extends Cubit<ForwardState> {
     // subscription a second time has been observed to hang rather than
     // resolve (unlike a plain StreamSubscription).
     if (isClosed) return;
+    _suggestionsTimer?.cancel();
     await _reloadWhenOnline.close();
     await _forwardChangesSub?.cancel();
     await _contactChangesSub?.cancel();
     await _blockChangesSub?.cancel();
     await _peopleTagsSub?.cancel();
+    await _relationshipChangesSub?.cancel();
     return super.close();
   }
 

@@ -7,7 +7,6 @@ import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/forward_helped_receipt_copy.dart';
@@ -21,7 +20,6 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../bloc/updates_feed_cubit.dart';
 import 'invite_accepted_receipt_card.dart';
 import 'trust_change_receipt_card.dart';
-import 'prompt_batch_sheet.dart';
 import 'updates_day_groups.dart';
 import 'updates_feed_day_header.dart';
 import 'updates_feed_app_bar.dart';
@@ -243,7 +241,6 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
         Expanded(
           child: BlocBuilder<UpdatesFeedCubit, UpdatesFeedState>(
             builder: (context, state) {
-              final tt = context.tt;
               final now = DateTime.now();
               final placement = computeInvitePromptPinPlacement(
                 items: state.items,
@@ -303,26 +300,6 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                             child: _receiptRow(context, receipt),
                           );
                         },
-                      ),
-                    if (placement.collapsedCount >= 3)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: tt.listRowPadding.left,
-                            end: tt.listRowPadding.right,
-                          ),
-                          child: UpdatesCollapsedInvitePromptRow(
-                            receipts: placement.collapsedReceipts,
-                            actors: state.actors,
-                            onOpenBatch: () => unawaited(
-                              PromptBatchSheet.show(
-                                context: context,
-                                cubit: cubit,
-                                receipts: placement.collapsedReceipts,
-                              ),
-                            ),
-                          ),
-                        ),
                       ),
                     SliverList.builder(
                       itemCount: cells.length,
@@ -498,7 +475,6 @@ bool _updatesFeedHasScrollBody({
 }) {
   if (state.hasRefreshError) return true;
   if (placement.pinnedReceipts.isNotEmpty) return true;
-  if (placement.collapsedCount >= 3) return true;
   return !state.isEmpty;
 }
 
@@ -583,59 +559,14 @@ class UpdatesLoadMoreIndicator extends StatelessWidget {
   );
 }
 
-/// One row standing for a batch of collapsed invite prompts (shared by the
-/// updates feed and the inbox activity stream).
-class UpdatesCollapsedInvitePromptRow extends StatelessWidget {
-  const UpdatesCollapsedInvitePromptRow({
-    required this.receipts,
-    required this.actors,
-    required this.onOpenBatch,
-    super.key,
-  });
-
-  final List<AttentionReceipt> receipts;
-  final Map<String, Profile> actors;
-  final VoidCallback onOpenBatch;
-
-  int get count => receipts.length;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final l10n = L10n.of(context)!;
-    final title = l10n.activityPromptCollapsedTitle(count);
-    final meta = l10n.activityPromptCollapsedMeta;
-    final profiles = [
-      for (final receipt in receipts)
-        if (inviteAcceptedPromptSubjectId(receipt) case final id?)
-          actors[id] ?? Profile(id: id),
-    ];
-
-    return Padding(
-      padding: EdgeInsetsDirectional.only(
-        top: tt.tightGap,
-        bottom: tt.cardGap,
-      ),
-      child: TenturaAttentionSummaryRow(
-        label: title,
-        meta: meta,
-        leading: TenturaAvatarStack(profiles: profiles),
-        maxLines: 2,
-        semanticsLabel: '$title, $meta',
-        inkWellKey: TestIds.key(TestIds.activityPromptCollapsed),
-        onTap: onOpenBatch,
-      ),
-    );
-  }
-}
-
 /// Fresh pending invite prompts are younger than 7 local calendar days.
 bool isFreshInvitePromptReceipt({
   required DateTime createdAt,
   required DateTime now,
 }) => now.difference(createdAt.toLocal()).inDays < 7;
 
-/// Pin placement for architecture §5.5 / §5.5.1 (exclusive pin vs collapsed modes).
+/// Pin placement for architecture §5.5: every fresh pending prompt has its own
+/// pinned card.
 InvitePromptPinPlacement computeInvitePromptPinPlacement({
   required List<AttentionReceipt> items,
   required UpdatesFeedState state,
@@ -651,18 +582,8 @@ InvitePromptPinPlacement computeInvitePromptPinPlacement({
   }
   candidates.sort(_invitePromptPinSort);
 
-  if (candidates.length >= 3) {
-    return InvitePromptPinPlacement(
-      pinnedReceipts: const [],
-      collapsedReceipts: List<AttentionReceipt>.from(candidates),
-      collapsedCount: candidates.length,
-      liftedReceiptIds: {for (final r in candidates) r.id},
-    );
-  }
   return InvitePromptPinPlacement(
-    pinnedReceipts: List<AttentionReceipt>.from(candidates),
-    collapsedReceipts: const [],
-    collapsedCount: 0,
+    pinnedReceipts: candidates,
     liftedReceiptIds: {for (final r in candidates) r.id},
   );
 }
@@ -676,14 +597,10 @@ int _invitePromptPinSort(AttentionReceipt a, AttentionReceipt b) {
 class InvitePromptPinPlacement {
   const InvitePromptPinPlacement({
     required this.pinnedReceipts,
-    required this.collapsedReceipts,
-    required this.collapsedCount,
     required this.liftedReceiptIds,
   });
 
   final List<AttentionReceipt> pinnedReceipts;
-  final List<AttentionReceipt> collapsedReceipts;
-  final int collapsedCount;
   final Set<String> liftedReceiptIds;
 }
 

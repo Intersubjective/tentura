@@ -1,3 +1,5 @@
+import 'entity/constellation_field.dart';
+
 enum LocationFilter {
   any,
   hasLocation,
@@ -49,8 +51,6 @@ ActivityRecencyFilterWithinDays activityRecencyFilterWithinDays(int days) =>
 
 typedef ConstellationRequestRef = ({
   String id,
-  Set<String> needs,
-  String? primaryNeedSlug,
   DateTime? startAt,
   DateTime? endAt,
   DateTime? lastActivityAt,
@@ -58,8 +58,18 @@ typedef ConstellationRequestRef = ({
   bool hasCoordinates,
 });
 
+/// What the filters look at in [request]; what it needs never hides it.
+ConstellationRequestRef constellationRequestRef(ConstellationRequest request) =>
+    (
+      id: request.id,
+      startAt: request.startAt,
+      endAt: request.endAt,
+      lastActivityAt: request.lastActivityAt,
+      addressLabel: request.addressLabel,
+      hasCoordinates: request.hasCoordinates,
+    );
+
 typedef ConstellationFilters = ({
-  Set<String> capabilitySlugs,
   LocationFilter location,
   TimingFilter timing,
   ActivityRecencyFilter activityRecency,
@@ -99,8 +109,7 @@ bool _matchesFiltersExceptActivityRecency(
   ConstellationFilters filters,
   DateTime asOfUtc,
 ) {
-  return _matchesCapability(request, filters) &&
-      _matchesLocation(request, filters) &&
+  return _matchesLocation(request, filters) &&
       _matchesTiming(request, filters, asOfUtc);
 }
 
@@ -111,8 +120,11 @@ bool _matchesActivityRecency(
 ) {
   return switch (filters.activityRecency) {
     ActivityRecencyFilterAny() => true,
-    ActivityRecencyFilterWithinDays(:final days) =>
-      _activityWithinDays(request.lastActivityAt, asOfUtc, days),
+    ActivityRecencyFilterWithinDays(:final days) => _activityWithinDays(
+      request.lastActivityAt,
+      asOfUtc,
+      days,
+    ),
   };
 }
 
@@ -159,33 +171,6 @@ void sortConstellationBeaconIdsByRecency(
       lastActivityAtById: lastActivityAtById,
     ),
   );
-}
-
-Set<String> _capabilitySlugs(ConstellationRequestRef request) {
-  final slugs = <String>{...request.needs};
-  final primary = request.primaryNeedSlug?.trim();
-  if (primary != null && primary.isNotEmpty) {
-    slugs.add(primary);
-  }
-  return slugs;
-}
-
-bool _capabilityUnspecified(ConstellationRequestRef request) =>
-    _capabilitySlugs(request).isEmpty;
-
-bool _matchesCapability(
-  ConstellationRequestRef request,
-  ConstellationFilters filters,
-) {
-  if (filters.capabilitySlugs.isEmpty) {
-    return true;
-  }
-  if (_capabilityUnspecified(request)) {
-    return filters.includeUnspecified;
-  }
-  return _capabilitySlugs(
-    request,
-  ).intersection(filters.capabilitySlugs).isNotEmpty;
 }
 
 bool _hasLocation(ConstellationRequestRef request) {

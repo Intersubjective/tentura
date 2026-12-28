@@ -20,6 +20,7 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_drag_cluster.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
@@ -49,6 +50,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import '../../../integration_test/support/add_person_sheet_controls.dart';
+import '../../../integration_test/support/constellation_search_test_helpers.dart';
 import '../../support/add_person_ownership.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
@@ -767,6 +769,7 @@ void main() {
           );
 
           await _tap(tester, _inPrivatePanel(find.byTooltip('Закрыть')));
+          await leaveFieldSearch(tester);
           await _saveAtCanvasPoint(tester, field, name: 'Ирина', xUnits: 39.5);
           _expectSavedPin(field, 'Ирина', xUnits: 39.5);
           await _saveAtCanvasPoint(tester, field, name: 'Борис', xUnits: 40);
@@ -885,6 +888,7 @@ void main() {
                   .map((node) => node.label),
               [entry.value.value],
             );
+            await leaveFieldSearch(tester);
           }
 
           final positionsAfterLink = {
@@ -2421,19 +2425,23 @@ class _FieldHarness {
       wrapBody: (body) {
         final page = BlocProvider<ConstellationComposerCubit>.value(
           value: composer,
-          child: Scaffold(
-            body: Column(
-              children: [
-                ConstellationAppBarRow(
-                  legendExpanded: false,
-                  onToggleLegend: () {},
-                ),
-                Expanded(
-                  // The normal body keeps its Map laid out behind the List.
-                  // Mount the production List alone to exercise an absent viewport.
-                  child: listWithoutMap ? const ConstellationTextView() : body,
-                ),
-              ],
+          child: ConstellationFieldSearchLayout(
+            child: Scaffold(
+              body: Column(
+                children: [
+                  ConstellationAppBarRow(
+                    legendExpanded: false,
+                    onToggleLegend: () {},
+                  ),
+                  Expanded(
+                    // The normal body keeps its Map laid out behind the List.
+                    // Mount the production List alone to exercise an absent viewport.
+                    child: listWithoutMap
+                        ? const ConstellationTextView()
+                        : body,
+                  ),
+                ],
+              ),
             ),
           ),
         );

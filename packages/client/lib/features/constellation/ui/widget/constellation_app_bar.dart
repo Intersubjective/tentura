@@ -54,7 +54,6 @@ class ConstellationAppBarRow extends StatelessWidget {
           previous.tagView != current.tagView ||
           previous.placementPhase != current.placementPhase ||
           previous.viewMode != current.viewMode ||
-          previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
           previous.filterLocation != current.filterLocation ||
           previous.filterTiming != current.filterTiming ||
           previous.filterIncludeUnspecified !=

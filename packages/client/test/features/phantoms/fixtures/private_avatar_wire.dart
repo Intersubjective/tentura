@@ -317,10 +317,12 @@ class PrivateAvatarWire {
                 '__typename': 'v2_FieldSearchPerson',
                 'id': accountHolderId,
                 'displayName': 'Anna',
+                'reason': 'direct',
               },
           ],
           'requests': <Object?>[],
           'posts': <Object?>[],
+          'availability': 'ready',
         };
       case 'phantomCreate':
         final id = 'PH${(_newPeople.length + 2).toString().padLeft(12, '0')}';

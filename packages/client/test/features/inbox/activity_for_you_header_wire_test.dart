@@ -12,7 +12,7 @@ import 'package:tentura/features/inbox/ui/bloc/activity_offers_state.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_for_you_header_count.dart';
 
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
-import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
+import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/activity_quiet_forwards_client.dart';
@@ -205,12 +205,7 @@ void main() {
             );
             expect(boot.stream.state.refreshError, isNull);
             expect(find.byType(RequestAttentionCard), findsOneWidget);
-            final batch = find.byType(UpdatesCollapsedInvitePromptRow);
-            expect(batch, findsOneWidget);
-            expect(
-              tester.widget<UpdatesCollapsedInvitePromptRow>(batch).count,
-              3,
-            );
+            expect(find.byType(InviteAcceptedReceiptCard), findsWidgets);
             expect(tester.takeException(), isNull);
             final header = find.bySemanticsIdentifier(
               TestIds.activityForYouHeader,
@@ -221,7 +216,7 @@ void main() {
               matching: find.byType(TenturaCountBadge),
             );
             expect(
-              find.descendant(of: badge, matching: find.text('2')),
+              find.descendant(of: badge, matching: find.text('4')),
               findsOneWidget,
             );
           } finally {
@@ -373,7 +368,6 @@ void main() {
               ),
               visiblePinnedCount: 0,
               pinnedPromptRows: false,
-              collapsedInvitePrompt: false,
             ),
             isFalse,
           );

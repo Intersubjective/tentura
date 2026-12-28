@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -16,6 +18,7 @@ import 'package:tentura/features/constellation/domain/entity/constellation_field
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_person_search.dart';
 import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
@@ -126,9 +129,15 @@ void main() {
 
           await _search(tester, _query, copy: copy);
           wire.expectNameSearch(_query);
+          expect(_empty, findsOneWidget);
           expect(
-            _inRow(_empty, copy['constellationFieldSearchEmpty']),
-            findsOneWidget,
+            copy.translationsOf('No results for this search'),
+            contains(
+              predicate<String>(
+                (text) => find.textContaining(text).evaluate().isNotEmpty,
+                'is on screen',
+              ),
+            ),
           );
           expect(_personRow(_offFieldUser), findsNothing);
           expect(_accountlessRow(_offFieldAccountless), findsNothing);
@@ -161,7 +170,7 @@ void main() {
         wire.expectNameSearch(_query);
         expect(_inRow(_annaRow, 'Anna'), findsOneWidget);
         expect(_accountlessRow(_offFieldAccountless), findsNothing);
-        expect(_searchResultRows(tester), findsOneWidget);
+        expect(_searchResultRows, findsOneWidget);
         wire.expectNoteSearch(_query);
       });
     },
@@ -186,7 +195,7 @@ void main() {
         wire.expectNameSearch(_query);
         expect(_inRow(_kolyaRow, 'Kolya'), findsOneWidget);
         expect(_personRow(_offFieldUser), findsNothing);
-        expect(_searchResultRows(tester), findsOneWidget);
+        expect(_searchResultRows, findsOneWidget);
         wire.expectNoteSearch(_query);
       });
     },
@@ -278,13 +287,10 @@ Finder _accountlessRow(String id) =>
 Finder _inRow(Finder row, String text) =>
     find.descendant(of: row, matching: find.text(text));
 
-Finder _searchResultRows(WidgetTester tester) {
-  final route = ModalRoute.of(tester.element(find.byType(SearchBar)));
-  expect(route, isNotNull);
-  return find.byElementPredicate(
-    (element) => element.widget is ListTile && ModalRoute.of(element) == route,
-  );
-}
+Finder get _searchResultRows => find.descendant(
+  of: find.byKey(TestIds.key(TestIds.constellationFieldSearch)),
+  matching: find.byType(ListTile),
+);
 
 Future<Finder> _openSearch(WidgetTester tester, {_SearchCopy? copy}) async {
   await tester.tap(_searchButton);
@@ -324,6 +330,13 @@ final class _SearchCopy {
 
   String operator [](String key) => current[key]! as String;
 
+  /// The messages that start with [english] in the English catalog.
+  Iterable<String> translationsOf(String english) => [
+    for (final MapEntry(:key, :value) in _readArb('en').entries)
+      if (!key.startsWith('@') && value is String && value.startsWith(english))
+        this[key],
+  ];
+
   static Map<String, Object?> _readArb(String language) =>
       (jsonDecode(File('l10n/app_$language.arb').readAsStringSync()) as Map)
           .cast<String, Object?>();
@@ -332,11 +345,9 @@ final class _SearchCopy {
     WidgetTester tester, {
     Set<String> personText = const {},
   }) {
-    final searchRoute = ModalRoute.of(tester.element(find.byType(SearchBar)));
-    expect(searchRoute, isNotNull);
-    final searchText = find.byElementPredicate(
-      (element) =>
-          element.widget is Text && ModalRoute.of(element) == searchRoute,
+    final searchText = find.descendant(
+      of: find.byKey(TestIds.key(TestIds.constellationFieldSearch)),
+      matching: find.byType(Text),
     );
     final labels = {
       for (final text in tester.widgetList<Text>(searchText))
@@ -390,12 +401,23 @@ Future<void> _pick(
 
   await tester.tap(row);
   await tester.pump();
-  // The tap centres the camera before the context sheet changes the map's
-  // usable viewport. Measure the projection using the viewport at selection.
+  // The results give way to a phone's sheet at once, and the node is centred
+  // in the strip of the map above it; a wide window keeps the map as it was.
+  final sheet = find.byKey(const Key('field.context_sheet.handle'));
+  final phone = sheet.evaluate().isNotEmpty;
+  final map = tester.getRect(
+    find.descendant(
+      of: find.byType(ConstellationBody),
+      matching: find.byType(InteractiveViewer),
+    ),
+  );
+  final usable = phone
+      ? Offset(map.width / 2, (tester.getTopLeft(sheet).dy - map.top) / 2)
+      : centre;
   final focusedPosition = graph.getPositionOrNullForId(graphId)!;
   final focusedPoint = graph.sceneToViewportLocal(focusedPosition);
   expect(
-    (focusedPoint - centre).distance,
+    (focusedPoint - usable).distance,
     lessThan(16),
     reason: 'The note match is centred in the usable Field viewport',
   );
@@ -406,12 +428,13 @@ Future<void> _pick(
     const Duration(milliseconds: 1400),
   );
 
+  final beside = phone ? findsNothing : findsOneWidget;
   expect(
     find.byType(SearchBar),
-    findsNothing,
-    reason: 'The search view closes',
+    beside,
+    reason: 'The search gives way to the preview only where both do not fit',
   );
-  expect(row, findsNothing);
+  expect(row, beside);
   expect(tester.takeException(), isNull);
 }
 
@@ -466,9 +489,11 @@ Future<void> _withField(
         locale: locale,
         size: size,
         disableAnimations: true,
-        wrapBody: (body) => Scaffold(
-          appBar: AppBar(actions: const [ConstellationPersonSearchButton()]),
-          body: body,
+        wrapBody: (body) => ConstellationFieldSearchLayout(
+          child: Scaffold(
+            appBar: AppBar(actions: const [ConstellationPersonSearchButton()]),
+            body: body,
+          ),
         ),
       );
       await tester.pumpAndSettle(
@@ -557,10 +582,13 @@ final class _SearchWire {
                   'id': _annaId,
                   'displayName': 'Anna',
                   'handle': null,
+                  'reason': 'direct',
                 },
             ],
             'requests': <Object>[],
             'posts': <Object>[],
+            'availability': 'ready',
+            'emptyReason': 'noMatches',
           },
         },
         'PersonNoteSearch' => {

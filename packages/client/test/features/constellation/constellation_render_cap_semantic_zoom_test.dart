@@ -86,7 +86,6 @@ ConstellationComposedPresentation _compose(
   viewerId: _ego,
   field: field,
   localFilters: const (
-    capabilitySlugs: {},
     location: LocationFilter.any,
     timing: TimingFilterAny(),
     activityRecency: ActivityRecencyFilterAny(),
@@ -168,7 +167,6 @@ void main() {
         viewerId: _ego,
         field: _fieldOfIndirectPeople(450),
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),

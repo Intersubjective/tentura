@@ -22,7 +22,6 @@ import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
@@ -46,29 +45,6 @@ import 'activity_stream_test_support.dart';
 import 'inbox_case_test.dart' show FakeInboxRepository;
 
 typedef _Boot = ActivityStreamHarness<ActivityTestAttentionRepo>;
-
-/// #259: prompts stay pending until skipped; a skipped subject reads back as
-/// skipped, so a refetch cannot resurrect it.
-final class _SkippablePromptSetup extends PendingActivityPromptSetup {
-  final skipped = <String>[];
-
-  @override
-  Future<Map<String, InviteSeedPromptState>> fetchPrompts(
-    Set<String> subjectIds,
-  ) async => {
-    for (final id in subjectIds)
-      id: InviteSeedPromptState(
-        inviterUserId: 'inv',
-        inviteeUserId: id,
-        state: skipped.contains(id)
-            ? PromptStateValue.skipped
-            : PromptStateValue.pending,
-      ),
-  };
-
-  @override
-  Future<void> skip(String subjectId) async => skipped.add(subjectId);
-}
 
 /// The forward note, the forwarder and the Request's author — without these
 /// the card's §12.1 / A7 note assertions are vacuous, because the card has
@@ -333,7 +309,7 @@ void main() {
     }
 
     testWidgets(
-      'the Russian enlarged-text phone layout renders an offer, a setup batch and two day groups',
+      'the Russian enlarged-text phone layout renders an offer, setup receipts and two day groups',
       (tester) async {
         await usePhoneSurface(tester);
         final boot = await _bootSections(
@@ -352,7 +328,9 @@ void main() {
 
         final header = find.bySemanticsIdentifier(TestIds.activityForYouHeader);
         final offer = find.byType(RequestAttentionCard);
-        final batch = find.byType(UpdatesCollapsedInvitePromptRow);
+        final setupCard = find.byKey(
+          TestIds.key(TestIds.activityPromptPin('prompt-batch-0')),
+        );
         final viewport = Offset.zero & kPhoneSurface;
         final scrollable = find.byType(Scrollable).first;
 
@@ -386,7 +364,7 @@ void main() {
         }
 
         await checkVisible(header);
-        await checkVisible(batch);
+        await checkVisible(setupCard);
         await checkVisible(offer);
 
         final cardsByDay = <List<Element>>[];
@@ -694,90 +672,6 @@ void main() {
     expect(find.byType(ForYouEmptyState), findsNothing);
     expect(find.byType(CaughtUpPanel), findsNothing);
   });
-
-  // #259: the real path, For you with four pending «Set up connection»
-  // prompts: collapsed row → batch sheet → Skip all → confirm → the pinned
-  // zone is empty, and every prompt was skipped exactly once.
-  for (final locale in const [Locale('en'), Locale('ru')]) {
-    testWidgets(
-      '#259 ${locale.languageCode.toUpperCase()} 375×667: Skip all empties '
-      'the pinned prompt zone',
-      (tester) async {
-        final receipts = [
-          for (var i = 0; i < 4; i++) pendingActivityInviteReceipt(i),
-        ];
-        final inboxRepo = FakeInboxRepository();
-        final attentionRepo = ActivityTestAttentionRepo(firstPage: receipts);
-        wireActivityOffersV2(
-          inbox: inboxRepo,
-          attention: attentionRepo,
-          items: const [],
-        );
-        final setup = _SkippablePromptSetup();
-        if (GetIt.I.isRegistered<InviteAcceptedSetupPort>()) {
-          GetIt.I.unregister<InviteAcceptedSetupPort>();
-        }
-        GetIt.I.registerSingleton<InviteAcceptedSetupPort>(setup);
-        addTearDown(() {
-          if (GetIt.I.isRegistered<InviteAcceptedSetupPort>()) {
-            GetIt.I.unregister<InviteAcceptedSetupPort>();
-          }
-        });
-        final boot = await bootActivityStream(
-          inboxRepo: inboxRepo,
-          attentionRepo: attentionRepo,
-          setup: setup,
-        );
-        addTearDown(boot.dispose);
-        for (var i = 0; i < 4; i++) {
-          boot.stream.applyKnownPrompt(
-            'invitee-batch-$i',
-            InviteSeedPromptState(
-              inviterUserId: 'inv',
-              inviteeUserId: 'invitee-batch-$i',
-              state: PromptStateValue.pending,
-            ),
-          );
-        }
-
-        await pumpActivityStream(
-          tester,
-          boot: boot,
-          logicalSize: const Size(375, 667),
-          locale: locale,
-        );
-        final l10n = lookupL10n(locale);
-
-        final collapsed = find.byKey(
-          TestIds.key(TestIds.activityPromptCollapsed),
-        );
-        expect(collapsed, findsOneWidget);
-        await tester.tap(collapsed);
-        await pumpActivityFrames(tester, frames: 8);
-
-        await tester.tap(find.text(l10n.promptBatchSkipAll(4)));
-        await pumpActivityFrames(tester, frames: 8);
-        await tester.tap(find.text(l10n.promptBatchSkipAllConfirm));
-        await pumpActivityFrames(tester, frames: 10);
-
-        expect(setup.skipped, [
-          for (var i = 0; i < 4; i++) 'invitee-batch-$i',
-        ]);
-        expect(collapsed, findsNothing);
-        for (final receipt in receipts) {
-          expect(
-            find.byKey(TestIds.key(TestIds.activityPromptPin(receipt.id))),
-            findsNothing,
-          );
-        }
-        expect(
-          find.text(l10n.promptBatchSkipAllDone(4), findRichText: true),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      },
-    );
-  }
 
   testWidgets('stream pagination waits until offers hasMore is false', (
     tester,

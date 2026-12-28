@@ -25,8 +25,6 @@ abstract final class TestIds {
   static String activityPromptPin(String receiptId) =>
       'activity-prompt-pin-$receiptId';
 
-  static const activityPromptCollapsed = 'activity-prompt-collapsed';
-
   static const activityForYouHeader = 'activity-for-you-header';
 
   static const activityNewItemsPill = 'activity-new-items-pill';
@@ -82,7 +80,6 @@ abstract final class TestIds {
       'invite_accepted.setup.change_private_name';
   static const inviteAcceptedSetupPrivateName =
       'invite_accepted.setup.private_name';
-  static const inviteAcceptedSetupSave = 'invite_accepted.setup.save';
   static const inviteAcceptedSetupSkip = 'invite_accepted.setup.skip';
   static const inviteAcceptedSetupError = 'invite_accepted.setup.error';
 

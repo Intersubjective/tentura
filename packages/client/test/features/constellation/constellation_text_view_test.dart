@@ -341,7 +341,7 @@ void main() {
     testWidgets(
       'two Requests and a Post share a divided card with readable row text and previews',
       (tester) async {
-        await withListSurface(tester, (_) async {
+        await withListSurface(tester, (cubit) async {
           final rows = [
             listRequest('anna-1'),
             listRequest('anna-2'),
@@ -358,7 +358,7 @@ void main() {
           );
           final meta = find.descendant(
             of: row,
-            matching: find.text(l10n.capabilityTagPhysicalHelp),
+            matching: find.text(listRequestMeta(cubit, 'anna-1', l10n)),
           );
           final titleSize = paintedFieldTextStyle(tester, title).fontSize;
           final metaColor = paintedFieldTextStyle(tester, meta).color;
@@ -537,7 +537,6 @@ void main() {
 
         final filterStates = <void Function()>[
           () {},
-          () => cubit.setFilterCapabilitySlugs({'tools'}),
           () => cubit.setFilterLocation(LocationFilter.hasLocation),
           () => cubit.setFilterTiming(const TimingFilterUndated()),
           () => cubit.setFilterIncludeUnspecified(false),
@@ -561,10 +560,20 @@ void main() {
       (
         tester,
       ) async {
-        final cubit = await _loadCubit(_multiAuthorField());
+        final field = _multiAuthorField();
+        final cubit = await _loadCubit(
+          field.copyWith(
+            requests: [
+              for (final request in field.requests)
+                request.id == 'req-a1'
+                    ? request.copyWith(addressLabel: 'Main St')
+                    : request,
+            ],
+          ),
+        );
         await _pumpBody(tester, cubit);
 
-        cubit.setFilterCapabilitySlugs({'tools'});
+        cubit.setFilterLocation(LocationFilter.hasLocation);
         final mapEligible = _eligibleRequestIds(cubit);
 
         await tester.tap(_viewModeSegment(Icons.view_list_outlined));
@@ -587,7 +596,7 @@ void main() {
     );
 
     // #352: a card with a capability showed "<capability> · …" and no title.
-    testWidgets('request cards lead with the title, capability as meta', (
+    testWidgets('request cards show the title and never a capability', (
       tester,
     ) async {
       final field = _multiAuthorField();
@@ -595,13 +604,12 @@ void main() {
         field.copyWith(
           requests: [
             ...field.requests,
-            const ConstellationRequest(
+            ConstellationRequest(
               id: 'req-a2',
               authorId: 'a',
               title: 'Move a couch',
               status: 0,
-              needs: ['physical_help'],
-              primaryNeedSlug: 'physical_help',
+              endAt: DateTime.now().add(const Duration(days: 30)),
             ),
           ],
         ),
@@ -619,9 +627,9 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          matching: find.text(l10n.capabilityTagPhysicalHelp),
+          matching: find.textContaining(l10n.capabilityTagPhysicalHelp),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       // Without a capability the title shows once.
       expect(
@@ -640,7 +648,14 @@ void main() {
       await tester.tap(_viewModeSegment(Icons.view_list_outlined));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Tools'));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byKey(const Key('constellation.text.request.req-a1')),
+              matching: find.text('Tools'),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
 
       expect(cubit.state.selectedRequestId, 'req-a1');
@@ -654,17 +669,17 @@ void main() {
       'setViewMode preserves selection and filters without reloading',
       () async {
         final cubit = await _loadCubit(_multiAuthorField());
-        cubit.setFilterCapabilitySlugs({'ride'});
+        cubit.setFilterLocation(LocationFilter.unspecified);
         cubit.emit(cubit.state.copyWith(selectedRequestId: 'req-b1'));
 
         cubit.setViewMode(ConstellationViewMode.text);
         expect(cubit.state.selectedRequestId, 'req-b1');
-        expect(cubit.state.filterCapabilitySlugs, {'ride'});
+        expect(cubit.state.filterLocation, LocationFilter.unspecified);
         expect(cubit.state.loadedAt, DateTime.utc(2026, 9, 9, 12));
 
         cubit.setViewMode(ConstellationViewMode.map);
         expect(cubit.state.selectedRequestId, 'req-b1');
-        expect(cubit.state.filterCapabilitySlugs, {'ride'});
+        expect(cubit.state.filterLocation, LocationFilter.unspecified);
       },
     );
 
@@ -674,17 +689,17 @@ void main() {
       final cubit = await _loadCubit(_multiAuthorField());
       await _pumpBody(tester, cubit);
 
-      cubit.setFilterCapabilitySlugs({'ride'});
+      cubit.setFilterLocation(LocationFilter.unspecified);
 
       await tester.tap(_viewModeSegment(Icons.view_list_outlined));
       await tester.pumpAndSettle();
       expect(cubit.state.viewMode, ConstellationViewMode.text);
-      expect(cubit.state.filterCapabilitySlugs, {'ride'});
+      expect(cubit.state.filterLocation, LocationFilter.unspecified);
 
       await tester.tap(_viewModeSegment(TenturaIcons.graph));
       await tester.pumpAndSettle();
       expect(cubit.state.viewMode, ConstellationViewMode.map);
-      expect(cubit.state.filterCapabilitySlugs, {'ride'});
+      expect(cubit.state.filterLocation, LocationFilter.unspecified);
     });
 
     testWidgets('peersCapped text view suppresses connection explanations', (
@@ -772,12 +787,13 @@ void main() {
         field.copyWith(
           requests: [
             ...field.requests,
-            const ConstellationRequest(
+            ConstellationRequest(
               id: 'req-a2',
               authorId: 'a',
               title: 'Move a couch',
               status: 0,
-              needs: ['physical_help'],
+              endAt: DateTime.utc(2100),
+              needs: const ['physical_help'],
               primaryNeedSlug: 'physical_help',
             ),
           ],
@@ -786,7 +802,7 @@ void main() {
       await _pumpTextView(tester, cubit);
 
       final l10n = lookupL10n(const Locale('en'));
-      final meta = l10n.capabilityTagPhysicalHelp;
+      final meta = listRequestMeta(cubit, 'req-a2', l10n);
       final card = tester
           .getSemantics(find.text('Move a couch'))
           .getSemanticsData();

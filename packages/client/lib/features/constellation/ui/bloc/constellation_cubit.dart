@@ -83,6 +83,7 @@ import '../scene/constellation_forward_tree_scene_layout.dart';
 import '../scene/constellation_tag_view_field_layout.dart';
 import '../util/constellation_perf.dart';
 import '../widget/constellation_camera_controls.dart';
+import 'constellation_field_search_session.dart';
 import 'constellation_state.dart';
 import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
@@ -90,6 +91,7 @@ export 'package:flutter_bloc/flutter_bloc.dart';
 
 export '../scene/constellation_scene_controller.dart'
     show ConstellationEdgeKind, kConstellationLayoutMaxHops;
+export 'constellation_field_search_session.dart';
 export 'constellation_state.dart';
 export '../../domain/constellation_tag_view_scope.dart';
 
@@ -1361,7 +1363,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed) return;
     _scene.rearrangePreviewScheduler?.cancel();
     _cancelForwardTreeReplay(bumpPulseTicker: false);
-    cancelPersonFocusTimeout();
+    fieldSearch.dispose();
     _expiry?.dispose();
     _storeLease.dispose();
     // Not awaited: the store's broadcast stream has no cancel cleanup, so the
@@ -1540,9 +1542,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed) {
       return;
     }
-    if (!visible &&
-        _screenVisible &&
-        !_userMovedCameraSinceProgrammaticFrame) {
+    if (!visible && _screenVisible && !_userMovedCameraSinceProgrammaticFrame) {
       final viewport = graphController.viewportSize;
       if (viewport != null && _fieldInitialFrameCompleted) {
         _heldUntouchedFieldCamera = (
@@ -2311,7 +2311,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed) {
       return;
     }
-    cancelPersonFocusTimeout();
     _tagMagnets.clear();
     _magnetRefreshQueued = false;
     _magnetBasePositions = const {};
@@ -2573,7 +2572,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || state.field == null) {
       return;
     }
-    cancelPersonFocusTimeout();
     _showViewerTrustEdges = false;
     _composingCandidateIds = candidateIds;
     _composingSelectedIds = selectedIds;
@@ -3620,7 +3618,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (requestId == null || requestId != _searchPickBeaconId) {
       _clearSearchPickSession();
     }
-    cancelPersonFocusTimeout();
     final previousId = state.selectedRequestId;
     final previousMemberId = _selectedRequestMemberId;
     if (requestId != null) {
@@ -4351,7 +4348,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   bool get hasActiveFilters =>
-      state.filterCapabilitySlugs.isNotEmpty ||
       state.filterLocation != LocationFilter.any ||
       state.filterTiming is! TimingFilterAny ||
       state.filterActivityRecency is! ActivityRecencyFilterAny ||
@@ -5064,7 +5060,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       )) {
         final companion = ConstellationAnchorTarget.beacon(beaconId);
         final start = drawnAt(companion);
-        if (arranged.containsKey(companion) || start == null || !draggable(companion)) continue;
+        if (arranged.containsKey(companion) ||
+            start == null ||
+            !draggable(companion))
+          continue;
         final rest = constellationCompanionPosition(
           companionStart: start.lPoint,
           parentDelta: delta.lPoint,
@@ -5075,13 +5074,19 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         companions[companion] = rest.offset;
       }
     }
-    if (!arranged.values.every((p) => constellationPointWithinEnvelope(p.lPoint))) return const {};
+    if (!arranged.values.every(
+      (p) => constellationPointWithinEnvelope(p.lPoint),
+    ))
+      return const {};
     return Map.unmodifiable({...arranged, ...companions});
   }
 
   bool _preparingArrangement = false;
-  bool get _canPlaceArrangement => !isClosed && _placementCase != null &&
-      !state.isComposing && state.placementPhase == ConstellationPlacementPhase.idle;
+  bool get _canPlaceArrangement =>
+      !isClosed &&
+      _placementCase != null &&
+      !state.isComposing &&
+      state.placementPhase == ConstellationPlacementPhase.idle;
 
   /// Queue exactly the previewed map, after checking the same account,
   /// projection and proposal still own the pre-action snapshot.
@@ -5089,7 +5094,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     Map<ConstellationAnchorTarget, Offset> resolved, {
     bool Function()? isCurrent,
   }) async {
-    if (!_canPlaceArrangement || _preparingArrangement || resolved.isEmpty) return false;
+    if (!_canPlaceArrangement || _preparingArrangement || resolved.isEmpty)
+      return false;
     _preparingArrangement = true;
     final generation = _case.current.generation;
     final revision = _case.current.field?.resolvedAnchorProjection.revision;
@@ -5101,7 +5107,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         if (!isClosed) addError(error, stackTrace);
         return false;
       }
-      if (preparedOpId == null || !_canPlaceArrangement ||
+      if (preparedOpId == null ||
+          !_canPlaceArrangement ||
           _case.current.generation != generation ||
           _case.current.field?.resolvedAnchorProjection.revision != revision ||
           isCurrent?.call() == false) {
@@ -5109,7 +5116,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       }
       final writes = [
         for (final MapEntry(key: target, value: centre) in resolved.entries)
-          (target: target, position: constellationPointToV1Anchor(centre.lPoint)),
+          (
+            target: target,
+            position: constellationPointToV1Anchor(centre.lPoint),
+          ),
       ];
       _submitUpsert(
         target: writes.first.target,
@@ -5229,15 +5239,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   bool get renderBudgetCapped => state.capped;
 
-  void setFilterCapabilitySlugs(Set<String> slugs) {
-    if (isClosed) {
-      return;
-    }
-    _cancelUnsentPlacement(write: false);
-    emit(state.copyWith(filterCapabilitySlugs: slugs));
-    _recomposeAndLayout();
-  }
-
   void setFilterLocation(LocationFilter location) {
     if (isClosed || state.filterLocation == location) {
       return;
@@ -5314,7 +5315,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     const defaultMembership = ConstellationFieldMembershipFilters.defaults;
     emit(
       state.copyWith(
-        filterCapabilitySlugs: const {},
         filterLocation: LocationFilter.any,
         filterTiming: const TimingFilterAny(),
         filterActivityRecency: const ActivityRecencyFilterAny(),
@@ -5646,22 +5646,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   bool isSatelliteOverflowExpanded(String authorId) =>
       expandedSatelliteAuthorIds.contains(authorId);
 
-  Set<String> availableCapabilitySlugs() {
-    final field = state.field;
-    if (field == null) {
-      return const {};
-    }
-    final slugs = <String>{};
-    for (final request in field.requests) {
-      slugs.addAll(request.needs);
-      final primary = request.primaryNeedSlug?.trim();
-      if (primary != null && primary.isNotEmpty) {
-        slugs.add(primary);
-      }
-    }
-    return slugs;
-  }
-
   ConstellationNodeAbsence absenceForPerson(String personId) {
     if (personId == _viewer.id) {
       return ConstellationNodeAbsence.none;
@@ -5929,7 +5913,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (shouldAcknowledgeNew) {
       unawaited(_newPeopleCase?.acknowledgeOpened([personId]));
     }
-    cancelPersonFocusTimeout();
     final previousRequestId = state.selectedRequestId;
     final previousMemberId = _selectedRequestMemberId;
     // Keep a selected member after clearing the Request that brought them in.
@@ -6208,18 +6191,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     });
   }
 
-  Timer? _personFocusTimer;
+  /// The search that the map and the list share.
+  late final fieldSearch = ConstellationFieldSearchSession(this);
 
-  /// Keeps an actively used person panel open after a search selection.
-  void cancelPersonFocusTimeout() {
-    _personFocusTimer?.cancel();
-    _personFocusTimer = null;
-  }
-
-  /// Selects the person for two seconds (highlighting the node and opening
-  /// the person panel), and centres the camera, keeping the zoom (#253).
-  /// An intentional selection takes over from the temporary search focus.
-  Future<ConstellationFieldSearchResult> searchField(String query) async {
+  Future<ConstellationFieldSearchResult> searchField(
+    String query, {
+    String? cursor,
+  }) async {
     final searchCase = _fieldSearchCase;
     final trimmed = query.trim();
     if (searchCase == null || trimmed.length < 2) {
@@ -6228,8 +6206,32 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return searchCase.search(
       query: trimmed,
       context: state.field?.context ?? '',
+      cursor: cursor,
     );
   }
+
+  /// Fires when results found earlier may show what this account can no longer
+  /// see: the Field was read again, or a relationship on it changed.
+  Stream<void> get fieldSearchInvalidations {
+    var seen = state.field;
+    return stream
+        .where((state) {
+          final previous = seen;
+          final field = seen = state.field;
+          return field != null &&
+              !identical(field, previous) &&
+              (previous == null || !_sameRelationships(previous, field));
+        })
+        .map((_) {});
+  }
+
+  static bool _sameRelationships(ConstellationField a, ConstellationField b) =>
+      a.loadedAt == b.loadedAt &&
+      listEquals(a.edges, b.edges) &&
+      listEquals(
+        [for (final peer in a.peers) peer.id],
+        [for (final peer in b.peers) peer.id],
+      );
 
   bool isFieldSearchPick(String beaconId) => _searchPickBeaconId == beaconId;
 
@@ -6243,6 +6245,17 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (_searchPickBeaconId != null) {
       selectRequest(null);
     }
+  }
+
+  /// The search is over: what it added to the map goes, unless it is open.
+  void endFieldSearch() {
+    if (isClosed ||
+        _searchPickBeaconId != null &&
+            state.selectedRequestId == _searchPickBeaconId ||
+        _searchRevealedPersonIds.contains(state.selectedPersonId)) {
+      return;
+    }
+    _clearSearchPickSession();
   }
 
   bool searchHitOnField({required String beaconId, required bool hidden}) {
@@ -6421,17 +6434,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     );
   }
 
+  /// Selects the person, opening their panel, and centres the camera, keeping
+  /// the zoom (#253).
   void focusPerson(String personId, {required EdgeInsets insets}) {
     if (isClosed || personId == _viewer.id) {
       return;
     }
     selectPerson(personId);
-    _personFocusTimer = Timer(const Duration(seconds: 2), () {
-      _personFocusTimer = null;
-      if (!isClosed && state.selectedPersonId == personId) {
-        selectPerson(null);
-      }
-    });
     if (state.placementPhase != ConstellationPlacementPhase.idle) {
       return;
     }
@@ -6492,16 +6501,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     };
     return filterRequestIds(
       requests: (requests ?? field.requests).map(
-        (request) => (
-          id: request.id,
-          needs: request.needs.toSet(),
-          primaryNeedSlug: request.primaryNeedSlug,
-          startAt: request.startAt,
-          endAt: request.endAt,
-          lastActivityAt: request.lastActivityAt,
-          addressLabel: request.addressLabel,
-          hasCoordinates: request.hasCoordinates,
-        ),
+        constellationRequestRef,
       ),
       filters: state.filters,
       asOfUtc: asOf.toUtc(),

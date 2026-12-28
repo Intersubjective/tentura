@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_field_preview_people_rows.dart';
@@ -97,7 +95,7 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         TenturaSheetHeader(
-          title: _titleLine(l10n),
+          title: constellationTitleText(l10n, request),
           titleMaxLines: 2,
           subtitle: l10n.constellationPreviewAuthorLine(authorDisplayName),
           leading: ConstellationPreviewSheetFrame.authorAvatar(
@@ -152,13 +150,9 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
         SizedBox(height: tt.rowGap),
         _PreviewSection(
           title: l10n.constellationPreviewCoverageTitle,
-          body: [
-            ?_needsLine(l10n),
-            if (status == BeaconStatus.open)
-              l10n.constellationRequestStatusOpen
-            else
-              coordinationStatusLabel(l10n, status),
-          ].join('\n'),
+          body: status == BeaconStatus.open
+              ? l10n.constellationRequestStatusOpen
+              : coordinationStatusLabel(l10n, status),
         ),
         if (connectionLabel != null) ...[
           SizedBox(height: tt.sectionGap),
@@ -191,22 +185,6 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       body: body,
       footer: footer,
     );
-  }
-
-  /// The title leads, as on the request itself (#355); the need text only
-  /// stands in when there is no title.
-  String _titleLine(L10n l10n) {
-    final title = request.title.trim();
-    return title.isNotEmpty ? title : constellationNeedText(l10n, request);
-  }
-
-  /// The requested capabilities, in the author's order (#355).
-  String? _needsLine(L10n l10n) {
-    final labels = [
-      for (final slug in request.needs)
-        ?CapabilityTag.fromSlug(slug)?.labelOf(l10n),
-    ];
-    return labels.isEmpty ? null : labels.join(', ');
   }
 
   String? _locationLine(L10n l10n) {

@@ -1,4 +1,8 @@
+// These cases check results and work counts, not speed, and seed thousands of
+// rows: the runner's 30 s default is too little on a host loaded by a
+// concurrent gate.
 @Tags(['pg', 'mr'])
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:async';

@@ -147,18 +147,14 @@ Future<void> openFieldSearch(
     tester.widget<EditableText>(fieldSearchInput).focusNode.hasFocus,
     isTrue,
   );
-  expect(
-    find.byKey(const Key('constellation.arranging.done')).hitTestable(),
-    findsNothing,
-  );
-  final route = ModalRoute.of(tester.element(fieldSearchInput));
-  expect(route, isNotNull);
+  // In a wide window the map keeps its own Done beside the search.
+  final search = find.byKey(TestIds.key(TestIds.constellationFieldSearch));
+  expect(search, findsOneWidget);
   for (final label in ['Done', 'Готово']) {
-    expect(find.byTooltip(label).hitTestable(), findsNothing);
-    for (final text in find.text(label).evaluate()) {
+    for (final done in [find.byTooltip(label), find.text(label)]) {
       expect(
-        ModalRoute.of(text),
-        isNot(same(route)),
+        find.descendant(of: search, matching: done),
+        findsNothing,
         reason: 'Search has no $label action',
       );
     }

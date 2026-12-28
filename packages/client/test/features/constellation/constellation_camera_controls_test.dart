@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -505,7 +506,7 @@ void main() {
 
       // Expanding a person's overflow refits the camera on purpose (#459);
       // see 'expanding the overflow chip refits the camera'.
-      cubit.setFilterCapabilitySlugs({'tools'});
+      cubit.setFilterTiming(const TimingFilterWithinDays(7));
       await tester.pumpAndSettle();
       expectUnchanged();
 

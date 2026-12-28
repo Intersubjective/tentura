@@ -261,6 +261,25 @@ void main() {
     });
   });
 
+  testWidgets('375x667 RU: «Select all» skips people the search hides', (
+    tester,
+  ) async {
+    final wire = _wire();
+    await wire.run(tester, () async {
+      wire.cubit.toggleTagFilter('T-Соседи по дому', [_marina, _joost, _igor]);
+      wire.cubit.toggleTagFilter('T-Музыканты', [_marina, _olga]);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'римск');
+      await tester.pumpAndSettle();
+      expect(await forwardListed(tester), unorderedEquals({_olga}));
+      // Joost, in the chain, is hidden too: nothing shown is left out.
+      expect(find.byTooltip('Выбрать всех (1)'), findsOneWidget);
+      await tester.tap(find.byKey(ForwardRecipientPicker.selectAllKey));
+      await tester.pumpAndSettle();
+      expect(wire.cubit.state.selectedIds, {_olga});
+    });
+  });
+
   testWidgets('1440x900: the tags are chips, there is no button', (
     tester,
   ) async {

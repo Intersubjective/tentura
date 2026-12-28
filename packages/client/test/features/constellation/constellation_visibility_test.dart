@@ -120,7 +120,6 @@ ConstellationComposedPresentation _compose(ConstellationField field) =>
       viewerId: _me,
       field: field,
       localFilters: const (
-        capabilitySlugs: {},
         location: LocationFilter.any,
         timing: TimingFilterAny(),
         activityRecency: ActivityRecencyFilterAny(),

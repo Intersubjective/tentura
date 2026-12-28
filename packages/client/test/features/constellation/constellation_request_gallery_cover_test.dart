@@ -455,7 +455,7 @@ void main() {
   );
 
   testWidgets(
-    'Field Request identities match the rendered Request tile for gallery, crop and symbol covers',
+    'Field Request identities match the rendered Request tile for photos and are neutral for a symbol cover',
     (tester) async {
       await usePhoneSurface(tester);
       final requests = [
@@ -519,7 +519,7 @@ void main() {
       expect({
         for (final request in field.requests)
           request.id: constellationRequestAsIdentityBeacon(request).identity,
-      }, expected);
+      }, {...expected, 'symbol': const BeaconIdentityNeutral()});
     },
   );
 

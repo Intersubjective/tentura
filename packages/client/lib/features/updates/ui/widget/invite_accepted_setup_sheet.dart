@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
+import 'package:logging/logging.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
+import 'package:tentura/domain/capability/prompt_state_value.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
+import 'package:tentura/features/statement/ui/widget/statement_composer_sheet.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -19,13 +22,18 @@ class InviteAcceptedSetupResult {
   const InviteAcceptedSetupResult({
     required this.action,
     required this.profile,
+    required this.prompt,
   });
 
   final InviteAcceptedSetupAction action;
   final Profile profile;
+
+  /// The prompt as it was settled.
+  final InviteSeedPromptState prompt;
 }
 
-/// Adaptive setup flow shown only for pending new-account invite receipts.
+/// Asks the inviter about a newcomer: write a statement about them or skip.
+/// Shown only for pending new-account invite receipts.
 class InviteAcceptedSetupSheet extends StatefulWidget {
   const InviteAcceptedSetupSheet({
     required this.subjectId,
@@ -66,18 +74,14 @@ class InviteAcceptedSetupSheet extends StatefulWidget {
 
 class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
     with StringInputValidator {
-  static const _maxSelections = 3;
-
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _privateNameController;
-  late Set<String> _selectedSlugs;
   late String _privateNameBaseline;
   late Profile _profile;
 
   bool _editPrivateName = false;
   bool _busy = false;
   bool _completed = false;
-  bool _hasPersistedRename = false;
   double _headerDragDistance = 0;
   String? _errorMessage;
 
@@ -85,7 +89,6 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
   void initState() {
     super.initState();
     _profile = widget.profile;
-    _selectedSlugs = widget.prompt.slugs.toSet();
     _privateNameBaseline = _initialPrivateName(widget.profile);
     _privateNameController = TextEditingController(
       text: _privateNameBaseline,
@@ -105,15 +108,10 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
     return publicName.isNotEmpty ? publicName : profile.canonicalPublicLabel;
   }
 
-  bool get _selectionChanged =>
-      _selectedSlugs.length != widget.prompt.slugs.length ||
-      !_selectedSlugs.containsAll(widget.prompt.slugs);
-
-  bool get _privateNameChanged =>
+  /// A typed private name that was not saved yet.
+  bool get _isDirty =>
       _editPrivateName &&
       _privateNameController.text.trim() != _privateNameBaseline;
-
-  bool get _isDirty => _selectionChanged || _privateNameChanged;
 
   TenturaSheetDiscardCopy _discardCopy(L10n l10n) => TenturaSheetDiscardCopy(
     title: l10n.inviteAcceptedSetupDiscardTitle,
@@ -129,56 +127,70 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
     discardCopy: _discardCopy(L10n.of(context)!),
   );
 
-  Future<void> _save() async {
-    if (_busy) return;
+  void _toggleNameEditing() => setState(() {
+    _editPrivateName = !_editPrivateName;
+    _privateNameController.text = _privateNameBaseline;
+    _errorMessage = null;
+  });
+
+  Future<void> _saveName() async {
+    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (!_isDirty) {
+      _toggleNameEditing();
+      return;
+    }
     final l10n = L10n.of(context)!;
-    setState(() => _errorMessage = null);
-    if (_selectedSlugs.isEmpty) {
-      setState(
-        () => _errorMessage = l10n.inviteAcceptedSetupSelectCapabilityError,
-      );
-      return;
-    }
-    if (_editPrivateName && !(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
-
-    setState(() => _busy = true);
     final privateName = _privateNameController.text.trim();
-    final renameNeeded = _privateNameChanged;
-    if (renameNeeded) {
-      try {
-        await widget.setupCase.rename(
-          subjectId: widget.subjectId,
-          privateName: privateName,
-        );
-      } on Object {
-        if (!mounted) return;
-        setState(() {
-          _busy = false;
-          _errorMessage = l10n.inviteAcceptedSetupRenameError;
-        });
-        return;
-      }
-      if (!mounted) return;
-      _privateNameBaseline = privateName;
-      _profile = _profile.copyWith(contactName: privateName);
-      _hasPersistedRename = true;
-    }
-
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
     try {
-      await widget.setupCase.answer(
+      await widget.setupCase.rename(
         subjectId: widget.subjectId,
-        slugs: _selectedSlugs.toList(),
+        privateName: privateName,
       );
     } on Object {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _errorMessage = _hasPersistedRename
-            ? l10n.inviteAcceptedSetupPartialSuccessError
-            : l10n.inviteAcceptedSetupCapabilitiesError;
+        _errorMessage = l10n.inviteAcceptedSetupRenameError;
       });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _editPrivateName = false;
+      _privateNameBaseline = privateName;
+      _profile = _profile.copyWith(contactName: privateName);
+    });
+  }
+
+  /// The prompt is settled only once the server has accepted the statement.
+  Future<void> _write() async {
+    if (_busy) return;
+    final setupCase = widget.setupCase;
+    final subjectId = widget.subjectId;
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
+    if (!await showStatementComposer(context, subject: _profile)) {
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    try {
+      await setupCase.answer(subjectId);
+    } on Object catch (error, stackTrace) {
+      // The statement is sent and confirmed; it must not be offered for
+      // resending here. The prompt stays pending and can still be skipped.
+      GetIt.I<Logger>().warning(
+        'Invite prompt was not settled',
+        error,
+        stackTrace,
+      );
+      if (mounted) Navigator.of(context).pop();
       return;
     }
     if (!mounted) return;
@@ -215,7 +227,15 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       Navigator.of(context).pop(
-        InviteAcceptedSetupResult(action: action, profile: _profile),
+        InviteAcceptedSetupResult(
+          action: action,
+          profile: _profile,
+          prompt: widget.prompt.copyWith(
+            state: action == InviteAcceptedSetupAction.saved
+                ? PromptStateValue.answered
+                : PromptStateValue.skipped,
+          ),
+        ),
       );
     });
   }
@@ -261,7 +281,7 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
                       _headerDragDistance = 0;
                     },
                     child: TenturaSheetHeader(
-                      title: l10n.inviteAcceptedSetupTitle,
+                      title: l10n.inviteAcceptedSetupTitle(displayName),
                       leading: Icon(
                         Icons.drag_handle_outlined,
                         color: tt.textMuted,
@@ -280,43 +300,26 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            l10n.inviteSeedPromptQuestion(displayName),
-                            style: TenturaText.body(colors.onSurface),
-                          ),
-                          SizedBox(height: tt.tightGap),
-                          Text(
-                            l10n.capabilityTagsDisclosure(displayName),
-                            style: TenturaText.bodySmall(
-                              colors.onSurfaceVariant,
+                          TenturaListRow(
+                            inset: TenturaListRowInset.none,
+                            leading: TenturaAvatar.medium(profile: _profile),
+                            title: Text(displayName),
+                            subtitle: Text(
+                              l10n.inviteAcceptedSetupReceipt,
+                              style: TenturaText.bodySmall(tt.textMuted),
                             ),
                           ),
-                          SizedBox(height: tt.rowGap),
-                          CapabilityChipSet(
-                            selectedSlugs: _selectedSlugs,
-                            maxSelection: _maxSelections,
-                            onChanged: (slugs) => setState(() {
-                              _selectedSlugs = slugs;
-                              _errorMessage = null;
-                            }),
-                          ),
-                          SizedBox(height: tt.rowGap),
-                          CheckboxListTile(
-                            key: TestIds.key(
-                              TestIds.inviteAcceptedSetupChangePrivateName,
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TenturaTextAction(
+                              key: TestIds.key(
+                                TestIds.inviteAcceptedSetupChangePrivateName,
+                              ),
+                              label: l10n.inviteAcceptedSetupChangePrivateName,
+                              flushStart: true,
+                              inActionRow: true,
+                              onPressed: _busy ? null : _toggleNameEditing,
                             ),
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: Text(
-                              l10n.inviteAcceptedSetupChangePrivateName,
-                            ),
-                            value: _editPrivateName,
-                            onChanged: _busy
-                                ? null
-                                : (value) => setState(() {
-                                    _editPrivateName = value ?? false;
-                                    _errorMessage = null;
-                                  }),
                           ),
                           AnimatedSize(
                             duration: const Duration(milliseconds: 150),
@@ -325,44 +328,69 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
                                 ? const SizedBox.shrink()
                                 : Form(
                                     key: _formKey,
-                                    child: TextFormField(
-                                      key: TestIds.key(
-                                        TestIds.inviteAcceptedSetupPrivateName,
-                                      ),
-                                      controller: _privateNameController,
-                                      enabled: !_busy,
-                                      maxLength: kTitleMaxLength,
-                                      // Code units, as the validator and the
-                                      // server count the name (#356, #603).
-                                      inputFormatters: const [
-                                        CodeUnitLengthLimitingTextInputFormatter(
-                                          kTitleMaxLength,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        TextFormField(
+                                          key: TestIds.key(
+                                            TestIds
+                                                .inviteAcceptedSetupPrivateName,
+                                          ),
+                                          controller: _privateNameController,
+                                          enabled: !_busy,
+                                          maxLength: kTitleMaxLength,
+                                          // Code units, as the validator and the
+                                          // server count the name (#356, #603).
+                                          inputFormatters: const [
+                                            CodeUnitLengthLimitingTextInputFormatter(
+                                              kTitleMaxLength,
+                                            ),
+                                          ],
+                                          buildCounter: tenturaCodeUnitCounter(
+                                            () => _privateNameController.text,
+                                          ),
+                                          textInputAction: TextInputAction.done,
+                                          decoration: InputDecoration(
+                                            labelText: l10n
+                                                .inviteAcceptedSetupPrivateNameLabel,
+                                            helperText: l10n
+                                                .inviteAcceptedSetupPrivateNameHelper,
+                                            // Both wrap beside the counter (#1221).
+                                            helperMaxLines: 3,
+                                            errorMaxLines: 3,
+                                          ),
+                                          validator: (value) =>
+                                              displayNameValidator(
+                                                l10n,
+                                                value?.trim(),
+                                              ),
+                                          onChanged: (_) => setState(
+                                            () => _errorMessage = null,
+                                          ),
+                                          onFieldSubmitted: (_) =>
+                                              unawaited(_saveName()),
+                                        ),
+                                        TenturaTextAction(
+                                          label: l10n.inviteAcceptedSetupSave,
+                                          flushEnd: true,
+                                          onPressed: _busy ? null : _saveName,
                                         ),
                                       ],
-                                      buildCounter: tenturaCodeUnitCounter(
-                                        () => _privateNameController.text,
-                                      ),
-                                      textInputAction: TextInputAction.done,
-                                      decoration: InputDecoration(
-                                        labelText: l10n
-                                            .inviteAcceptedSetupPrivateNameLabel,
-                                        helperText: l10n
-                                            .inviteAcceptedSetupPrivateNameHelper,
-                                        // Wraps beside the counter (#1221).
-                                        errorMaxLines: 3,
-                                      ),
-                                      validator: (value) =>
-                                          displayNameValidator(
-                                            l10n,
-                                            value?.trim(),
-                                          ),
-                                      onChanged: (_) => setState(
-                                        () => _errorMessage = null,
-                                      ),
-                                      onFieldSubmitted: (_) =>
-                                          unawaited(_save()),
                                     ),
                                   ),
+                          ),
+                          SizedBox(height: tt.rowGap),
+                          Text(
+                            l10n.inviteSeedPromptQuestion(displayName),
+                            style: TenturaText.body(colors.onSurface),
+                          ),
+                          SizedBox(height: tt.tightGap),
+                          Text(
+                            l10n.inviteAcceptedSetupHint(displayName),
+                            style: TenturaText.bodySmall(
+                              colors.onSurfaceVariant,
+                            ),
                           ),
                           if (_errorMessage case final error?) ...[
                             SizedBox(height: tt.rowGap),
@@ -398,17 +426,10 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
                           child: Text(l10n.inviteAcceptedSetupSkip),
                         ),
                         FilledButton(
-                          key: TestIds.key(TestIds.inviteAcceptedSetupSave),
-                          onPressed: _busy ? null : _save,
-                          child: _busy
-                              ? SizedBox.square(
-                                  dimension: tt.iconSize,
-                                  child: const TenturaCircularProgress(
-                                    adaptive: true,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(l10n.inviteAcceptedSetupSave),
+                          onPressed: _busy ? null : _write,
+                          child: Text(
+                            l10n.profileStatementWriteAbout(displayName),
+                          ),
                         ),
                       ],
                     ),

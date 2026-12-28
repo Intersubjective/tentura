@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
@@ -40,7 +41,7 @@ void main() {
                 if (phone) {
                   // The empty-filter banner is map-only. Check it with the same
                   // top chrome, then use the cap notice to enter List view.
-                  cubit.setFilterCapabilitySlugs({'ride'});
+                  cubit.setFilterLocation(LocationFilter.hasLocation);
                   await tester.pumpAndSettle();
                   expect(empty, findsOneWidget);
                   expect(tester.takeException(), isNull);
@@ -131,7 +132,7 @@ void main() {
                 );
                 final meta = find.descendant(
                   of: row,
-                  matching: find.text(l10n.capabilityTagPhysicalHelp),
+                  matching: find.text(listRequestMeta(cubit, 'anna-1', l10n)),
                 );
                 await tester.ensureVisible(title);
                 await tester.pumpAndSettle();

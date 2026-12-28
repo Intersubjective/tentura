@@ -879,10 +879,12 @@ class _PanelWire {
                   '__typename': 'v2_FieldSearchPerson',
                   'id': _directoryPerson,
                   'displayName': _directoryPersonName,
+                  'reason': 'direct',
                 },
             ],
             'requests': <Object?>[],
             'posts': <Object?>[],
+            'availability': 'ready',
           },
         };
       case 'PhantomInviteEnsure':

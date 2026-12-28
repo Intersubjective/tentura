@@ -90,9 +90,14 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 | `client-files`, `client-affected`, `client-all`, `client-gates` | same idea for `packages/client` (`-x timing`, merged with the caller's exclusions) | ≤ 8 |
 | `timing-sweep [paths]` | only the `timing`-tagged tests: server (`--tags timing -x 'perf \|\| load'`, Postgres and MeritRank required), then client on the VM, then browser-only client suites in Chrome; exclusive lane | 1 |
 
-`-j` = clamp(MemAvailable / budget, 1, cap); budgets 1.0–1.5 GB per suite.
-The runner reads and logs MemAvailable and the selected job count when each
-profile starts. `server-mr` uses one job.
+`-j` = clamp(memory headroom / budget, 1, cap); budgets 1.0–1.5 GB per suite.
+Headroom starts at host `MemAvailable`. On cgroup v2, each finite `memory.high`
+or `memory.max` bounds it by that cgroup's remaining space above `memory.current`,
+including limits on parent slices shared by both lanes. The calculation counts
+all charged pages, including file cache: reclaiming cache that is still in use
+can stall both lanes. The runner logs host `MemAvailable`, any smaller cgroup
+headroom, and the job count for each batch. An explicit `-j` still overrides
+automatic sizing; `server-mr` uses one job.
 Tag runs pass only the files that carry the tag (`scripts/ci_select_tests.py`):
 `dart test --tags X` otherwise loads and compiles every suite to find them.
 

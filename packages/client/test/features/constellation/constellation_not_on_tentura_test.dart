@@ -31,6 +31,7 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_unread_glow_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
@@ -209,6 +210,7 @@ class _Directory implements ConstellationFieldSearchPort {
   Future<ConstellationFieldSearchResult> search({
     required String query,
     required String context,
+    String? cursor,
   }) async => query.toLowerCase() == 'ann'
       ? const ConstellationFieldSearchResult(
           people: [
@@ -270,11 +272,13 @@ Future<ConstellationCubit> _mount(
     theme: theme,
     disableAnimations: true,
     presentationFrameHolder: presentationFrameHolder,
-    wrapBody: (body) => Column(
-      children: [
-        ConstellationAppBarRow(legendExpanded: false, onToggleLegend: () {}),
-        Expanded(child: wrapBody?.call(body) ?? body),
-      ],
+    wrapBody: (body) => ConstellationFieldSearchLayout(
+      child: Column(
+        children: [
+          ConstellationAppBarRow(legendExpanded: false, onToggleLegend: () {}),
+          Expanded(child: wrapBody?.call(body) ?? body),
+        ],
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -1306,7 +1310,6 @@ void main() {
       final cameraBefore = cubit.graphController.cameraRevision.value;
       await tester.tap(result);
       await tester.pumpAndSettle();
-      expect(input, findsNothing);
       expect(annaNode.hitTestable(), findsOneWidget);
       final graph = cubit.graphController;
       final position = graph.getPositionOrNullForId('fh:${anna.$1}');

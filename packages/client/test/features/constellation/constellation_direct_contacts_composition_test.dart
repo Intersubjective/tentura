@@ -19,7 +19,6 @@ ConstellationComposedPresentation _compose(ConstellationField field) =>
       viewerId: _ego,
       field: field,
       localFilters: const (
-        capabilitySlugs: {},
         location: LocationFilter.any,
         timing: TimingFilterAny(),
         activityRecency: ActivityRecencyFilterAny(),

@@ -19,6 +19,7 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
@@ -499,7 +500,9 @@ void main() {
       );
       await tester.enterText(query, 'eed');
       await _settle(tester);
-      final matching = _row(_anna).evaluate().length;
+      // The list shows the same results as the map's search.
+      final matching = _suggestion(_anna).evaluate().length;
+      expect(_suggestion(_tess), findsNothing);
       expect(_row(_tess), findsNothing);
       expect(
         find.byKey(Key('constellation.text.person_row.${_owner.id}')),
@@ -508,10 +511,12 @@ void main() {
 
       await tester.enterText(query, 'No matching name');
       await _settle(tester);
-      expect(_row(_anna), findsNothing);
-      expect(_row(_tess), findsNothing);
+      for (final entry in [_anna, _tess]) {
+        expect(_row(entry), findsNothing);
+        expect(_suggestion(entry), findsNothing);
+      }
       expect(
-        find.byKey(const Key('constellation.text.search.no_match')),
+        find.byKey(const Key('constellation.field_search.empty')),
         findsOneWidget,
       );
       expect(matching, 1, reason: 'A partial name keeps the shared row');
@@ -777,6 +782,7 @@ Future<void> _withField(
           'people': <Object?>[],
           'requests': <Object?>[],
           'posts': <Object?>[],
+          'availability': 'ready',
         },
       },
       'PhantomTieCreate': {
@@ -820,15 +826,17 @@ Future<void> _withField(
         size: phone ? kPhoneSurface : const Size(1240, 900),
         locale: locale,
         disableAnimations: true,
-        wrapBody: (body) => Scaffold(
-          body: Column(
-            children: [
-              ConstellationAppBarRow(
-                legendExpanded: false,
-                onToggleLegend: () {},
-              ),
-              Expanded(child: body),
-            ],
+        wrapBody: (body) => ConstellationFieldSearchLayout(
+          child: Scaffold(
+            body: Column(
+              children: [
+                ConstellationAppBarRow(
+                  legendExpanded: false,
+                  onToggleLegend: () {},
+                ),
+                Expanded(child: body),
+              ],
+            ),
           ),
         ),
       );

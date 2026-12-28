@@ -8,6 +8,7 @@ query NotificationPreferencesFetch {
     quietHoursEnd
     tzOffsetMinutes
     emailDigest
+    statementReviewDigest
     snoozeUntil
     lockScreenSafe
     locale

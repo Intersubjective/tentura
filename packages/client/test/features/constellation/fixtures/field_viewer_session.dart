@@ -258,6 +258,7 @@ class FieldViewerSession {
               'people': <Object?>[],
               'requests': <Object?>[],
               'posts': <Object?>[],
+              'availability': 'ready',
             },
           },
         });

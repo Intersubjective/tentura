@@ -71,7 +71,6 @@ void main() {
         findsOneWidget,
         reason: 'The note matches the account linked to its original entry',
       );
-      // Person search deliberately clears its focus after two seconds.
       await tester.tap(accountRow.hitTestable());
       await tester.pump();
       final panel = find.byKey(TestIds.key(TestIds.graphPersonContextPanel));

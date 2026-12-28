@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
@@ -337,13 +338,13 @@ void main() {
           addTearDown(harness.placement.dispose);
           await cubit.setShowClosed(true);
           cubit
-            ..setFilterCapabilitySlugs({'x'})
+            ..setFilterLocation(LocationFilter.hasLocation)
             ..selectPerson('p1');
           final before = cubit.state;
           expect(before.status, isA<StateIsSuccess>());
           expect(before.field, isNotNull);
           expect(before.selectedPersonId, 'p1');
-          expect(before.filterCapabilitySlugs, {'x'});
+          expect(before.filterLocation, LocationFilter.hasLocation);
           expect(before.membershipFilters.showClosed, isTrue);
           final fullFetches = harness.fieldRepo.fetchProjections
               .where((p) => p == ConstellationProjection.full)
