@@ -130,7 +130,7 @@ base mixin WebsocketPathEntityChanges on WebsocketSessionHandlerBase {
     }
 
     final seen = <String>{};
-    final sentSessions = <WebSocketSession>{};
+    final sentSessions = <WebSocketSession, String>{};
     for (final userId in userIds) {
       if (userId is! String || userId.isEmpty || !seen.add(userId)) continue;
       if (!env.realtimeActorEchoEnabled &&
@@ -138,7 +138,9 @@ base mixin WebsocketPathEntityChanges on WebsocketSessionHandlerBase {
           !kRealtimeAlwaysEchoKinds.contains(entity)) {
         continue;
       }
-      sentSessions.addAll(getSessionsByUserId(userId));
+      for (final session in getSessionsByUserId(userId)) {
+        sentSessions[session] = userId;
+      }
     }
     if (sentSessions.isEmpty) {
       return;
@@ -161,7 +163,6 @@ base mixin WebsocketPathEntityChanges on WebsocketSessionHandlerBase {
 
     final payload = <String, dynamic>{
       'entity': entity,
-      'id': aggregateId,
       'event': event,
       'actor_user_id': actorUserId,
     };
@@ -181,15 +182,20 @@ base mixin WebsocketPathEntityChanges on WebsocketSessionHandlerBase {
       payload['room_state'] = true;
     }
 
-    final message = jsonEncode({
+    String encode(String id) => jsonEncode({
       'type': 'subscription',
       'path': 'entity_changes',
-      'payload': payload,
+      'payload': {...payload, 'id': id},
     });
 
+    // System relationship changes group edges under the first endpoint,
+    // which recipients may no longer see. A viewer-only hint tells Field
+    // to re-read the viewer's relations without naming that endpoint.
+    final viewerScoped = entity == 'relationship' && actorUserId == null;
+    late final message = encode(aggregateId);
     var frameCount = 0;
-    for (final session in sentSessions) {
-      session.send(message);
+    for (final entry in sentSessions.entries) {
+      entry.key.send(viewerScoped ? encode(entry.value) : message);
       frameCount++;
     }
     // Freshness tracing (#530): when this isolate took the NOTIFY and when
