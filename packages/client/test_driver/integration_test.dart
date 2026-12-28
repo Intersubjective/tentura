@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:integration_test/integration_test_driver_extended.dart';
@@ -11,6 +12,9 @@ Future<void> main() => integrationDriver(
   onScreenshot: (step, bytes, [args]) async {
     if (step == 'touch-sheet-control' || step == 'tap-reloaded-field-preview') {
       return dispatchSheetTouch(step, bytes, args);
+    }
+    if (step == 'direct-link-menu-tab') {
+      return _driveDirectLinkTab(args!);
     }
     if (!const {
       'set-composer-viewport',
@@ -178,3 +182,111 @@ Future<void> main() => integrationDriver(
     return true;
   },
 );
+
+// The driver keeps running even if Back unloads the app. A blank non-app
+// document makes the direct URL the first Tentura entry in this tab.
+Future<bool> _driveDirectLinkTab(Map<String, Object?> args) async {
+  final browser = fromExistingSessionSync(
+    Platform.environment['DRIVER_SESSION_ID']!,
+    WebDriverSpec.W3c,
+    uri: Uri.parse(Platform.environment['DRIVER_SESSION_URI']!),
+  );
+  final original = await browser.window;
+  Window? tab;
+  final result = <String, Object?>{};
+  try {
+    await browser.execute('window.open("about:blank", "_blank");', []);
+    tab = await browser.windows.singleWhere((w) => w.id != original.id);
+    await tab.setAsActive();
+    await browser.get('data:text/html,<title>Previous page</title>');
+    await browser.postRequest('goog/cdp/execute', {
+      'cmd': 'Emulation.setDeviceMetricsOverride',
+      'params': {
+        'width': args['width'],
+        'height': args['height'],
+        'deviceScaleFactor': 1,
+        'mobile': false,
+      },
+    });
+    await browser.get(args['link']! as String);
+    const inspect = """
+      const probe = window.directLinkMenuSnapshot;
+      return {
+        address: location.href,
+        sameDocument: window.directLinkMenuWasOpened === true,
+        width: innerWidth,
+        height: innerHeight,
+        ...JSON.parse(probe?.() ?? '{}'),
+      };
+    """;
+    Future<Map<String, dynamic>> until(
+      bool Function(Map<String, dynamic>) ready,
+      String phase,
+    ) async {
+      final end = DateTime.now().add(const Duration(seconds: 20));
+      while (true) {
+        final state = (await browser.execute(inspect, []) as Map)
+            .cast<String, dynamic>();
+        state['screenVisible'] = state['trigger'] != null;
+        if (ready(state)) return state;
+        if (DateTime.now().isAfter(end)) throw StateError('$phase: $state');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+
+    final before = await until(
+      (s) => s['screenVisible'] == true,
+      'Open the direct link',
+    );
+    if (before['width'] != args['width'] ||
+        before['height'] != args['height'] ||
+        before['locale'] != args['language'] ||
+        before['menuOpen'] == true) {
+      throw StateError(
+        'Expected the requested viewport and a closed menu: $before',
+      );
+    }
+    final point = before['trigger'] as List;
+    for (final type in ['mousePressed', 'mouseReleased']) {
+      await browser.postRequest('goog/cdp/execute', {
+        'cmd': 'Input.dispatchMouseEvent',
+        'params': {
+          'x': point[0],
+          'y': point[1],
+          'type': type,
+          'button': 'left',
+          'clickCount': 1,
+        },
+      });
+    }
+    await until((s) => s['menuOpen'] == true, 'Open the overflow menu');
+    await browser.execute('window.directLinkMenuWasOpened = true;', []);
+    result['before'] = before['address'];
+    await browser.back();
+    final after = await until(
+      (s) =>
+          s['sameDocument'] == false ||
+          (s['address'] == before['address'] &&
+              s['menuOpen'] == false &&
+              s['screenVisible'] == true),
+      'Back should close the menu or leave the document',
+    );
+    result.addAll({
+      'after': after['address'],
+      'sameDocument': after['sameDocument'],
+      'menuOpen': after['menuOpen'],
+      'screenVisible': after['screenVisible'],
+    });
+  } on Object catch (error) {
+    result[result.containsKey('before') ? 'backError' : 'setupError'] =
+        '$error';
+  } finally {
+    await tab?.close();
+    await original.setAsActive();
+    await browser.execute(
+      'document.documentElement.setAttribute("data-direct-link-menu-result", arguments[0]);',
+      [jsonEncode(result)],
+    );
+  }
+  return true;
+}
