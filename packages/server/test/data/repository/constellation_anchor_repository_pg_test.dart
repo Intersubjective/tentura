@@ -12,7 +12,6 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide ConstellationAnchor, isNotNull, isNull;
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
-import 'package:tentura_server/data/database/postgres_serialization_retry.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
@@ -577,12 +576,7 @@ WHERE viewer_id = '$viewer' AND person_id = '$extraPerson'
             predicate<Object>(
               // The batch path retries up to its attempt/deadline budget, then
               // surfaces either the last 40P01 or the deadline wrapper of it.
-              (e) => isServerExceptionSqlState(
-                e is PostgresRetryDeadlineExceededException
-                    ? e.cause as Object
-                    : e,
-                '40P01',
-              ),
+              (e) => isDeadlockRetryExhausted(e, '40P01'),
             ),
           ),
         );
