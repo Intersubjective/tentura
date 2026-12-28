@@ -41,35 +41,36 @@ class BeaconDiscoverabilityControl extends StatelessWidget {
       color: Colors.transparent,
       child: Semantics(
         identifier: TestIds.requestDiscoverableToggle,
-        toggled: isDiscoverable,
-        child: ListTileTheme.merge(
-          minLeadingWidth: tt.iconSize,
-          horizontalTitleGap: tt.avatarTextGap,
-          // Desktop density trims the title gap by 4 dp, which moved this
-          // row's text off the Details rows' keyline.
-          visualDensity: VisualDensity.standard,
-          child: SwitchListTile.adaptive(
-            key: TestIds.key(TestIds.requestDiscoverableToggle),
-            contentPadding: EdgeInsets.only(
-              left: tt.cardPadding.left,
-              right: tt.rowGap,
-            ),
+        child: MergeSemantics(
+          child: ListTileTheme.merge(
             minLeadingWidth: tt.iconSize,
             horizontalTitleGap: tt.avatarTextGap,
-            secondary: Icon(
-              Icons.travel_explore,
-              size: tt.iconSize,
-              color: tt.textMuted,
-            ),
-            title: Text(
-              l10n.requestDiscoverableLabel,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+            // Desktop density trims the title gap by 4 dp, which moved this
+            // row's text off the Details rows' keyline.
+            visualDensity: VisualDensity.standard,
+            child: SwitchListTile.adaptive(
+              key: TestIds.key(TestIds.requestDiscoverableToggle),
+              contentPadding: EdgeInsets.only(
+                left: tt.cardPadding.left,
+                right: tt.rowGap,
               ),
+              minLeadingWidth: tt.iconSize,
+              horizontalTitleGap: tt.avatarTextGap,
+              secondary: Icon(
+                Icons.travel_explore,
+                size: tt.iconSize,
+                color: tt.textMuted,
+              ),
+              title: Text(
+                l10n.requestDiscoverableLabel,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(current, style: explanationStyle),
+              value: isDiscoverable,
+              onChanged: onChanged,
             ),
-            subtitle: Text(current, style: explanationStyle),
-            value: isDiscoverable,
-            onChanged: onChanged,
           ),
         ),
       ),
