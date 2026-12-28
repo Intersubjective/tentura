@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'package:web/web.dart' as web;
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
@@ -156,9 +157,11 @@ void main() {
 
       await touch(tester, row);
       await expectPreview('a second touch');
-      await browserBack(tester);
+      // The Field handles this popstate before any later listener sees it, so
+      // `browserBack` cannot observe it: wait for what Back does.
+      web.window.history.back();
       await expectResults('Back');
-      await browserBack(tester);
+      web.window.history.back();
       await expectField();
     },
   );
