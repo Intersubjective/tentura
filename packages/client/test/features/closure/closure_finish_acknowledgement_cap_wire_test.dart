@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -25,66 +23,31 @@ const _offers = {
   _first: ['transport'],
   _second: ['repair', 'tools', 'manual_work'],
 };
-// Anna already acknowledged Boris for repair and two Request need tags.
-const _peerTags = {
-  _second: {'repair', 'pets', 'equipment'},
-};
 const _epoch = 1;
 
 void main() {
   testWidgets(
-    'Finish now saves the tag that still fits before closing the Request',
+    'Finish now closes once without confirming legacy tags for either helper',
     (tester) async {
       await usePhoneSurface(tester);
       if (!GetIt.I.isRegistered<Logger>()) {
         GetIt.I.registerSingleton<Logger>(Logger('Closure finish wire test'));
         addTearDown(() => GetIt.I.unregister<Logger>());
       }
-      final authorTags = <String, Set<String>>{};
-      final rejectedHelpers = <String>[];
-      Map<String, Set<String>>? tagsAtClose;
+      final sent = <WireSent>[];
       await withRemoteWire(
         const {},
-        <WireSent>[],
-        errorFor: (request) {
-          if (request.operationName != 'ClosureSaveAcknowledgements') {
-            return null;
-          }
-          if (_acceptedSlugs(request) != null) return null;
-          final id = request.variables['helperId'] as String;
-          rejectedHelpers.add(id);
-          return {
-            ...wireCodeError(1004),
-            'message': 'Too many distinct acknowledgement tags for this helper',
-          };
-        },
+        sent,
         responseFor: (request) async {
           switch (request.operationName) {
             case 'ClosureState':
               return _review;
-            case 'HelpOffersWithCoordination':
-              return {
-                'helpOffersWithCoordination': [
-                  for (final id in _offers.keys) _offer(id),
-                ],
-              };
-            case 'ClosureSaveAcknowledgements':
-              expect(
-                request.variables,
-                containsPair('beaconId', closureRequestId),
-              );
-              expect(request.variables, containsPair('expectedEpoch', _epoch));
-              authorTags[request.variables['helperId'] as String] =
-                  _acceptedSlugs(request) ??
-                  (throw StateError('The fixture accepted an oversized write'));
-              return {'closureSaveAcknowledgements': true};
             case 'BeaconCloseNow':
               expect(
                 request.variables,
                 containsPair('beaconId', closureRequestId),
               );
               expect(request.variables, containsPair('expectedEpoch', _epoch));
-              tagsAtClose = Map.of(authorTags);
               return {'beaconCloseNow': true};
             default:
               throw StateError(
@@ -137,40 +100,18 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(tester.takeException(), isNull);
-          expect(authorTags[_first], {'transport'});
+          final operations = sent.map((r) => r.operationName);
           expect(
-            authorTags[_second],
-            {'repair'},
-            reason:
-                'Corroborating repair fits without adding a distinct tag. '
-                'Acknowledgements rejected by the cap: $rejectedHelpers.',
+            operations.where((name) => name == 'BeaconCloseNow'),
+            hasLength(1),
           );
-          expect(
-            rejectedHelpers,
-            isEmpty,
-            reason: 'Finish now should avoid the cap rejection, not ignore it.',
-          );
-          expect(tagsAtClose, {
-            _first: {'transport'},
-            _second: {'repair'},
-          });
+          expect(operations, isNot(contains('ClosureSaveAcknowledgements')));
           expect(find.text(requestTitle), findsOneWidget);
           expect(finish, findsNothing);
         },
       );
     },
   );
-}
-
-// Mirror the wire contract for the two fixture subjects: one has no peer
-// selections and the other has no remaining slots for new tags.
-Set<String>? _acceptedSlugs(WireSent request) {
-  final others = _peerTags[request.variables['helperId']] ?? const <String>{};
-  final requested = Set<String>.from(request.variables['slugs'] as List);
-  if (others.union(requested).length <= 3) return requested;
-  if (request.variables['fitTagLimit'] != true) return null;
-  final shared = requested.intersection(others);
-  return shared.isEmpty ? null : shared;
 }
 
 final _review = {
@@ -186,6 +127,7 @@ final _review = {
           '__typename': 'ClosureMember',
           'id': id,
           'displayName': name,
+          'helpTypes': _offers[id],
           'notInRequest': false,
         },
     ],
@@ -202,27 +144,5 @@ final _review = {
     'canCloseNow': true,
     'canReopen': true,
     'extensionsUsed': 0,
-  },
-};
-
-Map<String, dynamic> _offer(String id) => {
-  '__typename': 'HelpOfferWithCoordinationRow',
-  'beaconId': closureRequestId,
-  'userId': id,
-  'message': 'Могу помочь',
-  'helpType': jsonEncode(_offers[id]),
-  'status': 0,
-  'offerKind': 0,
-  'stakeState': 0,
-  'isDirectAuthorForward': false,
-  'createdAt': '2030-01-08T12:00:00Z',
-  'updatedAt': '2030-01-08T12:00:00Z',
-  'user': {
-    '__typename': 'User',
-    'id': id,
-    'displayName': _names[id],
-    'description': '',
-    'is_mutual_friend': false,
-    'trusts_viewer': false,
   },
 };

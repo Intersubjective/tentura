@@ -4,8 +4,6 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
-import 'package:tentura/features/closure/domain/entity/closure_outcome.dart';
-import 'package:tentura/features/closure/domain/entity/confirmation_attribution.dart';
 import 'package:tentura/features/closure/domain/closure_exception.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -13,7 +11,6 @@ import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart'
 import 'package:tentura_root/domain/entity/localizable.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
-import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
 
 import '../bloc/closure_author_cubit.dart';
 import '../widget/closure_footer.dart';
@@ -120,46 +117,11 @@ class _Body extends StatelessWidget {
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
-                if (members.isNotEmpty) ...[
-                  SizedBox(height: tt.rowGap),
-                  helpTagVisibilityNotice(
-                    context,
-                    message: switch (state.attribution) {
-                      ConfirmationAttribution.named =>
-                        l10n.helpTagVisibilityConfirmation,
-                      ConfirmationAttribution.anonymous =>
-                        l10n.helpTagVisibilityConfirmationAnonymous,
-                    },
-                  ),
-                ],
-                if (members.any(
-                  (m) => data.outcomes?[m.id] == ClosureOutcome.done,
-                )) ...[
-                  SizedBox(height: tt.rowGap),
-                  Row(
-                    spacing: tt.tightGap,
-                    children: [
-                      for (final (choice, label) in [
-                        (
-                          ConfirmationAttribution.named,
-                          l10n.closureAttributionShowName,
-                        ),
-                        (
-                          ConfirmationAttribution.anonymous,
-                          l10n.closureAttributionAnonymous,
-                        ),
-                      ])
-                        Expanded(
-                          child: TenturaListRow(
-                            inset: TenturaListRowInset.none,
-                            selected: state.attribution == choice,
-                            title: Text(label),
-                            onTap: () => cubit.setAttribution(choice),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                SizedBox(height: tt.rowGap),
+                Text(
+                  l10n.closureOutcomePrivacyHint,
+                  style: theme.textTheme.bodySmall,
+                ),
                 for (final (i, m) in members.indexed)
                   ClosureMemberRow(
                     autofocus: i == 0,

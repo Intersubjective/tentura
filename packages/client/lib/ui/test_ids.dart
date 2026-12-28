@@ -83,10 +83,8 @@ abstract final class TestIds {
   static const inviteAcceptedSetupSkip = 'invite_accepted.setup.skip';
   static const inviteAcceptedSetupError = 'invite_accepted.setup.error';
 
-  static const helpOfferSearch = 'help_offer.search';
   static const helpOfferMessage = 'help_offer.message';
   static const helpOfferSubmit = 'help_offer.submit';
-  static const helpOfferBrowseCategories = 'help_offer.browse_categories';
   static String capabilityChip(String slug) => 'capability.$slug';
   static String capabilitySummaryChip(String slug) =>
       'capability.$slug.summary';

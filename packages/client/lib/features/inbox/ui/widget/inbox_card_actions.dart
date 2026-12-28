@@ -37,9 +37,6 @@ Future<void> inboxOfferHelp(BuildContext context, Beacon beacon) async {
         ? l10n.dialogOfferHelpAnywayTitle
         : l10n.dialogOfferHelpTitle,
     hintText: l10n.hintOfferHelpMessage,
-    allowEmptyMessage: false,
-    showHelpTypeChips: true,
-    automaticSlugs: beacon.needs,
   );
   if (outcome == null || !context.mounted) return;
   final effects = GetIt.I<UiEffectPort>();
@@ -48,7 +45,6 @@ Future<void> inboxOfferHelp(BuildContext context, Beacon beacon) async {
     ok = await GetIt.I<ForwardRepository>().offerHelp(
       beaconId: beacon.id,
       message: outcome.message,
-      helpTypes: outcome.helpTypesWire,
     );
   } on Object catch (error) {
     // Callers fire this unawaited: show the failure (e.g. no connection)

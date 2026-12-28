@@ -41,25 +41,21 @@ Map<String, dynamic> _messages(String locale) =>
     jsonDecode(File('l10n/app_$locale.arb').readAsStringSync())
         as Map<String, dynamic>;
 
-String russianConfirmationAttributionCopy(String english) =>
-    russianVisibilityCopy(
-      english,
-      // Do not mistake unrelated copy (e.g. anonymous room polls) for a
-      // localized confirmation option.
-      keyAllowed: (key) =>
-          key.startsWith('closure') || key.startsWith('helpTag'),
-    );
+// Keep retired copy here so absence checks do not depend on the app catalog.
+const retiredClosureCopy = [
+  ...confirmationAttributionOptions,
+  'Показать моё имя',
+  'Анонимно',
+  confirmationVisibilityCopy,
+  'Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.',
+  anonymousConfirmationVisibilityCopy,
+  anonymousConfirmationVisibilityCopyRu,
+];
 
-String russianVisibilityCopy(
-  String english, {
-  bool Function(String)? keyAllowed,
-}) {
+String russianVisibilityCopy(String english) {
   final keys = _messages('en').entries
       .where(
-        (entry) =>
-            !entry.key.startsWith('@') &&
-            entry.value == english &&
-            (keyAllowed?.call(entry.key) ?? true),
+        (entry) => !entry.key.startsWith('@') && entry.value == english,
       )
       .map((entry) => entry.key);
   expect(keys, isNotEmpty, reason: 'English ARB: $english');

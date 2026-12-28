@@ -15,60 +15,43 @@ Map<String, dynamic> _messages(String locale) {
 }
 
 void main() {
-  test(
-    'confirmation attribution has distinct English and Russian option labels',
-    () {
-      final en = _messages('en');
-      final ru = _messages('ru');
-      final translations = <String>{};
-      for (final copy in confirmationAttributionOptions) {
-        final keys = en.keys.where(
-          (key) =>
-              (key.startsWith('closure') || key.startsWith('helpTag')) &&
-              en[key] == copy,
-        );
-        expect(keys, isNotEmpty, reason: 'English ARB: $copy');
-        for (final key in keys) {
-          expect(en[key], allOf(equals(copy), isNotEmpty), reason: 'EN: $key');
-          expect(ru[key], isA<String>(), reason: 'RU: $key');
-          final translation = (ru[key] as String).trim();
-          expect(translation, isNotEmpty, reason: 'RU: $key');
-          expect(translation, isNot(en[key]), reason: 'RU: $key');
-          expect(translation, contains(RegExp('[А-Яа-яЁё]')), reason: key);
-          translations.add(translation);
-        }
+  test('offer and outcome privacy hints have English and Russian copy', () {
+    final en = _messages('en');
+    final ru = _messages('ru');
+    expect(
+      en['helpOfferProfileHint'],
+      'This offer belongs to this Request. It won’t appear on your profile.',
+    );
+    expect(
+      ru['helpOfferProfileHint'],
+      'Это предложение помощи относится только к этому запросу. В профиле оно не появится.',
+    );
+    expect(
+      en['closureOutcomePrivacyHint'],
+      'Recording the outcome won’t publish a statement.',
+    );
+    expect(
+      ru['closureOutcomePrivacyHint'],
+      'Запись итога не приведёт к публикации высказывания.',
+    );
+  });
+
+  test('closure has no named or anonymous confirmation copy', () {
+    for (final locale in ['en', 'ru']) {
+      final messages = _messages(locale);
+      for (final key in [
+        'closureAttributionShowName',
+        'closureAttributionAnonymous',
+        'helpTagVisibilityConfirmation',
+        'helpTagVisibilityConfirmationAnonymous',
+      ]) {
+        expect(messages, isNot(contains(key)), reason: '$locale: $key');
       }
-      expect(translations, hasLength(2));
-    },
-  );
+    }
+  });
 
   test(
-    'anonymous confirmation disclosure has matching English and Russian copy',
-    () {
-      final en = _messages('en');
-      final ru = _messages('ru');
-      final keys = en.keys.where(
-        (key) => en[key] == anonymousConfirmationVisibilityCopy,
-      );
-      expect(
-        keys,
-        isNotEmpty,
-        reason:
-            'Missing English disclosure copy: '
-            '$anonymousConfirmationVisibilityCopy',
-      );
-      for (final key in keys) {
-        expect(
-          ru[key],
-          anonymousConfirmationVisibilityCopyRu,
-          reason: 'RU: $key',
-        );
-      }
-    },
-  );
-
-  test(
-    'the forward and confirmation disclosure catalogs have complete EN and RU copy',
+    'the forwarding disclosure has complete EN and RU copy',
     () {
       final en = _messages('en');
       final ru = _messages('ru');
@@ -96,7 +79,6 @@ void main() {
 
       for (final copy in [
         forwardVisibilityCopy,
-        confirmationVisibilityCopy,
         visibilityLinkEn,
         ...explanation,
       ]) {

@@ -35,7 +35,7 @@ const _closureStateResponse = {
 
 void main() {
   testWidgets(
-    'the author sees the confirmation disclosure for a wire-loaded helper',
+    'a wire-loaded helper does not trigger a confirmation disclosure',
     (tester) async {
       final sent = <WireSent>[];
       await withRemoteWire({'ClosureState': _closureStateResponse}, sent, (
@@ -50,8 +50,12 @@ void main() {
         expect(sent.single.operationName, 'ClosureState');
         expect(sent.single.variables['beaconId'], closureRequestId);
         expect(find.text('Ada the volunteer'), findsOneWidget);
-        expect(find.text(confirmationVisibilityCopy), findsOneWidget);
-        expect(visibilityLink, findsOneWidget);
+        expect(find.text(confirmationVisibilityCopy), findsNothing);
+        expect(
+          find.text('Recording the outcome won’t publish a statement.'),
+          findsOneWidget,
+        );
+        expect(visibilityLink, findsNothing);
       });
     },
   );

@@ -5,12 +5,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:web/web.dart' as web;
 
 import 'package:tentura/app/platform/text_input_focus_web.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../test/features/beacon_threads/fact_picker_sheet_test.dart'
     show openRequestFactSearch;
@@ -171,109 +165,6 @@ void main() {
             );
             expectSharedSearch(field);
           });
-        } finally {
-          semantics.dispose();
-        }
-      },
-    );
-  }
-
-  for (final (locale, clearLabel) in const [
-    (Locale('en'), 'Clear search'),
-    (Locale('ru'), 'Очистить поиск'),
-  ]) {
-    testWidgets(
-      '${locale.languageCode}: category search stays named and accepts browser typing after Clear',
-      (tester) async {
-        final semantics = tester.ensureSemantics();
-        try {
-          final l10n = lookupL10n(locale);
-          final rebuild = ValueNotifier(false);
-          addTearDown(rebuild.dispose);
-          await tester.pumpWidget(
-            ValueListenableBuilder<bool>(
-              valueListenable: rebuild,
-              builder: (_, alternate, _) => MaterialApp(
-                theme: alternate ? TenturaTheme.dark() : TenturaTheme.light(),
-                themeAnimationDuration: Duration.zero,
-                locale: locale,
-                localizationsDelegates: L10n.localizationsDelegates,
-                supportedLocales: L10n.supportedLocales,
-                builder: (_, child) => MediaQuery(
-                  data: const MediaQueryData(size: Size(375, 667)),
-                  child: TenturaResponsiveScope(child: child!),
-                ),
-                home: Scaffold(
-                  body: Builder(
-                    builder: (context) => TextButton(
-                      onPressed: () => HelpOfferMessageDialog.show(
-                        context,
-                        title: l10n.dialogOfferHelpTitle,
-                        hintText: l10n.hintOfferHelpMessage,
-                        showHelpTypeChips: true,
-                      ),
-                      child: const Text('Open'),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          await tapAndSettle(tester, find.text('Open'));
-          await tapAndSettle(tester, find.text(l10n.helpOfferBrowseCategories));
-          final field = find.byKey(TestIds.key(TestIds.helpOfferSearch));
-          final editable = find.descendant(
-            of: field,
-            matching: find.byType(EditableText),
-          );
-          final input = _domField(tester, editable);
-          expect(input.getAttribute('aria-label'), l10n.helpOfferSearchLabel);
-          input.focus();
-          await pumpUntil(
-            tester,
-            () => _browserFocus() == input,
-            label: 'category search owns browser focus',
-          );
-          final first = CapabilityTag.software.labelOf(l10n);
-          _typeIntoBrowserFocus(input, first);
-          await pumpSettleBounded(tester);
-          expect(tester.widget<EditableText>(editable).controller.text, first);
-          expect(
-            _domField(tester, editable).getAttribute('aria-label'),
-            l10n.helpOfferSearchLabel,
-          );
-
-          expect(find.widgetWithText(FilterChip, first), findsOneWidget);
-          expect(find.text(l10n.capabilityGroupTechnical), findsOneWidget);
-          expect(
-            find.text(l10n.capabilityGroupTechnicalDescription),
-            findsOneWidget,
-          );
-          expect(find.text(l10n.capabilityGroupLogistics), findsNothing);
-
-          input
-            ..setSelectionRange(1, 4)
-            ..dispatchEvent(web.Event('select', web.EventInit(bubbles: true)));
-          await tester.pump();
-          rebuild.value = true;
-          await pumpSettleBounded(tester);
-          expect(_browserFocus(), input);
-          expect((input.selectionStart, input.selectionEnd), (1, 4));
-
-          await _clearAndTypeAgain(
-            tester,
-            field,
-            input,
-            clearLabel: clearLabel,
-            nextQuery: CapabilityTag.transport.labelOf(l10n),
-          );
-          expect(
-            find.byKey(
-              TestIds.key(TestIds.capabilityChip(CapabilityTag.transport.slug)),
-            ),
-            findsOneWidget,
-          );
-          expect(tester.takeException(), isNull);
         } finally {
           semantics.dispose();
         }

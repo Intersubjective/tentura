@@ -811,7 +811,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
 
   Future<HelpOfferSubmission> offerHelp({
     required String message,
-    List<String>? helpTypes,
   }) async {
     if (isClosed || !state.beacon.canCommitAsViewer) {
       return HelpOfferRefused.closed;
@@ -824,7 +823,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       accepted = await _case.forwardOfferHelp(
         beaconId: state.beacon.id,
         message: message,
-        helpTypes: helpTypes,
         notifyHelpOfferListeners: !wasAlreadyHelpOffered,
       );
     } catch (e) {
@@ -855,7 +853,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     _publishOwnOffer(
       _ownOfferRow(
         message: message,
-        helpTypes: helpTypes,
         offerKind: wasEnoughHelp
             ? TimelineHelpOffer.offerKindBackup
             : TimelineHelpOffer.offerKindRegular,
@@ -1903,7 +1900,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   HelpOfferRowRecord _ownOfferRow({
     required String message,
     required int offerKind,
-    List<String>? helpTypes,
     bool admitted = false,
   }) {
     final now = DateTime.now().toUtc();
@@ -1912,9 +1908,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       userId: state.myProfile.id,
       user: state.myProfile,
       message: message,
-      helpType: helpTypes == null || helpTypes.isEmpty
-          ? null
-          : helpTypes.join(','),
+      helpType: null,
       roleLabel: null,
       status: 0,
       withdrawReason: null,

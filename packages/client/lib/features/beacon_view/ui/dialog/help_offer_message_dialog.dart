@@ -1,29 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:logging/logging.dart';
 
-import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_group.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/domain/capability/offer_help_classification.dart';
-import 'package:tentura/domain/capability/offer_help_suggestions.dart';
 import 'package:tentura/domain/entity/withdraw_reason.dart';
 import 'package:tentura/features/beacon_view/domain/help_offer_submission.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
-import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
-
-final _log = Logger('HelpOfferMessageDialog');
 
 /// Result of [HelpOfferMessageDialog.show].
 typedef HelpOfferDialogOutcome = ({
   String message,
-  List<String>? helpTypesWire,
   String? withdrawReasonWire,
-  OfferHelpClassificationPath? classificationPath,
 });
 
 typedef HelpOfferSubmit =
@@ -37,9 +23,6 @@ class HelpOfferMessageDialog extends StatefulWidget {
     required this.hintText,
     this.initialText = '',
     this.allowEmptyMessage = false,
-    this.showHelpTypeChips = false,
-    this.initialHelpTypeSlugs = const {},
-    this.automaticSlugs = const {},
     this.requireWithdrawReason = false,
     this.onSubmit,
     this.canWrite = true,
@@ -52,9 +35,6 @@ class HelpOfferMessageDialog extends StatefulWidget {
     required String hintText,
     String initialText = '',
     bool allowEmptyMessage = false,
-    bool showHelpTypeChips = false,
-    Set<String> initialHelpTypeSlugs = const {},
-    Set<String> automaticSlugs = const {},
     bool requireWithdrawReason = false,
     HelpOfferSubmit? onSubmit,
     Stream<bool>? writeAvailability,
@@ -68,9 +48,6 @@ class HelpOfferMessageDialog extends StatefulWidget {
         hintText: hintText,
         initialText: initialText,
         allowEmptyMessage: allowEmptyMessage,
-        showHelpTypeChips: showHelpTypeChips,
-        initialHelpTypeSlugs: initialHelpTypeSlugs,
-        automaticSlugs: automaticSlugs,
         requireWithdrawReason: requireWithdrawReason,
         onSubmit: onSubmit,
         canWrite: canWrite,
@@ -88,13 +65,6 @@ class HelpOfferMessageDialog extends StatefulWidget {
   final String hintText;
   final String initialText;
   final bool allowEmptyMessage;
-  final bool showHelpTypeChips;
-
-  /// Pre-selected capability slugs when [showHelpTypeChips] is true.
-  final Set<String> initialHelpTypeSlugs;
-
-  /// Slugs shown with automatic/highlight styling (e.g. beacon-required needs).
-  final Set<String> automaticSlugs;
   final bool requireWithdrawReason;
 
   /// When provided, keep the draft open until the write is accepted.
@@ -107,50 +77,28 @@ class HelpOfferMessageDialog extends StatefulWidget {
 
 class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
   late final TextEditingController _controller;
-  late final TextEditingController _searchController;
   late final ScrollController _scrollController;
-  late final Set<String> _helpTypeSlugs;
   WithdrawReason? _withdrawReason;
   bool _submitting = false;
   HelpOfferRefused? _refusal;
-  bool _browseOpen = false;
-  String _searchQuery = '';
-  bool _browsedFullTaxonomy = false;
-
-  static const _maxSelection = kMaxHelpOfferHelpTypes;
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.initialText);
-    _searchController = TextEditingController();
     _scrollController = ScrollController();
-    _helpTypeSlugs = () {
-      final initial = widget.initialHelpTypeSlugs.toList();
-      if (initial.length <= _maxSelection) {
-        return Set<String>.from(initial);
-      }
-      return Set<String>.from(initial.take(_maxSelection));
-    }();
   }
 
   @override
   void dispose() {
     _controller.dispose();
-    _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  bool get _isDirty {
-    if (_controller.text.trim() != widget.initialText.trim()) return true;
-    if (_withdrawReason != null) return true;
-    if (_helpTypeSlugs.length != widget.initialHelpTypeSlugs.length ||
-        !_helpTypeSlugs.containsAll(widget.initialHelpTypeSlugs)) {
-      return true;
-    }
-    return false;
-  }
+  bool get _isDirty =>
+      _controller.text.trim() != widget.initialText.trim() ||
+      _withdrawReason != null;
 
   Future<void> _requestClose() => TenturaSheetDismissGuard.requestClose(
     context,
@@ -159,41 +107,11 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     canDismiss: !_submitting,
   );
 
-  List<String> get _suggestedSlugs => suggestOfferHelpSlugs(
-    message: _controller.text,
-    automaticSlugs: widget.automaticSlugs,
-  );
-
-  void _toggleSlug(String slug, bool selected) {
-    setState(() {
-      if (selected) {
-        if (_helpTypeSlugs.length >= _maxSelection) return;
-        _helpTypeSlugs.add(slug);
-      } else {
-        _helpTypeSlugs.remove(slug);
-      }
-    });
-  }
-
   Future<void> _submit() async {
     if (!_canSubmit) return;
-    final text = _controller.text.trim();
-    final suggested = _suggestedSlugs.toSet();
-    final path = widget.showHelpTypeChips
-        ? resolveOfferHelpClassificationPath(
-            selectedSlugs: _helpTypeSlugs,
-            suggestedSlugsAtSubmit: suggested,
-            browsedFullTaxonomy: _browsedFullTaxonomy,
-          )
-        : null;
-    if (path != null) {
-      _log.info('offer_help_classification=${path.name}');
-    }
     final outcome = (
-      message: text,
-      helpTypesWire: _helpTypeSlugs.isEmpty ? null : _helpTypeSlugs.toList(),
+      message: _controller.text.trim(),
       withdrawReasonWire: _withdrawReason?.wireKey,
-      classificationPath: path,
     );
     final submit = widget.onSubmit;
     if (submit != null) {
@@ -226,46 +144,6 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     }
     return true;
   }
-
-  bool _searchHasMatches(L10n l10n) {
-    final query = _searchQuery.trim().toLowerCase();
-    if (query.isEmpty) return true;
-    for (final tag in CapabilityTag.values) {
-      if (tag.labelOf(l10n).toLowerCase().contains(query)) return true;
-    }
-    for (final group in CapabilityGroup.values) {
-      if (_groupLabel(l10n, group).toLowerCase().contains(query)) return true;
-      if (_groupDescription(l10n, group).toLowerCase().contains(query)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  static String _groupLabel(L10n l10n, CapabilityGroup group) =>
-      switch (group) {
-        CapabilityGroup.logistics => l10n.capabilityGroupLogistics,
-        CapabilityGroup.communication => l10n.capabilityGroupCommunication,
-        CapabilityGroup.knowledge => l10n.capabilityGroupKnowledge,
-        CapabilityGroup.care => l10n.capabilityGroupCare,
-        CapabilityGroup.resources => l10n.capabilityGroupResources,
-        CapabilityGroup.technical => l10n.capabilityGroupTechnical,
-        CapabilityGroup.rpg => l10n.capabilityGroupRpg,
-        CapabilityGroup.special => l10n.capabilityGroupSpecial,
-      };
-
-  static String _groupDescription(L10n l10n, CapabilityGroup group) =>
-      switch (group) {
-        CapabilityGroup.logistics => l10n.capabilityGroupLogisticsDescription,
-        CapabilityGroup.communication =>
-          l10n.capabilityGroupCommunicationDescription,
-        CapabilityGroup.knowledge => l10n.capabilityGroupKnowledgeDescription,
-        CapabilityGroup.care => l10n.capabilityGroupCareDescription,
-        CapabilityGroup.resources => l10n.capabilityGroupResourcesDescription,
-        CapabilityGroup.technical => l10n.capabilityGroupTechnicalDescription,
-        CapabilityGroup.rpg => l10n.capabilityGroupRpgDescription,
-        CapabilityGroup.special => l10n.capabilityGroupSpecialDescription,
-      };
 
   Widget _buildFields(L10n l10n, ThemeData theme, TenturaTokens tt) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -314,91 +192,9 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         ),
       ),
-      if (widget.showHelpTypeChips) ...[
-        SizedBox(height: tt.sectionGap),
-        Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                // Identifier only: the TextButton is the named button.
-                child: Semantics(
-                  identifier: TestIds.helpOfferBrowseCategories,
-                  child: TextButton.icon(
-                    key: TestIds.key(TestIds.helpOfferBrowseCategories),
-                    onPressed: () {
-                      setState(() {
-                        _browseOpen = !_browseOpen;
-                        if (_browseOpen) {
-                          _browsedFullTaxonomy = true;
-                        }
-                      });
-                    },
-                    icon: Icon(
-                      _browseOpen
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                    ),
-                    label: Text(
-                      _browseOpen
-                          ? l10n.helpOfferHideCategories
-                          : l10n.helpOfferBrowseCategories,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (_helpTypeSlugs.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.only(left: tt.tightGap),
-                child: Wrap(
-                  spacing: tt.tightGap / 2,
-                  runSpacing: tt.tightGap / 2,
-                  children: [
-                    for (final slug in _helpTypeSlugs)
-                      if (CapabilityTag.fromSlug(slug) case final tag?)
-                        CapabilityTagIconChip(
-                          tag: tag,
-                          l10n: l10n,
-                          onTap: () => _toggleSlug(slug, false),
-                        ),
-                  ],
-                ),
-              ),
-            TenturaInfoHintButton(
-              fullText: l10n.helpOfferOptionalEnrichmentHelper,
-              semanticsLabel: l10n.helpOfferOptionalEnrichmentLabel,
-            ),
-          ],
-        ),
-        if (_browseOpen) ...[
-          SizedBox(height: tt.rowGap),
-          TenturaSearchField(
-            semanticsIdentifier: TestIds.helpOfferSearch,
-            fieldKey: TestIds.key(TestIds.helpOfferSearch),
-            controller: _searchController,
-            hintText: l10n.helpOfferSearchLabel,
-            onChanged: (query) => setState(() => _searchQuery = query),
-          ),
-          SizedBox(height: tt.rowGap),
-          if (!_searchHasMatches(l10n))
-            Text(
-              l10n.helpOfferSearchEmpty,
-              style: theme.textTheme.bodySmall,
-            )
-          else
-            CapabilityChipSet(
-              selectedSlugs: _helpTypeSlugs,
-              automaticSlugs: widget.automaticSlugs,
-              maxSelection: _maxSelection,
-              query: _searchQuery,
-              onChanged: (s) => setState(() {
-                _helpTypeSlugs
-                  ..clear()
-                  ..addAll(s);
-              }),
-            ),
-        ],
+      if (!widget.requireWithdrawReason) ...[
+        SizedBox(height: tt.rowGap),
+        Text(l10n.helpOfferProfileHint, style: theme.textTheme.bodySmall),
       ],
     ],
   );
@@ -440,9 +236,9 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
               onCancel: _submitting ? null : _requestClose,
               primaryKey: TestIds.key(TestIds.helpOfferSubmit),
               primaryIdentifier: TestIds.helpOfferSubmit,
-              primaryLabel: widget.showHelpTypeChips
-                  ? l10n.helpOfferSubmitAction
-                  : l10n.buttonOk,
+              primaryLabel: widget.requireWithdrawReason
+                  ? l10n.buttonOk
+                  : l10n.helpOfferSubmitAction,
               onPrimary: _canSubmit ? _submit : null,
             ),
           ],

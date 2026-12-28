@@ -1893,7 +1893,7 @@ void main() {
     );
   });
 
-  group('accepted helper keeps the capability chips they offered (#731)', () {
+  group('admitted helpers have no offer categories', () {
     const offered = '["transport","support"]';
     final admitted = TimelineHelpOffer(
       user: const Profile(id: 'h1', displayName: 'Dave'),
@@ -1919,7 +1919,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('guard: the author sees the chips on the admitted card', (
+    testWidgets('the author sees the message instead of category chips', (
       tester,
     ) async {
       _state = _peopleState(
@@ -1928,82 +1928,76 @@ void main() {
       );
       await pump(tester);
 
-      final chips = find.byType(ForwardCapabilityChips);
-      expect(chips, findsOneWidget);
-      expect(tester.widget<ForwardCapabilityChips>(chips).slugs, [
-        'transport',
-        'support',
-      ]);
+      expect(find.byType(ForwardCapabilityChips), findsNothing);
+      expect(find.text('I have a truck'), findsOneWidget);
     });
 
-    testWidgets('the room row carries the chips when the offer row has none', (
-      tester,
-    ) async {
-      _state = _peopleState(
-        helpOffers: [
-          TimelineHelpOffer(
-            user: const Profile(id: 'h1', displayName: 'Dave'),
-            message: 'I have a truck',
-            createdAt: _t,
-            updatedAt: _t,
-            roomAccess: RoomAccessBits.admitted,
-          ),
-        ],
-        roomParticipants: [
-          BeaconParticipant(
-            id: 'p-h1',
-            beaconId: 'B1',
-            userId: 'h1',
-            userTitle: 'Dave',
-            role: BeaconParticipantRoleBits.helper,
-            status: BeaconParticipantStatusBits.committed,
-            roomAccess: RoomAccessBits.admitted,
-            createdAt: _t,
-            updatedAt: _t,
-            helpType: offered,
-          ),
-        ],
-        admittedHelperRoster: const [Profile(id: 'h1', displayName: 'Dave')],
-      );
-      await pump(tester);
+    testWidgets(
+      'participant categories are not a fallback for an untyped offer',
+      (
+        tester,
+      ) async {
+        _state = _peopleState(
+          helpOffers: [
+            TimelineHelpOffer(
+              user: const Profile(id: 'h1', displayName: 'Dave'),
+              message: 'I have a truck',
+              createdAt: _t,
+              updatedAt: _t,
+              roomAccess: RoomAccessBits.admitted,
+            ),
+          ],
+          roomParticipants: [
+            BeaconParticipant(
+              id: 'p-h1',
+              beaconId: 'B1',
+              userId: 'h1',
+              userTitle: 'Dave',
+              role: BeaconParticipantRoleBits.helper,
+              status: BeaconParticipantStatusBits.committed,
+              roomAccess: RoomAccessBits.admitted,
+              createdAt: _t,
+              updatedAt: _t,
+              helpType: offered,
+            ),
+          ],
+          admittedHelperRoster: const [Profile(id: 'h1', displayName: 'Dave')],
+        );
+        await pump(tester);
 
-      expect(find.byType(ForwardCapabilityChips), findsOneWidget);
-    });
+        expect(find.text('I have a truck'), findsOneWidget);
+        expect(find.byType(ForwardCapabilityChips), findsNothing);
+      },
+    );
 
-    testWidgets('an observer sees the chips on the read-only helper row', (
-      tester,
-    ) async {
-      _state = _peopleState(
-        accessLevel: BeaconAccessLevel.observer,
-        myProfile: const Profile(id: 'obs', displayName: 'Observer'),
-        helpOffers: [admitted],
-        admittedHelperRoster: const [Profile(id: 'h1', displayName: 'Dave')],
-      );
-      await pump(tester);
+    testWidgets(
+      'an observer sees the helper without private text or categories',
+      (
+        tester,
+      ) async {
+        _state = _peopleState(
+          accessLevel: BeaconAccessLevel.observer,
+          myProfile: const Profile(id: 'obs', displayName: 'Observer'),
+          helpOffers: [admitted],
+          admittedHelperRoster: const [Profile(id: 'h1', displayName: 'Dave')],
+        );
+        await pump(tester);
 
-      final name = find.text('Dave');
-      expect(name, findsOneWidget);
-      final row = find.ancestor(
-        of: name,
-        matching: find.byType(TenturaListRow),
-      );
-      expect(row, findsOneWidget);
-      final supporting = tester.widget<TenturaListRow>(row).supporting;
-      if (supporting == null) fail('The observer row has no supporting slot');
-      final chips = find.descendant(
-        of: find.byWidget(supporting),
-        matching: find.byType(ForwardCapabilityChips),
-      );
-      expect(chips, findsOneWidget);
-      expect(tester.widget<ForwardCapabilityChips>(chips).slugs, [
-        'transport',
-        'support',
-      ]);
-      expect(
-        find.descendant(of: chips, matching: find.byType(RawChip)),
-        findsNWidgets(2),
-      );
-    });
+        final name = find.text('Dave');
+        expect(name, findsOneWidget);
+        final row = find.ancestor(
+          of: name,
+          matching: find.byType(TenturaListRow),
+        );
+        expect(row, findsOneWidget);
+        expect(find.byType(ForwardCapabilityChips), findsNothing);
+        expect(
+          find.descendant(of: row, matching: find.byType(RawChip)),
+          findsNothing,
+        );
+        expect(find.text('I have a truck'), findsNothing);
+      },
+    );
   });
 
   // #533: a phone has no header pile, so the People tab rows carry the

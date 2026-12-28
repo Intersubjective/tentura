@@ -778,7 +778,6 @@ Future<void> offerHelpFromInbox(
   WidgetTester tester, {
   required IntegrationFixture fixture,
   required String requestTitle,
-  String capabilitySlug = 'software',
 }) async {
   await loginAs(tester, fixture.helperEmail);
   await goToInboxTriage(tester);
@@ -789,22 +788,9 @@ Future<void> offerHelpFromInbox(
   );
   await tester.enterText(
     find.byKey(TestIds.key(TestIds.helpOfferMessage)),
-    'I can help with $capabilitySlug',
+    'I can help with software',
   );
   await pumpSettleBounded(tester);
-  await tapAndSettle(
-    tester,
-    find.byKey(TestIds.key(TestIds.helpOfferBrowseCategories)),
-  );
-  await tester.enterText(
-    find.byKey(TestIds.key(TestIds.helpOfferSearch)),
-    capabilitySlug,
-  );
-  await pumpSettleBounded(tester);
-  await tapAndSettle(
-    tester,
-    find.byKey(TestIds.key(TestIds.capabilityChip(capabilitySlug))).first,
-  );
   await tapAndSettle(
     tester,
     find.byKey(TestIds.key(TestIds.helpOfferSubmit)),

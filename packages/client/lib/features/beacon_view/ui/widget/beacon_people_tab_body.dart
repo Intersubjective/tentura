@@ -15,7 +15,6 @@ import 'package:tentura/domain/entity/beacon_people_row.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
-import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/domain/plan_assignable_people.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/decline_remaining_offers_flow.dart';
@@ -32,7 +31,6 @@ import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
@@ -268,18 +266,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
 
     final isObserver = beacon.accessLevel == BeaconAccessLevel.observer;
 
-    // #731: what a helper offered (Transport, Support…) stays on their card
-    // for every viewer, after the author accepts them too.
-    String? offeredHelpType(String userId) {
-      for (final c in state.helpOffers) {
-        if (c.user.id == userId && !c.isWithdrawn) return c.helpType;
-      }
-      for (final p in state.roomParticipants) {
-        if (p.userId == userId) return p.helpType;
-      }
-      return null;
-    }
-
     // B077: the helper whose offer was accepted sees it here too, as the same
     // dismissible event sub-card as on their Requests tab, by the same rule
     // (isViewerOfferAccepted).
@@ -404,7 +390,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
                       peopleTagsEnabled: peopleTagsEnabled,
                       row: row,
                       viewerId: state.myProfile.id,
-                      helpType: offeredHelpType(row.userId),
                       onOpenProfile: () =>
                           context.read<ScreenCubit>().showProfile(row.userId),
                     ),
@@ -1150,16 +1135,12 @@ class _ObserverActiveHelperTile extends StatelessWidget {
     required this.row,
     required this.viewerId,
     required this.onOpenProfile,
-    this.helpType,
   });
 
   final bool peopleTagsEnabled;
   final BeaconPeopleRow row;
   final String viewerId;
   final VoidCallback onOpenProfile;
-
-  /// The helper's offered capabilities (`help_type` wire), shown as chips.
-  final String? helpType;
 
   @override
   Widget build(BuildContext context) {
@@ -1175,9 +1156,6 @@ class _ObserverActiveHelperTile extends StatelessWidget {
     final hasPersonMenu =
         peopleTagsEnabled &&
         !SelfUserHighlight.profileIsSelf(row.profile, viewerId);
-    final slugs = row.isAuthor
-        ? const <String>[]
-        : helpOfferTypeSlugs(helpType);
     return PersonMenuGestures(
       enabled: hasPersonMenu,
       personId: row.userId,
@@ -1195,12 +1173,6 @@ class _ObserverActiveHelperTile extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        supporting: slugs.isEmpty
-            ? null
-            : Padding(
-                padding: EdgeInsets.only(top: context.tt.tightGap),
-                child: ForwardCapabilityChips(slugs: slugs),
-              ),
         trailing: hasPersonMenu ? PersonMenuButton(personId: row.userId) : null,
       ),
     );

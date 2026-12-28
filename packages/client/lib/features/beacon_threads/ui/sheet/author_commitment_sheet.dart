@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/ui/presenter/beacon_people_labels.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 
@@ -48,9 +45,6 @@ class _AuthorCommitmentSheetBody extends StatelessWidget {
     final theme = Theme.of(context);
     final tt = context.tt;
     final scheme = theme.colorScheme;
-    final tags = helpOfferTypeSlugs(
-      participant.helpType,
-    ).take(4).map(CapabilityTag.fromSlug).whereType<CapabilityTag>().toList();
     final offerNote = participant.offerNote.trim();
     final nextMove = participant.nextMoveText?.trim() ?? '';
     final statusLine =
@@ -84,27 +78,6 @@ class _AuthorCommitmentSheetBody extends StatelessWidget {
                   roleDisplay,
                   style: TenturaText.body(scheme.onSurface),
                 ),
-              ],
-              if (tags.isNotEmpty) ...[
-                SizedBox(height: tt.rowGap),
-                for (final tag in tags) ...[
-                  Row(
-                    children: [
-                      TenturaCapabilityGlyph(
-                        tag: tag,
-                        size: tt.avatarTinySize,
-                      ),
-                      SizedBox(width: tt.iconTextGap),
-                      Expanded(
-                        child: Text(
-                          tag.labelOf(l10n),
-                          style: TenturaText.body(scheme.onSurface),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: tt.tightGap),
-                ],
               ],
               if (offerNote.isNotEmpty) ...[
                 SizedBox(height: tt.rowGap),
