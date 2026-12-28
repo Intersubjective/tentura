@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/ui/widget/linear_pi_active.dart';
@@ -48,6 +50,12 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
       'Custom rows own their leading/actions/title alignment.',
     );
     final tt = context.tt;
+    // Keep the scaled toolbar on the same whole logical pixels as the token.
+    final scaledHeight = MediaQuery.textScalerOf(
+      context,
+    ).scale(tt.appBarHeight).ceilToDouble();
+    // A caller can supply a minimum measured from already-scaled text.
+    final minimumHeight = math.max(tt.appBarHeight, minimumToolbarHeight ?? 0);
     return TenturaTopBar._(
       key: key,
       title: title,
@@ -62,10 +70,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
       trailingIsIcon: trailingIsIcon ?? (actions?.isNotEmpty ?? false),
       row: row,
       account: account,
-      toolbarHeight: (minimumToolbarHeight ?? tt.appBarHeight).clamp(
-        tt.appBarHeight,
-        double.infinity,
-      ),
+      toolbarHeight: math.max(scaledHeight, minimumHeight),
       screenHPadding: tt.screenHPadding,
       contentMaxWidth: contentMaxWidth ?? tt.contentMaxWidth,
       iconTextGap: tt.iconTextGap,
