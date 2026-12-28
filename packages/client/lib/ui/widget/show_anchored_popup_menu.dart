@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
@@ -115,8 +116,16 @@ Future<T?> _showPopupMenuSheet<T>({
                 // Close first, as PopupMenuItem does: onTap may open another
                 // sheet, which a later pop would close instead of this one.
                 onTap: () {
+                  // Run navigation only after the sheet route is gone. Calling
+                  // onTap in the same turn as pop leaves the menu sheet under
+                  // the pushed page on web, so browser Back resurrects it.
+                  final action = item.onTap;
                   Navigator.pop(sheetContext, item.value);
-                  item.onTap?.call();
+                  if (action != null) {
+                    SchedulerBinding.instance.addPostFrameCallback(
+                      (_) => action(),
+                    );
+                  }
                 },
               ),
               _ => entry,

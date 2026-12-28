@@ -5,6 +5,7 @@
 # Usage:
 #   ./scripts/run_client_integration_web_local.sh                 # all tests
 #   ./scripts/run_client_integration_web_local.sh integration_test/request_lifecycle_create_forward_inbox_test.dart
+#   flutter drive does not support --plain-name; pass only the test file.
 #   ./scripts/run_client_integration_web_local.sh --browser-dimension WIDTHxHEIGHT integration_test/...
 #   TENTURA_WEB_E2E_WASM=1 ./scripts/run_client_integration_web_local.sh ...   # wasm build behind Caddy
 #
@@ -371,8 +372,29 @@ if [[ "$WASM_MODE" == "1" ]]; then
 fi
 
 # --- 5. run the tests --------------------------------------------------------
+DRIVE_EXTRA_ARGS=()
 if [[ $# -gt 0 ]]; then
-  TARGETS=("$@")
+  TARGETS=()
+  for arg in "$@"; do
+    case "$arg" in
+      integration_test/*_test.dart)
+        TARGETS+=("$arg")
+        ;;
+      *)
+        DRIVE_EXTRA_ARGS+=("$arg")
+        ;;
+    esac
+  done
+  if [[ ${#TARGETS[@]} -eq 0 ]]; then
+    die "expected at least one integration_test/*_test.dart target (args: $*)"
+  fi
+  for arg in "${DRIVE_EXTRA_ARGS[@]}"; do
+    case "$arg" in
+      --plain-name|--plain-name=*|--name|--name=*| -N | -N*)
+        die "flutter drive does not support test-name filters ($arg); run the whole integration_test/*_test.dart file"
+        ;;
+    esac
+  done
 else
   TARGETS=()
   # Profile-only benchmark runs via run_client_profile_web_bench_local.sh.
@@ -507,7 +529,8 @@ for target in "${TARGETS[@]}"; do
     --dart-define-from-file="$DEFINES_FILE" \
     --dart-define=QA_AUTH_TOKEN="$QA_AUTH_TOKEN" \
     --dart-define=QA_INTEGRATION_TEST_MODE=true \
-    "${fixture_defines[@]}"; then
+    "${fixture_defines[@]}" \
+    ${DRIVE_EXTRA_ARGS[@]+"${DRIVE_EXTRA_ARGS[@]}"}; then
     log "PASS: $target"
   else
     log "FAIL: $target"

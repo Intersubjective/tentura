@@ -114,6 +114,64 @@ void main() {
   }
 
   testWidgets(
+    'a navigating sheet entry pushes only after the menu sheet pops',
+    (tester) async {
+      final navLog = <String>[];
+      final observer = _MenuNavObserver(navLog);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = kPhoneSurface;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          navigatorObservers: [observer],
+          home: TenturaResponsiveScope(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => IconButton(
+                  key: _anchor,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => unawaited(
+                    showAnchoredPopupMenu<void>(
+                      anchorContext: context,
+                      items: [
+                        PopupMenuItem(
+                          onTap: () => unawaited(
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                settings: const RouteSettings(name: 'next'),
+                                builder: (_) => const Scaffold(
+                                  body: Center(child: Text('next page')),
+                                ),
+                              ),
+                            ),
+                          ),
+                          child: Text(l10n.profile),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(_anchor));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.profile));
+      await tester.pumpAndSettle();
+      expect(navLog, ['menu-pop', 'page-push']);
+      expect(find.text('next page'), findsOneWidget);
+      expect(find.byType(TenturaSheetBody), findsNothing);
+    },
+  );
+
+  testWidgets(
     'an entry that opens a sheet leaves that sheet open, RU 375×667',
     (tester) async {
       await pump(
@@ -172,5 +230,23 @@ void main() {
         );
       },
     );
+  }
+}
+
+final class _MenuNavObserver extends NavigatorObserver {
+  _MenuNavObserver(this._log);
+
+  final List<String> _log;
+
+  @override
+  void didPop(Route route, Route? previousRoute) {
+    if (route is PopupRoute) _log.add('menu-pop');
+    super.didPop(route, previousRoute);
+  }
+
+  @override
+  void didPush(Route route, Route? previousRoute) {
+    if (route.settings.name == 'next') _log.add('page-push');
+    super.didPush(route, previousRoute);
   }
 }
