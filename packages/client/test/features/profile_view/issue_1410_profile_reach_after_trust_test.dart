@@ -167,6 +167,8 @@ void main() {
           findsNothing,
         );
         expect(tester.takeException(), isNull);
+        // Dispose the fixture-owned cubit before Flutter checks for timers.
+        await harness.closeCubit();
       },
     );
 
@@ -348,8 +350,13 @@ class _Harness {
     likes.profiles = profiles;
   }
 
-  Future<void> dispose() async {
+  Future<void> closeCubit() async {
     await _cubit?.close();
+    _cubit = null;
+  }
+
+  Future<void> dispose() async {
+    await closeCubit();
     await contactsCase.dispose();
     await realtimePort.dispose();
     await contactStore.dispose();

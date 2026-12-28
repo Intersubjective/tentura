@@ -13,6 +13,8 @@ import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/block/data/repository/block_repository.dart';
+import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
@@ -22,6 +24,7 @@ import 'package:tentura/features/profile/data/repository/profile_repository.dart
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
+import 'package:tentura/features/profile_view/ui/widget/blocked_profile_view_body.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_info_sheet.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_view_body.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -39,7 +42,6 @@ import '../../../../support/remote_wire_harness.dart';
 import '../../../../support/test_realtime_sync.dart';
 import '../../../../ui/effect/fake_ui_effect_port.dart';
 import '../../../auth/auth_test_helpers.dart';
-import '../../../block/support/controllable_block_case.dart';
 import '../../../contacts/contacts_case_test.dart'
     show FakeContactsRepository, StreamingAuthLocal;
 
@@ -440,6 +442,151 @@ void main() {
     },
   );
 
+  testWidgets(
+    'open profile reach stays closed through a stale score after Stop trusting',
+    (tester) async {
+      final mutual = _peer.copyWith(
+        displayName: 'Алиса',
+        myVote: 1,
+        subjectExplicitlyTrustsViewer: true,
+        isMutualFriend: true,
+        score: 1,
+        rScore: 1,
+      );
+      await _ProfileScreen(profile: mutual).open(
+        tester,
+        size: kPhoneSurface,
+        locale: const Locale('ru'),
+        liveRelationships: true,
+        acceptWithdrawal: true,
+        verify: (screen) async {
+          final l10n = screen.l10n;
+          expect(find.text(l10n.trustSentenceOneWayOut), findsOneWidget);
+          expect(find.text(l10n.profileReachOpen), findsOneWidget);
+          expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
+
+          await tester.tap(_switch);
+          await tester.pumpAndSettle();
+          final confirmed = screen.cubit.stream
+              .firstWhere(
+                (state) =>
+                    !state.trustWritePending &&
+                    !state.profile.viewerExplicitlyTrustsSubject,
+              )
+              .timeout(_wireTimeout);
+          await tester.tap(
+            _inside(
+              find.byType(TenturaConfirmDialog),
+              find.text(l10n.removeFromMyField),
+            ),
+          );
+          await tester.pump();
+          await confirmed;
+          await tester.pumpAndSettle();
+          _expectReach(screen, l10n.profileReachSubjectOnly, trusts: false);
+          expect(tester.takeException(), isNull);
+
+          // The vote is already gone, but the graph score in the late
+          // projection still describes the old direct edge.
+          await screen.refreshFromLiveHint(tester);
+          _expectReach(
+            screen,
+            l10n.profileReachSubjectOnly,
+            trusts: false,
+            reason:
+                'after a late refresh with the withdrawn edge still in the score',
+          );
+          expect(tester.takeException(), isNull);
+
+          final caughtUp = mutual.copyWith(
+            displayName: 'Алиса Н.',
+            myVote: 0,
+            isMutualFriend: false,
+            score: 0,
+          );
+          screen.wireProfile = caughtUp;
+          await screen.refreshFromLiveHint(tester);
+          expect(find.text(caughtUp.displayName), findsOneWidget);
+          _expectReach(screen, l10n.profileReachSubjectOnly, trusts: false);
+          expect(tester.takeException(), isNull);
+
+          // A new indirect route is legitimate once the old projection has
+          // converged; do not keep reach closed just because the switch is off.
+          screen.wireProfile = caughtUp.copyWith(score: 0.3);
+          await screen.refreshFromLiveHint(tester);
+          expect(find.text(l10n.profileTrustNotYet), findsOneWidget);
+          expect(find.text(l10n.profileReachOpen), findsOneWidget);
+          expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'open profile reach restores a one-way vouch on Unblock despite a stale read',
+    (tester) async {
+      final oneWay = _peer.copyWith(myVote: 1, score: 1);
+      await _ProfileScreen(profile: oneWay).open(
+        tester,
+        size: kPhoneSurface,
+        liveRelationships: true,
+        verify: (screen) async {
+          final l10n = screen.l10n;
+          _expectReach(screen, l10n.profileReachViewerOnly, trusts: true);
+
+          // Block from another entry point while this profile stays open.
+          await screen.blocks
+              .block(objectId: oneWay.id, cascadeMode: 0)
+              .timeout(_wireTimeout);
+          await pumpEventQueue();
+          await tester.pumpAndSettle();
+          final unblock = find.text(l10n.unblockUserMenuItem);
+          expect(unblock, findsOneWidget);
+          expect(find.text(l10n.profileReachViewerOnly), findsNothing);
+
+          final reopened = screen.cubit.stream
+              .firstWhere((state) => state.hasLoadedIdentity)
+              .timeout(_wireTimeout);
+          await tester.tap(unblock);
+          await tester.pump();
+          await reopened;
+          await pumpEventQueue();
+          await tester.pumpAndSettle();
+          expect(
+            screen.sent
+                .where((request) => request.operationName == 'UserUnblock')
+                .map((request) => request.variables),
+            [
+              {'objectId': oneWay.id},
+            ],
+          );
+          // Once the profile is open again, the local Unblock result must
+          // hold even while the server is still returning the old projection.
+          _expectReach(
+            screen,
+            l10n.profileReachViewerOnly,
+            trusts: true,
+            reason: 'when the profile reopens after Unblock',
+          );
+          await screen.refreshFromLiveHint(tester);
+          _expectReach(
+            screen,
+            l10n.profileReachViewerOnly,
+            trusts: true,
+            reason: 'after a late refresh still missing the restored vouch',
+          );
+          expect(tester.takeException(), isNull);
+
+          screen.wireProfile = oneWay.copyWith(displayName: 'Alex D.');
+          await screen.refreshFromLiveHint(tester);
+          expect(find.text('Alex D.'), findsOneWidget);
+          _expectReach(screen, l10n.profileReachViewerOnly, trusts: true);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    },
+  );
+
   for (final initiallyTrusted in [false, true]) {
     testWidgets(
       initiallyTrusted
@@ -536,6 +683,29 @@ void main() {
   });
 }
 
+void _expectReach(
+  _ProfileScreen screen,
+  String reach, {
+  required bool trusts,
+  String? reason,
+}) {
+  final l10n = screen.l10n;
+  expect(find.text(_trustLabel(l10n, trusts)), findsOneWidget, reason: reason);
+  expect(find.text(_trustLabel(l10n, !trusts)), findsNothing, reason: reason);
+  expect(_inside(_reachRow, find.text(reach)), findsOneWidget, reason: reason);
+  expect(
+    _inside(_reachRow, find.byIcon(Icons.link_off)),
+    findsOneWidget,
+    reason: reason,
+  );
+  expect(
+    _inside(_reachRow, find.byIcon(Icons.link)),
+    findsNothing,
+    reason: reason,
+  );
+  expect(find.text(l10n.profileSendRequestTo), findsNothing, reason: reason);
+}
+
 String _trustLabel(L10n l10n, bool trusts) =>
     trusts ? l10n.trustSentenceOneWayOut : l10n.profileTrustNotYet;
 
@@ -558,6 +728,10 @@ final class _ProfileScreen {
   });
 
   final Profile profile;
+  late Profile? wireProfile = profile;
+  late final TestRealtimeSyncPort realtimePort;
+  late final ProfileRepository profileRepository;
+  late final BlockCase blocks;
   final List<PersonAutoTagKind> autoKinds;
   final bool rejectsFacts;
   final sent = <WireSent>[];
@@ -584,6 +758,14 @@ final class _ProfileScreen {
     await tester.pumpAndSettle();
   }
 
+  Future<void> refreshFromLiveHint(WidgetTester tester) async {
+    final refreshed = profileRepository.changes.first.timeout(_wireTimeout);
+    realtimePort.emitCatchUp();
+    await refreshed;
+    await pumpEventQueue();
+    await tester.pumpAndSettle();
+  }
+
   Future<void> open(
     WidgetTester tester, {
     required Future<void> Function(_ProfileScreen) verify,
@@ -592,6 +774,7 @@ final class _ProfileScreen {
     Locale locale = const Locale('en'),
     double textScale = 1,
     bool acceptWithdrawal = false,
+    bool liveRelationships = false,
     Widget body = const CustomScrollView(slivers: [ProfileViewBody()]),
   }) async {
     l10n = lookupL10n(locale);
@@ -605,9 +788,7 @@ final class _ProfileScreen {
       effects = FakeUiEffectPort();
       voteRequested = Completer<void>();
       releaseVote = Completer<void>();
-      var withdrewTrust = false;
       final responses = <String, Map<String, dynamic>>{
-        'UserFetchById': profileReachWire(profile),
         'PersonTags': {'__typename': 'query_root', 'personTags': <Object>[]},
         'PersonTagMemberships': {
           '__typename': 'query_root',
@@ -635,6 +816,7 @@ final class _ProfileScreen {
         sent,
         (remote) async {
           final realtime = buildTestRealtimeSync();
+          realtimePort = realtime.port;
           final local = StreamingAuthLocal();
           final names = ContactNameStore();
           final log = Logger('profile relationship test');
@@ -646,7 +828,7 @@ final class _ProfileScreen {
             env: const Env(),
             logger: log,
           );
-          final profiles = ProfileRepository(remote);
+          final profiles = profileRepository = ProfileRepository(remote);
           final likes = _RecordingLikes(
             remoteApiService: remote,
             log: log,
@@ -659,28 +841,43 @@ final class _ProfileScreen {
             logger: log,
           );
           final screenCubit = ScreenCubit(effects);
-          final blocks = ControllableBlockCase();
-          cubit = ProfileViewCubit.test(
-            id: profile.id,
-            profileViewCase: ProfileViewCase(
-              profiles,
-              likes,
-              _EmptyCapabilities(),
-              contacts,
-              realtime.case_,
-              FakePersonSharedContextPort(),
-              env: const Env(),
-              logger: log,
-            ),
-            blockCase: blocks,
-            effects: effects,
-            autoFetch: false,
+          final blockRepository = BlockRepository(remote);
+          blocks = BlockCase(blockRepository);
+          final viewCase = ProfileViewCase(
+            profiles,
+            likes,
+            _EmptyCapabilities(),
+            contacts,
+            realtime.case_,
+            FakePersonSharedContextPort(),
+            env: const Env(),
+            logger: log,
           );
+          cubit = liveRelationships
+              ? ProfileViewCubit(
+                  id: profile.id,
+                  profileViewCase: viewCase,
+                  blockCase: blocks,
+                  effects: effects,
+                )
+              : ProfileViewCubit.test(
+                  id: profile.id,
+                  profileViewCase: viewCase,
+                  blockCase: blocks,
+                  effects: effects,
+                  autoFetch: false,
+                );
           GetIt.I
             ..registerSingleton<PeopleTagsCase>(tags)
             ..registerSingleton<Logger>(log);
           try {
-            await cubit.fetch().timeout(_wireTimeout);
+            if (liveRelationships) {
+              await cubit.stream
+                  .firstWhere((state) => state.hasLoadedIdentity)
+                  .timeout(_wireTimeout);
+            } else {
+              await cubit.fetch().timeout(_wireTimeout);
+            }
             expect(cubit.state.profile.shownName, profile.shownName);
             expect(cubit.state.loadError, isNull);
             await tester.pumpWidget(
@@ -706,7 +903,24 @@ final class _ProfileScreen {
                         BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
                         BlocProvider<ScreenCubit>.value(value: screenCubit),
                       ],
-                      child: Scaffold(body: body),
+                      child: Scaffold(
+                        body: liveRelationships
+                            ? BlocBuilder<ProfileViewCubit, ProfileViewState>(
+                                builder: (context, state) =>
+                                    state.isBlockedFallback
+                                    ? CustomScrollView(
+                                        slivers: [
+                                          BlockedProfileViewBody(
+                                            profile: state.blockedProfile!,
+                                          ),
+                                        ],
+                                      )
+                                    : state.hasLoadedIdentity
+                                    ? body
+                                    : const SizedBox.shrink(),
+                              )
+                            : body,
+                      ),
                     ),
                   ),
                 ),
@@ -723,7 +937,7 @@ final class _ProfileScreen {
             await GetIt.I.unregister<PeopleTagsCase>();
             await GetIt.I.unregister<Logger>();
             await tags.dispose();
-            await blocks.dispose();
+            await blockRepository.dispose();
             await contacts.dispose();
             await realtime.port.dispose();
             await names.dispose();
@@ -734,23 +948,27 @@ final class _ProfileScreen {
         },
         useSeedAuth: true,
         deferClose: addTearDown,
-        responseFor: !acceptWithdrawal
-            ? null
-            : (request) async {
-                switch (request.operationName) {
-                  case 'UserVote':
-                    withdrewTrust = true;
-                    return {'__typename': 'mutation_root', 'userVote': 0};
-                  case 'UserFetchById' when withdrewTrust:
-                    return profileReachWire(
-                      profile.copyWith(myVote: 0, isMutualFriend: false),
-                    );
-                  default:
-                    // The connection facts snapshot can still be stale while
-                    // the profile already reflects the successful vote.
-                    return responses[request.operationName]!;
-                }
-              },
+        responseFor: (request) async {
+          switch (request.operationName) {
+            case 'UserVote' when acceptWithdrawal:
+              wireProfile = profile.copyWith(myVote: 0, isMutualFriend: false);
+              return {'__typename': 'mutation_root', 'userVote': 0};
+            case 'UserBlock':
+              wireProfile = null;
+              return {'__typename': 'mutation_root', 'userBlock': true};
+            case 'UserUnblock':
+              wireProfile = profile.copyWith(myVote: 0, score: 0);
+              return {'__typename': 'mutation_root', 'userUnblock': true};
+            case 'UserFetchById':
+              final result = wireProfile;
+              return result == null
+                  ? {'__typename': 'query_root', 'user_by_pk': null}
+                  : profileReachWire(result);
+            default:
+              // Connection facts can still lag a successful trust write.
+              return responses[request.operationName]!;
+          }
+        },
         errorFor: (request) async {
           if (request.operationName == 'UserVote' && !acceptWithdrawal) {
             if (!voteRequested.isCompleted) voteRequested.complete();
