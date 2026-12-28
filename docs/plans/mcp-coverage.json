@@ -7734,6 +7734,25 @@
       }
     },
     {
+      "id": "gql.ConstellationActivityFetch",
+      "action": "Constellation Activity Fetch (query, constellation)",
+      "surface": "GraphQL",
+      "operation": "ConstellationActivityFetch",
+      "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_activity_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_activity.dart#QueryConstellationActivity.constellationActivity",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query ConstellationActivityFetch in packages/client/lib/features/constellation/data/gql/constellation_activity_fetch.graphql",
+      "outputSchema": "selection set of ConstellationActivityFetch (constellationActivity) in packages/client/lib/features/constellation/data/gql/constellation_activity_fetch.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "owner": "N04",
+      "testPath": "packages/server/test/api/controllers/graphql/constellation_activity_graphql_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "Timing feed for a decorative Field animation. Polled by an agent it becomes a per-person activity log; the underlying facts stay available through the per-Request tools."
+    },
+    {
       "id": "gql.ConstellationAnchorsApply",
       "action": "Constellation Anchors Apply (mutation, constellation)",
       "surface": "GraphQL",

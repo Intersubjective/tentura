@@ -155,7 +155,10 @@ class ContextRepositoryMock extends Mock implements ContextRepository {}
 class PlatformRepositoryMock extends Mock implements PlatformRepositoryPort {}
 
 @Injectable(as: SettingsRepositoryPort, env: [Environment.test], order: 1)
-class SettingsRepositoryMock extends Mock implements SettingsRepositoryPort {}
+class SettingsRepositoryMock extends Mock implements SettingsRepositoryPort {
+  @override
+  Future<bool?> getFieldActivityEnabled() async => null;
+}
 
 @Injectable(as: AttentionRepositoryPort, env: [Environment.test], order: 1)
 class AttentionRepositoryMock extends Mock implements AttentionRepositoryPort {}

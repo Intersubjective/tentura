@@ -226,6 +226,13 @@ services:
       - FB_PRIVATE_KEY
       # Final convergence mode; set false only as the actor-echo rollback switch.
       - REALTIME_ACTOR_ECHO_ENABLED
+      # Search by meaning; the two TENTURA_ENCODER_* values are paths inside this container.
+      - SEMANTIC_SEARCH_ENABLED
+      - SEMANTIC_SEARCH_TIMEOUT_MS
+      - SEMANTIC_HEALTH_TOKEN
+      - SEARCH_INDEX_RETRY_DELAY_MS
+      - TENTURA_ENCODER_LIBRARY
+      - TENTURA_ENCODER_DIR
       # Optional override of baked default in packages/server/lib/env.dart (versioning.mdc).
       - MIN_CLIENT_VERSION
       - SERVER_SENTRY_DSN

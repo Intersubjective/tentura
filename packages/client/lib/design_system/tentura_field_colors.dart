@@ -23,6 +23,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     required this.minimapViewport,
     required this.minimapDot,
     required this.minimapViewer,
+    required this.activityGlow,
   });
 
   factory TenturaFieldColors.fromScheme(
@@ -30,6 +31,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     Color? good,
     Color? card,
     Color? photoHairline,
+    Color? activityGlow,
   }) {
     final palette = scheme.brightness == Brightness.dark
         ? TenturaColorPalette.dark
@@ -54,6 +56,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
       minimapViewport: scheme.primary,
       minimapDot: scheme.primary,
       minimapViewer: scheme.primary,
+      activityGlow: activityGlow ?? palette.activityGlow,
     );
   }
 
@@ -77,6 +80,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
   final Color minimapViewport;
   final Color minimapDot;
   final Color minimapViewer;
+  final Color activityGlow;
 
   @override
   TenturaFieldColors copyWith({
@@ -94,6 +98,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     Color? minimapViewport,
     Color? minimapDot,
     Color? minimapViewer,
+    Color? activityGlow,
   }) => TenturaFieldColors(
     line: line ?? this.line,
     selectionRing: selectionRing ?? this.selectionRing,
@@ -109,6 +114,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     minimapViewport: minimapViewport ?? this.minimapViewport,
     minimapDot: minimapDot ?? this.minimapDot,
     minimapViewer: minimapViewer ?? this.minimapViewer,
+    activityGlow: activityGlow ?? this.activityGlow,
   );
 
   @override
@@ -137,6 +143,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
       minimapViewport: _blend(minimapViewport, other.minimapViewport, t),
       minimapDot: _blend(minimapDot, other.minimapDot, t),
       minimapViewer: _blend(minimapViewer, other.minimapViewer, t),
+      activityGlow: _blend(activityGlow, other.activityGlow, t),
     );
   }
 
@@ -158,6 +165,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     minimapViewport,
     minimapDot,
     minimapViewer,
+    activityGlow,
   );
 
   @override

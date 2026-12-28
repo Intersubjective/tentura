@@ -10,6 +10,7 @@ import 'package:tentura/data/service/invalidation_service.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/port/author_invite_port.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/elapsed_clock_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
@@ -23,6 +24,7 @@ import 'package:tentura/features/closure/data/repository/closure_repository.dart
 import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
 import 'package:tentura/features/complaint/data/repository/complaint_repository.dart';
 import 'package:tentura/features/complaint/domain/use_case/complaint_case.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_activity_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_search_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_member_webs_port.dart';
@@ -31,6 +33,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_person_
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_tag_magnet_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_trust_chain_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_activity_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
@@ -121,6 +124,11 @@ class _FakeForwardCandidateContextRepository extends Fake
 class _FakeSharedBeaconsRepository extends Fake
     implements ProfileSharedBeaconsRepository {}
 
+class _FakeConstellationActivityPort extends Fake
+    implements ConstellationActivityPort {}
+
+class _FakeElapsedClockPort extends Fake implements ElapsedClockPort {}
+
 class _FakeConstellationMutualTrustPort extends Fake
     implements ConstellationMutualTrustPort {}
 
@@ -147,6 +155,16 @@ class _FakeConstellationTrustChainPort extends Fake
 
 void main() {
   group('Constellation cases construct without environment or logger', () {
+    test(
+      'ConstellationActivityCase only needs its activity and clock ports',
+      () {
+        _expectFeatureDependenciesOnly<ConstellationActivityCase>(
+          ConstellationActivityCase.new,
+          [_FakeConstellationActivityPort(), _FakeElapsedClockPort()],
+        );
+      },
+    );
+
     test('ConstellationMutualTrustCase only needs its mutual trust port', () {
       _expectFeatureDependenciesOnly<ConstellationMutualTrustCase>(
         ConstellationMutualTrustCase.new,

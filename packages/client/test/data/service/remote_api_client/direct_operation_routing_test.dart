@@ -81,6 +81,10 @@ void main() {
       }
     });
 
+    test('the Field activity read routes to Tentura V2', () {
+      expect(isTenturaDirectOperation('ConstellationActivityFetch'), isTrue);
+    });
+
     test('the tag magnet read and writes route to Tentura V2', () {
       for (final name in const [
         'ConstellationTagMagnets',

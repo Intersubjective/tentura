@@ -2292,6 +2292,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsFieldActivity": "Show activity on the Field",
+  "@settingsFieldActivity": {
+    "context": "SettingsScreen"
+  },
+  "settingsFieldActivityHint": "Brief impulses show when people act on requests and posts you can see.",
+  "@settingsFieldActivityHint": {
+    "context": "SettingsScreen"
+  },
   "settingsPrivacyPolicy": "Privacy policy",
   "@settingsPrivacyPolicy": {
     "context": "SettingsScreen"
@@ -6558,6 +6566,11 @@
   "updatesFallbackBodyDeadlineChanged": "The request deadline changed.",
   "updatesFallbackTitleDeadlineReminder": "Deadline reminder",
   "updatesFallbackBodyDeadlineReminder": "This request deadline is tomorrow.",
+  "updatesFallbackBodyFeedbackPrompt": "What did they help with?",
+  "updatesFallbackTitleStatementReview": "Ready for review",
+  "updatesFallbackBodyStatementReview": "Something in Activity is waiting for your review",
+  "updatesFallbackTitleStatementResponse": "New response",
+  "updatesFallbackBodyStatementResponse": "There is a private message for you in Activity",
   "updatesFallbackTitleStaleReminder": "Still needs attention",
   "updatesFallbackBodyStaleReminder": "Something in a request thread needs attention.",
   "updatesFallbackTitlePostFirstResponse": "Reply on your post",

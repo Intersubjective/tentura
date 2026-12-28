@@ -639,6 +639,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
       _recomputeMinimapChromeVisible();
     });
     WidgetsBinding.instance.addObserver(this);
+    context.read<ConstellationCubit>().onAppLifecycle(
+      WidgetsBinding.instance.lifecycleState,
+    );
     final peopleTags = _peopleTags;
     if (widget.peopleTagsEnabled && peopleTags != null) {
       unawaited(peopleTags.ensureLoaded().catchError((Object _) {}));
@@ -741,6 +744,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   /// A hidden tab loses the pointer, so a drag in progress ends as a cancel.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    context.read<ConstellationCubit>().onAppLifecycle(state);
     if (state == AppLifecycleState.hidden) {
       maybeConstellationSelection(context)?.exitArrangingForNavigation();
       context.read<ConstellationCubit>().onTabHidden();

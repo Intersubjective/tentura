@@ -576,6 +576,25 @@ class _SettingsListPaneState extends State<SettingsListPane> {
             serverAbsoluteUri(kPathAiAssistantTerms),
           ),
         ),
+        BlocSelector<SettingsCubit, SettingsState, bool>(
+          bloc: settingsCubit,
+          selector: (state) => state.fieldActivityEnabled,
+          builder: (context, enabled) {
+            void change(bool value) =>
+                unawaited(settingsCubit.setFieldActivityEnabled(value));
+            return MergeSemantics(
+              child: TenturaMenuTile(
+                icon: Icons.bolt_outlined,
+                title: l10n.settingsFieldActivity,
+                subtitle: l10n.settingsFieldActivityHint,
+                opensPage: false,
+                canRequestFocus: false,
+                onTap: () => change(!enabled),
+                trailing: TenturaMenuSwitch(value: enabled, onChanged: change),
+              ),
+            );
+          },
+        ),
         const ResetCountersButton(),
         if (_session.debugRevealed || selection == SettingsDetail.debug.name)
           TenturaMenuTile(

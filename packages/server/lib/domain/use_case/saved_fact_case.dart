@@ -6,7 +6,7 @@ import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/domain/entity/beacon_fact_room_access.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/beacon_fact_card_repository_port.dart';
-import 'package:tentura_server/domain/policy/fact_search_rate_limiter.dart';
+import 'package:tentura_server/domain/policy/sliding_window_rate_limiter.dart';
 import 'package:tentura_server/domain/port/saved_fact_repository_port.dart';
 import 'package:tentura_server/domain/util/search_words.dart';
 
@@ -20,12 +20,12 @@ final class SavedFactCase extends UseCaseBase {
     this._saved, {
     required super.env,
     required super.logger,
-  }) : _searchLimiter = FactSearchRateLimiter(
+  }) : _searchLimiter = SlidingWindowRateLimiter(
          max: env.factSearchRateMax,
          window: env.factEditRateWindow,
        );
 
-  final FactSearchRateLimiter _searchLimiter;
+  final SlidingWindowRateLimiter _searchLimiter;
 
   final BeaconFactCardRepositoryPort _facts;
 

@@ -402,10 +402,9 @@ WHERE blocker_id = '$viewer' AND blocked_id = '$blockedPeer'
           await tx.execute('''
 SELECT set_config('tentura.mutating_user_id', '$viewer', true)
 ''');
-          await tx.execute('''
-SELECT revision FROM public.constellation_anchor_cursor
-WHERE viewer_id = '$viewer' FOR UPDATE
-''');
+          // Stops the apply at its existence read: its snapshot is taken, but it
+          // holds no lock on the target yet, so the delete never waits on it.
+          await tx.execute('LOCK TABLE public."user" IN ACCESS EXCLUSIVE MODE');
           observations.clear();
           pending = apply([
             upsert('race', ConstellationAnchorTarget.person(doomedPeer)),
@@ -420,15 +419,15 @@ WHERE viewer_id = '$viewer' FOR UPDATE
               },
             ),
           );
-          await _waitForCursor(
+          await _waitForBlockedExistenceRead(
             session.writer,
             applyPid: applyPid,
             blockerPid: blockerPid,
             hasCompleted: () => completed,
           );
-          // This commits after the apply's RR snapshot. The stale existence
-          // read must not let a foreign-key error escape: retry the whole
-          // transaction and reject the now-missing target in the fresh snapshot.
+          // Commits after the apply's RR snapshot. Locking the deleted row
+          // then fails to serialize: the whole transaction is retried and the
+          // fresh snapshot rejects the now-missing target.
           await tx.execute(
             '''DELETE FROM public."user" WHERE id = '$doomedPeer' ''',
           );
@@ -629,31 +628,38 @@ FOR EACH ROW EXECUTE FUNCTION public.ack_batch_rollback_probe()
   });
 }
 
-Future<void> _waitForCursor(
+/// Waits until the apply is blocked on [blockerPid] at the statement that locks
+/// its person targets, and for longer than the server takes to look for a
+/// deadlock, so that a lock cycle with the caller cannot go unnoticed.
+Future<void> _waitForBlockedExistenceRead(
   Session observer, {
   required int applyPid,
   required int blockerPid,
   required bool Function() hasCompleted,
 }) async {
+  // Slack for the server to finish its check after deadlock_timeout fires.
+  const margin = '500ms';
   final clock = Stopwatch()..start();
   while (clock.elapsed < kStableStateWait) {
     final rows = await observer.execute('''
 SELECT 1 FROM pg_stat_activity a
+JOIN pg_locks l ON l.pid = a.pid AND NOT l.granted
 WHERE a.datname = current_database()
   AND a.pid = $applyPid
   AND $blockerPid = ANY(pg_blocking_pids(a.pid))
-  AND a.wait_event_type = 'Lock'
-  AND a.query ILIKE '%constellation_anchor_cursor%'
-  AND a.query ~* 'FOR[[:space:]]+UPDATE'
+  AND a.query ~* 'FOR[[:space:]]+KEY[[:space:]]+SHARE[[:space:]]+OF[[:space:]]+u'
+  AND clock_timestamp() - l.waitstart
+      > current_setting('deadlock_timeout')::interval + interval '$margin'
 ''');
     if (rows.isNotEmpty) return;
     if (hasCompleted()) {
-      fail('The apply finished before reaching the held cursor lock.');
+      fail('The apply finished before reaching the held "user" table lock.');
     }
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   fail(
-    'The apply did not reach the held cursor lock within $kStableStateWait.',
+    'The apply did not stay blocked on the "user" table within '
+    '$kStableStateWait.',
   );
 }
 

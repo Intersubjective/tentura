@@ -2044,6 +2044,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsFieldActivity": "Показывать активность на Поле",
+  "@settingsFieldActivity": {
+    "context": "SettingsScreen"
+  },
+  "settingsFieldActivityHint": "Короткие импульсы показывают, когда люди что-то делают с запросами и постами, которые вам видны.",
+  "@settingsFieldActivityHint": {
+    "context": "SettingsScreen"
+  },
   "settingsPrivacyPolicy": "Политика конфиденциальности",
   "@settingsPrivacyPolicy": {
     "context": "SettingsScreen"
@@ -5579,6 +5587,11 @@
   "updatesFallbackBodyDeadlineChanged": "Срок запроса изменён.",
   "updatesFallbackTitleDeadlineReminder": "Напоминание о сроке",
   "updatesFallbackBodyDeadlineReminder": "Срок этого запроса наступает завтра.",
+  "updatesFallbackBodyFeedbackPrompt": "С чем они помогли?",
+  "updatesFallbackTitleStatementReview": "Ждёт проверки",
+  "updatesFallbackBodyStatementReview": "В «Активности» кое-что ждёт вашей проверки",
+  "updatesFallbackTitleStatementResponse": "Новый ответ",
+  "updatesFallbackBodyStatementResponse": "В «Активности» есть личное сообщение для вас",
   "updatesFallbackTitleStaleReminder": "Всё ещё ждёт внимания",
   "updatesFallbackBodyStaleReminder": "В теме запроса нужно внимание.",
   "updatesFallbackTitlePostFirstResponse": "Отклик на ваш пост",

@@ -3278,6 +3278,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _cancelUnsentPlacement(write: false);
   }
 
+  /// The browser tab or app as the store sees it. Null means the engine has
+  /// reported nothing yet, which counts as visible.
+  void onAppLifecycle(AppLifecycleState? state) =>
+      _case.setVisible(switch (state) {
+        null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached => false,
+      });
+
   /// A hidden tab loses its pointer: a drag in progress ends as a cancel.
   void onTabHidden() => onPointerCancelDuringDrag();
 

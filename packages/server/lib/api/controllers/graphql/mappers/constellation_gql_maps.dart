@@ -2,6 +2,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/deadline_date.dart';
 import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
+import 'package:tentura_server/domain/entity/constellation_activity.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
@@ -219,6 +220,21 @@ Map<String, dynamic> _requestToGqlMap(ConstellationRequestRecord request) => {
         : request,
   ),
   if (request.pinState != null) 'pinState': request.pinState,
+};
+
+Map<String, dynamic> constellationActivityToGqlMap({
+  required DateTime asOf,
+  required List<ConstellationActivityEvent> events,
+}) => {
+  'asOf': asOf.toIso8601String(),
+  'events': [
+    for (final event in events)
+      {
+        'personId': event.personId,
+        'beaconId': event.beaconId,
+        'slot': event.slot.toIso8601String(),
+      },
+  ],
 };
 
 /// One live Request row, as the field's `requests` list carries it.

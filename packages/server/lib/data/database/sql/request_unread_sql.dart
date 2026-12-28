@@ -3,14 +3,20 @@ import 'package:tentura_server/consts/coordination_item_consts.dart';
 
 import 'questions_audience_sql.dart';
 
+/// Whether people wrote message `m`: not a system or membership line.
+final personWrittenMessageSql =
+    '''
+m.system_message_kind IS NULL
+AND (m.semantic_marker IS NULL OR m.semantic_marker NOT IN
+  (${kBeaconRoomMembershipLineMarkers.join(', ')}))
+''';
+
 /// Shared by the Request card's discussion count and the Field unread flag.
 /// The caller supplies message `m` and its viewer's General cursor `seen`.
 String discussionUnreadMessageSql(String viewer) =>
     '''
 m.author_id <> $viewer
-AND m.system_message_kind IS NULL
-AND (m.semantic_marker IS NULL OR m.semantic_marker NOT IN
-  (${kBeaconRoomMembershipLineMarkers.join(', ')}))
+AND $personWrittenMessageSql
 AND (seen.last_seen_at IS NULL OR m.created_at > seen.last_seen_at)
 ''';
 

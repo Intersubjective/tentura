@@ -13,6 +13,7 @@ import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/clock_port.dart';
 import 'package:tentura/domain/port/wake_up_port.dart';
 import 'package:tentura/env.dart';
@@ -162,6 +163,8 @@ class FieldViewerSession {
   final _trust = GraphTrustWriteFixture();
   final _clock = FakeClockPort(DateTime.utc(2026, 12, 1));
   final _wake = FakeWakeUpPort();
+  late final TestRealtimeSyncPort _realtime;
+  late final Widget _app;
   final _servers = {
     for (final id in ['a', 'b'])
       id: LayoutHistoryServer(gateResponseOnly: true)..anchors.clear(),
@@ -172,6 +175,10 @@ class FieldViewerSession {
   int count(String viewer, String operation) => requests
       .where((r) => r.viewer == viewer && r.operation == operation)
       .length;
+  int fullFieldReads = 0;
+
+  /// Every change the store published, from before the Field first mounted.
+  final visibilityEvents = <bool>[];
   late final _delayed = _DelayedField(ConstellationRepository(remote));
   Completer<void> holdNextField() => _delayed.nextResponse = Completer<void>();
   bool get waitingForField => _delayed.waiting;
@@ -202,11 +209,13 @@ class FieldViewerSession {
       'Bearer token-b' => 'b',
       final value => throw StateError('Unexpected Field credentials: $value'),
     };
-    final operation =
-        (jsonDecode(request.body) as Map)['operationName'] as String;
+    final payload = jsonDecode(request.body) as Map<String, dynamic>;
+    final operation = payload['operationName'] as String;
     requests.add((viewer: viewer, operation: operation));
     switch (operation) {
       case 'ConstellationFieldFetch':
+        final variables = payload['variables'] as Map<String, dynamic>;
+        if (variables['projection'] == 'FULL') fullFieldReads++;
         if (fieldResponse case final respond?) return json({'data': respond()});
         final now = _clock.now();
         return json({
@@ -274,6 +283,34 @@ class FieldViewerSession {
     }
   }
 
+  void emitFieldHint() => _realtime.emitChange(
+    const RealtimeEntityChange(
+      kind: RealtimeEntityKind.constellationField,
+      aggregateId: 'other-person',
+      actorUserId: 'other-person',
+      operation: RealtimeOperation.update,
+      source: RealtimeChangeSource.serverInvalidation,
+    ),
+  );
+
+  Future<void> advanceTime(Duration elapsed) async {
+    _clock.advance(elapsed);
+    _wake.elapse(elapsed);
+    await pump();
+  }
+
+  Future<void> mount() async {
+    await tester.pumpPeopleTagsWidget(_app);
+    await pump();
+  }
+
+  Future<void> unmount() async {
+    // A hidden app schedules no frames, so force the one that removes the tree.
+    tester.binding.scheduleForcedFrame();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  }
+
   Future<void> rename() async {
     _profile.show('a', 'Alice renamed');
     await pump();
@@ -322,7 +359,8 @@ class FieldViewerSession {
     await remote.setSessionAuth();
     await remote.getAuthToken();
     final sync = buildTestRealtimeSync();
-    addTearDown(sync.port.dispose);
+    _realtime = sync.port;
+    addTearDown(_realtime.dispose);
     fixture = ConstellationStoreFixture(
       _delayed,
       accountId: 'a',
@@ -331,6 +369,8 @@ class FieldViewerSession {
       realtime: sync.case_,
     );
     final store = fixture.store;
+    final visibility = store.visibilityChanges.listen(visibilityEvents.add);
+    addTearDown(visibility.cancel);
     final logger = Logger('FieldSession');
     const env = Env.fromEnvironment();
     placement = ConstellationPlacementCase(
@@ -409,29 +449,26 @@ class FieldViewerSession {
       ),
     );
     final router = routeHome?.call(home);
-    await tester.pumpPeopleTagsWidget(
-      router == null
-          ? MaterialApp(
-              locale: locale,
-              theme: TenturaTheme.light(),
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              home: home,
-            )
-          : MaterialApp.router(
-              locale: locale,
-              theme: TenturaTheme.light(),
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              routerConfig: router.config(),
-            ),
-    );
-    await pump();
+    _app = router == null
+        ? MaterialApp(
+            locale: locale,
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: home,
+          )
+        : MaterialApp.router(
+            locale: locale,
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            routerConfig: router.config(),
+          );
+    await mount();
     try {
       await body();
     } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await unmount();
       router?.dispose();
     }
   }, () => MockClient(_request));

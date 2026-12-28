@@ -31,3 +31,12 @@ const kConstellationActivityReplaySpan = Duration(hours: 24);
 
 /// Most rows one activity read returns, the newest ones.
 const kConstellationActivityEventCap = 1000;
+
+/// Most distinct objects one activity read asks about.
+const kConstellationActivityByIdsCap = 400;
+
+/// Activity reads one viewer may make, per server process.
+const kConstellationActivityLiveReads = 6;
+const kConstellationActivityLiveReadPeriod = Duration(minutes: 1);
+const kConstellationActivityReplayReads = 10;
+const kConstellationActivityReplayReadPeriod = Duration(hours: 1);

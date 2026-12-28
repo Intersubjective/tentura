@@ -7,19 +7,33 @@ enum ConstellationActivityWindow {
   live(
     slot: kConstellationActivityLiveSlot,
     span: kConstellationActivityLiveSpan,
+    maxReads: kConstellationActivityLiveReads,
+    readPeriod: kConstellationActivityLiveReadPeriod,
   ),
   replay(
     slot: kConstellationActivityReplaySlot,
     span: kConstellationActivityReplaySpan,
+    maxReads: kConstellationActivityReplayReads,
+    readPeriod: kConstellationActivityReplayReadPeriod,
   );
 
-  const ConstellationActivityWindow({required this.slot, required this.span});
+  const ConstellationActivityWindow({
+    required this.slot,
+    required this.span,
+    required this.maxReads,
+    required this.readPeriod,
+  });
 
   /// Length of one time slot; slots are counted from the Unix epoch.
   final Duration slot;
 
   /// How long ago a slot may have begun.
   final Duration span;
+
+  /// Most reads one viewer may make within [readPeriod].
+  final int maxReads;
+
+  final Duration readPeriod;
 }
 
 /// Somebody did something on a Request or Post. What they did is left out on
