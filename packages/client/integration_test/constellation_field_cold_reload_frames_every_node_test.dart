@@ -627,7 +627,7 @@ Future<void> _inspectReloadedField() async {
     await live.tap(
       find.descendant(
         of: find.byType(SearchBar),
-        matching: find.byType(BackButton),
+        matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
       ),
     );
     await live.pump(const Duration(milliseconds: 600));
