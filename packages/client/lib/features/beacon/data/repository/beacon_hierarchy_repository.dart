@@ -14,6 +14,7 @@ import 'package:tentura_root/domain/entity/beacon_promotion_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
@@ -120,6 +121,8 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     coverSource: BeaconCoverSource.fromWireOrPhoto(row.coverSource),
     coverImageId: row.coverImageId,
     coverThumbImageId: row.coverThumbImageId,
+    heroIconId: row.heroIconId,
+    heroColorId: row.heroColorId,
     primaryNeedSlug: row.primaryNeedSlug,
     needs: {
       if (row.needs.isNotEmpty) ...row.needs.split(','),
@@ -170,6 +173,8 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     coverSource: BeaconCoverSource.fromWireOrPhoto(row.coverSource),
     coverImageId: row.coverImageId,
     coverThumbImageId: row.coverThumbImageId,
+    heroIconId: row.heroIconId,
+    heroColorId: row.heroColorId,
     primaryNeedSlug: row.primaryNeedSlug,
     needs: {
       if (row.needs.isNotEmpty) ...row.needs.split(','),
@@ -253,8 +258,8 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool draft = false,
   }) async {
@@ -276,8 +281,8 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
               ..startAt = _scheduleDateTimeToIso(startAt)
               ..endAt = _scheduleDateTimeToIso(endAt)
               ..tags = tags
-              ..needs = needs
-              ..primaryNeedSlug = primaryNeedSlug
+              ..heroIconId = heroIcon?.name
+              ..heroColorId = heroColor?.name
               ..addressLabel = addressLabel
               ..draft = draft;
           }),

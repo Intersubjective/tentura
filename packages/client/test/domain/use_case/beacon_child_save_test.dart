@@ -9,11 +9,16 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/use_case/beacon_create_case.dart';
 import 'package:tentura/domain/use_case/beacon_hierarchy_case.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_hierarchy_repository.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon/domain/beacon_hierarchy_exception.dart';
 import 'package:tentura/features/beacon/domain/port/beacon_hierarchy_repository_port.dart';
 
 import '../../features/beacon_create/fake_beacon_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/request_cover_harness.dart';
+import '../../support/test_realtime_sync.dart';
 import 'fake_beacon_hierarchy_ports.dart';
 
 const _parentId = 'parent-1';
@@ -25,15 +30,18 @@ ImageEntity _local(String key) => ImageEntity(
   imageBytes: Uint8List.fromList([1, 2, 3]),
 );
 
-Beacon _fields({String id = '', String title = 'Child title', String description = 'Child body'}) =>
-    Beacon.empty.copyWith(
-      id: id,
-      title: title,
-      description: description,
-      needs: {'transport'},
-      primaryNeedSlug: 'transport',
-      coverSource: BeaconCoverSource.photo,
-    );
+Beacon _fields({
+  String id = '',
+  String title = 'Child title',
+  String description = 'Child body',
+}) => Beacon.empty.copyWith(
+  id: id,
+  title: title,
+  description: description,
+  needs: {'transport'},
+  primaryNeedSlug: 'transport',
+  coverSource: BeaconCoverSource.photo,
+);
 
 BeaconSaveCommand _save({
   String id = '',
@@ -75,77 +83,155 @@ BeaconHierarchyCase _sut({
 
 void main() {
   group('clientCommandId persistence', () {
-    test('openComposer mints and stores a command id for new child attempts', () async {
-      final store = InMemoryBeaconChildCommandStore();
-      final sut = _sut(store: store);
+    test(
+      'openComposer mints and stores a command id for new child attempts',
+      () async {
+        final store = InMemoryBeaconChildCommandStore();
+        final sut = _sut(store: store);
 
-      final session = await sut.openComposer(creationContext: _context);
+        final session = await sut.openComposer(creationContext: _context);
 
-      expect(session.clientCommandId, isNotEmpty);
-      expect(await store.read(_context), session.clientCommandId);
-    });
+        expect(session.clientCommandId, isNotEmpty);
+        expect(await store.read(_context), session.clientCommandId);
+      },
+    );
 
-    test('restored draft uses canonical id without a fresh command id', () async {
-      final sut = _sut();
+    test(
+      'restored draft uses canonical id without a fresh command id',
+      () async {
+        final sut = _sut();
 
-      final session = await sut.openComposer(
-        creationContext: _context,
-        restoredDraftBeaconId: 'existing-draft',
-      );
+        final session = await sut.openComposer(
+          creationContext: _context,
+          restoredDraftBeaconId: 'existing-draft',
+        );
 
-      expect(session.clientCommandId, isNull);
-      expect(session.restoredDraftBeaconId, 'existing-draft');
-    });
+        expect(session.clientCommandId, isNull);
+        expect(session.restoredDraftBeaconId, 'existing-draft');
+      },
+    );
   });
 
   group('lost creation response', () {
-    test('retry reuses the same clientCommandId and never mints a second key', () async {
-      final store = InMemoryBeaconChildCommandStore();
-      final hierarchy = FakeBeaconHierarchyRepositoryPort()
-        ..createError = Exception('timeout');
-      final sut = _sut(hierarchy: hierarchy, store: store);
-      final session = await sut.openComposer(creationContext: _context);
-      final cmd = _child(
-        clientCommandId: session.clientCommandId!,
-        save: _save(title: 'Draft'),
-      );
+    test(
+      'retry reuses the same clientCommandId and never mints a second key',
+      () async {
+        final store = InMemoryBeaconChildCommandStore();
+        final hierarchy = FakeBeaconHierarchyRepositoryPort()
+          ..createError = Exception('timeout');
+        final sut = _sut(hierarchy: hierarchy, store: store);
+        final session = await sut.openComposer(creationContext: _context);
+        final cmd = _child(
+          clientCommandId: session.clientCommandId!,
+          save: _save(title: 'Draft'),
+        );
 
-      await expectLater(
-        sut.ensureChildDraft(cmd),
-        throwsA(isA<BeaconSaveFailure>()),
-      );
+        await expectLater(
+          sut.ensureChildDraft(cmd),
+          throwsA(isA<BeaconSaveFailure>()),
+        );
 
-      hierarchy.createError = null;
-      final result = await sut.ensureChildDraft(cmd);
+        hierarchy.createError = null;
+        final result = await sut.ensureChildDraft(cmd);
 
-      expect(hierarchy.createAttempts, 2);
-      expect(hierarchy.lastClientCommandId, session.clientCommandId);
-      expect(await store.read(_context), isNull);
-      expect(result.beacon.id, 'child-${session.clientCommandId}');
-    });
+        expect(hierarchy.createAttempts, 2);
+        expect(hierarchy.lastClientCommandId, session.clientCommandId);
+        expect(await store.read(_context), isNull);
+        expect(result.beacon.id, 'child-${session.clientCommandId}');
+      },
+    );
   });
 
   group('changed form after unknown result', () {
-    test('edited fields apply as update to recovered id, not a second create', () async {
-      final hierarchy = FakeBeaconHierarchyRepositoryPort();
-      final write = FakeBeaconWritePort();
-      final sut = _sut(hierarchy: hierarchy, write: write);
-      final session = await sut.openComposer(creationContext: _context);
-      final original = _save(title: 'Original title', description: 'Original body');
-      final edited = _save(title: 'Edited title', description: 'Edited body');
-      final cmd = _child(
-        clientCommandId: session.clientCommandId!,
-        save: edited,
-        exactRetrySnapshot: original,
-      );
+    test(
+      'edited fields apply as update to recovered id, not a second create',
+      () async {
+        final hierarchy = FakeBeaconHierarchyRepositoryPort();
+        final write = FakeBeaconWritePort();
+        final sut = _sut(hierarchy: hierarchy, write: write);
+        final session = await sut.openComposer(creationContext: _context);
+        final original = _save(
+          title: 'Original title',
+          description: 'Original body',
+        );
+        final edited = _save(title: 'Edited title', description: 'Edited body');
+        final cmd = _child(
+          clientCommandId: session.clientCommandId!,
+          save: edited,
+          exactRetrySnapshot: original,
+        );
 
-      final result = await sut.ensureChildDraft(cmd);
+        final result = await sut.ensureChildDraft(cmd);
 
-      expect(hierarchy.createCalls, hasLength(1));
-      expect(hierarchy.createCalls.single['title'], 'Original title');
-      expect(write.updatedDraftFields, hasLength(1));
-      expect(write.updatedDraftFields.single.title, 'Edited title');
-      expect(result.beacon.id, startsWith('child-'));
+        expect(hierarchy.createCalls, hasLength(1));
+        expect(hierarchy.createCalls.single['title'], 'Original title');
+        expect(write.updatedDraftFields, hasLength(1));
+        expect(write.updatedDraftFields.single.title, 'Edited title');
+        expect(result.beacon.id, startsWith('child-'));
+      },
+    );
+  });
+
+  group('changed cover after a lost reply', () {
+    test('the retry leaves one child, with the newer icon', () async {
+      final server = CoverServer([
+        coverRow(id: 'Bgear0000001', icon: 'gear', color: 'blue'),
+        coverRow(id: 'Bsun00000001', icon: 'sun', color: 'blue'),
+      ]);
+      await withRemoteWire(const {}, server.sent, responseFor: server.respond, (
+        remote,
+      ) async {
+        final beacons = BeaconRepository(
+          remote,
+          buildTestRealtimeSync().port,
+        );
+        final sut = buildBeaconHierarchyCaseForTest(
+          BeaconHierarchyRepository(remote),
+          createCase: buildBeaconCreateCase(beacons: beacons),
+          beacons: beacons,
+          commandStore: InMemoryBeaconChildCommandStore(),
+        );
+        Future<BeaconSaveCommand> formLike(String id) async =>
+            BeaconSaveCommand(
+              fields: (await beacons.fetchBeaconById(id)).copyWith(
+                id: '',
+                // Shared, so the two forms differ by the icon alone.
+                tags: const {},
+                needs: const {},
+              ),
+              images: const [],
+              coverKey: null,
+              draft: true,
+            );
+        final gear = await formLike('Bgear0000001');
+        final sun = await formLike('Bsun00000001');
+        final session = await sut.openComposer(creationContext: _context);
+
+        server.loseNextChildReply = true;
+        await expectLater(
+          sut.ensureChildDraft(
+            _child(clientCommandId: session.clientCommandId!, save: gear),
+          ),
+          throwsA(isA<BeaconSaveFailure>()),
+        );
+        final result = await sut.ensureChildDraft(
+          _child(
+            clientCommandId: session.clientCommandId!,
+            save: sun,
+            exactRetrySnapshot: gear,
+          ),
+        );
+
+        expect(
+          server.sentTo('BeaconChildCreate').first,
+          containsPair('heroIconId', 'gear'),
+        );
+        expect(server.saves.last, containsPair('heroIconId', 'sun'));
+        expect(server.rows, hasLength(3), reason: 'Two sources, one child');
+        final child = server.rows[result.beacon.id]!;
+        expect(child['hero_icon_id'], 'sun');
+        expect(child['hero_color_id'], 'blue');
+      });
     });
   });
 
@@ -289,37 +375,44 @@ void main() {
           ),
           throwsA(
             isA<BeaconChildPromotionConflict>()
-                .having((e) => e.existingChildBeaconId, 'existingChildBeaconId', 'winning-child')
+                .having(
+                  (e) => e.existingChildBeaconId,
+                  'existingChildBeaconId',
+                  'winning-child',
+                )
                 .having((e) => e.draftBeaconId, 'draftBeaconId', 'child-draft'),
           ),
         );
       },
     );
 
-    test('alreadyPromoted is never treated as this drafts successful publication', () async {
-      final hierarchy = FakeBeaconHierarchyRepositoryPort()
-        ..createOutcomeOverride = const BeaconChildCreateOutcome(
-          outcome: BeaconChildCommandOutcome.alreadyPromoted,
-          beaconId: 'existing-child',
+    test(
+      'alreadyPromoted is never treated as this drafts successful publication',
+      () async {
+        final hierarchy = FakeBeaconHierarchyRepositoryPort()
+          ..createOutcomeOverride = const BeaconChildCreateOutcome(
+            outcome: BeaconChildCommandOutcome.alreadyPromoted,
+            beaconId: 'existing-child',
+          );
+        final sut = _sut(hierarchy: hierarchy);
+        final session = await sut.openComposer(creationContext: _context);
+        final cmd = _child(
+          clientCommandId: session.clientCommandId!,
+          save: _save(),
         );
-      final sut = _sut(hierarchy: hierarchy);
-      final session = await sut.openComposer(creationContext: _context);
-      final cmd = _child(
-        clientCommandId: session.clientCommandId!,
-        save: _save(),
-      );
 
-      await expectLater(
-        sut.ensureChildDraft(cmd),
-        throwsA(
-          isA<BeaconChildPromotionConflict>().having(
-            (e) => e.existingChildBeaconId,
-            'existingChildBeaconId',
-            'existing-child',
+        await expectLater(
+          sut.ensureChildDraft(cmd),
+          throwsA(
+            isA<BeaconChildPromotionConflict>().having(
+              (e) => e.existingChildBeaconId,
+              'existingChildBeaconId',
+              'existing-child',
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   });
 
   group('promotion source preview', () {
@@ -355,7 +448,11 @@ void main() {
         throwsA(
           isA<BeaconSaveFailure>()
               .having((e) => e.phase, 'phase', BeaconSavePhase.fields)
-              .having((e) => e.clientCommandId, 'clientCommandId', session.clientCommandId),
+              .having(
+                (e) => e.clientCommandId,
+                'clientCommandId',
+                session.clientCommandId,
+              ),
         ),
       );
       expect(await store.read(_context), session.clientCommandId);

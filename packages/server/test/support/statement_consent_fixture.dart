@@ -26,6 +26,7 @@ import 'package:tentura_server/domain/port/fcm_remote_repository_port.dart';
 import 'package:tentura_server/domain/port/fcm_token_repository_port.dart';
 import 'package:tentura_server/domain/use_case/attention_channel_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
+import 'package:tentura_server/env.dart' show Env;
 
 import 'disposable_pg_target.dart';
 import 'session_database_di_harness.dart';
@@ -158,6 +159,7 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
   static Future<StatementConsentFixture> provision({
     bool scores = false,
     bool realtime = false,
+    Env Function(Env)? serverEnvironment,
     void Function()? register,
     Duration? semanticSearchTimeout,
     ({String version, Future<void> Function(Connection) seed})? upgrade,
@@ -220,7 +222,9 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public'
         dispose: (service) => service.dispose(),
       );
     }
-    await configureSessionDatabaseTestGraph(target.databaseEnv);
+    await configureSessionDatabaseTestGraph(
+      serverEnvironment?.call(target.databaseEnv) ?? target.databaseEnv,
+    );
     addTearDown(getIt<TenturaDb>().close);
     f._handler = (await getIt.getAsync<RootRouter>()).routeHandler();
     return f;
@@ -244,6 +248,10 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$authorId'
     _tokens.clear();
     channels.pushes.clear();
     channels.emails.clear();
+  }
+
+  Future<void> newSession(String actor) async {
+    _tokens[actor] = await signIn(actor);
   }
 
   Future<String> signIn(String actor) async {

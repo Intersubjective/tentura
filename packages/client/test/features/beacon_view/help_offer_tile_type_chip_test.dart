@@ -10,7 +10,6 @@ import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
-import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
@@ -109,79 +108,33 @@ void main() {
     await GetIt.I.reset();
   });
 
-  test('helpOfferTypeSlugs parses JSON array or single slug', () {
-    expect(helpOfferTypeSlugs('["money","time"]'), ['money', 'time']);
-    expect(helpOfferTypeSlugs('money'), ['money']);
-    expect(helpOfferTypeSlugs('  '), isEmpty);
-    expect(helpOfferTypeSlugs(null), isEmpty);
-  });
-
-  testWidgets('known help_type renders read-only RawChip with l10n label', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(
-        HelpOfferTile(
-          helpOffer: _helpOffer(userId: 'c1', helpType: 'money'),
-          beaconId: 'B1',
-          beaconAuthor: const Profile(id: 'auth', displayName: 'Author'),
-          beaconAuthorId: 'auth',
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.widgetWithText(RawChip, 'Money'), findsOneWidget);
-    final chip = tester.widget<RawChip>(
-      find.widgetWithText(RawChip, 'Money'),
-    );
-    expect(chip.onPressed, isNull);
-  });
-
-  testWidgets('unknown help_type wire renders plain RawChip label', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(
-        HelpOfferTile(
-          helpOffer: _helpOffer(userId: 'c1', helpType: 'legacy_unknown_key'),
-          beaconId: 'B1',
-          beaconAuthor: const Profile(id: 'auth', displayName: 'Author'),
-          beaconAuthorId: 'auth',
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(FilterChip), findsNothing);
-    expect(
-      find.widgetWithText(RawChip, 'legacy_unknown_key'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('JSON-encoded help_type array renders one chip per slug', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(
-        HelpOfferTile(
-          helpOffer: _helpOffer(
-            userId: 'c1',
-            helpType: '["money","time"]',
+  for (final legacy in ['money', 'legacy_unknown_key', '["money","time"]']) {
+    testWidgets('offer text replaces category chips for $legacy', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          HelpOfferTile(
+            helpOffer: _helpOffer(
+              userId: 'c1',
+              helpType: legacy,
+              message: 'I can help',
+            ),
+            beaconId: 'B1',
+            beaconAuthor: const Profile(id: 'auth', displayName: 'Author'),
+            beaconAuthorId: 'auth',
           ),
-          beaconId: 'B1',
-          beaconAuthor: const Profile(id: 'auth', displayName: 'Author'),
-          beaconAuthorId: 'auth',
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.widgetWithText(RawChip, 'Money'), findsOneWidget);
-    expect(find.widgetWithText(RawChip, 'Time'), findsOneWidget);
-    expect(find.byType(RawChip), findsNWidgets(2));
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('I can help'), findsOneWidget);
+      expect(find.byType(FilterChip), findsNothing);
+      expect(find.byType(RawChip), findsNothing);
+      for (final label in [legacy, 'Money', 'Time']) {
+        expect(find.text(label), findsNothing);
+      }
+    });
+  }
 
   testWidgets('null help_type hides capability row', (tester) async {
     await tester.pumpWidget(

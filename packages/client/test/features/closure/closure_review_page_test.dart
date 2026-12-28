@@ -70,11 +70,6 @@ final class _SecondRoundRepository implements ClosureRepository {
   }
 
   @override
-  Future<Map<String, List<String>>> fetchActiveOfferTags(
-    String beaconId,
-  ) async => const {}; // These two helpers have no tagged offers.
-
-  @override
   Future<void> closeNow({
     required String beaconId,
     required int expectedEpoch,

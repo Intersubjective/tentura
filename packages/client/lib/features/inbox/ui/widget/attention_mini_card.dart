@@ -8,7 +8,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -17,21 +16,13 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
-/// How many capability chips a mini-card renders before it caps.
-///
-/// The §9 height ceiling (224 dp at 360 dp / 1.3x text) holds to three chips
-/// only: a fourth long RU label wraps to another chip run and measured 251 dp
-/// (journal U14a). The remainder is not dropped silently — it is counted in a
-/// `+N` marker next to the chips.
-const int kMiniCardCapabilityChipCap = 3;
-
 /// Which event a mini-card shows. Kinds differ by leading glyph/avatar and by
 /// body — never by layout (issue-171 card spec §7).
 enum AttentionMiniCardKind { event, forward }
 
 /// One event under a Request card header: leading avatar or glyph, event line,
-/// optional quoted body behind a left rule, capability chips attached to the
-/// forwarder, age with the absolute time in a tooltip, and the dismiss ×.
+/// optional quoted body behind a left rule, age with the absolute time in a tooltip,
+/// and the dismiss ×.
 ///
 /// Promoted out of the private `_EventSubcard` of
 /// `activity_event_subcard_block.dart`; that block keeps its own copy until
@@ -86,9 +77,7 @@ class AttentionMiniCard extends StatefulWidget {
   /// notification and leads with it.
   final String? requestTitle;
 
-  /// Capability tags the forwarder attached. Rendered under [quotedBody],
-  /// inside the mini-card — never in the card header. Capped to
-  /// [kMiniCardCapabilityChipCap] on render.
+  /// Legacy forward metadata, accepted for compatibility but never displayed.
   final List<String> capabilitySlugs;
 
   final VoidCallback? onTap;
@@ -309,7 +298,7 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
 
     // A one-line row centres on its avatar and its CTA; a row with a quote
     // under it hangs from the top, so the quote reads as the line's own.
-    final hasQuote = quoted.isNotEmpty || widget.capabilitySlugs.isNotEmpty;
+    final hasQuote = quoted.isNotEmpty;
     // An obligation is what the card is asking of you: full-strength text.
     // An optional update stays quiet next to it.
     final eventStyle = widget.receipt.isLiveObligation
@@ -394,13 +383,10 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
                     overflow: TextOverflow.ellipsis,
                     style: TenturaText.bodySmall(tt.textMuted),
                   ),
-                if (quoted.isNotEmpty || widget.capabilitySlugs.isNotEmpty)
+                if (hasQuote)
                   Padding(
                     padding: EdgeInsets.only(top: tt.tightGap),
-                    child: _QuotedBody(
-                      body: quoted,
-                      capabilitySlugs: widget.capabilitySlugs,
-                    ),
+                    child: _QuotedBody(body: quoted),
                   ),
               ],
             ),
@@ -519,68 +505,28 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
 }
 
 class _QuotedBody extends StatelessWidget {
-  const _QuotedBody({required this.body, required this.capabilitySlugs});
+  const _QuotedBody({required this.body});
 
   final String body;
-  final List<String> capabilitySlugs;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     return Container(
       key: AttentionMiniCard.quoteRuleKey,
-      // The rule is a left border, so it always spans the whole quoted
-      // block — note plus chips — without an intrinsic-height pass.
       decoration: BoxDecoration(
         border: Border(
           left: BorderSide(color: tt.border, width: TenturaSpacing.tight),
         ),
       ),
       padding: EdgeInsets.only(left: tt.iconTextGap),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (body.isNotEmpty)
-            Text(
-              body,
-              textAlign: TextAlign.start,
-              style: TenturaText.bodySmall(tt.textMuted),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-          if (capabilitySlugs.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(top: tt.tightGap),
-              child: _CappedCapabilityChips(slugs: capabilitySlugs),
-            ),
-        ],
+      child: Text(
+        body,
+        textAlign: TextAlign.start,
+        style: TenturaText.bodySmall(tt.textMuted),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
       ),
-    );
-  }
-}
-
-/// [ForwardCapabilityChips] under the card's height ceiling: the first
-/// [kMiniCardCapabilityChipCap] chips plus a `+N` for whatever is left, so the
-/// cap is visible rather than a silent truncation.
-class _CappedCapabilityChips extends StatelessWidget {
-  const _CappedCapabilityChips({required this.slugs});
-
-  final List<String> slugs;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final shown = slugs.take(kMiniCardCapabilityChipCap).toList();
-    final hidden = slugs.length - shown.length;
-    final chips = ForwardCapabilityChips(slugs: shown);
-    if (hidden <= 0) return chips;
-    return Row(
-      children: [
-        Flexible(child: chips),
-        SizedBox(width: tt.tightGap),
-        Text('+$hidden', style: TenturaText.labelSmall(tt.textFaint)),
-      ],
     );
   }
 }

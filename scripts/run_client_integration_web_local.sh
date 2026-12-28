@@ -207,9 +207,11 @@ HASURA_URL=http://127.0.0.1:8080 METADATA_FILE="$ROOT/hasura/metadata.json" \
 
 # /health cannot tell whether a reused server supports placement apply and the
 # Field's post thumbnail and peer auto-tag selections. Check before QA bootstrap.
+SCHEMA_PROBE_REQUIREMENTS=':2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds'
+SCHEMA_PROBE_QUERY='{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } peer: __type(name: \"ConstellationPeer\") { name fields { name } } }"}'
 if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } peer: __type(name: \"ConstellationPeer\") { name fields { name } } }"}' ||
+  -d "$SCHEMA_PROBE_QUERY" ||
   ! jq -e '
     .data.__type.name == "ConstellationAnchorOpInput" and
     .data.post.name == "ConstellationPost" and
@@ -217,7 +219,14 @@ if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
     .data.peer.name == "ConstellationPeer" and
     any(.data.peer.fields[]?; .name == "autoTagKinds")
   ' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
-  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds) — this run did not start that server, so do not stop it: it may belong to another checkout or person. Report it, and rerun once it serves the current build"
+  if [[ -n "$STARTED_SERVER" ]]; then
+    GRAPHQL_ERROR="$(jq -r 'if (.errors | type) == "array" and (.errors | length) > 0 then .errors[0].message else empty end' <<<"$STEP_OUTPUT" 2>/dev/null || true)"
+    if [[ -n "$GRAPHQL_ERROR" ]]; then
+      die "tentura-server started by this run failed the schema introspection probe ($SCHEMA_PROBE_REQUIREMENTS): $GRAPHQL_ERROR — this usually means a broken checkout build (stale generated DI/codegen or another runtime fault), not a foreign or merely outdated server. See $SERVER_LOG, regenerate packages/server (dart run build_runner build -d), and rerun"
+    fi
+    die "tentura-server started by this run does not expose the required schema ($SCHEMA_PROBE_REQUIREMENTS) — ensure this checkout is built and migrations/codegen are current (see $SERVER_LOG)"
+  fi
+  die "tentura-server schema is outdated or cannot be verified ($SCHEMA_PROBE_REQUIREMENTS) — this run reused a server it did not start, so do not stop it: it may belong to another checkout or person. Report it, and rerun once it serves the current build"
 fi
 log "tentura-server schema OK (ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds)"
 

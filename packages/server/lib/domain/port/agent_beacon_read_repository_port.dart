@@ -51,6 +51,8 @@ typedef AgentRequestState = ({
   BeaconAccessLevel accessLevel,
   Set<BeaconAccessReason> accessReasons,
   bool viewerCanForward,
+  String? heroIconId,
+  String? heroColorId,
   String? coverImageId,
   BeaconCoverSource coverSource,
   ({int epoch, DateTime closesAt, int extensionsUsed})? finalCheck,

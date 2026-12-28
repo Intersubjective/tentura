@@ -7,21 +7,23 @@ final class PostSummary {
     required this.authorId,
     required this.authorName,
     required this.authorAvatar,
-    this.forwardedById,
-    this.forwardedByName,
-    this.rootImageUrl,
-    this.rootImageUrls = const [],
-    this.rootImageCount = 0,
     required this.rootExcerpt,
     required this.lastMessageExcerpt,
-    this.lastMessageIsRoot = false,
     required this.lastMessageAt,
     required this.lastActivityAt,
     required this.pinnedAt,
     required this.mutedUntil,
     required this.unreadCount,
-    this.replyCount = 0,
     required this.isAuthor,
+    this.heroIconId,
+    this.heroColorId,
+    this.forwardedById,
+    this.forwardedByName,
+    this.rootImageUrl,
+    this.rootImageUrls = const [],
+    this.rootImageCount = 0,
+    this.lastMessageIsRoot = false,
+    this.replyCount = 0,
     this.status = BeaconStatus.open,
     this.mutedForever = false,
     this.expiresAt,
@@ -43,6 +45,8 @@ final class PostSummary {
 
   /// Latest active inbound sender other than the Post author, if any.
   final String? forwardedById;
+  final String? heroIconId;
+  final String? heroColorId;
   final String? forwardedByName;
 
   /// First image attached to the Post root message, in attachment order.

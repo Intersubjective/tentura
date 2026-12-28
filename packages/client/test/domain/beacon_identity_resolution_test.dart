@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
@@ -43,7 +42,7 @@ void main() {
       expect(identity, const BeaconIdentityPhoto(_image));
     });
 
-    test('symbol source keeps the stored photo but resolves to symbol', () {
+    test('symbol source keeps the stored photo but resolves to neutral', () {
       final identity = _beacon(
         images: const [_image],
         coverImageId: 'img-1',
@@ -52,10 +51,10 @@ void main() {
         primaryNeedSlug: 'transport',
       ).identity;
 
-      expect(identity, const BeaconIdentitySymbol(CapabilityTag.transport));
+      expect(identity, const BeaconIdentityNeutral());
     });
 
-    test('stale cover id falls back to the primary symbol', () {
+    test('stale cover id falls back to neutral, not to a category', () {
       final identity = _beacon(
         images: const [_otherImage],
         coverImageId: 'img-1',
@@ -63,7 +62,7 @@ void main() {
         primaryNeedSlug: 'housing',
       ).identity;
 
-      expect(identity, const BeaconIdentitySymbol(CapabilityTag.housing));
+      expect(identity, const BeaconIdentityNeutral());
     });
 
     test('stale cover id with no valid primary resolves to neutral', () {
@@ -75,14 +74,17 @@ void main() {
       expect(identity, const BeaconIdentityNeutral());
     });
 
-    test('photo source with no images resolves to the primary symbol', () {
-      final identity = _beacon(
-        needs: const {'childcare'},
-        primaryNeedSlug: 'childcare',
-      ).identity;
+    test(
+      'photo source with no images resolves to neutral, not to a category',
+      () {
+        final identity = _beacon(
+          needs: const {'childcare'},
+          primaryNeedSlug: 'childcare',
+        ).identity;
 
-      expect(identity, const BeaconIdentitySymbol(CapabilityTag.childcare));
-    });
+        expect(identity, const BeaconIdentityNeutral());
+      },
+    );
 
     test('primary absent from needs resolves to neutral', () {
       final identity = _beacon(
@@ -120,7 +122,7 @@ void main() {
   });
 
   group('resolveIdentity(allowPhoto: false)', () {
-    test('a valid photo cover degrades to the primary symbol', () {
+    test('a valid photo cover degrades to neutral, not to a category', () {
       final identity = _beacon(
         images: const [_image],
         coverImageId: 'img-1',
@@ -128,7 +130,7 @@ void main() {
         primaryNeedSlug: 'food',
       ).resolveIdentity(allowPhoto: false);
 
-      expect(identity, const BeaconIdentitySymbol(CapabilityTag.food));
+      expect(identity, const BeaconIdentityNeutral());
     });
 
     test('a valid photo cover with no primary degrades to neutral', () {
@@ -139,6 +141,30 @@ void main() {
 
       expect(identity, const BeaconIdentityNeutral());
     });
+  });
+
+  group('old categories never become a cover', () {
+    for (final (slug, source) in [
+      ('software', BeaconCoverSource.symbol),
+      ('software', BeaconCoverSource.photo),
+      ('transport', BeaconCoverSource.symbol),
+      ('not_a_capability', BeaconCoverSource.symbol),
+    ]) {
+      test('$slug with ${source.name} cover and no choice is neutral', () {
+        final beacon = _beacon(
+          needs: {slug},
+          primaryNeedSlug: slug,
+          coverSource: source,
+        );
+
+        for (final allowPhoto in [true, false]) {
+          expect(
+            beacon.resolveIdentity(allowPhoto: allowPhoto),
+            const BeaconIdentityNeutral(),
+          );
+        }
+      });
+    }
   });
 
   group('coverImage', () {

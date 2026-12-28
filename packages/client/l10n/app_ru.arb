@@ -679,30 +679,25 @@
   "@beaconCoverSourcePhoto": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCoverSourceSymbol": "Символ",
-  "@beaconCoverSourceSymbol": {
-    "context": "BeaconCreateScreen"
-  },
   "beaconCoverPreviewSemantics": "Превью обложки запроса",
   "@beaconCoverPreviewSemantics": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCoverSymbolSheetTitle": "Выберите символ",
-  "@beaconCoverSymbolSheetTitle": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverSymbolSheetHint": "Символы берутся из возможностей, которые нужны запросу.",
-  "@beaconCoverSymbolSheetHint": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverSymbolSheetEmpty": "У запроса пока нет возможностей, поэтому символ показать нечем.",
-  "@beaconCoverSymbolSheetEmpty": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverSymbolSheetManage": "Настроить возможности",
-  "@beaconCoverSymbolSheetManage": {
-    "context": "BeaconCreateScreen"
-  },
+  "beaconCoverSymbolSheetTitle": "Значок и цвет",
+  "beaconCoverIcon": "Значок",
+  "beaconCoverColor": "Цвет",
+  "beaconCoverGear": "Шестерёнка",
+  "beaconCoverSparkle": "Искра",
+  "beaconCoverSun": "Солнце",
+  "beaconCoverHeart": "Сердце",
+  "beaconCoverMusic": "Музыка",
+  "beaconCoverBlue": "Синий",
+  "beaconCoverGreen": "Зелёный",
+  "beaconCoverOrange": "Оранжевый",
+  "beaconCoverPurple": "Фиолетовый",
+  "beaconCoverYellow": "Жёлтый",
+  "beaconCoverReset": "Сбросить",
+  "beaconCoverDone": "Готово",
   "beaconCoverUseAsCover": "Сделать обложкой",
   "@beaconCoverUseAsCover": {
     "context": "BeaconCreateScreen"
@@ -725,19 +720,6 @@
   },
   "beaconCoverStatusPhoto": "Фото",
   "@beaconCoverStatusPhoto": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverStatusSymbolNamed": "Символ · {capability}",
-  "@beaconCoverStatusSymbolNamed": {
-    "context": "BeaconCreateScreen",
-    "placeholders": {
-      "capability": {
-        "type": "String"
-      }
-    }
-  },
-  "beaconCoverStatusNeedCapability": "Сначала добавьте возможность",
-  "@beaconCoverStatusNeedCapability": {
     "context": "BeaconCreateScreen"
   },
   "beaconCreateImagesNone": "Нет",
@@ -812,10 +794,6 @@
   },
   "beaconCreateAutosavedJustNow": "Черновик сохранён · только что",
   "@beaconCreateAutosavedJustNow": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconRequirementsNone": "Не заданы",
-  "@beaconRequirementsNone": {
     "context": "BeaconCreateScreen"
   },
   "beaconCreateCoverRow": "Обложка",
@@ -2140,10 +2118,6 @@
   "assistantGrantVerified": "Проверен",
   "assistantGrantUnverified": "Не проверен",
   "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
-  "helpTagVisibilityConfirmation": "Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.",
-  "helpTagVisibilityConfirmationAnonymous": "Твоё имя не будет видно в подтверждении помощи.",
-  "closureAttributionShowName": "Показать моё имя",
-  "closureAttributionAnonymous": "Анонимно",
   "helpTagVisibilityLink": "Кто это видит",
   "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
   "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",
@@ -5182,13 +5156,8 @@
       }
     }
   },
-  "helpOfferSearchLabel": "Поиск способов помочь",
+  "helpOfferProfileHint": "Это предложение помощи относится только к этому запросу. В профиле оно не появится.",
   "helpOfferSubmitAction": "Предложить помощь",
-  "helpOfferOptionalEnrichmentLabel": "Чем можете помочь (необязательно)",
-  "helpOfferOptionalEnrichmentHelper": "Необязательно — помогает другим найти ваше предложение. До 4 категорий.",
-  "helpOfferBrowseCategories": "Все категории",
-  "helpOfferHideCategories": "Скрыть категории",
-  "helpOfferSearchEmpty": "Ничего не найдено — выберите «Другое» или оставьте только текст",
   "forwardViewInvitations": "Открыть приглашения",
   "logoutConfirmTitle": "Выйти?",
   "logoutConfirmBody": "Чтобы снова пользоваться Тентурой на этом устройстве, потребуется войти в аккаунт.",
@@ -5266,24 +5235,11 @@
       }
     }
   },
-  "beaconRequirementsTitle": "Требования",
-  "beaconRequirementsSheetHint": "Выбранные требования отображаются значками в форме запроса.",
-  "beaconRequirementsDiscardTitle": "Отменить выбор?",
-  "beaconRequirementsDiscardBody": "Выбранные требования не сохранены.",
-  "beaconRequirementsDiscardConfirm": "Отменить",
   "composerDiscardTitle": "Выйти без сохранения?",
   "composerDiscardBody": "Введенные данные будут потеряны.",
   "composerDiscardConfirm": "Выйти и сбросить",
   "composerDiscardKeepEditing": "Вернуться к заполнению",
   "beaconRequirementsSubheading": "Нужны:",
-  "beaconRequirementsSelectedCount": "{count, plural, =0{Не выбрано} one{Выбран 1 тип} few{Выбрано {count} типа} many{Выбрано {count} типов} other{Выбрано {count} типов}}",
-  "@beaconRequirementsSelectedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "coordinationItemCardTitle": "Координация",
   "coordinationBlockerCardLabel": "Блокер",
   "coordinationItemStatusOpen": "Открыт",
@@ -5873,6 +5829,7 @@
   "closureAuthorOutcomeDone": "Выполнено",
   "closureAuthorOutcomeNotDone": "Не выполнено",
   "closureAuthorOutcomeCantJudge": "Не могу судить",
+  "closureOutcomePrivacyHint": "Запись итога не приведёт к публикации высказывания.",
   "closureAuthorOutcomeHint": "«Не выполнено» убирает человека из твоего распределения. «Не могу судить» оставляет его в равной доле",
   "closureAuthorMemberLeft": "ушёл",
   "closureAuthorMemberRemoved": "исключён",

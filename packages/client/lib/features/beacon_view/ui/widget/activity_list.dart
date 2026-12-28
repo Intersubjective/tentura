@@ -298,7 +298,9 @@ String _line(L10n l10n, TimelineEntry entry) => switch (entry) {
   final TimelineHelpOfferCreated e => l10n.timelineHelpOffered(
     e.helpOfferer.shownName,
   ),
-  final TimelineHelpOfferUpdated e => _timelineHelpOfferUpdatedLine(l10n, e),
+  final TimelineHelpOfferUpdated e => l10n.timelineHelpOfferDetailsUpdated(
+    e.helpOfferer.shownName,
+  ),
   final TimelineAuthorCoordinationResponse e =>
     l10n.timelineAuthorCoordinationResponseLine(
       e.author.shownName,
@@ -315,12 +317,3 @@ String _line(L10n l10n, TimelineEntry entry) => switch (entry) {
     ),
   final TimelineCreation e => l10n.timelineCreated(e.author.shownName),
 };
-
-String _timelineHelpOfferUpdatedLine(L10n l10n, TimelineHelpOfferUpdated e) {
-  final base = l10n.timelineHelpOfferDetailsUpdated(e.helpOfferer.shownName);
-  final help = helpTypeLabel(l10n, e.helpType);
-  if (help != null && help.isNotEmpty) {
-    return '$base · $help';
-  }
-  return base;
-}

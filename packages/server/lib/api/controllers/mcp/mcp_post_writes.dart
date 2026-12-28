@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/use_case/notification_preference_case.dart
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
+import 'mcp_beacon_hero.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
@@ -28,6 +29,7 @@ const _common = {
   'body': {'type': 'string', 'maxLength': kBeaconDescriptionMaxLength},
 };
 const _draftFields = {
+  ...mcpEditableHeroFields,
   ..._common,
   'forward_policy': {
     'type': 'integer',
@@ -83,6 +85,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
       final operation = args['operation_id'];
       final id = args['post_id'];
       final body = args['body'];
+      final hero = readMcpHero(args, editable: true);
       final hours = args['lifetime_hours'];
       if (!args.keys.every(_draftFields.containsKey) ||
           operation is! String ||
@@ -126,6 +129,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
                 ? await posts.draftSettings(authorId: owner, beaconId: postId)
                 : null;
             await posts.updatePostDraft(
+              hero: hero,
               authorId: owner,
               beaconId: postId,
               body: body,

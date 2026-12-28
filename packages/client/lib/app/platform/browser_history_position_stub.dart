@@ -1,4 +1,6 @@
 /// No browser history off web.
-int? browserHistoryPosition() => null;
+({int position, bool beforeMenu})? browserHistoryPosition() => null;
+
+void ensureBrowserMenuBackEntry() {}
 
 void browserHistoryGo(int delta) {}

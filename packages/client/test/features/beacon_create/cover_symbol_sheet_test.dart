@@ -1,105 +1,135 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
-import 'package:tentura/features/beacon_create/ui/widget/cover_symbol_sheet.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/app/router/root_router.dart';
 
-import '../../support/beacon_create_case_factory.dart';
-import '../../ui/effect/fake_ui_effect_port.dart';
-
-Widget _harness(
-  BeaconCreateCubit cubit, {
-  required VoidCallback onManageCapabilities,
-}) => MaterialApp(
-  locale: const Locale('en'),
-  localizationsDelegates: L10n.localizationsDelegates,
-  supportedLocales: L10n.supportedLocales,
-  theme: TenturaTheme.light(),
-  home: MediaQuery(
-    data: const MediaQueryData(size: Size(400, 800)),
-    child: Scaffold(
-      body: BlocProvider<BeaconCreateCubit>.value(
-        value: cubit,
-        child: CoverSymbolSheet(
-          onManageCapabilities: onManageCapabilities,
-        ),
-      ),
-    ),
-  ),
-);
+import '../../support/cover_choices.dart';
+import '../../support/request_cover_harness.dart';
+import 'copy_existing_action_test_support.dart' show settleEditor;
 
 void main() {
-  late BeaconCreateCubit cubit;
+  group('the cover palette is independent of old categories', () {
+    const id = 'Bdraft000001';
+    for (final (source, legacy) in [
+      ('a blank Request', false),
+      ('a draft with several old categories', true),
+    ]) {
+      testWidgets('$source offers all icons and colors, not a category list', (
+        tester,
+      ) async {
+        final server = CoverServer([
+          if (legacy)
+            coverRow(
+              id: id,
+              status: BeaconStatus.draft,
+              legacy: true,
+              symbolCover: true,
+            ),
+        ]);
+        await withCoverEditor(tester, server, (router) async {
+          await openEditor(
+            tester,
+            router,
+            legacy ? BeaconCreateRoute(draftId: id) : BeaconCreateRoute(),
+          );
+          await openCoverChoices(tester);
+          expect(
+            find.byKey(const Key('BeaconCover.ManageCapabilities')),
+            findsNothing,
+          );
+          expect(find.text('Manage capabilities'), findsNothing);
+          expect(find.textContaining('no capabilities yet'), findsNothing);
+          for (final slug in ['software', 'transport']) {
+            expect(find.byKey(Key('BeaconCover.Symbol.$slug')), findsNothing);
+          }
+          expect(chosenCover(tester), isEmpty);
+          expect(coverLook(tester), isNeutralCover(tester));
+          await chooseCover(tester, 'Sparkle');
+          await chooseCover(tester, 'Orange');
+          expect(chosenCover(tester), {'Sparkle', 'Orange'});
+        });
+      });
+    }
 
-  setUp(() {
-    cubit = BeaconCreateCubit(
-      beaconCreateCase: buildBeaconCreateCase(),
-      effects: FakeUiEffectPort(),
-    );
-    addTearDown(cubit.close);
+    for (final (icon, color, initial, choice) in [
+      ('sun', null, 'Sun', 'Purple'),
+      (null, 'yellow', 'Yellow', 'Heart'),
+    ]) {
+      testWidgets(
+        'a saved $initial is the only selection until $choice is added',
+        (tester) async {
+          final server = CoverServer([
+            coverRow(
+              id: id,
+              status: BeaconStatus.draft,
+              legacy: true,
+              icon: icon,
+              color: color,
+            ),
+          ]);
+          await withCoverEditor(tester, server, (router) async {
+            await openEditor(tester, router, BeaconCreateRoute(draftId: id));
+            await openCoverChoices(tester);
+            expect(chosenCover(tester), {initial});
+            await chooseCover(tester, choice);
+            expect(chosenCover(tester), {initial, choice});
+            await finishCover(tester);
+            await openCoverChoices(tester);
+            expect(chosenCover(tester), {initial, choice});
+          });
+        },
+      );
+    }
   });
 
-  testWidgets('only the capabilities of this request are offered', (
-    tester,
-  ) async {
-    cubit.setNeeds({'food', 'transport'});
+  group('the icon and color sheet, opened from its editor', () {
+    for (final (name, route) in <(String, PageRouteInfo)>[
+      ('a Request', BeaconCreateRoute()),
+      ('a Post', PostCreateRoute()),
+    ]) {
+      testWidgets(
+        'offers $name the same ten named choices, one icon and one color at a '
+        'time, until Done',
+        (tester) async {
+          await withCoverEditor(tester, CoverServer(), (router) async {
+            await openEditor(tester, router, route);
+            await openCoverChoices(tester);
+            expect(chosenCover(tester), isEmpty);
+            for (final (choice, chosen) in [
+              ('Heart', {'Heart'}),
+              ('Green', {'Heart', 'Green'}),
+              ('Purple', {'Heart', 'Purple'}),
+              ('Gear', {'Gear', 'Purple'}),
+            ]) {
+              await chooseCover(tester, choice);
+              expect(chosenCover(tester), chosen);
+            }
+            await finishCover(tester);
+            await openCoverChoices(tester);
+            expect(chosenCover(tester), {'Gear', 'Purple'});
+          });
+        },
+      );
+    }
 
-    await tester.pumpWidget(_harness(cubit, onManageCapabilities: () {}));
-
-    expect(find.text('Transport'), findsOneWidget);
-    expect(find.text('Food'), findsOneWidget);
-    expect(find.text('Housing'), findsNothing);
-  });
-
-  testWidgets('capabilities are listed in canonical order', (tester) async {
-    cubit.setNeeds({'food', 'transport', 'calls'});
-
-    await tester.pumpWidget(_harness(cubit, onManageCapabilities: () {}));
-
-    final listed = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .map((tile) => ((tile.title!) as Text).data)
-        .toList();
-    expect(listed, ['Transport', 'Calls', 'Food']);
-  });
-
-  testWidgets('selecting a capability sets primary and symbol preference', (
-    tester,
-  ) async {
-    cubit.setNeeds({'food', 'transport'});
-    await tester.pumpWidget(_harness(cubit, onManageCapabilities: () {}));
-
-    await tester.tap(find.byKey(const Key('BeaconCover.Symbol.food')));
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.primaryNeedSlug, 'food');
-    expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-  });
-
-  testWidgets('with no capabilities it offers the manage escape only', (
-    tester,
-  ) async {
-    var managed = 0;
-
-    await tester.pumpWidget(
-      _harness(cubit, onManageCapabilities: () => managed++),
-    );
-
-    expect(find.byType(ListTile), findsNothing);
-    expect(
-      find.text(
-        'This request has no capabilities yet, so there is no symbol to show.',
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const Key('BeaconCover.ManageCapabilities')));
-    await tester.pumpAndSettle();
-
-    expect(managed, 1);
-    expect(cubit.state.coverSource, BeaconCoverSource.photo);
+    testWidgets('lets a screen reader choose, and Reset clears both', (
+      tester,
+    ) async {
+      await withCoverEditor(tester, CoverServer(), (router) async {
+        await openEditor(tester, router, BeaconCreateRoute());
+        await openCoverChoices(tester);
+        for (final choice in ['Sun', 'Yellow']) {
+          tester.semantics.tap(find.semantics.byLabel(choice));
+          await settleEditor(tester);
+        }
+        expect(chosenCover(tester), {'Sun', 'Yellow'});
+        await tester.ensureVisible(coverReset());
+        await tester.tap(coverReset());
+        await settleEditor(tester);
+        await openCoverChoices(tester);
+        expect(chosenCover(tester), isEmpty);
+      });
+    });
   });
 }

@@ -361,8 +361,8 @@ class BeaconHierarchyCase {
         startAt: fields.startAt,
         endAt: fields.endAt,
         tags: fields.tags.isEmpty ? null : fields.tags.join(','),
-        needs: fields.needs.isEmpty ? null : fields.needs.join(','),
-        primaryNeedSlug: fields.primaryNeedSlug,
+        heroIcon: fields.heroIcon,
+        heroColor: fields.heroColor,
         addressLabel: fields.addressLabel,
         draft: true,
       );
@@ -467,8 +467,8 @@ class BeaconHierarchyCase {
         fa.description == fb.description &&
         fa.context == fb.context &&
         fa.tags == fb.tags &&
-        fa.needs == fb.needs &&
-        fa.primaryNeedSlug == fb.primaryNeedSlug &&
+        fa.heroIcon == fb.heroIcon &&
+        fa.heroColor == fb.heroColor &&
         fa.coordinates == fb.coordinates &&
         fa.addressLabel == fb.addressLabel &&
         fa.startAt == fb.startAt &&

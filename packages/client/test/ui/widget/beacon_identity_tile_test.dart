@@ -18,42 +18,40 @@ Beacon _beacon({
   String? coverImageId,
   BeaconCoverSource coverSource = BeaconCoverSource.photo,
   bool canReadContent = true,
-}) =>
-    Beacon.empty.copyWith(
-      id: 'beacon-1',
-      title: 'Bring a van on Friday',
-      author: const Profile(id: 'author-1'),
-      needs: needs,
-      images: images,
-      primaryNeedSlug: primaryNeedSlug,
-      coverImageId: coverImageId,
-      coverSource: coverSource,
-      canReadContent: canReadContent,
-    );
+}) => Beacon.empty.copyWith(
+  id: 'beacon-1',
+  title: 'Bring a van on Friday',
+  author: const Profile(id: 'author-1'),
+  needs: needs,
+  images: images,
+  primaryNeedSlug: primaryNeedSlug,
+  coverImageId: coverImageId,
+  coverSource: coverSource,
+  canReadContent: canReadContent,
+);
 
 Future<void> _pump(
   WidgetTester tester,
   Beacon beacon, {
   double size = 40,
   Brightness brightness = Brightness.light,
-}) =>
-    tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: brightness == Brightness.light
-            ? TenturaTheme.light()
-            : TenturaTheme.dark(),
-        home: TenturaResponsiveScope(
-          child: Scaffold(
-            body: Center(
-              child: BeaconIdentityTile(beacon: beacon, size: size),
-            ),
-          ),
+}) => tester.pumpWidget(
+  MaterialApp(
+    locale: const Locale('en'),
+    localizationsDelegates: L10n.localizationsDelegates,
+    supportedLocales: L10n.supportedLocales,
+    theme: brightness == Brightness.light
+        ? TenturaTheme.light()
+        : TenturaTheme.dark(),
+    home: TenturaResponsiveScope(
+      child: Scaffold(
+        body: Center(
+          child: BeaconIdentityTile(beacon: beacon, size: size),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
   testWidgets('photo identity renders the cover image', (tester) async {
@@ -67,7 +65,7 @@ void main() {
     expect(find.byIcon(Icons.campaign_outlined), findsNothing);
   });
 
-  testWidgets('symbol identity renders the capability glyph', (tester) async {
+  testWidgets('an old category draws the neutral glyph', (tester) async {
     await _pump(
       tester,
       _beacon(
@@ -77,9 +75,41 @@ void main() {
       ),
     );
 
-    expect(find.byType(TenturaCapabilityGlyph), findsOneWidget);
-    expect(find.byIcon(Icons.directions_car_rounded), findsOneWidget);
+    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(find.byIcon(Icons.directions_car_rounded), findsNothing);
+    expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
+  });
+
+  testWidgets('a chosen icon and color are drawn instead of a category', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _beacon(
+        needs: const {'transport'},
+        primaryNeedSlug: 'transport',
+        coverSource: BeaconCoverSource.symbol,
+      ).copyWith(heroIcon: CoverIcon.heart, heroColor: CoverColor.green),
+    );
+
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
     expect(find.byIcon(Icons.campaign_outlined), findsNothing);
+    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+  });
+
+  testWidgets('an unreadable request never shows its chosen icon', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _beacon(canReadContent: false).copyWith(heroIcon: CoverIcon.heart),
+    );
+    expect(find.byIcon(Icons.favorite), findsNothing);
+    expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
+
+    // The same choice on a readable one is what stays hidden above.
+    await _pump(tester, _beacon().copyWith(heroIcon: CoverIcon.heart));
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
   });
 
   testWidgets('neutral identity renders the campaign glyph', (tester) async {
@@ -108,16 +138,18 @@ void main() {
     expect(find.byType(Image), findsNothing);
   });
 
-  testWidgets('a failed cover image degrades to the primary symbol', (
+  testWidgets('a failed cover image degrades to the chosen icon', (
     tester,
   ) async {
-    final beacon = _beacon(
-      images: const [_image],
-      coverImageId: 'img-1',
-      needs: const {'housing'},
-      primaryNeedSlug: 'housing',
+    await _pump(
+      tester,
+      _beacon(
+        images: const [_image],
+        coverImageId: 'img-1',
+        needs: const {'housing'},
+        primaryNeedSlug: 'housing',
+      ).copyWith(heroIcon: CoverIcon.heart, heroColor: CoverColor.green),
     );
-    await _pump(tester, beacon);
 
     final imageWidget = tester.widget<Image>(find.byType(Image));
     final fallback = imageWidget.errorBuilder!(
@@ -126,8 +158,16 @@ void main() {
       null,
     );
 
-    expect(fallback, isA<TenturaCapabilityGlyph>());
-    expect((fallback as TenturaCapabilityGlyph).size, 40);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        home: TenturaResponsiveScope(
+          child: Center(child: SizedBox.square(dimension: 40, child: fallback)),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
   });
 
   testWidgets('a failed cover image with no primary degrades to neutral', (
@@ -167,21 +207,19 @@ void main() {
     }
   });
 
-  testWidgets('semantics keep the title and append the capability label', (
-    tester,
-  ) async {
+  testWidgets('semantics name the title and no category', (tester) async {
     final handle = tester.ensureSemantics();
-
-    await _pump(tester, _beacon());
-    expect(find.bySemanticsLabel('Bring a van on Friday'), findsOneWidget);
 
     await _pump(
       tester,
       _beacon(needs: const {'transport'}, primaryNeedSlug: 'transport'),
     );
+    expect(find.bySemanticsLabel('Bring a van on Friday'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('Bring a van on Friday, Transport'),
-      findsOneWidget,
+      find.bySemanticsLabel(
+        RegExp('transport|транспорт', caseSensitive: false),
+      ),
+      findsNothing,
     );
 
     handle.dispose();

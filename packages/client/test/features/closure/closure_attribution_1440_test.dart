@@ -41,7 +41,7 @@ const _closureStateResponse = {
 
 void main() {
   testWidgets(
-    'confirmation attribution can switch both ways at 1440 px with a saved Done outcome',
+    'a saved Done outcome has no attribution controls at 1440 px',
     (tester) async {
       tester.view
         ..devicePixelRatio = 1
@@ -63,25 +63,12 @@ void main() {
         expectClosureOptionSelected(tester, find.text('Done'), selected: true);
         expect(tester.takeException(), isNull);
 
-        final named = find.text(showMyNameCopy);
-        final anonymous = find.text(anonymousCopy);
-        expect(named.hitTestable(), findsOneWidget);
-        expect(anonymous.hitTestable(), findsOneWidget);
-        for (final selectAnonymous in [true, false]) {
-          await tester.tap(selectAnonymous ? anonymous : named);
-          await tester.pumpAndSettle();
-          expectClosureOptionSelected(
-            tester,
-            anonymous,
-            selected: selectAnonymous,
-          );
-          expectClosureOptionSelected(
-            tester,
-            named,
-            selected: !selectAnonymous,
-          );
-          expect(tester.takeException(), isNull);
-        }
+        expect(find.text(showMyNameCopy), findsNothing);
+        expect(find.text(anonymousCopy), findsNothing);
+        expect(
+          find.text('Recording the outcome won’t publish a statement.'),
+          findsOneWidget,
+        );
       });
     },
   );

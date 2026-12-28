@@ -15,7 +15,6 @@ import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
 import 'package:tentura/ui/util/plain_text_preview.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
-import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
 
 import '../../domain/entity/inbox_item.dart';
 import '../../domain/enum.dart';
@@ -243,10 +242,6 @@ class InboxWatchlistRow extends StatelessWidget {
                 showBeaconViewDetailsSheet(context, beacon: beacon),
               ),
             ),
-          ],
-          if (!isPost && beacon.needs.isNotEmpty) ...[
-            SizedBox(height: tt.rowGap),
-            BeaconRequirementsBar(needs: beacon.needs),
           ],
           if (!isPost && item.roomHints != null) ...[
             SizedBox(height: tt.rowGap),

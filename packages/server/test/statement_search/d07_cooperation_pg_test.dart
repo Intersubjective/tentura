@@ -453,7 +453,11 @@ VALUES ('$request', 1, '$b', 1, 1, 1), ('$request', 1, '$c', 1, 1, 1)
     added = (await columns()).difference(before)
       // Not storage of prompts: how a forward was delivered, on a table that
       // Hasura tracks. post_inbox_hasura_pg_test proves that column private.
-      ..remove(('beacon_forward_edge', 'quiet_delivery'));
+      ..remove(('beacon_forward_edge', 'quiet_delivery'))
+      // Request and Post visuals are readable on the tracked beacon row,
+      // not private prompt data. Audit any other new beacon columns as usual.
+      ..remove(('beacon', 'hero_icon_id'))
+      ..remove(('beacon', 'hero_color_id'));
     storage = added.map((col) => col.$1).toSet();
     phone = _Device(f.primary);
     web = _Device(f.db);

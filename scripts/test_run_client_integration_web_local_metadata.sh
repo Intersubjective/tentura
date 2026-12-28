@@ -265,10 +265,41 @@ schema_failure_after_startup() {
   run_case schema-failure 200 "$CONSISTENT" START_WITHOUT_SERVER=1 \
     SCHEMA_BODY='{"data":{"__type":null}}'
   [[ "$RC" == 1 ]] || fail "runner must exit 1 when the schema probe rejects the server (exit=$RC)"
-  grep -Fq 'ERROR: tentura-server schema is outdated or cannot be verified' "$ERR" \
-    || fail "runner must report the schema failure"
+  grep -Fq 'ERROR: tentura-server started by this run does not expose the required schema' "$ERR" \
+    || fail "runner must report a schema failure for the server it started"
+  ! grep -Fq 'this run reused a server it did not start' "$ERR" \
+    || fail "runner must not claim a self-started server was reused from elsewhere"
   ! grep -q '^flutter drive ' "$EVENTS" || fail "runner reached flutter drive despite the schema failure"
   assert_started_server_stopped
+}
+
+schema_graphql_error_after_startup() {
+  run_case schema-graphql-error 200 "$CONSISTENT" START_WITHOUT_SERVER=1 \
+    SCHEMA_BODY='{"errors":[{"message":"GetIt: ConstellationActivityCase is not registered"}]}'
+  [[ "$RC" == 1 ]] || fail "runner must exit 1 when introspection returns GraphQL errors (exit=$RC)"
+  grep -Fq 'ERROR: tentura-server started by this run failed the schema introspection probe' "$ERR" \
+    || fail "runner must report GraphQL errors from the server it started"
+  grep -Fq 'GetIt: ConstellationActivityCase is not registered' "$ERR" \
+    || fail "runner must surface the GraphQL error message"
+  ! grep -Fq 'this run reused a server it did not start' "$ERR" \
+    || fail "runner must not claim a self-started server was reused from elsewhere"
+  ! grep -Fq 'schema is outdated or cannot be verified' "$ERR" \
+    || fail "runner must not mislabel an internal GraphQL error as an outdated foreign server"
+  ! grep -q '^flutter drive ' "$EVENTS" || fail "runner reached flutter drive despite the schema failure"
+  assert_started_server_stopped
+}
+
+schema_failure_reused_server() {
+  run_case schema-reused 200 "$CONSISTENT" \
+    SCHEMA_BODY='{"data":{"__type":null}}'
+  [[ "$RC" == 1 ]] || fail "runner must exit 1 when the schema probe rejects a reused server (exit=$RC)"
+  grep -Fq 'ERROR: tentura-server schema is outdated or cannot be verified' "$ERR" \
+    || fail "runner must report the schema failure for a reused server"
+  grep -Fq 'this run reused a server it did not start' "$ERR" \
+    || fail "runner must warn when the failing server was not started by this run"
+  ! grep -Fq 'started by this run' "$ERR" \
+    || fail "runner must not claim it started a server it only reused"
+  ! grep -q '^flutter drive ' "$EVENTS" || fail "runner reached flutter drive despite the schema failure"
 }
 
 http_failure() {
@@ -332,6 +363,8 @@ run_test 'applies repository metadata with the default secret before driving the
 run_test 'authenticates metadata replacement with the configured Hasura admin secret' custom_admin_secret
 run_test 'waits for the server it starts to become healthy before replacing metadata' server_started_by_runner
 run_test 'stops the server it starts when the schema probe fails' schema_failure_after_startup
+run_test 'names GraphQL introspection errors from the server it started' schema_graphql_error_after_startup
+run_test 'warns when a reused server fails the schema probe' schema_failure_reused_server
 run_test 'reports an HTTP failure applying metadata and skips flutter drive' http_failure
 run_test 'bounds both stalled metadata requests and stops the server it started' metadata_timeout_after_startup
 run_test 'reports a metadata error in a successful HTTP response and skips flutter drive' error_body

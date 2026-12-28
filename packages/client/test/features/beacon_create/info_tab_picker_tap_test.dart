@@ -22,40 +22,7 @@ import '../../support/beacon_create_case_factory.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fake_beacon_ports.dart';
 
-Future<void> _scrollToGroupInSheet(WidgetTester tester, String label) async {
-  // The sheet's list; the search field (#741) has a Scrollable of its own.
-  final scrollable = find
-      .descendant(
-        of: find.byType(DraggableScrollableSheet),
-        matching: find.byType(Scrollable),
-      )
-      .first;
-  await tester.scrollUntilVisible(
-    find.text(label),
-    200,
-    scrollable: scrollable,
-  );
-  await tester.pumpAndSettle();
-}
-
-Future<void> _openRequirementsSheet(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Requirements'));
-  await tester.tap(find.text('Requirements'));
-  await tester.pumpAndSettle();
-}
-
-/// Opens Logistics unless it is open already: with nothing chosen the first
-/// group (Logistics) starts open (#741), and a tap there would fold it.
-Future<void> _expandLogisticsGroup(WidgetTester tester) async {
-  if (find.widgetWithText(FilterChip, 'Transport').evaluate().isNotEmpty) {
-    return;
-  }
-  await tester.ensureVisible(find.text('Logistics'));
-  await tester.tap(find.text('Logistics'));
-  await tester.pumpAndSettle();
-}
-
-Future<void> _dismissRequirementsSheetUnchanged(WidgetTester tester) async {
+Future<void> _dismissCoverPanel(WidgetTester tester) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
   await tester.pumpAndSettle();
@@ -64,13 +31,6 @@ Future<void> _dismissRequirementsSheetUnchanged(WidgetTester tester) async {
 void _expectPrimaryFocusOnScope() {
   expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
 }
-
-Finder _requirementsInkWell() => find.ancestor(
-  of: find.text('Requirements'),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is InkWell && widget.onTap != null,
-  ),
-);
 
 Finder _timingFieldInkWell() => find.ancestor(
   of: find.byKey(const Key('BeaconCreate.TimingField')),
@@ -458,184 +418,9 @@ void main() {
     expect(cubit.state.location, isEmpty);
   });
 
-  testWidgets('removing a requirement updates the named summary', (
-    tester,
-  ) async {
-    cubit.setNeeds({'money', 'transport'});
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.needs, {'money', 'transport'});
-    // The row names the picks rather than counting them.
-    expect(find.text('Money, Transport'), findsOneWidget);
-
-    await _openRequirementsSheet(tester);
-    await _scrollToGroupInSheet(tester, 'Resources');
-    await tester.tap(find.text('Resources'));
-    await tester.pumpAndSettle();
-    final money = find.widgetWithText(FilterChip, 'Money');
-    await tester.ensureVisible(money);
-    await tester.pumpAndSettle();
-    await tester.tap(money);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.needs, {'transport'});
-    expect(find.text('Transport'), findsWidgets);
-  });
-
-  testWidgets('requirements sheet shows icon hint copy', (tester) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await _openRequirementsSheet(tester);
-
-    expect(
-      find.text(
-        'Selected requirements appear as icons in the request form.',
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('requirements sheet closes without confirm when unchanged', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await _openRequirementsSheet(tester);
-    expect(find.byType(DraggableScrollableSheet), findsOneWidget);
-
-    await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
-  });
-
-  testWidgets('requirements sheet confirms before discarding changes', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await _openRequirementsSheet(tester);
-    await _expandLogisticsGroup(tester);
-    await tester.tap(find.widgetWithText(FilterChip, 'Transport'));
-    await tester.pumpAndSettle();
-
-    await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Discard selections?'), findsOneWidget);
-
-    await tester.tap(
-      find.descendant(
-        of: find.byType(TenturaConfirmDialog),
-        matching: find.text('Cancel'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DraggableScrollableSheet), findsOneWidget);
-    expect(cubit.state.needs, isEmpty);
-
-    await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
-    expect(cubit.state.needs, isEmpty);
-  });
-
-  testWidgets('requirements sheet save applies selection', (tester) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await _openRequirementsSheet(tester);
-    await _expandLogisticsGroup(tester);
-    await tester.tap(find.widgetWithText(FilterChip, 'Transport'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
-    expect(cubit.state.needs, contains('transport'));
-  });
-
-  testWidgets('requirements sheet save preserves unrelated form fields', (
-    tester,
-  ) async {
-    const titleText = 'Weekend move';
-    const descriptionText = 'Need help moving furniture this weekend';
-
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextFormField).at(0), titleText);
-    await tester.enterText(find.byType(TextFormField).at(1), descriptionText);
-    await tester.pump();
-
-    await _openRequirementsSheet(tester);
-    await _expandLogisticsGroup(tester);
-    await tester.tap(find.widgetWithText(FilterChip, 'Transport'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.title, titleText);
-    expect(cubit.state.description, descriptionText);
-    expect(cubit.state.needs, contains('transport'));
-    expect(find.text(descriptionText), findsOneWidget);
-  });
-
-  testWidgets('requirements sheet expands the tapped capability group', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await _openRequirementsSheet(tester);
-
-    expect(find.widgetWithText(FilterChip, 'Calls'), findsNothing);
-    expect(find.widgetWithText(FilterChip, 'Tech help'), findsNothing);
-
-    await _scrollToGroupInSheet(tester, 'Technical');
-    await tester.tap(find.text('Technical'));
-    await tester.pumpAndSettle();
-
-    expect(find.widgetWithText(FilterChip, 'Tech help'), findsOneWidget);
-    expect(find.widgetWithText(FilterChip, 'Calls'), findsNothing);
-  });
-
-  testWidgets('requirements sheet escape closes when unchanged', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
-    await tester.pumpAndSettle();
-
-    await _openRequirementsSheet(tester);
-    expect(find.byType(DraggableScrollableSheet), findsOneWidget);
-
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
-  });
-
   testWidgets('picker InkWells are not keyboard-focusable', (tester) async {
     await tester.pumpWidget(_infoTabHarness(cubit));
     await tester.pumpAndSettle();
-
-    expect(
-      tester.widget<InkWell>(_requirementsInkWell().first).canRequestFocus,
-      isFalse,
-    );
 
     await openTimingSheet(tester);
     await tester.tap(find.text('Deadline'));
@@ -648,7 +433,7 @@ void main() {
   });
 
   testWidgets(
-    'requirements dismiss clears stale focus; description accepts keys after one tap',
+    'cover panel dismiss clears stale focus; description accepts keys after one tap',
     (tester) async {
       await tester.pumpWidget(_infoTabHarness(cubit));
       await tester.pumpAndSettle();
@@ -657,8 +442,12 @@ void main() {
       await tester.enterText(_descriptionField(), before);
       await tester.pump();
 
-      await _openRequirementsSheet(tester);
-      await _dismissRequirementsSheetUnchanged(tester);
+      final cover = find.byKey(const Key('BeaconCreate.CoverRow'));
+      await tester.ensureVisible(cover);
+      await tester.tap(cover);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('BeaconCover.SourceSymbol')), findsOneWidget);
+      await _dismissCoverPanel(tester);
       _expectPrimaryFocusOnScope();
 
       const afterOverlay = 'typed after one tap';
@@ -723,7 +512,7 @@ void main() {
     expect(find.byKey(const Key('BeaconCreate.CoverRow')), findsOneWidget);
     expect(
       find.byKey(const Key('BeaconCreate.RequirementsRow')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Date / period'), findsNothing);
 

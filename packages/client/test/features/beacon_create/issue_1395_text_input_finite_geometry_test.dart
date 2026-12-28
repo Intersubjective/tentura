@@ -43,10 +43,6 @@ void assertEditableGeometryFinite(WidgetTester tester, Finder field) {
   }
 }
 
-const _requirementsRowKey = Key('BeaconCreate.RequirementsRow');
-
-Finder _sheet() => find.byType(DraggableScrollableSheet);
-
 void main() {
   late BeaconCreateCubit cubit;
 
@@ -142,41 +138,6 @@ void main() {
             await tester.pump(const Duration(milliseconds: 100));
             assertEditableGeometryFinite(tester, description);
           }
-        },
-      );
-
-      testWidgets(
-        'requirements search field keeps finite geometry (${entry.key}, ${locale.languageCode})',
-        (tester) async {
-          await pumpInfoTab(tester, locale: locale, size: entry.value);
-          await tester.tap(find.byKey(_requirementsRowKey));
-          await tester.pumpAndSettle();
-          expect(_sheet(), findsOneWidget);
-
-          final search = find.descendant(
-            of: _sheet(),
-            matching: find.descendant(
-              of: find.byType(TenturaSearchField),
-              matching: find.byType(TextField),
-            ),
-          );
-          await tester.scrollUntilVisible(
-            search,
-            64,
-            scrollable: find
-                .descendant(
-                  of: _sheet(),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(search);
-          await tester.pump();
-          assertEditableGeometryFinite(tester, search);
-          await tester.enterText(search, 'перевод');
-          await tester.pump();
-          assertEditableGeometryFinite(tester, search);
         },
       );
     }

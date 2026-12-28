@@ -122,7 +122,6 @@ void main() {
     tester,
   ) async {
     await seedServerImages([_serverA, _serverB], coverKey: 'srv-a');
-    cubit.selectPhotoCoverSource();
 
     await pumpTab(tester);
     await tester.tap(find.byKey(const Key('BeaconImage.UseAsCover.srv-b')));

@@ -7,7 +7,6 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/ui/presenter/beacon_people_labels.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
@@ -18,7 +17,6 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/util/withdraw_reason_label.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
@@ -27,11 +25,9 @@ import '../bloc/beacon_view_state.dart';
 
 // TODO(contract): [HelpOfferState] inProgress / done when backend exposes lifecycle;
 // for now only withdrawn is labeled in-row; active helpOffers have no status chip.
-// TODO(contract): [HelpOfferType] wire keys vs product enum — map helpType strings when schema aligns.
 
 enum HelpOfferTilePresentation { people, attentionPanel }
 
-/// Compact helpOffer row: technical / minimal; capability help_type as read-only chips.
 class HelpOfferTile extends StatelessWidget {
   static String formatTimestamp(
     DateTime when, {
@@ -169,13 +165,6 @@ class HelpOfferTile extends StatelessWidget {
         !isWithdrawn &&
         !isAdmitted &&
         helpOffer.admissionAction == null;
-    // #731: the room row carries the active offer's capabilities too; an
-    // admitted helper keeps them when the offer row has none.
-    final offeredSlugs = helpOfferTypeSlugs(helpOffer.helpType);
-    final helpTypeSlugs = offeredSlugs.isNotEmpty || isWithdrawn
-        ? offeredSlugs
-        : helpOfferTypeSlugs(participant?.helpType);
-    final showHelpTypeChips = helpTypeSlugs.isNotEmpty;
     final showForwardPathButton =
         !isWithdrawn && helpOffer.user.id != beaconAuthorId;
     final participantMeta = participant;
@@ -404,10 +393,6 @@ class HelpOfferTile extends StatelessWidget {
                 ),
             ],
           ),
-          if (showHelpTypeChips) ...[
-            const SizedBox(height: _rowGap),
-            ForwardCapabilityChips(slugs: helpTypeSlugs),
-          ],
           if (preapproved) ...[
             SizedBox(height: tt.tightGap),
             TenturaStatusText(l10n.forwardPreapproved, maxLines: null),
@@ -442,8 +427,7 @@ class HelpOfferTile extends StatelessWidget {
             ],
           ],
           if (helpOffer.message.isNotEmpty) ...[
-            if (!showHelpTypeChips) const SizedBox(height: _rowGap),
-            if (showHelpTypeChips) const SizedBox(height: 6),
+            const SizedBox(height: _rowGap),
             if (attention)
               TenturaInsetBox.attention(child: message)
             else

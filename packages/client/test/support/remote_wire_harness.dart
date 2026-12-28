@@ -35,6 +35,8 @@ Map<String, dynamic> wireCodeError(int code) => {
 /// [errorFor] can reject a read based on its variables or the test's current
 /// server state, without coupling the fixture to an operation name. It may
 /// also hold an error response until the test releases a synchronization gate.
+/// [downloadFor] answers plain downloads, such as uploaded images. A multipart
+/// upload is recorded in [sent] by its GraphQL part; the file is dropped.
 Future<void> withRemoteWire(
   Map<String, Map<String, dynamic>> responses,
   List<WireSent> sent,
@@ -43,6 +45,7 @@ Future<void> withRemoteWire(
   Future<Map<String, dynamic>> Function(WireSent request)? responseFor,
   FutureOr<Map<String, dynamic>?> Function(WireSent request)? errorFor,
   int Function(WireSent request)? httpStatusFor,
+  Future<http.Response> Function(Uri uri)? downloadFor,
   String sessionSubject = 'Uviewer000001',
   List<String>? requestPaths,
   List<Map<String, String>>? requestHeaders,
@@ -89,7 +92,10 @@ Future<void> withRemoteWire(
         headers: {'content-type': 'application/json'},
       );
     }
-    final json = jsonDecode(request.body) as Map<String, dynamic>;
+    if (downloadFor != null && request.method == 'GET') {
+      return downloadFor(request.url);
+    }
+    final json = jsonDecode(_graphQlPart(request)) as Map<String, dynamic>;
     final name = json['operationName'] as String;
     final wireRequest = (
       operationName: name,
@@ -126,3 +132,14 @@ Future<void> withRemoteWire(
     );
   }),
 );
+
+/// The GraphQL request itself: the whole body, or the `operations` field of a
+/// multipart upload.
+String _graphQlPart(http.Request request) {
+  final type = request.headers['content-type'] ?? '';
+  if (!type.startsWith('multipart/')) return request.body;
+  return RegExp(
+    r'name="operations"\r\n\r\n(.*?)\r\n--',
+    dotAll: true,
+  ).firstMatch(utf8.decode(request.bodyBytes, allowMalformed: true))!.group(1)!;
+}

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -136,6 +137,13 @@ AttentionSurfaceSummary buildAccountSummary({required int unread}) =>
       historySummary: AttentionSummary(unreadTotal: unread),
     );
 
+/// Microtask drain for fake_async (same turn count as [settle]).
+void flushSettle(FakeAsync async, [int turns = 8]) {
+  for (var i = 0; i < turns; i++) {
+    async.flushMicrotasks();
+  }
+}
+
 /// Same real-async microtask drain as [updates_feed_cubit_test.dart].
 Future<void> settle([int turns = 8]) async {
   for (var i = 0; i < turns; i++) {
@@ -143,8 +151,85 @@ Future<void> settle([int turns = 8]) async {
   }
 }
 
-Future<void> waitThrottleWindow() =>
-    Future<void>.delayed(const Duration(milliseconds: 300));
+/// Matches [TabAttentionController] throttle; past this the pending apply runs.
+const _throttleWindow = Duration(milliseconds: 250);
+
+void advanceThrottleWindow(FakeAsync async) {
+  async
+    ..elapse(_throttleWindow)
+    ..flushMicrotasks();
+}
+
+final class _PacingHarness {
+  _PacingHarness() {
+    repository = ControllableAttentionRepository();
+    accounts = ControllableAttentionAccounts();
+    final sync = buildTestRealtimeSync();
+    realtimePort = sync.port;
+    realtimeCase = sync.case_;
+    attention = buildAttentionCase(
+      repository: repository,
+      accounts: accounts,
+      realtimeSyncCase: realtimeCase,
+      blockCase: noopBlockCase(),
+      feedSessions: FeedSessionRegistry(),
+      logger: Logger('tab-attention-scope-test'),
+    );
+    indicator = RecordingTabAttentionIndicator(isBackground: true);
+    controller = TabAttentionController(
+      indicator: indicator,
+      attention: attention,
+    );
+  }
+
+  late final ControllableAttentionRepository repository;
+  late final ControllableAttentionAccounts accounts;
+  late final TestRealtimeSyncPort realtimePort;
+  late final RealtimeSyncCase realtimeCase;
+  late final AttentionCase attention;
+  late final RecordingTabAttentionIndicator indicator;
+  late final TabAttentionController controller;
+
+  Future<void> dispose() async {
+    controller.dispose();
+    await attention.dispose();
+    await realtimePort.dispose();
+    await accounts.dispose();
+  }
+
+  void seedUnread(
+    FakeAsync async, {
+    required int unread,
+    String accountId = 'account-a',
+  }) {
+    final completer = Completer<AttentionSurfaceSummary>();
+    repository.pendingSummaries.add(completer);
+    accounts.emit(accountId);
+    flushSettle(async);
+    completer.complete(buildAccountSummary(unread: unread));
+    flushSettle(async);
+  }
+
+  void pushUnread(FakeAsync async, {required int unread}) {
+    final completer = Completer<AttentionSurfaceSummary>();
+    repository.pendingSummaries.add(completer);
+    realtimeCase.requestCatchUp(RealtimeCatchUpReason.appResumed);
+    flushSettle(async);
+    completer.complete(buildAccountSummary(unread: unread));
+    flushSettle(async);
+  }
+}
+
+void _inFakeThrottleTime(
+  void Function(FakeAsync async, _PacingHarness harness) body,
+) {
+  fakeAsync((async) {
+    final harness = _PacingHarness();
+    addTearDown(harness.dispose);
+    body(async, harness);
+    async.flushMicrotasks();
+  });
+}
 
 Future<void> seedUnread({
   required ControllableAttentionAccounts accounts,
@@ -269,139 +354,109 @@ void main() {
 
     test(
       '100→101 requests badge-only after throttle window; title key unchanged',
-      () async {
-        await seedUnread(
-          accounts: accounts,
-          repository: repository,
-          unread: 100,
-        );
-        await waitThrottleWindow();
+      () {
+        _inFakeThrottleTime((async, harness) {
+          harness.seedUnread(async, unread: 100);
+          advanceThrottleWindow(async);
 
-        final before = indicator.records.length;
-        final prior = indicator.records.last;
-        expect(prior.display, (count: 100, label: '99+'));
-        expect(prior.titleKey, (true, '99+'));
-        expect(prior.badgeKey, (true, 100));
-        expect(prior.applyTitle, isTrue);
-        expect(prior.applyFavicon, isTrue);
-        expect(prior.applyBadge, isTrue);
+          final before = harness.indicator.records.length;
+          final prior = harness.indicator.records.last;
+          expect(prior.display, (count: 100, label: '99+'));
+          expect(prior.titleKey, (true, '99+'));
+          expect(prior.badgeKey, (true, 100));
+          expect(prior.applyTitle, isTrue);
+          expect(prior.applyFavicon, isTrue);
+          expect(prior.applyBadge, isTrue);
 
-        await pushUnread(
-          repository: repository,
-          realtimeCase: realtimeCase,
-          unread: 101,
-        );
+          harness.pushUnread(async, unread: 101);
 
-        expect(indicator.records.length, before + 1);
-        final latest = indicator.records.last;
-        expect(latest.display, (count: 101, label: '99+'));
-        expect(latest.titleKey, prior.titleKey);
-        expect(latest.badgeKey, (true, 101));
-        expect(latest.badgeKey, isNot(prior.badgeKey));
-        expect(
-          latest.applyTitle,
-          isFalse,
-          reason: '§2.2: unchanged title/favicon key must not request title',
-        );
-        expect(
-          latest.applyFavicon,
-          isFalse,
-          reason: '§2.2: unchanged title/favicon key must not request favicon',
-        );
-        expect(
-          latest.applyBadge,
-          isTrue,
-          reason: '§2.2: badge key (isBackground,count) must still update',
-        );
+          expect(harness.indicator.records.length, before + 1);
+          final latest = harness.indicator.records.last;
+          expect(latest.display, (count: 101, label: '99+'));
+          expect(latest.titleKey, prior.titleKey);
+          expect(latest.badgeKey, (true, 101));
+          expect(latest.badgeKey, isNot(prior.badgeKey));
+          expect(
+            latest.applyTitle,
+            isFalse,
+            reason: '§2.2: unchanged title/favicon key must not request title',
+          );
+          expect(
+            latest.applyFavicon,
+            isFalse,
+            reason: '§2.2: unchanged title/favicon key must not request favicon',
+          );
+          expect(
+            latest.applyBadge,
+            isTrue,
+            reason: '§2.2: badge key (isBackground,count) must still update',
+          );
+        });
       },
     );
 
-    test('leading-edge throttle keeps only the latest value', () async {
-      await seedUnread(
-        accounts: accounts,
-        repository: repository,
-        unread: 1,
-      );
-      expect(indicator.records.last.display.count, 1);
-      final afterLeading = indicator.records.length;
+    test('leading-edge throttle keeps only the latest value', () {
+      _inFakeThrottleTime((async, harness) {
+        harness.seedUnread(async, unread: 1);
+        expect(harness.indicator.records.last.display.count, 1);
+        final afterLeading = harness.indicator.records.length;
 
-      await pushUnread(
-        repository: repository,
-        realtimeCase: realtimeCase,
-        unread: 2,
-      );
-      await pushUnread(
-        repository: repository,
-        realtimeCase: realtimeCase,
-        unread: 3,
-      );
+        harness
+          ..pushUnread(async, unread: 2)
+          ..pushUnread(async, unread: 3);
 
-      expect(
-        indicator.records.length,
-        afterLeading,
-        reason: 'coalesced updates stay pending inside the 250ms window',
-      );
-      expect(
-        indicator.records.where((record) => record.display.count == 2),
-        isEmpty,
-      );
+        expect(
+          harness.indicator.records.length,
+          afterLeading,
+          reason: 'coalesced updates stay pending inside the 250ms window',
+        );
+        expect(
+          harness.indicator.records
+              .where((record) => record.display.count == 2),
+          isEmpty,
+        );
 
-      await waitThrottleWindow();
-      expect(indicator.records.length, afterLeading + 1);
-      expect(indicator.records.last.display.count, 3);
+        advanceThrottleWindow(async);
+        expect(harness.indicator.records.length, afterLeading + 1);
+        expect(harness.indicator.records.last.display.count, 3);
+      });
     });
 
-    test('clear bypasses throttle synchronously inside open window', () async {
-      await seedUnread(
-        accounts: accounts,
-        repository: repository,
-        unread: 1,
-      );
+    test('clear bypasses throttle synchronously inside open window', () {
+      _inFakeThrottleTime((async, harness) {
+        harness
+          ..seedUnread(async, unread: 1)
+          ..pushUnread(async, unread: 2)
+          ..pushUnread(async, unread: 0);
 
-      await pushUnread(
-        repository: repository,
-        realtimeCase: realtimeCase,
-        unread: 2,
-      );
-
-      await pushUnread(
-        repository: repository,
-        realtimeCase: realtimeCase,
-        unread: 0,
-      );
-
-      expect(indicator.records.last.display, tabAttentionNone);
-      expect(indicator.records.last.titleKey, (true, ''));
-      expect(indicator.records.last.badgeKey, (true, 0));
+        expect(harness.indicator.records.last.display, tabAttentionNone);
+        expect(harness.indicator.records.last.titleKey, (true, ''));
+        expect(harness.indicator.records.last.badgeKey, (true, 0));
+      });
     });
 
-    test('account switch cannot repaint stale pending unread', () async {
-      await seedUnread(
-        accounts: accounts,
-        repository: repository,
-        unread: 5,
-      );
+    test('account switch cannot repaint stale pending unread', () {
+      _inFakeThrottleTime((async, harness) {
+        harness
+          ..seedUnread(async, unread: 5)
+          ..pushUnread(async, unread: 9);
 
-      await pushUnread(
-        repository: repository,
-        realtimeCase: realtimeCase,
-        unread: 9,
-      );
+        final clearCompleter = Completer<AttentionSurfaceSummary>();
+        harness.repository.pendingSummaries.add(clearCompleter);
+        harness.accounts.emit('account-b');
+        flushSettle(async);
+        clearCompleter.complete(buildAccountSummary(unread: 0));
+        flushSettle(async);
 
-      final clearCompleter = Completer<AttentionSurfaceSummary>();
-      repository.pendingSummaries.add(clearCompleter);
-      accounts.emit('account-b');
-      await settle();
-      clearCompleter.complete(buildAccountSummary(unread: 0));
-      await settle();
+        advanceThrottleWindow(async);
 
-      await waitThrottleWindow();
-
-      expect(
-        indicator.records.where((record) => record.display.count == 9),
-        isEmpty,
-      );
-      expect(indicator.records.last.display, tabAttentionNone);
+        expect(
+          harness.indicator.records
+              .where((record) => record.display.count == 9),
+          isEmpty,
+        );
+        expect(harness.indicator.records.last.display, tabAttentionNone);
+      });
     });
 
     test('dispose clears indicator', () async {

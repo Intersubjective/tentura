@@ -3,14 +3,10 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/domain/capability/capability_group.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
-import '../../support/search_field_expectations.dart';
 import '../../support/phone_surface.dart';
 
 const _hint = 'How will you help?';
@@ -34,7 +30,6 @@ Future<void> _pumpDialog(
                 context,
                 title: 'Offer Help',
                 hintText: _hint,
-                showHelpTypeChips: true,
               );
               onResult?.call(result);
             },
@@ -108,7 +103,7 @@ void _expectNamedTextField(String identifier, String label) {
 }
 
 /// #360 (residual of B024) — on the helper side, the "Offer help" sheet's
-/// text field and categories must be present in the semantics tree as
+/// text field and actions must be present in the semantics tree as
 /// labelled controls, not hidden behind an unnamed wrapper node.
 void main() {
   testWidgets('message field is one labelled text field', (tester) async {
@@ -120,7 +115,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('Browse categories and Submit are named buttons', (
+  testWidgets('Cancel and Submit are named buttons', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
@@ -129,7 +124,6 @@ void main() {
 
     // Submit starts disabled (empty message), so it is not focusable yet.
     final focusable = {
-      l10n.helpOfferBrowseCategories: true,
       l10n.buttonCancel: true,
       l10n.helpOfferSubmitAction: false,
     };
@@ -149,13 +143,15 @@ void main() {
     }
     expect(_unnamedButtons(), isEmpty);
 
-    // The (i) hint next to the categories is its own named button.
-    final hint = find.semantics.byLabel(l10n.helpOfferOptionalEnrichmentLabel);
-    expect(hint, findsOne);
     expect(
-      hint.evaluate().single,
-      isSemantics(isButton: true, isFocusable: true, hasTapAction: true),
+      find.semantics.byLabel('Browse all categories'),
+      findsNothing,
     );
+    expect(
+      find.semantics.byLabel('Ways you can help (optional)'),
+      findsNothing,
+    );
+    expect(find.text(l10n.helpOfferProfileHint), findsOneWidget);
     handle.dispose();
   });
 
@@ -204,85 +200,5 @@ void main() {
     expect(find.text(l10n.composerDiscardTitle), findsNothing);
     expect(find.byType(HelpOfferMessageDialog), findsNothing);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('search field and category chips are labelled and tappable', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await _pumpDialog(tester);
-    final l10n = _l10n(tester);
-
-    tester.semantics.tap(
-      find.semantics.byLabel(l10n.helpOfferBrowseCategories),
-    );
-    await tester.pumpAndSettle();
-
-    _expectNamedTextField(TestIds.helpOfferSearch, l10n.helpOfferSearchLabel);
-    expect(_unnamedTextFields(), isEmpty);
-
-    // Expand one category group and check its chips.
-    final groupLabel = l10n.capabilityGroupLogistics;
-    final tag = CapabilityTag.values.firstWhere(
-      (t) => t.group == CapabilityGroup.logistics,
-    );
-    // Logistics is the first group, open from the start (#741).
-    if (find
-        .byKey(TestIds.key(TestIds.capabilityChip(tag.slug)))
-        .evaluate()
-        .isEmpty) {
-      await tester.ensureVisible(find.text(groupLabel));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(groupLabel));
-      await tester.pumpAndSettle();
-    }
-
-    final chipLabel = '${tag.labelOf(l10n)}, $groupLabel';
-    await tester.ensureVisible(
-      find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug))),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.semantics.byLabel(chipLabel),
-      findsOne,
-      reason: 'the chip is one node named with its category',
-    );
-    expect(
-      find.semantics.byLabel(chipLabel).evaluate().single,
-      isSemantics(
-        label: chipLabel,
-        isButton: true,
-        isFocusable: true,
-        hasEnabledState: true,
-        isEnabled: true,
-        hasSelectedState: true,
-        isSelected: false,
-        hasTapAction: true,
-      ),
-    );
-    expect(
-      _nodeById(TestIds.capabilityChip(tag.slug)).label,
-      chipLabel,
-      reason: 'the e2e identifier stays on the named chip node',
-    );
-    _expectNoButtonOrFieldAncestor(
-      find.semantics.byLabel(chipLabel).evaluate().single,
-      chipLabel,
-    );
-    expect(_unnamedButtons(), isEmpty);
-
-    // Selecting through semantics works and is reflected on the same node.
-    tester.semantics.tap(find.semantics.byLabel(chipLabel));
-    await tester.pumpAndSettle();
-    expect(
-      find.semantics.byLabel(chipLabel).evaluate().single,
-      isSemantics(hasSelectedState: true, isSelected: true),
-    );
-    final search = find.byKey(TestIds.key(TestIds.helpOfferSearch));
-    await tester.enterText(search, 'software');
-    await tester.pumpAndSettle();
-    _expectNamedTextField(TestIds.helpOfferSearch, 'Search ways to help');
-    expectSharedSearch(search);
-    handle.dispose();
   });
 }

@@ -147,7 +147,7 @@ SELECT
   b.cover_source,
   b.cover_image_id::text AS cover_image_id,
   b.cover_thumb_image_id::text AS cover_thumb_image_id,
-  b.primary_need_slug,
+  b.primary_need_slug, b.hero_icon_id, b.hero_color_id,
   b.needs
 FROM public.beacon b
 JOIN public.beacon parent ON parent.id = b.parent_beacon_id
@@ -227,7 +227,7 @@ SELECT
   b.cover_source,
   b.cover_image_id::text AS cover_image_id,
   b.cover_thumb_image_id::text AS cover_thumb_image_id,
-  b.primary_need_slug,
+  b.primary_need_slug, b.hero_icon_id, b.hero_color_id,
   b.needs
 FROM public.beacon b
 LEFT JOIN public."user" u ON u.id = b.user_id
@@ -343,8 +343,7 @@ WHERE c.id = ANY($1)
       parentBeaconId: parentBeaconId,
       sourceMessageId: sourceMessageId,
     );
-    if (facts == null ||
-        !BeaconPromotionEligibilityPolicy.isEligible(facts)) {
+    if (facts == null || !BeaconPromotionEligibilityPolicy.isEligible(facts)) {
       throw const IdNotFoundException();
     }
     final rows = await _database
@@ -583,6 +582,8 @@ SELECT
       ),
       coverImageId: row.readNullable<String>('cover_image_id'),
       coverThumbImageId: row.readNullable<String>('cover_thumb_image_id'),
+      heroIconId: row.readNullable<String>('hero_icon_id'),
+      heroColorId: row.readNullable<String>('hero_color_id'),
       primaryNeedSlug: row.readNullable<String>('primary_need_slug'),
       needs: needs,
       statusChangedAt: row.readNullable<String>('status_changed_at') == null

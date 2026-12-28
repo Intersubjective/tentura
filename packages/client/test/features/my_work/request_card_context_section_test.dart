@@ -11,8 +11,9 @@
 // * Cold, fast load: all wire cases. Own action/remote change/reload and
 //   slow first-load gate: N/A, measuring the settled list, not invalidation,
 //   lifecycle or loading. The pin's actor is the viewer, not a local edit.
-// * RU 375×667 at 1× and 1.3×, EN 1280×800: wire groups below. Mouse,
-//   touch and keyboard: N/A, no new input behaviour or browser claims.
+// * RU 375×667, EN 320×568, EN 1440×900: title-keyline checks. Other
+//   context checks cover RU 1.3× and EN 1280×800. Mouse, touch and keyboard:
+//   N/A, no new input behaviour or browser claims.
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:clock/clock.dart';
@@ -40,6 +41,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import 'my_work_test_support.dart';
 import 'requests_title_test_support.dart';
 
@@ -74,13 +76,14 @@ Map<String, Object?> _count(String type, int count) => {
 Map<String, Object?> _request({
   required bool helping,
   required DateTime? deadline,
+  required String title,
 }) {
   final viewer = _user(requestsTestViewerId, requestsTestViewerName);
   final helper = helping ? viewer : _user('Uhelper00001', 'Bob');
   return {
     '__typename': 'beacon',
     'id': _id,
-    'title': _title,
+    'title': title,
     'author': helping ? _user('Ualice000001', 'Alice') : viewer,
     'description': '',
     'needs': '',
@@ -123,16 +126,20 @@ Future<void> _withRequest(
   required DateTime? deadline,
   required void Function(Finder card, L10n l10n) check,
   bool helping = false,
-  bool desktop = false,
+  Size size = kPhoneSurface,
+  Locale locale = const Locale('ru'),
+  bool pinWithoutNextStep = false,
+  bool childOfBaseline = false,
+  String title = _title,
   double scale = 1,
 }) async {
-  if (desktop) {
-    await tester.binding.setSurfaceSize(_desktop);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-  } else {
+  if (size == kPhoneSurface) {
     await usePhoneSurface(tester);
+  } else {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
   }
-  final request = _request(helping: helping, deadline: deadline);
+  final request = _request(helping: helping, deadline: deadline, title: title);
   // Measure dividers against a fully populated sibling in the same list.
   final compareDividers = deadline == null || flag == null;
   final sent = <WireSent>[];
@@ -188,6 +195,8 @@ Future<void> _withRequest(
               'isRoomMember': true,
               'roomUnreadCount': 0,
               'currentLine': flag,
+              if (childOfBaseline) 'parentBeaconId': _baselineId,
+              if (childOfBaseline) 'parentTitle': _baselineTitle,
             },
             if (compareDividers)
               {
@@ -202,7 +211,7 @@ Future<void> _withRequest(
         'MyWorkLastActivityEvent': {
           '__typename': 'query_root',
           'myWorkLastActivityEvent': [
-            if (flag != null)
+            if (flag != null || pinWithoutNextStep)
               {
                 '__typename': 'v2_MyWorkLastActivityEventRow',
                 'beaconId': _id,
@@ -243,8 +252,8 @@ Future<void> _withRequest(
             await mountRequests(
               tester,
               desk,
-              size: desktop ? _desktop : kPhoneSurface,
-              locale: Locale(desktop ? 'en' : 'ru'),
+              size: size,
+              locale: locale,
               textScale: scale,
             );
             expect(find.byType(MyWorkScreen), findsOneWidget);
@@ -285,8 +294,8 @@ Future<void> _withRequest(
                 ).evaluate().length;
               }
             }
-            await reveal(_title);
-            final card = _card(_title);
+            await reveal(title);
+            final card = _card(title);
             expect(card, findsOneWidget);
             _expectNoFlexOverflow(tester, card);
             for (final MapEntry(key: type, value: count)
@@ -653,7 +662,8 @@ void main() {
       (tester) async {
         await _withRequest(
           tester,
-          desktop: true,
+          size: _desktop,
+          locale: const Locale('en'),
           deadline: past,
           flag: _short,
           check: (card, l10n) => _expectContext(
@@ -671,7 +681,8 @@ void main() {
       (tester) async {
         await _withRequest(
           tester,
-          desktop: true,
+          size: _desktop,
+          locale: const Locale('en'),
           deadline: DateTime(2026, 6, 15, 12),
           flag: _short,
           check: (card, l10n) {
@@ -687,5 +698,143 @@ void main() {
         );
       },
     );
+  });
+  group('Request card context starts on the title keyline', () {
+    setUpAll(loadBundledBodyFont);
+    for (final (size, locale) in [
+      (kNarrowPhoneSurface, const Locale('en')),
+      (kPhoneSurface, const Locale('ru')),
+      (requestsDesktop, const Locale('en')),
+    ]) {
+      testWidgets(
+        'due, flag, pin attribution and parent link at '
+        '${size.width.toInt()}×${size.height.toInt()} ${locale.languageCode}',
+        (tester) async {
+          final requestTitle = locale.languageCode == 'ru' ? 'Переезд' : 'Move';
+          // The first painted title line defines the card's keyline.
+          double titleStart(Finder card) =>
+              _paintedStarts(tester, _label(card, requestTitle)).first;
+          double iconStart(Finder card, IconData icon) {
+            final lead = descendantOf(card, find.byIcon(icon));
+            expect(lead, findsOneWidget);
+            return tester.getTopLeft(lead).dx;
+          }
+
+          Finder attribution(Finder card, L10n l10n) {
+            final age = compactRelativeTimeAgo(
+              when: _pinned,
+              now: _now,
+              l10n: l10n,
+            );
+            return _label(card, '${l10n.myWorkLastEventYou} · $age');
+          }
+
+          await _withRequest(
+            tester,
+            flag: _short,
+            deadline: _now.add(const Duration(minutes: 30)),
+            size: size,
+            locale: locale,
+            title: requestTitle,
+            check: (card, l10n) {
+              final title = titleStart(card);
+              _paintedStarts(
+                tester,
+                _label(
+                  card,
+                  l10n.beaconCardScheduleDueIn(
+                    l10n.durationRemainingMinutes(30),
+                  ),
+                ),
+              );
+              _paintedStarts(tester, _label(card, l10n.myWorkNextStep(_short)));
+              _paintedStarts(tester, attribution(card, l10n));
+              expect(
+                iconStart(card, Icons.timer_outlined),
+                closeTo(title, .5),
+                reason: 'The due row starts on its title keyline',
+              );
+              expect(
+                iconStart(card, Icons.flag_outlined),
+                closeTo(title, .5),
+                reason: 'The next-step flag starts on its title keyline',
+              );
+            },
+          );
+
+          await _withRequest(
+            tester,
+            flag: null,
+            deadline: past,
+            size: size,
+            locale: locale,
+            title: requestTitle,
+            pinWithoutNextStep: true,
+            childOfBaseline: true,
+            check: (card, l10n) {
+              final title = titleStart(card);
+              _paintedStarts(
+                tester,
+                _label(card, l10n.beaconCardScheduleOverdue),
+              );
+              expect(
+                iconStart(card, Icons.timer_outlined),
+                closeTo(title, .5),
+                reason: 'The overdue row starts on the child title keyline',
+              );
+              expect(
+                _paintedStarts(
+                  tester,
+                  _label(card, l10n.myWorkPartOfParent(_baselineTitle)),
+                ).first,
+                closeTo(title, .5),
+                reason: 'Part of starts on the child title keyline',
+              );
+
+              // A pin event does not require the room to have a next step.
+              // An icon, when present, leads the row. Otherwise the byline
+              // itself must start at the title, not a full-width wrapper.
+              final pin = descendantOf(
+                card,
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Icon &&
+                      const [
+                        Icons.flag_outlined,
+                        Icons.push_pin_outlined,
+                        Icons.push_pin,
+                      ].contains(widget.icon),
+                ),
+              );
+              final bylineStart = _paintedStarts(
+                tester,
+                attribution(card, l10n),
+              ).first;
+              if (pin.evaluate().isEmpty) {
+                expect(
+                  bylineStart,
+                  closeTo(title, .5),
+                  reason:
+                      'The standalone pin byline starts on the child title keyline',
+                );
+              } else {
+                expect(pin, findsOneWidget);
+                expect(
+                  tester.getTopLeft(pin).dx,
+                  closeTo(title, .5),
+                  reason:
+                      'The standalone pin icon starts on the child title keyline',
+                );
+                expect(
+                  bylineStart,
+                  greaterThanOrEqualTo(title - .5),
+                  reason: 'The byline must not extend left of the row lead',
+                );
+              }
+            },
+          );
+        },
+      );
+    }
   });
 }

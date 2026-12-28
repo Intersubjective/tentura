@@ -241,24 +241,33 @@ void main() {
     );
   });
 
-  testWidgets('form step: no cover, forwarding and discoverable warnings', (
-    tester,
-  ) async {
-    final opened = await _pump(
+  testWidgets(
+    'form step: cover choices, forwarding and discoverable warnings',
+    (
       tester,
-      forwardPolicy: BeaconForwardPolicyValue.closed,
-    );
-    expect(find.byKey(const Key('BeaconCreate.CoverRow')), findsNothing);
-    expect(find.byKey(const Key('PostBud.ForwardingWarning')), findsOneWidget);
-    expect(find.byKey(const Key('PostBud.DiscoverableWarning')), findsNothing);
+    ) async {
+      final opened = await _pump(
+        tester,
+        forwardPolicy: BeaconForwardPolicyValue.closed,
+      );
+      expect(find.byKey(const Key('BeaconCreate.CoverRow')), findsOneWidget);
+      expect(
+        find.byKey(const Key('PostBud.ForwardingWarning')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('PostBud.DiscoverableWarning')),
+        findsNothing,
+      );
 
-    opened.cubit.setDiscoverable(true);
-    await settleBud(tester, rounds: 2);
-    expect(
-      find.byKey(const Key('PostBud.DiscoverableWarning')),
-      findsOneWidget,
-    );
-  });
+      opened.cubit.setDiscoverable(true);
+      await settleBud(tester, rounds: 2);
+      expect(
+        find.byKey(const Key('PostBud.DiscoverableWarning')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('submit buds once, opens the child, names who was skipped', (
     tester,

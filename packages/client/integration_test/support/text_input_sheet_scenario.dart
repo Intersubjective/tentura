@@ -72,7 +72,6 @@ void textInputSheetTests({
         context,
         title: l10n.dialogOfferHelpTitle,
         hintText: l10n.hintOfferHelpMessage,
-        showHelpTypeChips: true,
       ),
     ),
     'admission reason': (

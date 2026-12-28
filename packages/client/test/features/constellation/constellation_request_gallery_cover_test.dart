@@ -13,7 +13,6 @@ import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
@@ -496,13 +495,12 @@ void main() {
           case 'crop':
             _expectIdentityPhoto(tester, tile, _thumb);
           case 'symbol':
-            final glyph = find.descendant(
-              of: tile,
-              matching: find.byType(TenturaCapabilityGlyph),
-            );
             expect(
-              tester.widget<TenturaCapabilityGlyph>(glyph).tag,
-              CapabilityTag.transport,
+              find.descendant(
+                of: tile,
+                matching: find.byType(BeaconIdentityNeutralGlyph),
+              ),
+              findsOneWidget,
             );
             expect(
               find.descendant(of: tile, matching: find.byType(Image)),
@@ -514,12 +512,12 @@ void main() {
       expect(expected, {
         'gallery': const BeaconIdentityPhoto(_gallery),
         'crop': const BeaconIdentityPhoto(_thumb),
-        'symbol': const BeaconIdentitySymbol(CapabilityTag.transport),
+        'symbol': const BeaconIdentityNeutral(),
       });
       expect({
         for (final request in field.requests)
           request.id: constellationRequestAsIdentityBeacon(request).identity,
-      }, {...expected, 'symbol': const BeaconIdentityNeutral()});
+      }, expected);
     },
   );
 

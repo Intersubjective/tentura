@@ -1,5 +1,3 @@
-import 'dart:ui' show Locale;
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,6 +7,25 @@ import 'support/forward_transparency_harness.dart';
 
 void main() {
   for (final language in ['en', 'ru']) {
+    Future<void> expectDisclosureFits(WidgetTester tester) async {
+      final copy = find.text(
+        language == 'ru'
+            ? russianVisibilityCopy(forwardVisibilityCopy)
+            : forwardVisibilityCopy,
+      );
+      expect(copy, findsOneWidget);
+      await tester.ensureVisible(copy);
+      await tester.pumpAndSettle();
+      expect(copy.hitTestable(), findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(copy).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+      expect(visibilityLink, findsNothing);
+      expect(find.text(visibilityLinkRu), findsNothing);
+    }
+
     testWidgets(
       'Request forwarding visibility disclosure fits at 375 px ($language)',
       (tester) async {
@@ -16,20 +33,7 @@ void main() {
         await pumpForwardTransparencyPage(tester, locale: Locale(language));
         await selectTransparencyRecipient(tester);
         await openForwardSendForm(tester);
-        final copy = find.text(
-          language == 'ru'
-              ? russianVisibilityCopy(forwardVisibilityCopy)
-              : forwardVisibilityCopy,
-        );
-        expect(copy, findsOneWidget);
-        await tester.ensureVisible(copy);
-        await tester.pumpAndSettle();
-        expect(copy.hitTestable(), findsOneWidget);
-        expect(
-          tester.renderObject<RenderParagraph>(copy).didExceedMaxLines,
-          isFalse,
-        );
-        expect(tester.takeException(), isNull);
+        await expectDisclosureFits(tester);
       },
     );
 
@@ -41,11 +45,7 @@ void main() {
           tester,
           locale: Locale(language),
         );
-        await expectVisibilityDisclosureFits(
-          tester,
-          english: forwardVisibilityCopy,
-          language: language,
-        );
+        await expectDisclosureFits(tester);
       },
     );
   }

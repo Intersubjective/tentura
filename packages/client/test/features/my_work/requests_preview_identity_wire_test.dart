@@ -22,6 +22,7 @@ import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 
 import '../../support/alignment_expectations.dart';
@@ -32,6 +33,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/request_cover_fixture.dart';
 import '../../support/request_schedule_cases.dart';
 import '../../support/requests_media_slot.dart';
+import '../../support/root_title_expectations.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../beacon_view/beacon_view_case_test_support.dart'
@@ -279,6 +281,56 @@ Future<void> withOfferedRequest(
 void main() {
   setUpRequestsTitleTests();
   setUpAll(loadBundledBodyFont);
+  group('Requests toolbar follows accessibility text size', () {
+    for (final (surface, size, locale) in [
+      ('desktop', requestsDesktop, const Locale('en')),
+      ('375×667 phone in English', kPhoneSurface, const Locale('en')),
+      ('375×667 phone in Russian', kPhoneSurface, const Locale('ru')),
+    ]) {
+      for (final (previousScale, scale) in [(1.0, 1.3), (1.3, 2.0)]) {
+        testWidgets('grows at $scale× on $surface', (tester) async {
+          final phone = size == kPhoneSurface;
+          if (phone) await usePhoneSurface(tester);
+          await _withRequestCard(
+            tester,
+            _request(now: DateTime.utc(2026, 9, 10)),
+            size: size,
+            locale: locale,
+            textScale: previousScale,
+            (_) async {
+              final bar = descendantOf(requestsBar, find.byType(AppBar));
+              final previousHeight = tester.getSize(bar).height;
+
+              tester.platformDispatcher.textScaleFactorTestValue = scale;
+              await tester.pumpAndSettle();
+              expect(tester.takeException(), isNull);
+              final bounds = tester.getRect(bar);
+
+              if (phone) {
+                final title = titleIn(requestsBar, lookupL10n(locale).myWork);
+                expect(title.hitTestable(), findsOneWidget);
+                expect(
+                  tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+                  isFalse,
+                  reason: 'The localized Requests heading must not ellipsize.',
+                );
+                expect(titleFits(tester, title, bounds), isTrue);
+              }
+
+              expect(
+                bounds.height,
+                greaterThan(previousHeight),
+                reason:
+                    'The rendered toolbar must grow from '
+                    '$previousScale× to $scale×, not just its text.',
+              );
+            },
+          );
+        });
+      }
+    }
+  });
+
   testWidgets(
     'Request offer keeps its 48 dp hit area and opens the correct people tab',
     (tester) async {
@@ -462,7 +514,7 @@ void main() {
 
   group('Requests preview and logistics', () {
     testWidgets(
-      'photo and category Requests from the wire share one 56 px media slot '
+      'photo and chosen-icon Requests from the wire share one 56 px media slot '
       'and one title start',
       (tester) async {
         const categoryTitle = 'Need a drill';
@@ -474,6 +526,7 @@ void main() {
           'cover_source': 1,
           'primary_need_slug': 'physical_help',
           'needs': 'physical_help',
+          'hero_icon_id': 'heart',
         };
         await _withRequestCard(
           tester,
@@ -503,9 +556,13 @@ void main() {
 
             final glyph = descendantOf(
               categoryCard,
-              find.byType(TenturaCapabilityGlyph),
+              find.byType(BeaconIdentityNeutralGlyph),
             );
             expect(glyph, findsOneWidget);
+            expect(
+              descendantOf(glyph, find.byIcon(Icons.favorite)),
+              findsOneWidget,
+            );
             expect(tester.getSize(glyph), Size.square(tt.categoryTileSize));
             final identity = tester.getTopLeft(
               descendantOf(

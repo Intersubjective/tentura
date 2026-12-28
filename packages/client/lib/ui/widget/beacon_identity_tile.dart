@@ -5,63 +5,83 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_image.dart';
 
-/// Resolved request identity: cover photo, capability symbol, or neutral glyph.
+extension CoverIconGlyph on CoverIcon {
+  IconData get glyph => switch (this) {
+    CoverIcon.gear => Icons.settings,
+    CoverIcon.sparkle => Icons.auto_awesome,
+    CoverIcon.sun => Icons.wb_sunny,
+    CoverIcon.heart => Icons.favorite,
+    CoverIcon.music => Icons.music_note,
+  };
+}
+
+extension CoverColorSwatch on CoverColor {
+  TenturaTagSwatch swatch(BuildContext context) =>
+      context.tagColors.swatchFor(switch (this) {
+        CoverColor.blue => 5,
+        CoverColor.green => 3,
+        CoverColor.orange => 1,
+        CoverColor.purple => 6,
+        CoverColor.yellow => 2,
+      });
+}
+
+/// Resolved request identity: cover photo, or the neutral tile with the
+/// author's chosen icon and color.
 class BeaconIdentityTile extends StatelessWidget {
   const BeaconIdentityTile({
     required this.beacon,
     this.size,
     this.semanticsIncludeTitle = true,
+    this.attachment,
     super.key,
   });
 
   final Beacon beacon;
 
+  /// Composer preview: a Post photo and the fallback behind any photo.
+  final ImageProvider<Object>? attachment;
+
   /// Sizing override for callers that place the tile in a fixed-size slot.
   final double? size;
 
   /// False where the title is printed beside the tile (card header rows):
-  /// the tile then names only its capability, so the title is said once
-  /// (#416).
+  /// the tile then has no label, so the title is said once (#416).
   final bool semanticsIncludeTitle;
 
   @override
   Widget build(BuildContext context) {
     final identity = beacon.resolveIdentity(allowPhoto: true);
-    final isCategory = identity is BeaconIdentitySymbol;
-    final tileSize = size ?? (isCategory ? context.tt.categoryTileSize : 48);
+    final tileSize = size ?? 48;
     return TenturaIdentityTileFrame(
       size: tileSize,
-      semanticsLabel: _semanticsLabel(context, identity),
-      showFrame: !isCategory,
-      child: _content(context, identity, tileSize),
+      semanticsLabel: semanticsIncludeTitle ? beacon.title : null,
+      child: switch (attachment) {
+        final photo? when beacon.canReadContent => Image(
+          image: photo,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _content(context, identity, tileSize),
+        ),
+        _ => _content(context, identity, tileSize),
+      },
     );
-  }
-
-  String? _semanticsLabel(BuildContext context, BeaconIdentity identity) {
-    final title = semanticsIncludeTitle ? beacon.title : null;
-    if (identity is! BeaconIdentitySymbol) return title;
-    final l10n = L10n.of(context);
-    if (l10n == null) return title;
-    final tag = identity.tag.labelOf(l10n);
-    return title == null ? tag : '$title, $tag';
   }
 
   Widget _content(BuildContext context, BeaconIdentity identity, double size) =>
       switch (identity) {
         BeaconIdentityPhoto(:final image) => _photo(context, image, size),
-        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph.category(
-          tag: tag,
-          size: size,
-          finished: beacon.isFinished,
-        ),
-        BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(size: size),
+        BeaconIdentityNeutral(:final icon, :final color) =>
+          BeaconIdentityNeutralGlyph(
+            size: size,
+            icon: icon,
+            color: color,
+            finished: beacon.isFinished,
+          ),
       };
 
-  /// Photo failure: thumb → full cover → symbol/neutral.
+  /// Photo failure: thumb → full cover → neutral.
   Widget _photo(BuildContext context, ImageEntity image, double size) {
     final cacheExtent = (size * MediaQuery.devicePixelRatioOf(context)).round();
     final bytes = image.imageBytes;
@@ -108,28 +128,38 @@ class BeaconIdentityTile extends StatelessWidget {
   }
 }
 
-/// The neutral beacon identity: a campaign icon on a neutral tile.
+/// The neutral beacon identity: the chosen icon on the chosen color, by
+/// default a campaign icon on a neutral tile.
 class BeaconIdentityNeutralGlyph extends StatelessWidget {
   const BeaconIdentityNeutralGlyph({
     required this.size,
+    this.icon,
+    this.color,
     this.finished = false,
     super.key,
   });
 
   final double size;
+  final CoverIcon? icon;
+  final CoverColor? color;
   final bool finished;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
+    final swatch = color?.swatch(context);
     return ColoredBox(
-      color: finished ? tt.finishedTile : scheme.surfaceContainerHighest,
+      color: finished
+          ? tt.finishedTile
+          : swatch?.container ?? scheme.surfaceContainerHighest,
       child: Center(
         child: Icon(
-          Icons.campaign_outlined,
+          icon?.glyph ?? Icons.campaign_outlined,
           size: size * 0.52,
-          color: finished ? tt.onFinishedTile : scheme.onSurfaceVariant,
+          color: finished
+              ? tt.onFinishedTile
+              : swatch?.onContainer ?? scheme.onSurfaceVariant,
         ),
       ),
     );

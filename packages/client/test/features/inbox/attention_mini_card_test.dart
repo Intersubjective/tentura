@@ -165,34 +165,55 @@ void main() {
     });
   }
 
-  testWidgets('forward kind renders event line, quoted note and chips', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _host(
-        AttentionMiniCard(
-          receipt: _receipt(presentationKey: 'relay_received'),
-          kind: AttentionMiniCardKind.forward,
-          actor: _anna,
-          quotedBody: 'Ты же с этим возился, глянь',
-          capabilitySlugs: const ['transport', 'tools'],
+  testWidgets(
+    'forward kind hides the quote rule when only reasons accompanied the sender',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          AttentionMiniCard(
+            receipt: _receipt(presentationKey: 'relay_received'),
+            kind: AttentionMiniCardKind.forward,
+            actor: _anna,
+            quotedBody: '',
+            capabilitySlugs: const ['transport', 'tools'],
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Anna'), findsWidgets);
+      expect(find.byKey(AttentionMiniCard.quoteRuleKey), findsNothing);
+      expect(find.byType(RawChip), findsNothing);
+      expect(find.textContaining(RegExp(r'^\+\d+$')), findsNothing);
+    },
+  );
 
-    expect(find.textContaining('Anna'), findsWidgets);
-    expect(find.text('Ты же с этим возился, глянь'), findsOneWidget);
-    expect(find.byType(TenturaToneChip), findsNothing);
-    // Capability chips live inside the mini-card, under the note.
-    final noteY = tester
-        .getTopLeft(
-          find.text('Ты же с этим возился, глянь'),
-        )
-        .dy;
-    final chipY = tester.getTopLeft(find.text('Transport')).dy;
-    expect(chipY, greaterThan(noteY));
-  });
+  testWidgets(
+    'forward kind shows the sender and quote without legacy reasons',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          AttentionMiniCard(
+            receipt: _receipt(presentationKey: 'relay_received'),
+            kind: AttentionMiniCardKind.forward,
+            actor: _anna,
+            quotedBody: 'Ты же с этим возился, глянь',
+            capabilitySlugs: const ['transport', 'tools'],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Anna'), findsWidgets);
+      expect(find.text('Ты же с этим возился, глянь'), findsOneWidget);
+      expect(find.byType(TenturaToneChip), findsNothing);
+      expect(find.byKey(AttentionMiniCard.quoteRuleKey), findsOneWidget);
+      expect(find.text('Transport'), findsNothing);
+      expect(find.text('Tools'), findsNothing);
+      expect(find.byType(RawChip), findsNothing);
+    },
+  );
 
   testWidgets('quoted body is left-aligned behind the rule', (tester) async {
     await tester.pumpWidget(
@@ -460,57 +481,54 @@ void main() {
     expect(height, lessThanOrEqualTo(kMiniCardCeiling360Scale13));
   });
 
-  testWidgets('a fourth capability chip is capped, not allowed to overflow '
-      'the §9 height ceiling', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets(
+    'forward kind hides even four legacy reasons without an overflow count',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(
-      _host(
-        AttentionMiniCard(
-          receipt: _receipt(
-            title: 'Anna',
-            body: 'Пересылаю тебе этот запрос, потому что ты этим занимался',
+      await tester.pumpWidget(
+        _host(
+          AttentionMiniCard(
+            receipt: _receipt(
+              title: 'Anna',
+              body: 'Пересылаю тебе этот запрос, потому что ты этим занимался',
+            ),
+            kind: AttentionMiniCardKind.forward,
+            actor: _anna,
+            quotedBody:
+                'Ты же с этим возился прошлой весной, глянь пожалуйста — '
+                'нужен прицеп и пара рук на выходных, иначе всё встанет.',
+            // Four of the longest RU labels there are: unclamped this measured
+            // 251 dp against a 224 dp ceiling (journal U14a).
+            capabilitySlugs: const [
+              'physical_help',
+              'medical_navigation',
+              'legal_navigation',
+              'emotional_support',
+            ],
+            onDismiss: () {},
           ),
-          kind: AttentionMiniCardKind.forward,
-          actor: _anna,
-          quotedBody:
-              'Ты же с этим возился прошлой весной, глянь пожалуйста — '
-              'нужен прицеп и пара рук на выходных, иначе всё встанет.',
-          // Four of the longest RU labels there are: unclamped this measured
-          // 251 dp against a 224 dp ceiling (journal U14a).
-          capabilitySlugs: const [
-            'physical_help',
-            'medical_navigation',
-            'legal_navigation',
-            'emotional_support',
-          ],
-          onDismiss: () {},
+          locale: const Locale('ru'),
+          textScaler: 1.3,
+          size: const Size(360, 800),
         ),
-        locale: const Locale('ru'),
-        textScaler: 1.3,
-        size: const Size(360, 800),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Positive first: the card and its quoted block are actually built, so the
-    // ceiling below cannot pass by rendering nothing.
-    expect(find.byType(AttentionMiniCard), findsOneWidget);
-    expect(find.byKey(AttentionMiniCard.quoteRuleKey), findsOneWidget);
-    expect(
-      find.text('Физическая помощь'),
-      findsOneWidget,
-      reason: 'the cap keeps the first chips, it does not drop the row',
-    );
-    // Capped to three, and the fourth is accounted for rather than vanished.
-    expect(find.byType(RawChip), findsNWidgets(kMiniCardCapabilityChipCap));
-    expect(find.text('Эмоциональная поддержка'), findsNothing);
-    expect(find.text('+1'), findsOneWidget);
+      // Positive first: the card and its quoted block are actually built, so the
+      // ceiling below cannot pass by rendering nothing.
+      expect(find.byType(AttentionMiniCard), findsOneWidget);
+      expect(find.byKey(AttentionMiniCard.quoteRuleKey), findsOneWidget);
+      expect(find.text('Физическая помощь'), findsNothing);
+      expect(find.text('Эмоциональная поддержка'), findsNothing);
+      expect(find.byType(RawChip), findsNothing);
+      expect(find.text('+1'), findsNothing);
 
-    final height = tester.getSize(find.byType(AttentionMiniCard)).height;
-    expect(height, lessThanOrEqualTo(kMiniCardCeiling360Scale13));
-  });
+      final height = tester.getSize(find.byType(AttentionMiniCard)).height;
+      expect(height, lessThanOrEqualTo(kMiniCardCeiling360Scale13));
+    },
+  );
 
   group('one mention per fact', () {
     testWidgets('a canned help-offer sentence names the actor once, unquoted', (

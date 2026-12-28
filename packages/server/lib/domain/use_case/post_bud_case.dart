@@ -1,6 +1,7 @@
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/entity/post_bud_invite_candidate.dart';
 import 'package:tentura_server/domain/entity/post_parent_stage.dart';
@@ -54,14 +55,15 @@ class PostBudCase {
   Future<PostBudResult> budFromPost({
     required String actorUserId,
     required String postId,
-    String? sourceMessageId,
     required String clientCommandId,
     required String title,
+    String? sourceMessageId,
     String? description,
     String? context,
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? startAt,
@@ -84,6 +86,7 @@ class PostBudCase {
       tags: tags,
       needs: needs,
       primaryNeedSlug: primaryNeedSlug,
+      hero: hero,
       primaryNeedSlugProvided: primaryNeedSlugProvided,
       endAt: endAt,
       startAt: startAt,

@@ -685,6 +685,11 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
 
   Future<void> _submitForward(BuildContext context) async {
     final cubit = context.read<ForwardCubit>();
+    // A live refresh can drop recipients even while the picker is locked.
+    // The viewer confirmed this set, not whichever subset survives attribution.
+    final confirmedIds = cubit.state.selectedIds;
+    bool stillConfirmed() => setEquals(confirmedIds, cubit.state.selectedIds);
+
     List<String>? attributionParentEdgeIds;
     if (_profile(cubit.state).showsAttribution &&
         !cubit.state.hasMyOutgoingForward &&
@@ -695,7 +700,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         final sources = await cubit.fetchInboundSources().whenComplete(() {
           if (mounted) setState(() => _awaitingInboundSources = false);
         });
-        if (!context.mounted) return;
+        if (!context.mounted || !stillConfirmed()) return;
         if (sources.length > 1) {
           attributionParentEdgeIds = await showForwardAttributionDialog(
             context: context,
@@ -706,7 +711,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         // Attribution is optional UX sugar; never block the forward.
       }
     }
-    if (!context.mounted) return;
+    if (!context.mounted || !stillConfirmed()) return;
     await cubit.forward(attributionParentEdgeIds: attributionParentEdgeIds);
   }
 

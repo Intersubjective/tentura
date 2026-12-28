@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'package:tentura/app/platform/browser_history_position.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
 /// Shows a popup menu aligned to [anchorContext]'s render box.
@@ -89,67 +90,73 @@ Future<T?> _showPopupMenuSheet<T>({
   required BuildContext context,
   required List<PopupMenuEntry<T>> items,
   String? title,
-}) => showTenturaAdaptiveSheet<T>(
-  context: context,
-  useRootNavigator: true,
-  useBottomSafeArea: true,
-  builder: (sheetContext) {
-    final tt = sheetContext.tt;
-    return TenturaSheetBody(
-      header: title == null ? null : TenturaSheetHeader(title: title),
-      // The rows bring their own side gutter.
-      padding: EdgeInsetsDirectional.only(bottom: tt.rowGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final entry in items)
-            switch (entry) {
-              PopupMenuDivider() => const Divider(height: 1),
-              final PopupMenuItem<T> item => ListTile(
-                key: item.key,
-                enabled: item.enabled,
-                // As tight as a touch target allows: a long menu must fit a
-                // small phone, not end in the middle of a row.
-                minTileHeight: kMinInteractiveDimension,
-                contentPadding: EdgeInsetsDirectional.symmetric(
-                  horizontal: tt.screenHPadding,
+}) {
+  ensureBrowserMenuBackEntry();
+  return showTenturaAdaptiveSheet<T>(
+    context: context,
+    useRootNavigator: true,
+    useBottomSafeArea: true,
+    builder: (sheetContext) {
+      final tt = sheetContext.tt;
+      return TenturaSheetBody(
+        header: title == null ? null : TenturaSheetHeader(title: title),
+        // The rows bring their own side gutter.
+        padding: EdgeInsetsDirectional.only(bottom: tt.rowGap),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in items)
+              switch (entry) {
+                PopupMenuDivider() => const Divider(height: 1),
+                final PopupMenuItem<T> item => ListTile(
+                  key: item.key,
+                  enabled: item.enabled,
+                  // As tight as a touch target allows: a long menu must fit a
+                  // small phone, not end in the middle of a row.
+                  minTileHeight: kMinInteractiveDimension,
+                  contentPadding: EdgeInsetsDirectional.symmetric(
+                    horizontal: tt.screenHPadding,
+                  ),
+                  title: item.child,
+                  // Close first, as PopupMenuItem does: onTap may open another
+                  // sheet, which a later pop would close instead of this one.
+                  onTap: () {
+                    // Run navigation only after the sheet route is gone. Calling
+                    // onTap in the same turn as pop leaves the menu sheet under
+                    // the pushed page on web, so browser Back resurrects it.
+                    final action = item.onTap;
+                    Navigator.pop(sheetContext, item.value);
+                    if (action != null) {
+                      SchedulerBinding.instance.addPostFrameCallback(
+                        (_) => action(),
+                      );
+                    }
+                  },
                 ),
-                title: item.child,
-                // Close first, as PopupMenuItem does: onTap may open another
-                // sheet, which a later pop would close instead of this one.
-                onTap: () {
-                  // Run navigation only after the sheet route is gone. Calling
-                  // onTap in the same turn as pop leaves the menu sheet under
-                  // the pushed page on web, so browser Back resurrects it.
-                  final action = item.onTap;
-                  Navigator.pop(sheetContext, item.value);
-                  if (action != null) {
-                    SchedulerBinding.instance.addPostFrameCallback(
-                      (_) => action(),
-                    );
-                  }
-                },
-              ),
-              _ => entry,
-            },
-        ],
-      ),
-    );
-  },
-);
+                _ => entry,
+              },
+          ],
+        ),
+      );
+    },
+  );
+}
 
 Future<T?> _showPopupMenu<T>({
   required BuildContext context,
   required RelativeRect position,
   required List<PopupMenuEntry<T>> items,
   AnimationStyle? popUpAnimationStyle,
-}) => showMenu<T>(
-  context: context,
-  position: position,
-  items: items,
-  popUpAnimationStyle: popUpAnimationStyle,
-);
+}) {
+  ensureBrowserMenuBackEntry();
+  return showMenu<T>(
+    context: context,
+    position: position,
+    items: items,
+    popUpAnimationStyle: popUpAnimationStyle,
+  );
+}
 
 final class _PointerMenuPosition extends RelativeRect {
   // Material grows the menu to the right when the right inset exceeds the

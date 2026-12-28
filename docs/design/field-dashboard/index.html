@@ -1,0 +1,1614 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Поле · Tentura</title>
+  <style>
+    @font-face {
+      font-family: Flex;
+      src: url(../../../packages/client/fonts/RobotoFlex.ttf);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #dde4ec;
+      color: #181c20;
+      font:
+        15px/1.35 Flex,
+        Roboto,
+        Arial,
+        sans-serif;
+      --blue: #006493;
+      --muted: #465563;
+      --line: #e3e9f0;
+      --bg: #eff3f8;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+      padding: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      text-align: left;
+    }
+    button:hover {
+      filter: brightness(0.96);
+      color: var(--blue);
+    }
+    button:active {
+      opacity: 0.72;
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      vertical-align: middle;
+      flex: none;
+    }
+    body,
+    .row,
+    header,
+    nav,
+    .center,
+    .tabs,
+    .bar,
+    .link,
+    .face,
+    .sq,
+    .lab,
+    .between {
+      display: flex;
+      align-items: center;
+    }
+    body,
+    .center,
+    .face,
+    .sq {
+      justify-content: center;
+    }
+    body {
+      height: 100vh;
+      height: 100dvh;
+      gap: 6vw;
+    }
+    .row {
+      gap: 9px;
+    }
+    .between {
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .grow {
+      flex: 1;
+      min-width: 0;
+    }
+    aside {
+      width: 310px;
+    }
+    h1 {
+      font-size: 38px;
+      letter-spacing: -1px;
+      margin: 12px 0 24px;
+    }
+    h2 {
+      font-size: 18px;
+      line-height: 1.2;
+      letter-spacing: -0.3px;
+      margin: 0;
+    }
+    h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+    small,
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 450;
+    }
+    aside button {
+      display: block;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      margin: 4px 0;
+    }
+    aside button.on {
+      background: white;
+      box-shadow: 0 2px 6px #1935510a;
+    }
+    aside small {
+      display: block;
+      margin-left: 33px;
+    }
+    aside b {
+      display: inline-block;
+      width: 33px;
+      color: var(--blue);
+    }
+    select {
+      width: 100%;
+      background: white;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .lab {
+      display: none;
+    }
+    main {
+      width: 410px;
+      height: min(890px, 96dvh);
+      background: var(--bg);
+      border-radius: 26px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 14px 60px #25394c24;
+      position: relative;
+    }
+    header,
+    nav {
+      background: white;
+      flex: none;
+      padding: 8px 14px;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    header {
+      min-height: 60px;
+    }
+    .tabs {
+      background: var(--bg);
+      padding: 3px;
+      border-radius: 24px;
+      flex: 1;
+    }
+    .tabs button {
+      flex: 1;
+      height: 37px;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      border-radius: 22px;
+    }
+    .tabs button.on,
+    .pill {
+      background: #d2e5f5;
+      color: #001e30;
+    }
+    .sq {
+      min-width: 40px;
+      height: 40px;
+      border-radius: 50%;
+    }
+    .bar {
+      padding: 0 16px;
+      justify-content: space-between;
+      background: white;
+      border-bottom: 1px solid #d5dee8;
+      min-height: 44px;
+    }
+    .bar button {
+      min-height: 42px;
+      font-weight: 600;
+    }
+    .link {
+      color: var(--blue);
+      font-size: 14px;
+      font-weight: 600;
+      gap: 3px;
+      min-height: 40px;
+    }
+    .link svg,
+    .sub svg,
+    .pill svg,
+    .bar svg {
+      width: 16px;
+      height: 16px;
+    }
+    section {
+      overflow: auto;
+      flex: 1;
+      scrollbar-width: thin;
+      padding: 12px 14px 20px;
+      overscroll-behavior: contain;
+    }
+    nav {
+      border-top: 1px solid #d3dce5;
+      justify-content: space-around;
+      gap: 0;
+      padding: 7px 2px max(7px, env(safe-area-inset-bottom));
+    }
+    nav button {
+      text-align: center;
+      width: 20%;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 550;
+    }
+    nav span {
+      height: 30px;
+      width: 54px;
+      margin: auto auto 3px;
+      border-radius: 24px;
+    }
+    .box {
+      display: block;
+      background: white;
+      width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .pad {
+      padding: 14px;
+    }
+    .heading {
+      min-height: 46px;
+      margin-top: 6px;
+    }
+    .stats {
+      display: flex;
+      padding: 12px 0;
+    }
+    .stats button {
+      flex: 1;
+      text-align: center;
+      border-left: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .stats button:first-child {
+      border: 0;
+    }
+    .stats strong {
+      display: block;
+      font-size: 27px;
+      color: var(--blue);
+      line-height: 1.15;
+    }
+    .face {
+      border-radius: 50%;
+      overflow: hidden;
+      width: 36px;
+      height: 36px;
+      flex: none;
+    }
+    .face svg,
+    .art {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .pile {
+      display: flex;
+      padding-left: 9px;
+    }
+    .pile .face {
+      margin-left: -9px;
+      box-shadow: 0 0 0 2px white;
+    }
+    .hero {
+      position: relative;
+      background: #e4f2f6;
+      padding: 14px;
+      min-height: 120px;
+      isolation: isolate;
+    }
+    .hero .art {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: min(44%, 146px);
+      z-index: -1;
+    }
+    .hero h2 {
+      width: 64%;
+      font-size: 21px;
+      margin: 4px 0 9px;
+    }
+    .hero .sub {
+      color: #284b5b;
+    }
+    .need {
+      color: #045b80;
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 9px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .need svg {
+      width: 17px;
+    }
+    .days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      padding: 8px 5px;
+    }
+    .days button {
+      text-align: center;
+      padding: 6px 0;
+      border-radius: 20px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .days b {
+      display: block;
+      font-size: 16px;
+      margin: 2px 0;
+    }
+    .days i {
+      display: block;
+      height: 4px;
+      border-radius: 4px;
+      background: #4195be;
+      margin: auto;
+    }
+    .days .on,
+    .primary {
+      background: var(--blue);
+      color: white;
+    }
+    .days .on i {
+      background: white;
+    }
+    .item {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      width: 100%;
+      padding: 12px;
+      gap: 10px;
+    }
+    .item + .item,
+    .line {
+      border-top: 1px solid var(--line);
+    }
+    .item > svg:last-child {
+      width: 16px;
+      color: #586673;
+    }
+    .tile {
+      border-radius: 12px;
+      width: 43px;
+      height: 43px;
+      flex: none;
+    }
+    .item b,
+    .item small {
+      display: block;
+    }
+    .item small {
+      margin-top: 3px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 18px;
+      font-size: 14px;
+    }
+    .primary,
+    .secondary {
+      width: 100%;
+      padding: 13px;
+      border-radius: 24px;
+      gap: 8px;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    .primary:hover {
+      color: white;
+    }
+    .secondary {
+      background: #d2e5f5;
+      color: #004b70;
+    }
+    .map {
+      position: relative;
+      aspect-ratio: 1/1.05;
+      background: radial-gradient(#d5dee8 1px, transparent 1px) 0 0/16px 16px;
+    }
+    .map > svg {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+    .node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .node .face,
+    .node .tile {
+      margin: auto;
+      box-shadow: 0 0 0 3px white;
+    }
+    .node span {
+      background: white;
+      padding: 2px 4px;
+      border-radius: 6px;
+      display: block;
+    }
+    input {
+      width: 100%;
+      background: white;
+      padding: 14px;
+      border-radius: 14px;
+      margin-bottom: 10px;
+    }
+    progress {
+      width: 100%;
+      height: 7px;
+      accent-color: var(--blue);
+      display: block;
+      margin-top: 6px;
+    }
+    p {
+      margin: 10px 0 14px;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    @media (max-width: 770px) {
+      body {
+        flex-direction: column;
+        gap: 0;
+      }
+      aside {
+        display: none;
+      }
+      .lab {
+        display: flex;
+        width: 100%;
+        background: #293e50;
+        color: white;
+        gap: 5px;
+        padding: 4px 9px;
+        font-size: 13px;
+      }
+      .lab select {
+        min-width: 0;
+        background: #ffffff16;
+        padding: 6px;
+        flex: 1;
+      }
+      .lab option {
+        color: #181c20;
+        background: white;
+      }
+      .lab button {
+        padding: 6px 10px;
+        border-radius: 8px;
+      }
+      .lab .on {
+        background: white;
+        color: #004b70;
+      }
+      main {
+        width: 100%;
+        flex: 1;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      section {
+        padding: 10px 12px 18px;
+      }
+    }
+  </style>
+  <aside></aside>
+  <div class="lab"></div>
+  <main></main>
+  <!--
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+  <script>
+    const icons = {
+      waves:
+        '<svg\n  class="lucide lucide-waves"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M2 12q2.5 2 5 0t5 0 5 0 5 0" />\n  <path d="M2 19q2.5 2 5 0t5 0 5 0 5 0" />\n  <path d="M2 5q2.5 2 5 0t5 0 5 0 5 0" />\n</svg>',
+      truck:
+        '<svg\n  class="lucide lucide-truck"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />\n  <path d="M15 18H9" />\n  <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />\n  <circle cx="17" cy="18" r="2" />\n  <circle cx="7" cy="18" r="2" />\n</svg>',
+      x: '<svg\n  class="lucide lucide-x"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M18 6 6 18" />\n  <path d="m6 6 12 12" />\n</svg>',
+      bell: '<svg\n  class="lucide lucide-bell"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M10.268 21a2 2 0 0 0 3.464 0" />\n  <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />\n</svg>',
+      "chevron-down":
+        '<svg\n  class="lucide lucide-chevron-down"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m6 9 6 6 6-6" />\n</svg>',
+      hammer:
+        '<svg\n  class="lucide lucide-hammer"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9" />\n  <path d="m18 15 4-4" />\n  <path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" />\n</svg>',
+      sprout:
+        '<svg\n  class="lucide lucide-sprout"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3" />\n  <path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4" />\n  <path d="M5 21h14" />\n</svg>',
+      "messages-square":
+        '<svg\n  class="lucide lucide-messages-square"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />\n  <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1" />\n</svg>',
+      "arrow-left":
+        '<svg\n  class="lucide lucide-arrow-left"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m12 19-7-7 7-7" />\n  <path d="M19 12H5" />\n</svg>',
+      "briefcase-business":
+        '<svg\n  class="lucide lucide-briefcase-business"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 12h.01" />\n  <path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />\n  <path d="M22 13a18.15 18.15 0 0 1-20 0" />\n  <rect width="20" height="14" x="2" y="6" rx="2" />\n</svg>',
+      camera:
+        '<svg\n  class="lucide lucide-camera"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" />\n  <circle cx="12" cy="13" r="3" />\n</svg>',
+      "book-open":
+        '<svg\n  class="lucide lucide-book-open"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 5v16" />\n  <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />\n</svg>',
+      languages:
+        '<svg\n  class="lucide lucide-languages"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m5 8 6 6" />\n  <path d="m4 14 6-6 2-3" />\n  <path d="M2 5h12" />\n  <path d="M7 2h1" />\n  <path d="m22 22-5-10-5 10" />\n  <path d="M14 18h6" />\n</svg>',
+      "hand-helping":
+        '<svg\n  class="lucide lucide-hand-helping"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M11 12h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 14" />\n  <path d="m7 18 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9" />\n  <path d="m2 13 6 6" />\n</svg>',
+      "shopping-bag":
+        '<svg\n  class="lucide lucide-shopping-bag"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M16 10a4 4 0 0 1-8 0" />\n  <path d="M3.103 6.034h17.794" />\n  <path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z" />\n</svg>',
+      forward:
+        '<svg\n  class="lucide lucide-forward"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m15 17 5-5-5-5" />\n  <path d="M4 18v-2a4 4 0 0 1 4-4h12" />\n</svg>',
+      wifi: '<svg\n  class="lucide lucide-wifi"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 20h.01" />\n  <path d="M2 8.82a15 15 0 0 1 20 0" />\n  <path d="M5 12.859a10 10 0 0 1 14 0" />\n  <path d="M8.5 16.429a5 5 0 0 1 7 0" />\n</svg>',
+      waypoints:
+        '<svg\n  class="lucide lucide-waypoints"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m10.586 5.414-5.172 5.172" />\n  <path d="m18.586 13.414-5.172 5.172" />\n  <path d="M6 12h12" />\n  <circle cx="12" cy="20" r="2" />\n  <circle cx="12" cy="4" r="2" />\n  <circle cx="20" cy="12" r="2" />\n  <circle cx="4" cy="12" r="2" />\n</svg>',
+      "file-text":
+        '<svg\n  class="lucide lucide-file-text"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />\n  <path d="M14 2v5a1 1 0 0 0 1 1h5" />\n  <path d="M10 9H8" />\n  <path d="M16 13H8" />\n  <path d="M16 17H8" />\n</svg>',
+      "chevron-right":
+        '<svg\n  class="lucide lucide-chevron-right"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m9 18 6-6-6-6" />\n</svg>',
+      bike: '<svg\n  class="lucide lucide-bike"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 17.5v-2.672a2 2 0 0 0-.586-1.414l-2.006-2.006a.5.5 0 0 1 .053-.754l3.116-2.337a.5.5 0 0 1 .716.123l1.113 1.67a2 2 0 0 0 1.664.89H17" />\n  <circle cx="16" cy="5" r="1" fill="currentColor" />\n  <circle cx="18.5" cy="17.5" r="3.5" />\n  <circle cx="5.5" cy="17.5" r="3.5" />\n</svg>',
+      "chevron-left":
+        '<svg\n  class="lucide lucide-chevron-left"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m15 18-6-6 6-6" />\n</svg>',
+      "layout-grid":
+        '<svg\n  class="lucide lucide-layout-grid"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <rect width="7" height="7" x="3" y="3" rx="1" />\n  <rect width="7" height="7" x="14" y="3" rx="1" />\n  <rect width="7" height="7" x="14" y="14" rx="1" />\n  <rect width="7" height="7" x="3" y="14" rx="1" />\n</svg>',
+      search:
+        '<svg\n  class="lucide lucide-search"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="m21 21-4.34-4.34" />\n  <circle cx="11" cy="11" r="8" />\n</svg>',
+      apple:
+        '<svg\n  class="lucide lucide-apple"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 6.528V3a1 1 0 0 1 1-1" />\n  <path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21" />\n</svg>',
+      "circle-check":
+        '<svg\n  class="lucide lucide-circle-check"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <circle cx="12" cy="12" r="10" />\n  <path d="m16 9-5.5 5.5L8 12" />\n</svg>',
+      check:
+        '<svg\n  class="lucide lucide-check"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M20 6 9 17l-5-5" />\n</svg>',
+      users:
+        '<svg\n  class="lucide lucide-users"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />\n  <path d="M16 3.128a4 4 0 0 1 0 7.744" />\n  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />\n  <circle cx="9" cy="7" r="4" />\n</svg>',
+    };
+    const icon = (k) => icons[k] || "";
+    const $ = (q) => document.querySelector(q);
+    const variants = ["Обзор", "Группы", "Люди"];
+    const notes = [
+      "Сначала масштаб, затем пример и выбор дня.",
+      "Сначала состав группы и недостающая помощь.",
+      "Сначала знакомый человек, затем его запросы.",
+    ];
+    const cases = [
+      "Обычная сеть · 36",
+      "Первый контакт · 2",
+      "20 человек · 8",
+      "Большая сеть · 324",
+      "После выходных · 1",
+    ];
+    const scopes = ["Моя сеть", "Сад «Росток»", "Мой круг"];
+    const names = [
+      "Маша",
+      "Илья",
+      "Аня",
+      "Лев",
+      "София",
+      "Антон",
+      "Катя",
+      "Олег",
+      "Юля",
+      "Тимур",
+      "Вера",
+      "Пётр",
+      "Лена",
+      "Данил",
+      "Даша",
+      "Ян",
+      "Нина",
+      "Лука",
+      "Лиза",
+      "Борис",
+    ];
+    const days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    const topics = [
+      [
+        "Собрать яблоки",
+        "Сад «Росток»",
+        "Помочь со сбором",
+        "Снимать яблоки с нижних веток и раскладывать по ящикам. Можно без опыта, перчатки дадим.",
+        "apple",
+        5,
+        "10:00–13:00",
+        4,
+        6,
+      ],
+      [
+        "Отвезти саженцы",
+        "Питомник",
+        "Нужен водитель",
+        "Забрать шесть коробок и отвезти в сад. Нужна своя машина со свободным багажником.",
+        "truck",
+        5,
+        "09:00–10:00",
+        2,
+        3,
+      ],
+      [
+        "Настроить Wi-Fi",
+        "Библиотека",
+        "Настроить роутер",
+        "Подключить две точки доступа и проверить связь в читальном зале. Нужен опыт настройки сетей.",
+        "wifi",
+        2,
+        "17:00–19:00",
+        1,
+        2,
+      ],
+      [
+        "Пройти маршрут на каяках",
+        "Гребной клуб",
+        "Нужен второй гребец",
+        "Пройти спокойный участок канала в двухместной лодке. Жилеты и лодку выдаёт клуб.",
+        "waves",
+        6,
+        "11:00–14:00",
+        3,
+        4,
+      ],
+      [
+        "Проверить резюме",
+        "Онлайн",
+        "Дать обратную связь",
+        "Прочитать два резюме начинающих дизайнеров и обсудить их на видеовстрече.",
+        "file-text",
+        1,
+        "18:00–19:00",
+        2,
+        5,
+      ],
+      [
+        "Починить скамейки",
+        "Сад «Росток»",
+        "Отшлифовать доски",
+        "Зачистить и покрасить четыре доски. Материалы и инструменты на месте.",
+        "hammer",
+        4,
+        "15:00–17:00",
+        3,
+        6,
+      ],
+      [
+        "Разобрать книги",
+        "Читальный зал",
+        "Отсортировать книги",
+        "Разложить детские книги по возрастам и подписать полки.",
+        "book-open",
+        3,
+        "16:00–18:00",
+        2,
+        4,
+      ],
+      [
+        "Подготовить велопоход",
+        "Велоклуб",
+        "Проверить маршрут",
+        "Проехать 12 км и отметить удобные места для остановок. Нужен велосипед.",
+        "bike",
+        5,
+        "14:00–16:00",
+        3,
+        5,
+      ],
+      [
+        "Перевести буклет",
+        "Онлайн",
+        "Вычитать перевод",
+        "Сверить текст на русском и английском, отметить ошибки в документе.",
+        "languages",
+        0,
+        "19:00–20:00",
+        1,
+        3,
+      ],
+      [
+        "Снять репетицию",
+        "Студия танца",
+        "Снять видео",
+        "Снять два номера на телефон с разных ракурсов. Монтаж не нужен.",
+        "camera",
+        6,
+        "16:00–17:00",
+        1,
+        2,
+      ],
+      [
+        "Сделать капельный полив",
+        "Сад «Росток»",
+        "Проложить шланг",
+        "Разметить грядки и соединить трубки. Покажем, как это делать.",
+        "sprout",
+        3,
+        "12:00–14:00",
+        3,
+        4,
+      ],
+      [
+        "Развезти продукты",
+        "Склад",
+        "Нужен курьер",
+        "Доставить три пакета по соседним улицам пешком или на велосипеде.",
+        "shopping-bag",
+        4,
+        "11:00–12:00",
+        2,
+        5,
+      ],
+    ];
+    const results = [
+      "Собрали теплицу",
+      "Восстановили пять ноутбуков",
+      "Открыли книжный обмен",
+      "Починили насос в саду",
+      "Записали аудиогид",
+      "Обновили сайт кружка",
+      "Провели поход",
+      "Собрали семена",
+    ];
+    const zones = [
+      "Север",
+      "Запад",
+      "Центр",
+      "Юг",
+      "Восток",
+      "Парк",
+      "Река",
+      "Озеро",
+      "Маяк",
+    ];
+    const defaults = {
+      v: 0,
+      c: 0,
+      scope: 0,
+      graph: false,
+      filter: "",
+      day: 5,
+      page: 0,
+      branch: 0,
+      view: "",
+      q: "",
+      scroll: 0,
+    };
+    let s = { ...defaults },
+      offers = new Set(),
+      relays = new Set();
+    function data() {
+      const count = [36, 2, 8, 324, 1][s.c],
+        n = [8, 1, 6, 20, 1][s.c];
+      const open = Array.from({ length: count }, (_, id) => {
+        const t = id % 12,
+          b = Math.floor(id / 12),
+          z = Math.floor(b / 3);
+        const [title, place, need, body, key, d, time, a, total] = topics[t];
+        const day = ((d + 2 * b) % 7) + 7 * (b % 3);
+        const person = ((t === 5 ? 0 : t) + b * 3) % n;
+        return {
+          id,
+          title: title + (z ? " · " + zones[z] : ""),
+          place,
+          need,
+          body,
+          key,
+          day,
+          time,
+          a,
+          total,
+          person,
+          garden: [0, 1, 5, 10].includes(t),
+        };
+      });
+      const done = results
+        .slice(0, [4, 1, 3, 8, 8][s.c])
+        .map((title, i) => ({
+          title,
+          done: true,
+          id: 500 + i,
+          person: i % n,
+          day: -i - 1,
+          garden: [0, 3, 7].includes(i),
+          key: "circle-check",
+        }));
+      return [...open, ...done].filter(
+        (r) => !s.scope || (s.scope === 1 ? r.garden : r.person % 2 === 0),
+      );
+    }
+    const when = (r) =>
+      r.done
+        ? 11 + r.day + " сентября"
+        : days[r.day % 7] +
+          ", " +
+          (r.day === 20 ? "1 окт" : 11 + r.day + " сен") +
+          " · " +
+          r.time;
+    const reason = (r) =>
+      s.scope === 1
+        ? "Виден участникам сада «Росток» (гипотеза)"
+        : s.scope === 2
+          ? "Автор из вашего круга открыл вам запрос"
+          : "Автор открыл запрос своим контактам. Вы в их числе.";
+    const colors = ["#d9efdf", "#ffe7c9", "#dce9ff", "#d7eff3", "#ede3fa"];
+    const inks = ["#23704d", "#915322", "#275eaa", "#176d79", "#7049a2"];
+    function tile(r) {
+      let i = r.done ? 0 : r.id % 5;
+      return (
+        '<div class="tile center" style="background:' +
+        colors[i] +
+        ";color:" +
+        inks[i] +
+        '">' +
+        icon(r.key) +
+        "</div>"
+      );
+    }
+
+    function face(i) {
+      const skin = ["#ffc79d", "#df9067", "#ffcfac", "#a96549"][i % 4],
+        hair = ["#79422e", "#382c31", "#c67832", "#292933", "#503224"][i % 5];
+      return `<div class="face"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="${["#f5d485", "#9acbdf", "#a4dac8", "#eac3be"][i % 4]}"/>
+ <rect x="9" y="6" rx="14" width="30" height="${i % 2 ? 21 : 37}" fill="${hair}"/>
+ <path d="M5 51Q6 35 24 35T43 51" fill="${inks[(i + 2) % 5]}"/>
+ <rect x="20" y="28" width="8" height="12" rx="4" fill="${skin}"/>
+ <rect x="12" y="11" width="24" height="24" rx="11" fill="${skin}"/>
+ <path d="${i % 3 ? "M10 22Q8 3 26 5Q40 6 37 21L31 13Q25 19 10 22" : "M10 22Q7 4 25 5Q40 6 38 22Q28 19 20 12Q18 19 10 22"}" fill="${hair}"/>
+ <g fill="#38252a"><circle cx="19" cy="23" r="1.3"/><circle cx="29" cy="23" r="1.3"/></g>
+ <path d="M21 28q3 3 6 0" fill="none" stroke="#984939" stroke-width="1.4" stroke-linecap="round"/>
+ ${i % 3 === 1 ? '<g fill="none" stroke="#273341"><circle cx="19" cy="23" r="4"/><circle cx="29" cy="23" r="4"/><path d="M23 23h2"/></g>' : ""}</svg></div>`;
+    }
+    const orchard = `<svg class="art" viewBox="0 0 170 140">
+<circle cx="99" cy="61" r="51" fill="#ffdd93"/>
+<path fill="white" d="M8 48q1-8 9-7q6-17 19-4q14-3 15 11M117 25q2-9 13-7q9-14 19 1q8-2 10 6"/>
+<path fill="#9fcdb8" d="M0 140Q90 60 170 84V140"/>
+<path fill="#5a9e77" d="M15 140Q77 97 170 112V140"/>
+<path fill="#256953" d="M76 140Q113 108 170 99V140"/>
+<path stroke="#814c32" stroke-width="8" d="M115 121L113 57M114 87L139 60M115 99L90 74"/>
+<path fill="#286751" d="M83 83Q52 72 76 48Q74 20 101 26Q123 0 140 30Q164 30 157 55Q175 77 146 84Q128 95 114 82Q95 100 83 83"/>
+<path fill="#38855a" d="M70 60Q63 43 79 38Q84 18 103 25Q123 2 139 30Q152 47 128 53Q124 78 102 66Q85 81 70 60"/>
+${[
+  [84, 45],
+  [104, 34],
+  [128, 29],
+  [142, 48],
+  [117, 55],
+  [92, 62],
+  [135, 72],
+  [78, 70],
+  [108, 76],
+  [155, 63],
+]
+  .map(
+    ([x, y]) =>
+      `<circle cx="${x}" cy="${y}" r="5" fill="#ff6741"/><circle cx="${x - 1}" cy="${y - 2}" r="1.6" fill="#ffbf81"/>`,
+  )
+  .join("")}
+<path d="M45 134L85 55M66 134L101 55M53 119H73M61 104H79M69 89H86M76 75H92" stroke="#fff1cd" stroke-width="4"/>
+<g fill="#dc452b"><circle cx="96" cy="119" r="7"/><circle cx="106" cy="114" r="6"/><circle cx="116" cy="119" r="7"/><circle cx="140" cy="126" r="5"/></g>
+<path fill="#e69a58" d="M85 119h44l-4 18H89z"/><path stroke="#a75435" stroke-width="2" d="M87 125h40M88 131h38"/></svg>`;
+    const btn = (a, label, cls = "", aria = "") =>
+      `<button data-a="${a}" class="${cls}" ${aria ? 'aria-label="' + aria + '"' : ""}>${label}</button>`;
+    const link = (a, label) => btn(a, label + icon("chevron-right"), "link");
+    const head = (title, action = "") =>
+      '<div class="between heading"><h2>' + title + "</h2>" + action + "</div>";
+    const box = (x, cls = "") => '<div class="box ' + cls + '">' + x + "</div>";
+    const person = (r) => names[r.person];
+    const count = (n) =>
+      n +
+      " " +
+      (n % 10 === 1 && n % 100 !== 11
+        ? "запрос"
+        : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)
+          ? "запроса"
+          : "запросов");
+    function row(r) {
+      return btn(
+        "detail:" + r.id,
+        tile(r) +
+          '<div class="grow"><b>' +
+          r.title +
+          "</b><small>" +
+          when(r) +
+          " · " +
+          (r.done ? person(r) : r.place) +
+          "</small></div>" +
+          icon("chevron-right"),
+        "item",
+      );
+    }
+    function hero(r) {
+      const second = s.c !== 1 && r.id === 0 && s.scope !== 2;
+      return btn(
+        "detail:" + r.id,
+        `<div class="hero">${r.id === 0 ? orchard : ""}
+ <h2>${r.title}</h2><div class="sub">${when(r)}<br>${r.place}</div></div>
+ <div class="pad"><div class="row"><div class="pile">${face(r.person)}${second ? face(1) : ""}</div><div class="grow"><b>${person(r) + (second ? " и Илья" : "")}</b><div class="sub">${second ? "Ваши знакомые" : "Ваш контакт"} · ${r.a} из ${r.total} в группе</div></div>${icon("chevron-right")}</div>
+ <div class="need">${icon("hand-helping")}${r.need}${r.id === 0 ? " · Можно без опыта" : ""}</div></div>`,
+        "box",
+      );
+    }
+    function group(r) {
+      return btn(
+        "detail:" + r.id,
+        `<div class="row">${tile(r)}<div class="grow"><h3>${r.title}</h3><small>${when(r)}</small></div>${icon("chevron-right")}</div>
+ <div class="need">${icon("hand-helping")}${r.need}</div>
+ <div class="between sub" style="margin-top:10px"><span>${person(r)} · ${r.place}</span><b>${r.a} из ${r.total}</b></div>
+ <progress value="${r.a}" max="${r.total}"></progress>`,
+        "box pad",
+      );
+    }
+    const matches = (r, f) =>
+      f === "done"
+        ? r.done
+        : !r.done &&
+          (!f ||
+            f === "all" ||
+            (f === "week" && r.day < 7) ||
+            (f === "one" && r.total - r.a === 1) ||
+            (f === "day" && r.day === s.day) ||
+            (f.startsWith("p") && r.person === +f.slice(1)));
+    function calendar(open, strip = false) {
+      const chosen = open
+        .filter((r) => matches(r, "day"))
+        .sort((a, b) => a.time.localeCompare(b.time));
+      const buttons =
+        '<div class="days">' +
+        days
+          .map((d, i) => {
+            const n = open.filter((r) => r.day === i).length;
+            return btn(
+              "day:" + i,
+              d +
+                "<b>" +
+                (11 + i) +
+                '</b><i style="width:' +
+                Math.min(28, n * 5) +
+                'px"></i>',
+              s.day === i ? "on" : "",
+              d + " " + (11 + i) + ", " + count(n),
+            );
+          })
+          .join("") +
+        "</div>";
+      if (strip) return box(buttons);
+      return (
+        head(
+          "11–17 сентября",
+          chosen.length
+            ? link("filter:day", days[s.day] + " · " + count(chosen.length))
+            : "",
+        ) +
+        box(
+          buttons +
+            '<div class="line">' +
+            (chosen.slice(0, 2).map(row).join("") ||
+              '<div class="pad sub">На этот день открытых запросов нет.</div>') +
+            "</div>",
+        )
+      );
+    }
+    function dashboard(open, done) {
+      const stats = box(
+        ["all", "week", "one"]
+          .map((f, i) => {
+            const n = open.filter((r) => matches(r, f)).length;
+            return n && (i === 0 || n < open.length)
+              ? btn(
+                  "filter:" + f,
+                  "<strong>" +
+                    n +
+                    "</strong>" +
+                    ["Открыто", "На неделе", "Нужен ещё 1"][i],
+                )
+              : "";
+          })
+          .join(""),
+        "stats",
+      );
+      const recent = done.length
+        ? head("Сделано вместе", link("filter:done", "Все · " + done.length)) +
+          box(done.slice(0, 2).map(row).join(""))
+        : "";
+      if (!open.length)
+        return (
+          box(
+            "В этом круге пока нет открытых запросов." +
+              link("scope:0", "Вся сеть"),
+            "pad",
+          ) + recent
+        );
+      const all = link("filter:all", "Все · " + open.length);
+      let top = "";
+      if (!s.v)
+        top =
+          (open.length > 2 ? stats : "") +
+          head("У знакомых", all) +
+          hero(open[0]);
+      if (s.v === 1)
+        top =
+          head("Собирают группу", all) +
+          open
+            .slice()
+            .sort((a, b) => a.total - a.a - (b.total - b.a))
+            .slice(0, 3)
+            .map(group)
+            .join("") +
+          (open.some((r) => matches(r, "one"))
+            ? link("filter:one", "Не хватает одного человека")
+            : "");
+      if (s.v === 2)
+        top =
+          head("Что делают знакомые", all) +
+          [...new Set(open.map((r) => r.person))]
+            .slice(0, 3)
+            .map((i) => {
+              const list = open.filter((r) => r.person === i);
+              return box(
+                btn(
+                  "filter:p" + i,
+                  face(i) +
+                    '<div class="grow"><b>' +
+                    names[i] +
+                    "</b><small>Ваш контакт · " +
+                    count(list.length) +
+                    "</small></div>" +
+                    icon("chevron-right"),
+                  "item",
+                ) + list.slice(0, 2).map(row).join(""),
+              );
+            })
+            .join("");
+      return (
+        top +
+        (open.length > 1 && open.some((r) => r.day < 7) ? calendar(open) : "") +
+        recent
+      );
+    }
+
+    function pages(at, n, action) {
+      return n <= 1
+        ? ""
+        : '<div class="between">' +
+            (at
+              ? btn(
+                  action + ":" + (at - 1),
+                  icon("chevron-left"),
+                  "sq",
+                  "Назад",
+                )
+              : "<span></span>") +
+            "<small>" +
+            (at + 1) +
+            " / " +
+            n +
+            "</small>" +
+            (at + 1 < n
+              ? btn(
+                  action + ":" + (at + 1),
+                  icon("chevron-right"),
+                  "sq",
+                  "Дальше",
+                )
+              : "<span></span>") +
+            "</div>";
+    }
+    // Each branch is the visible author's own set, never a hidden participation edge.
+    function graph(list) {
+      if (!list.length) return box("Нет запросов по этому фильтру.", "pad");
+      const authors = [...new Set(list.map((r) => r.person))];
+      let lines = "",
+        nodes = "",
+        selected = [];
+      function node(x, y, content, a, label) {
+        nodes += `<button class="node" data-a="${a}" aria-label="${label}" style="left:${x}%;top:${y}%">${content}</button>`;
+      }
+      function edge(x, y, X, Y) {
+        lines += `<path d="M${x} ${y}L${X} ${Y}" stroke="#829aac" stroke-width=".55"/>`;
+      }
+      const subset = authors.slice(s.branch * 4, s.branch * 4 + 4);
+      subset.forEach((i, j) => {
+        const angle = Math.PI * (j * 0.5 - 0.75),
+          x = 50 + 25 * Math.cos(angle),
+          y = 50 + 25 * Math.sin(angle);
+        const own = list.filter((r) => r.person === i);
+        edge(50, 50, x, y);
+        node(
+          x,
+          y,
+          face(i) + "<span>" + names[i] + " · " + own.length + "</span>",
+          "author:" + i,
+          names[i] + " · " + count(own.length),
+        );
+        own.slice(0, 2).forEach((r, k) => {
+          const t = angle + (k ? 0.34 : -0.34),
+            X = 50 + 43 * Math.cos(t),
+            Y = 50 + 43 * Math.sin(t);
+          edge(x, y, X, Y);
+          node(X, Y, tile(r), "detail:" + r.id, r.title);
+          selected.push(r);
+        });
+      });
+      return (
+        head(
+          "Связи · " + count(list.length),
+          pages(s.branch, Math.ceil(authors.length / 4), "branch"),
+        ) +
+        box(`<div class="map"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg><b class="node pill" style="left:50%;top:50%">Вы</b>${nodes}</div>
+ <div class="pad sub">Вы → знакомый → его запрос. Нажмите на имя, чтобы увидеть все запросы автора с этим фильтром.</div>`) +
+        box(selected.map(row).join(""))
+      );
+    }
+    function details(r) {
+      const id = s.c + "-" + r.id;
+      return box(`<div class="hero">${r.id === 0 ? orchard : ""}<h2>${r.title}</h2><div class="sub">${when(r)}<br>${r.done ? "Завершено · " + person(r) : r.place}</div></div>
+ <div class="pad"><div class="row">${face(r.person)}<div><b>${person(r)}</b><div class="sub">Автор · Ваш контакт</div></div></div>
+ <p class="sub">${reason(r)}</p>
+ ${r.id === 0 && s.c !== 1 && s.scope !== 2 ? '<div class="row">' + face(1) + '<span>Илья · участвует</span></div><p class="sub">Видны только те, кто разрешил показать участие.</p>' : ""}
+ ${
+   r.done
+     ? "Автор разрешил показать результат. Обсуждение остаётся закрытым."
+     : `<h3>${r.need}</h3><p>${r.body}</p>
+ <b>В группе ${r.a} из ${r.total}</b><progress value="${r.a}" max="${r.total}"></progress>
+ <p class="sub">Предложение помощи увидит автор. Вы попадёте в группу и получите доступ к обсуждению только после принятия.</p>
+ ${offers.has(id) ? '<p class="pill">Помощь предложена · Ждём решения</p>' : btn("offer", "Предложить помощь", "primary center")}
+ ${btn("relay", icon("forward") + "Переслать", "secondary center")}`
+ }</div>`);
+    }
+    function render() {
+      const list = data(),
+        open = list.filter((r) => !r.done),
+        done = list.filter((r) => r.done);
+      const filtered = list.filter((r) => matches(r, s.filter));
+      const r = list.find((r) => r.id === s.id);
+      const key = s.c + "-" + s.id;
+      const titles = {
+        all: "Открытые запросы",
+        week: "Ближайшие 7 дней",
+        one: "Нужен ещё один",
+        day: days[s.day] + ", " + (11 + s.day) + " сентября",
+        done: "Сделано вместе",
+      };
+      const title = titles[s.filter] || names[+s.filter.slice(1)];
+      const panels = {
+        scope: "Где смотреть",
+        search: "Поиск в Поле",
+        detail: "Запрос",
+        offer: "Предложить помощь",
+        relay: "Переслать запрос",
+        author: names[s.author],
+        info: "О макете",
+        sent: "Пересылка",
+        outside: s.outside,
+      };
+      const select =
+        '<select aria-label="Сценарий">' +
+        cases
+          .map(
+            (c, i) =>
+              '<option value="' +
+              i +
+              '" ' +
+              (i === s.c ? "selected" : "") +
+              ">" +
+              c +
+              "</option>",
+          )
+          .join("") +
+        "</select>";
+      const choices = (mini) =>
+        variants
+          .map((v, i) =>
+            btn(
+              "v:" + i,
+              mini
+                ? "ABC"[i]
+                : "<b>" +
+                    "ABC"[i] +
+                    "</b>" +
+                    v +
+                    "<small>" +
+                    notes[i] +
+                    "</small>",
+              i === s.v ? "on" : "",
+              v,
+            ),
+          )
+          .join("");
+      $("aside").innerHTML =
+        '<div class="row">' +
+        icon("waypoints") +
+        ' <b style="width:auto">Tentura</b> / Дизайн-исследование</div><h1>Поле</h1>' +
+        choices(false) +
+        "<p>Сценарий сети</p>" +
+        select +
+        '<p class="sub">Демо · Понедельник, 11 сентября<br>Все данные вымышлены. Отправка отключена.</p>' +
+        link("info", "Как смотреть макет");
+      $(".lab").innerHTML =
+        btn("info", "Демо", "", "О макете") + choices(true) + select;
+      const tabs =
+        '<div class="tabs">' +
+        ["Обзор", "Граф"]
+          .map((t, i) =>
+            btn(
+              "mode:" + i,
+              icon(i ? "waypoints" : "layout-grid") + t,
+              "center " + (s.graph === !!i ? "on" : ""),
+            ),
+          )
+          .join("") +
+        "</div>";
+      const back = btn("back", icon("arrow-left"), "sq", "Назад");
+      const header = s.view
+        ? back + "<h2>" + panels[s.view] + "</h2>"
+        : (s.filter ? back : "<h2>Поле</h2>") +
+          tabs +
+          btn("search", icon("search"), "sq", "Поиск");
+      let bar = s.view
+        ? ""
+        : '<div class="bar">' +
+          btn(
+            "scope",
+            icon("users") + " " + scopes[s.scope] + " " + icon("chevron-down"),
+            "row",
+          ) +
+          "<small>Пн, 11 сен</small></div>";
+      let html = "";
+      function collection(items) {
+        return items.length
+          ? box(
+              items
+                .slice(s.page * 8, s.page * 8 + 8)
+                .map(row)
+                .join(""),
+            ) + pages(s.page, Math.ceil(items.length / 8), "page")
+          : box("Ничего не найдено", "pad");
+      }
+      switch (s.view) {
+        case "info":
+          html = box(
+            "<h2>Поле · Демо</h2><p>11 сентября, понедельник. Данные вымышлены. В верхней панели меняйте сеть и вариант.</p>" +
+              notes
+                .map(
+                  (n, i) =>
+                    "<p><b>" +
+                    "ABC"[i] +
+                    " · " +
+                    variants[i] +
+                    "</b><br>" +
+                    n +
+                    "</p>",
+                )
+                .join("") +
+              "<p>Попробуйте найти занятие на субботу, посмотреть его на графе и предложить помощь или переслать запрос.</p>Размер группы и доступ через сообщество — гипотезы. Все действия остаются в этой вкладке. Остальные разделы показаны для ориентира.",
+            "pad",
+          );
+          break;
+        case "scope":
+          html = box(
+            scopes
+              .map((t, i) =>
+                btn(
+                  "scope:" + i,
+                  '<div class="grow"><b>' +
+                    t +
+                    "</b><small>" +
+                    [
+                      "Доступные вам запросы",
+                      "Сообщество · гипотеза",
+                      "Личная метка контактов",
+                    ][i] +
+                    "</small></div>" +
+                    icon(i === s.scope ? "check" : "chevron-right"),
+                  "item",
+                ),
+              )
+              .join(""),
+          );
+          break;
+        case "search":
+          html =
+            '<input type="search" aria-label="Поиск" placeholder="Запрос, имя, место или помощь"><div id="results"></div>';
+          break;
+        case "author":
+          html = collection(filtered.filter((r) => r.person === s.author));
+          break;
+        case "detail":
+          html = details(r);
+          break;
+        case "offer":
+          html = box(
+            "<h2>" +
+              r.title +
+              "</h2><p>" +
+              when(r) +
+              " · " +
+              r.place +
+              "</p>" +
+              r.body +
+              "<p>Готовы помочь на этих условиях? Решение о принятии остаётся за автором.</p>" +
+              btn("confirm", "Да, предложить помощь", "primary center") +
+              btn("back", "Отмена", "secondary center"),
+            "pad",
+          );
+          break;
+        case "relay":
+          html = box(
+            "<h2>" +
+              r.title +
+              "</h2><p>Выберите, кому переслать запрос. Получатель не вступит в группу. Обсуждение останется закрытым.</p>" +
+              (s.c === 1
+                ? "Единственный контакт — автор. Других получателей пока нет."
+                : names
+                    .slice(0, s.c === 4 ? 4 : 6)
+                    .map((name, i) =>
+                      i === r.person
+                        ? ""
+                        : btn(
+                            "to:" + i,
+                            face(i) +
+                              name +
+                              (relays.has(key + "-" + i)
+                                ? " · Переслано"
+                                : icon(s.to === i ? "check" : "chevron-right")),
+                            "item",
+                          ),
+                    )
+                    .join("") +
+                  (s.to != null
+                    ? btn(
+                        "send",
+                        "Переслать · " + names[s.to],
+                        "primary center",
+                      )
+                    : "")),
+            "pad",
+          );
+          break;
+        case "sent":
+          html = box(
+            "<h2>Запрос переслан · Демо</h2><p>" +
+              r.title +
+              " → " +
+              names[s.to] +
+              "</p>Реальных сообщений нет." +
+              btn("back", "К запросу", "secondary center"),
+            "pad",
+          );
+          break;
+        case "outside":
+          html = box(
+            s.note + btn("back", "Вернуться в Поле", "secondary center"),
+            "pad",
+          );
+          break;
+        default:
+          if (s.filter)
+            bar +=
+              '<div class="bar">' +
+              btn("clear", title + " " + icon("x"), "link") +
+              "<small>" +
+              count(filtered.length) +
+              "</small></div>";
+          html =
+            (s.filter === "day" ? calendar(open, true) : "") +
+            (s.graph
+              ? graph(filtered)
+              : s.filter
+                ? collection(filtered)
+                : dashboard(open, done));
+      }
+      const nav = ["Запросы", "Посты", "Активность", "Поле", "Люди"]
+        .map((t, i) =>
+          btn(
+            "nav:" + i,
+            '<span class="center ' +
+              (i === 3 ? "pill" : "") +
+              '">' +
+              icon(
+                [
+                  "briefcase-business",
+                  "messages-square",
+                  "bell",
+                  "waypoints",
+                  "users",
+                ][i],
+              ) +
+              "</span>" +
+              t,
+          ),
+        )
+        .join("");
+      $("main").innerHTML =
+        "<header>" +
+        header +
+        "</header>" +
+        bar +
+        "<section>" +
+        html +
+        "</section><nav>" +
+        nav +
+        "</nav>";
+      if (s.view === "search") {
+        let input = $("input");
+        input.value = s.q;
+        function results() {
+          const hits = list.filter((r) =>
+            [r.title, person(r), r.place, r.need]
+              .join(" ")
+              .toLowerCase()
+              .includes(s.q.trim().toLowerCase()),
+          );
+          $("#results").innerHTML =
+            head(scopes[s.scope], "<small>" + count(hits.length) + "</small>") +
+            collection(hits);
+        }
+        input.oninput = () => {
+          s.q = input.value;
+          s.page = 0;
+          results();
+        };
+        results();
+        input.focus();
+      }
+      $("section").scrollTop = s.scroll;
+    }
+    function go(changes, replace = false) {
+      s.scroll = $("section").scrollTop;
+      history.replaceState(s, "");
+      s = { ...s, positions: {}, scroll: 0, page: 0, branch: 0, ...changes };
+      history[replace ? "replaceState" : "pushState"](s, "");
+      render();
+    }
+    window.onpopstate = (e) => {
+      if (e.state) {
+        s = e.state;
+        render();
+      }
+    };
+    document.onchange = (e) => {
+      if (e.target.matches("select"))
+        go({ ...defaults, v: s.v, c: +e.target.value });
+    };
+    document.onkeydown = (e) => {
+      if (e.key === "Escape" && (s.view || s.filter || s.graph)) history.back();
+    };
+    document.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const [a, val] = b.dataset.a.split(":"),
+        n = +val;
+      switch (a) {
+        case "back":
+          history.back();
+          break;
+        case "v":
+          go({ ...defaults, c: s.c, scope: s.scope, day: s.day, v: n });
+          break;
+        case "mode":
+          if (s.graph !== !!n)
+            go({
+              graph: !!n,
+              page: s.page,
+              branch: s.branch,
+              scroll: (s.positions || {})[n] || 0,
+              positions: { [+s.graph]: $("section").scrollTop },
+            });
+          break;
+        case "scope":
+          if (val === undefined) go({ view: "scope" });
+          else go({ view: "", scope: n, filter: s.filter }, true);
+          break;
+        case "filter":
+          go({ filter: val });
+          break;
+        case "clear":
+          go({ filter: "" });
+          break;
+        case "day":
+          go({ day: n, filter: "day" }, s.filter === "day");
+          break;
+        case "detail":
+          go({ view: a, id: n });
+          break;
+        case "author":
+          go({ view: a, author: n });
+          break;
+        case "page":
+        case "branch":
+          go({ [a]: n });
+          break;
+        case "offer":
+        case "search":
+        case "info":
+        case "relay":
+          go({ view: a, to: null, q: "" });
+          break;
+        case "confirm":
+          offers.add(s.c + "-" + s.id);
+          history.back();
+          break;
+        case "to":
+          if (!relays.has(s.c + "-" + s.id + "-" + n)) {
+            s.to = n;
+            render();
+          }
+          break;
+        case "send":
+          relays.add(s.c + "-" + s.id + "-" + s.to);
+          go({ view: "sent" }, true);
+          break;
+        case "nav":
+          if (n === 3) go({ ...defaults, c: s.c, v: s.v, scope: s.scope });
+          else
+            go({
+              view: "outside",
+              outside: b.textContent,
+              note:
+                [
+                  "Здесь ваши запросы и обязательства.",
+                  "Здесь адресованные вам посты.",
+                  "Здесь то, что требует вашего внимания.",
+                  "",
+                  "Здесь ваши контакты.",
+                ][n] + " В макете доступно только Поле.",
+            });
+          break;
+      }
+    };
+    s = history.state || s;
+    history.replaceState(s, "");
+    render();
+  </script>
+</html>

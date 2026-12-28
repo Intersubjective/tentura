@@ -4,6 +4,7 @@ import 'package:mockito/mockito.dart';
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/mutation/mutation_post_bud.dart';
@@ -168,14 +169,15 @@ final class _FakePostBudCase extends Fake implements PostBudCase {
   Future<PostBudResult> budFromPost({
     required String actorUserId,
     required String postId,
-    String? sourceMessageId,
     required String clientCommandId,
     required String title,
+    String? sourceMessageId,
     String? description,
     String? context,
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? startAt,

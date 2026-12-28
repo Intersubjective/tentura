@@ -76,6 +76,49 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
   fail('Expected the discussion action schemas');
 }
 
+/// Verify the reviewed visual choices before comparing older contracts.
+InventoryJson _beforeHeroChoices(String name, InventoryJson tool) {
+  if (name == 'tentura_post_get') {
+    final output = tool['outputSchema'];
+    if (output is! InventoryJson) fail('Missing Post schema');
+    final required = names(output, 'required').toList();
+    expect(required.remove('heroIconId'), isTrue);
+    expect(required.remove('heroColorId'), isTrue);
+    return {
+      ...tool,
+      'outputSchema': {...output, 'required': required},
+    };
+  }
+  final editable = switch (name) {
+    'tentura_request_draft' ||
+    'tentura_request_edit' ||
+    'tentura_post_draft' => true,
+    'tentura_request_create_child' || 'tentura_post_create_request' => false,
+    _ => null,
+  };
+  if (editable == null) return tool;
+  if (tool['inputSchema']
+      case final InventoryJson input &&
+          {'properties': final InventoryJson fields}) {
+    final original = {...fields};
+    void check(String field, List<String> options) {
+      expect(names(input, 'required'), isNot(contains(field)), reason: name);
+      expect(original.remove(field), {
+        'type': 'string',
+        'enum': [...options, if (editable) 'none'],
+      }, reason: name);
+    }
+
+    check('hero_icon_id', ['gear', 'sparkle', 'sun', 'heart', 'music']);
+    check('hero_color_id', ['blue', 'green', 'orange', 'purple', 'yellow']);
+    return {
+      ...tool,
+      'inputSchema': {...input, 'properties': original},
+    };
+  }
+  fail('Expected the $name input schema');
+}
+
 /// The optional inputs and the outputs that search in statements added to the
 /// Field search and to the list of possible recipients.
 const _statementSearchFields = {
@@ -93,7 +136,7 @@ const _statementSearchFields = {
 /// required. A snapshot without them passes through unchanged.
 InventoryJson beforeStatementSearch(String name, InventoryJson tool) {
   final added = _statementSearchFields[name];
-  if (added == null) return tool;
+  if (added == null) return _beforeHeroChoices(name, tool);
   if (tool case {
     'inputSchema': final InventoryJson input,
     'outputSchema': final InventoryJson output,

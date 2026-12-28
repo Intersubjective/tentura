@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -32,10 +33,10 @@ Future<void> _undo(WidgetTester tester) async {
   await pumpSettleBounded(tester);
 }
 
-Map<String, Offset> _allPositions(WidgetTester tester) {
-  final snapshot = readConstellationCubit(
-    tester,
-  ).graphController.renderSnapshot;
+// Compact search covers the map. Read the mounted Field's positions without
+// relying on an onstage finder while its editor has focus.
+Map<String, Offset> _allPositions(ConstellationCubit field) {
+  final snapshot = field.graphController.renderSnapshot;
   return {
     for (final id in snapshot.topology.nodesById.keys)
       if (snapshot.resolvePosition(id) case final point?)
@@ -71,6 +72,41 @@ Future<String> _reload(
   return person.id;
 }
 
+// Fail with the individual Flutter errors even if a helper has consumed
+// them or a later assertion would otherwise obscure them.
+void _testFieldJourney(String description, WidgetTesterCallback journey) {
+  testWidgets(description, (tester) async {
+    final report = FlutterError.onError;
+    final errors = <String>[];
+    FlutterError.onError = (details) {
+      errors.add(details.exceptionAsString());
+      report?.call(details);
+    };
+    try {
+      await journey(tester);
+      // Let the Field finish painting, then give Skwasm the unmount frames
+      // before the test binding replaces the root with its post-test screen.
+      // A single binding pump waits for build/paint, not browser rasterization.
+      await pumpSettleBounded(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpBounded(tester);
+    } finally {
+      FlutterError.onError = report;
+      if (errors.isNotEmpty) {
+        final pending = tester.takeException();
+        fail(
+          [
+            'Flutter reported errors during the Field journey:',
+            ...errors,
+            if (pending != null && !errors.contains(pending.toString()))
+              pending.toString(),
+          ].join('\n'),
+        );
+      }
+    }
+  });
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   for (final (size, locale) in const [
@@ -78,7 +114,7 @@ void main() {
     (Size(375, 667), kLocalePreferenceRu),
     (_wide, kLocalePreferenceEn),
   ]) {
-    testWidgets(
+    _testFieldJourney(
       'Escape restores the search launcher before Tab after reload at $size $locale',
       (tester) async {
         await _reload(tester, size, locale);
@@ -94,7 +130,7 @@ void main() {
         );
       },
     );
-    testWidgets(
+    _testFieldJourney(
       'More resumes Tab after dismissing its menu or search at $size $locale',
       (tester) async {
         await _reload(tester, size, locale);
@@ -127,7 +163,7 @@ void main() {
     (Size(375, 667), kLocalePreferenceRu),
     (_wide, kLocalePreferenceEn),
   ]) {
-    testWidgets(
+    _testFieldJourney(
       'Escape on the root scope closes the person panel without moving the '
       'camera after reload at $size $locale',
       (tester) async {
@@ -160,7 +196,7 @@ void main() {
     );
   }
 
-  testWidgets(
+  _testFieldJourney(
     'Exit and Create keep their named touch slots on the smallest Russian phone after reload',
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -187,7 +223,7 @@ void main() {
     (_small, kLocalePreferenceRu),
     (_wide, kLocalePreferenceEn),
   ]) {
-    testWidgets(
+    _testFieldJourney(
       'search undo preserves the saved drag until map undo at $size $locale',
       (tester) async {
         if (size == _small) {
@@ -215,7 +251,7 @@ void main() {
           find.byKey(TestIds.key(TestIds.constellationCenterOnMe)),
         );
         await pumpSettleBounded(tester);
-        final initial = _allPositions(tester);
+        final initial = _allPositions(field);
         expect(field.canUndoArrangement, isFalse);
         var historyChanges = 0;
         final subscription = field.arrangementHistoryChanges.listen(
@@ -229,7 +265,7 @@ void main() {
               field.canUndoArrangement && !field.state.hasPendingPlacementWrite,
           label: 'saved drag',
         );
-        final moved = _allPositions(tester);
+        final moved = _allPositions(field);
         expect(moved, isNot(initial));
         expect(historyChanges, greaterThan(0));
         final savedHistory = historyChanges;
@@ -238,7 +274,7 @@ void main() {
         await openFieldSearch(tester);
         await _typeQuery(tester);
         await _undo(tester);
-        expect(_allPositions(tester), moved);
+        expect(_allPositions(field), moved);
         expect(
           historyChanges,
           savedHistory,
@@ -253,6 +289,8 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await pumpSettleBounded(tester);
         expect(fieldSearchInput, findsNothing);
+        expect(find.byType(ConstellationBody), findsOneWidget);
+        expect(_allPositions(readConstellationCubit(tester)), moved);
         await tester.tap(find.byType(InteractiveViewer));
         await pumpSettleBounded(tester);
         await _undo(tester);
@@ -264,7 +302,7 @@ void main() {
         );
         expect(historyChanges, greaterThan(savedHistory));
         expect(field.canUndoArrangement, isFalse);
-        expect(_allPositions(tester), initial);
+        expect(_allPositions(field), initial);
         await tester.tap(fieldArrange);
         await pumpSettleBounded(tester);
         await openFieldSearch(tester, fromMore: true);
@@ -276,14 +314,17 @@ void main() {
           isEmpty,
         );
         expect(historyChanges, afterMapUndo);
-        expect(_allPositions(tester), initial);
+        expect(
+          _allPositions(field),
+          initial,
+        );
         expect(field.canRedoArrangement, isTrue);
       },
     );
   }
 
   for (final expanded in [false, true]) {
-    testWidgets(
+    _testFieldJourney(
       'the expanded group avoids the hint after reload at the ${expanded ? 'full' : 'peek'} detent',
       (tester) async {
         final peer = await _reload(

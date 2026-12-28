@@ -249,6 +249,7 @@ extension _LifecycleWrites on McpRequestWrites {
       draft: false,
       context: text('context'),
       tags: tags?.join(','),
+      hero: readMcpHero(args, editable: true),
       needs: needs?.join(','),
       primary: primary,
       timing: _readTiming(args),

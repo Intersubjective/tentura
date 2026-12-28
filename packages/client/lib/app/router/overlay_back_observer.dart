@@ -9,7 +9,8 @@ import 'package:tentura/design_system/components/tentura_menu_anchor.dart';
 ///
 /// Must observe the binding before the [Router] does, so that a handled Back
 /// never reaches it. The browser has already traversed by then, so the
-/// traversal is undone: no history entry is added per overlay.
+/// traversal is undone when the previous entry is an app page. A menu on
+/// the first app page uses a same-URL Back target instead.
 class OverlayBackObserver with WidgetsBindingObserver {
   OverlayBackObserver(this._router);
 
@@ -30,7 +31,7 @@ class OverlayBackObserver with WidgetsBindingObserver {
       // Every pushed entry and every newly opened overlay schedules a frame.
       ..addPersistentFrameCallback((_) {
         if (_disposed || _restoring) return;
-        _position = browserHistoryPosition() ?? _position;
+        _position = browserHistoryPosition()?.position ?? _position;
       });
   }
 
@@ -51,8 +52,15 @@ class OverlayBackObserver with WidgetsBindingObserver {
       return true;
     }
     final from = _position;
-    final to = browserHistoryPosition();
+    final entry = browserHistoryPosition();
+    final to = entry?.position;
     _position = to ?? from;
+    if (entry?.beforeMenu == true && from == to) {
+      // Consume the same-URL entry on Back. If the menu was dismissed in
+      // another way, continue to the real predecessor without an extra stop.
+      if (!_closeTopOverlay()) browserHistoryGo(-1);
+      return true;
+    }
     if (from == null || to == null || to >= from || !_closeTopOverlay()) {
       return false;
     }

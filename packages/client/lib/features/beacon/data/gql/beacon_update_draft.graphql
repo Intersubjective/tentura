@@ -8,8 +8,8 @@ mutation BeaconUpdateDraft(
   $endAt: String = "",
   $deadlineDate: String,
   $tags: String = "",
-  $needs: String,
-  $primaryNeedSlug: String,
+  $heroIconId: String,
+  $heroColorId: String,
   $addressLabel: String,
   $isDiscoverable: Boolean
 ) {
@@ -23,8 +23,8 @@ mutation BeaconUpdateDraft(
     endAt: $endAt,
     deadlineDate: $deadlineDate,
     tags: $tags,
-    needs: $needs,
-    primaryNeedSlug: $primaryNeedSlug,
+    heroIconId: $heroIconId,
+    heroColorId: $heroColorId,
     addressLabel: $addressLabel,
     isDiscoverable: $isDiscoverable
   ) {

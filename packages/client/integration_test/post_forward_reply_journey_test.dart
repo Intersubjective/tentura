@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart'
-    show Icons, Locale, Navigator, Size, Text;
+    show AppBar, Icons, Locale, Navigator, Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
@@ -105,7 +105,7 @@ void main() {
             await tapAndSettle(
               tester,
               find.descendant(
-                of: screen,
+                of: find.descendant(of: screen, matching: find.byType(AppBar)),
                 matching: find.byIcon(Icons.more_vert),
               ),
             );

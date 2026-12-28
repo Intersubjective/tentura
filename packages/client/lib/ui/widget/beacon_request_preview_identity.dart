@@ -7,7 +7,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
@@ -15,7 +14,6 @@ import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/beacon_image.dart';
@@ -37,6 +35,8 @@ class BeaconRequestPreviewData {
     this.coverImageId,
     this.coverThumbImageId,
     this.primaryNeedSlug,
+    this.heroIcon,
+    this.heroColor,
   });
 
   final String beaconId;
@@ -50,6 +50,8 @@ class BeaconRequestPreviewData {
   final BeaconCoverSource coverSource;
   final String? coverImageId;
   final String? coverThumbImageId;
+  final CoverIcon? heroIcon;
+  final CoverColor? heroColor;
   final String? primaryNeedSlug;
   final Set<String> needs;
 
@@ -95,6 +97,8 @@ class BeaconRequestPreviewData {
       coverThumbImageId: summary.coverThumbImageId,
       primaryNeedSlug: summary.primaryNeedSlug,
       needs: summary.needs,
+      heroIcon: CoverIcon.values.asNameMap()[summary.heroIconId],
+      heroColor: CoverColor.values.asNameMap()[summary.heroColorId],
     );
   }
 
@@ -104,6 +108,7 @@ class BeaconRequestPreviewData {
     required DateTime now,
     BeaconPhaseStatusPresentation? phaseStatus,
   }) {
+    final readable = beacon.canReadContent;
     return BeaconRequestPreviewData(
       beaconId: beacon.id,
       title: beacon.title.trim().isNotEmpty
@@ -125,8 +130,10 @@ class BeaconRequestPreviewData {
           ? beacon.description.trim()
           : null,
       coverSource: beacon.coverSource,
-      coverImageId: beacon.coverImageId,
-      coverThumbImageId: beacon.coverThumb?.id,
+      coverImageId: readable ? beacon.coverImageId : null,
+      coverThumbImageId: readable ? beacon.coverThumb?.id : null,
+      heroIcon: readable ? beacon.heroIcon : null,
+      heroColor: readable ? beacon.heroColor : null,
       primaryNeedSlug: beacon.primaryNeedSlug,
       needs: beacon.needs,
     );
@@ -195,12 +202,7 @@ BeaconIdentity resolveRequestPreviewIdentity(
       );
     }
   }
-  final slug = data.primaryNeedSlug;
-  if (slug != null && data.needs.contains(slug)) {
-    final tag = CapabilityTag.fromSlug(slug);
-    if (tag != null) return BeaconIdentitySymbol(tag);
-  }
-  return const BeaconIdentityNeutral();
+  return BeaconIdentityNeutral(icon: data.heroIcon, color: data.heroColor);
 }
 
 /// Where a Requests-list card's title text starts, measured from the card's
@@ -404,7 +406,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         ? const BeaconIdentityNeutral()
         : resolveRequestPreviewIdentity(data, allowPhoto: true);
     // Requests: one compact slot for every identity, so the text of photo,
-    // category and fallback cards starts at the same x.
+    // chosen-icon and fallback cards starts at the same x.
     final leadingSize =
         identitySize ??
         (redesigned ? tt.compactMediaSlotSize : kBeaconCardHeaderIconSize);
@@ -507,19 +509,11 @@ class _PreviewIdentityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context);
-    // #416: the title is printed right beside the tile; naming the tile
-    // after it too made a screen reader say the title twice.
-    final label = switch (identity) {
-      BeaconIdentitySymbol(:final tag) when l10n != null => tag.labelOf(l10n),
-      _ => null,
-    };
+    // #416: the title is printed right beside the tile, so the tile has no
+    // label of its own.
     return TenturaIdentityTileFrame(
       size: size,
-      semanticsLabel: label,
-      showFrame:
-          identity is! BeaconIdentitySymbol &&
-          !(redesigned && identity is BeaconIdentityPhoto),
+      showFrame: !(redesigned && identity is BeaconIdentityPhoto),
       child: _content(context, identity),
     );
   }
@@ -527,15 +521,13 @@ class _PreviewIdentityTile extends StatelessWidget {
   Widget _content(BuildContext context, BeaconIdentity identity) =>
       switch (identity) {
         BeaconIdentityPhoto(:final image) => _photo(context, image),
-        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph.category(
-          tag: tag,
-          size: size,
-          finished: data.status.isFinished,
-        ),
-        BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(
-          size: size,
-          finished: finished,
-        ),
+        BeaconIdentityNeutral(:final icon, :final color) =>
+          BeaconIdentityNeutralGlyph(
+            size: size,
+            icon: icon,
+            color: color,
+            finished: finished,
+          ),
       };
 
   Widget _photo(BuildContext context, ImageEntity image) {

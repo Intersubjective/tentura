@@ -2,6 +2,7 @@ import 'package:built_collection/built_collection.dart';
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
@@ -54,8 +55,8 @@ class PostBudRepository implements PostBudPort {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool isDiscoverable = false,
     List<PostBudInvitee> invitees = const [],
@@ -87,8 +88,8 @@ class PostBudRepository implements PostBudPort {
                 ..startAt = startAt?.toUtc().toIso8601String()
                 ..endAt = endAt?.toUtc().toIso8601String()
                 ..tags = tags
-                ..needs = needs
-                ..primaryNeedSlug = primaryNeedSlug
+                ..heroIconId = heroIcon?.name
+                ..heroColorId = heroColor?.name
                 ..addressLabel = addressLabel
                 ..isDiscoverable = isDiscoverable
                 ..invitees = ListBuilder([

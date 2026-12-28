@@ -6,17 +6,18 @@
 import 'dart:async' as _i3;
 
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i12;
-import 'package:tentura_root/domain/entity/beacon_cover_source.dart' as _i9;
-import 'package:tentura_root/domain/entity/beacon_status.dart' as _i10;
+import 'package:mockito/src/dummies.dart' as _i13;
+import 'package:tentura_root/domain/entity/beacon_cover_source.dart' as _i10;
+import 'package:tentura_root/domain/entity/beacon_status.dart' as _i11;
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart'
     as _i6;
 import 'package:tentura_server/domain/entity/beacon_entity.dart' as _i2;
-import 'package:tentura_server/domain/entity/beacon_kind.dart' as _i11;
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart' as _i9;
+import 'package:tentura_server/domain/entity/beacon_kind.dart' as _i12;
 import 'package:tentura_server/domain/entity/beacon_media_state.dart' as _i4;
 import 'package:tentura_server/domain/entity/post_summary.dart' as _i8;
 import 'package:tentura_server/domain/port/band_candidate_port.dart' as _i5;
-import 'package:tentura_server/domain/port/beacon_access_guard.dart' as _i13;
+import 'package:tentura_server/domain/port/beacon_access_guard.dart' as _i14;
 import 'package:tentura_server/domain/port/beacon_repository_port.dart' as _i7;
 
 // ignore_for_file: type=lint
@@ -141,16 +142,17 @@ class MockBeaconRepositoryPort extends _i1.Mock
     Set<String>? needs,
     int? ticker = 0,
     String? primaryNeedSlug,
+    _i9.BeaconHeroPatch? hero = const _i9.BeaconHeroPatch(),
     String? coverImageId,
-    _i9.BeaconCoverSource? coverSource = _i9.BeaconCoverSource.photo,
-    _i10.BeaconStatus? status,
+    _i10.BeaconCoverSource? coverSource = _i10.BeaconCoverSource.photo,
+    _i11.BeaconStatus? status,
     String? addressLabel,
     String? lineageParentBeaconId,
     String? lineageRootBeaconId,
     bool? isDiscoverable,
-    _i11.BeaconKind? kind = _i11.BeaconKind.request,
-    _i11.BeaconForwardPolicyValue? forwardPolicy =
-        _i11.BeaconForwardPolicyValue.open,
+    _i12.BeaconKind? kind = _i12.BeaconKind.request,
+    _i12.BeaconForwardPolicyValue? forwardPolicy =
+        _i12.BeaconForwardPolicyValue.open,
     String? clientOpId,
   }) =>
       (super.noSuchMethod(
@@ -169,6 +171,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #needs: needs,
               #ticker: ticker,
               #primaryNeedSlug: primaryNeedSlug,
+              #hero: hero,
               #coverImageId: coverImageId,
               #coverSource: coverSource,
               #status: status,
@@ -198,6 +201,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
                   #needs: needs,
                   #ticker: ticker,
                   #primaryNeedSlug: primaryNeedSlug,
+                  #hero: hero,
                   #coverImageId: coverImageId,
                   #coverSource: coverSource,
                   #status: status,
@@ -220,6 +224,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
     required String? parentBeaconId,
     required String? title,
     required String? description,
+    required bool? draft,
     String? context,
     double? latitude,
     double? longitude,
@@ -228,9 +233,9 @@ class MockBeaconRepositoryPort extends _i1.Mock
     Set<String>? tags,
     Set<String>? needs,
     String? primaryNeedSlug,
+    _i9.BeaconHeroPatch? hero = const _i9.BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable = true,
-    required bool? draft,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#createChildBeacon, [], {
@@ -238,6 +243,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #parentBeaconId: parentBeaconId,
               #title: title,
               #description: description,
+              #draft: draft,
               #context: context,
               #latitude: latitude,
               #longitude: longitude,
@@ -246,9 +252,9 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #tags: tags,
               #needs: needs,
               #primaryNeedSlug: primaryNeedSlug,
+              #hero: hero,
               #addressLabel: addressLabel,
               #isDiscoverable: isDiscoverable,
-              #draft: draft,
             }),
             returnValue: _i3.Future<_i2.BeaconEntity>.value(
               _FakeBeaconEntity_0(
@@ -258,6 +264,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
                   #parentBeaconId: parentBeaconId,
                   #title: title,
                   #description: description,
+                  #draft: draft,
                   #context: context,
                   #latitude: latitude,
                   #longitude: longitude,
@@ -266,9 +273,9 @@ class MockBeaconRepositoryPort extends _i1.Mock
                   #tags: tags,
                   #needs: needs,
                   #primaryNeedSlug: primaryNeedSlug,
+                  #hero: hero,
                   #addressLabel: addressLabel,
                   #isDiscoverable: isDiscoverable,
-                  #draft: draft,
                 }),
               ),
             ),
@@ -312,6 +319,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    _i9.BeaconHeroPatch? hero = const _i9.BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool? isDiscoverableProvided = false,
@@ -331,6 +339,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #latitude: latitude,
               #longitude: longitude,
               #primaryNeedSlug: primaryNeedSlug,
+              #hero: hero,
               #addressLabel: addressLabel,
               #isDiscoverable: isDiscoverable,
               #isDiscoverableProvided: isDiscoverableProvided,
@@ -352,6 +361,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
                   #latitude: latitude,
                   #longitude: longitude,
                   #primaryNeedSlug: primaryNeedSlug,
+                  #hero: hero,
                   #addressLabel: addressLabel,
                   #isDiscoverable: isDiscoverable,
                   #isDiscoverableProvided: isDiscoverableProvided,
@@ -376,6 +386,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    _i9.BeaconHeroPatch? hero = const _i9.BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool? isDiscoverableProvided = false,
@@ -395,6 +406,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #latitude: latitude,
               #longitude: longitude,
               #primaryNeedSlug: primaryNeedSlug,
+              #hero: hero,
               #addressLabel: addressLabel,
               #isDiscoverable: isDiscoverable,
               #isDiscoverableProvided: isDiscoverableProvided,
@@ -416,6 +428,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
                   #latitude: latitude,
                   #longitude: longitude,
                   #primaryNeedSlug: primaryNeedSlug,
+                  #hero: hero,
                   #addressLabel: addressLabel,
                   #isDiscoverable: isDiscoverable,
                   #isDiscoverableProvided: isDiscoverableProvided,
@@ -527,8 +540,8 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #fn: fn,
             }),
             returnValue:
-                _i12.ifNotNull(
-                  _i12.dummyValueOrNull<T>(
+                _i13.ifNotNull(
+                  _i13.dummyValueOrNull<T>(
                     this,
                     Invocation.method(#runInBeaconStateTransaction, [], {
                       #beaconId: beaconId,
@@ -561,7 +574,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
   @override
   _i3.Future<void> setForwardPolicy({
     required String? beaconId,
-    required _i11.BeaconForwardPolicyValue? policy,
+    required _i12.BeaconForwardPolicyValue? policy,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#setForwardPolicy, [], {
@@ -578,7 +591,8 @@ class MockBeaconRepositoryPort extends _i1.Mock
     required String? beaconId,
     required String? userId,
     required String? description,
-    required _i11.BeaconForwardPolicyValue? forwardPolicy,
+    required _i12.BeaconForwardPolicyValue? forwardPolicy,
+    _i9.BeaconHeroPatch? hero = const _i9.BeaconHeroPatch(),
     int? lifetimeHours,
   }) =>
       (super.noSuchMethod(
@@ -587,6 +601,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #userId: userId,
               #description: description,
               #forwardPolicy: forwardPolicy,
+              #hero: hero,
               #lifetimeHours: lifetimeHours,
             }),
             returnValue: _i3.Future<void>.value(),
@@ -722,7 +737,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
                           String? storagePath,
                         })
                       >[],
-                  body: _i12.dummyValue<String>(
+                  body: _i13.dummyValue<String>(
                     this,
                     Invocation.method(#postContent, [beaconId]),
                   ),
@@ -762,7 +777,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
               #upload: upload,
             }),
             returnValue: _i3.Future<String>.value(
-              _i12.dummyValue<String>(
+              _i13.dummyValue<String>(
                 this,
                 Invocation.method(#insertPostDraftAttachment, [], {
                   #beaconId: beaconId,
@@ -962,8 +977,8 @@ class MockBeaconRepositoryPort extends _i1.Mock
   @override
   _i3.Future<void> recordBeaconStatusTransition({
     required String? beaconId,
-    required _i10.BeaconStatus? fromStatus,
-    required _i10.BeaconStatus? toStatus,
+    required _i11.BeaconStatus? fromStatus,
+    required _i11.BeaconStatus? toStatus,
     required String? reason,
     required String? actorId,
   }) =>
@@ -1132,7 +1147,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
     required String? beaconId,
     required List<String>? imageIds,
     required String? coverImageId,
-    required _i9.BeaconCoverSource? coverSource,
+    required _i10.BeaconCoverSource? coverSource,
     String? coverThumbImageId,
   }) =>
       (super.noSuchMethod(
@@ -1151,7 +1166,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
   _i3.Future<void> setCover({
     required String? beaconId,
     required String? coverImageId,
-    required _i9.BeaconCoverSource? coverSource,
+    required _i10.BeaconCoverSource? coverSource,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#setCover, [], {
@@ -1201,7 +1216,7 @@ class MockBeaconRepositoryPort extends _i1.Mock
 /// A class which mocks [BeaconAccessGuard].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockBeaconAccessGuard extends _i1.Mock implements _i13.BeaconAccessGuard {
+class MockBeaconAccessGuard extends _i1.Mock implements _i14.BeaconAccessGuard {
   MockBeaconAccessGuard() {
     _i1.throwOnMissingStub(this);
   }

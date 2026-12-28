@@ -8961,6 +8961,26 @@
           "operation_id": {
             "type": "string"
           },
+          "hero_icon_id": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "sparkle",
+              "sun",
+              "heart",
+              "music"
+            ]
+          },
+          "hero_color_id": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "green",
+              "orange",
+              "purple",
+              "yellow"
+            ]
+          },
           "title": {
             "type": "string",
             "minLength": 3,
@@ -9175,6 +9195,28 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "hero_icon_id": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "sparkle",
+              "sun",
+              "heart",
+              "music",
+              "none"
+            ]
+          },
+          "hero_color_id": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "green",
+              "orange",
+              "purple",
+              "yellow",
+              "none"
+            ]
+          },
           "operation_id": {
             "type": "string"
           },
@@ -9296,7 +9338,9 @@
           "post_id",
           "authorId",
           "rootExcerpt",
-          "expiresAt"
+          "expiresAt",
+          "heroIconId",
+          "heroColorId"
         ]
       },
       "legacyCalls": [
@@ -10430,6 +10474,26 @@
           "operation_id": {
             "type": "string"
           },
+          "hero_icon_id": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "sparkle",
+              "sun",
+              "heart",
+              "music"
+            ]
+          },
+          "hero_color_id": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "green",
+              "orange",
+              "purple",
+              "yellow"
+            ]
+          },
           "title": {
             "type": "string",
             "minLength": 3,
@@ -10768,6 +10832,28 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "hero_icon_id": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "sparkle",
+              "sun",
+              "heart",
+              "music",
+              "none"
+            ]
+          },
+          "hero_color_id": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "green",
+              "orange",
+              "purple",
+              "yellow",
+              "none"
+            ]
+          },
           "operation_id": {
             "type": "string"
           },
@@ -10929,6 +11015,28 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "hero_icon_id": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "sparkle",
+              "sun",
+              "heart",
+              "music",
+              "none"
+            ]
+          },
+          "hero_color_id": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "green",
+              "orange",
+              "purple",
+              "yellow",
+              "none"
+            ]
+          },
           "operation_id": {
             "type": "string"
           },

@@ -5,6 +5,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
@@ -432,6 +433,8 @@ class PostCase {
     required String beaconId,
     required String body,
     required BeaconForwardPolicyValue forwardPolicy,
+    void Function(String? icon, String? color)? onHeroSaved,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     int? lifetimeHours,
   }) async {
     if (lifetimeHours != null &&
@@ -473,11 +476,16 @@ class PostCase {
           );
         }
         await _beaconRepository.updatePostDraft(
+          hero: hero,
           beaconId: beaconId,
           userId: authorId,
           description: text,
           forwardPolicy: forwardPolicy,
           lifetimeHours: lifetimeHours,
+        );
+        onHeroSaved?.call(
+          hero.icon == null ? current.heroIconId : hero.icon?.value,
+          hero.color == null ? current.heroColorId : hero.color?.value,
         );
       },
     );
