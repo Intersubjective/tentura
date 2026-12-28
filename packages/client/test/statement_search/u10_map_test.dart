@@ -1086,6 +1086,33 @@ void main() {
     );
 
     fieldTest(
+      'keeps the whole Field where it was when the search opens beside it and closes',
+      arrange: _arrangePages,
+      window: _wide,
+      (field) async {
+        await field.tester.tap(
+          find.byKey(TestIds.key(TestIds.constellationFitAll)),
+        );
+        await field.app.settle();
+        final camera = field.camera;
+        final arrangement = field.arrangement;
+
+        await field.search(_query);
+        expect(field.showsResults, isTrue);
+        field.expectCamera(camera);
+        expect(field.arrangement, arrangement);
+
+        await field.backToField();
+        field.expectCamera(camera);
+        expect(field.arrangement, arrangement);
+
+        // A real change of the window still fits the whole Field again.
+        await field.resize(const Size(700, 600));
+        expect(field.camera.zoom, lessThan(camera.zoom - 0.05));
+      },
+    );
+
+    fieldTest(
       'returns to the same results also while it is narrower than it was',
       arrange: _arrangePages,
       window: _wide,

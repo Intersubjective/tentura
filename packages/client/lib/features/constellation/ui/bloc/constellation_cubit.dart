@@ -1444,8 +1444,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   /// Keep the camera tied to the window, not to the temporary space left
-  /// above a keyboard or context sheet. The loading shell, by contrast, must
-  /// still fit the actual map before its first paint.
+  /// above a keyboard or context sheet, or beside search results. The loading
+  /// shell, by contrast, must still fit the actual map before its first paint.
   void prepareFieldMapLayout(
     Size viewport,
     EdgeInsets insets, {

@@ -63,6 +63,7 @@ import '../util/constellation_graph_scene.dart';
 import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
+import 'constellation_field_search_layout.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_link_notices.dart';
 import 'constellation_field_topo_backdrop.dart';
@@ -2073,7 +2074,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                                   overlayVisible:
                                                       panelVisible ||
                                                       view.viewInsets.bottom >
-                                                          0,
+                                                          0 ||
+                                                      // The results beside the
+                                                      // map take space only for
+                                                      // the time of the search.
+                                                      (cubit
+                                                              .fieldSearch
+                                                              .isOpen &&
+                                                          ConstellationFieldSearchLayout.isWideOf(
+                                                            context,
+                                                          )),
                                                   windowWidth:
                                                       MediaQuery.sizeOf(
                                                         context,
