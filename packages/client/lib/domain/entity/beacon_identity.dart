@@ -1,8 +1,8 @@
-import 'package:tentura/domain/capability/capability_tag.dart';
-
+import 'beacon.dart';
 import 'image_entity.dart';
 
-/// Resolved visual identity of a request: exactly one of photo, symbol, neutral.
+/// Resolved visual identity of a request: a photo, or else the neutral tile
+/// carrying the author's cover choice.
 sealed class BeaconIdentity {
   const BeaconIdentity();
 }
@@ -21,27 +21,19 @@ final class BeaconIdentityPhoto extends BeaconIdentity {
   int get hashCode => image.hashCode;
 }
 
-final class BeaconIdentitySymbol extends BeaconIdentity {
-  const BeaconIdentitySymbol(this.tag);
+final class BeaconIdentityNeutral extends BeaconIdentity {
+  const BeaconIdentityNeutral({this.icon, this.color});
 
-  final CapabilityTag tag;
+  final CoverIcon? icon;
+  final CoverColor? color;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BeaconIdentitySymbol && tag == other.tag;
+      other is BeaconIdentityNeutral &&
+          icon == other.icon &&
+          color == other.color;
 
   @override
-  int get hashCode => tag.hashCode;
-}
-
-final class BeaconIdentityNeutral extends BeaconIdentity {
-  const BeaconIdentityNeutral();
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is BeaconIdentityNeutral;
-
-  @override
-  int get hashCode => (BeaconIdentityNeutral).hashCode;
+  int get hashCode => Object.hash(icon, color);
 }

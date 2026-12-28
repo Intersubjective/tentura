@@ -22,6 +22,8 @@ query BeaconChildren(
       coverSource
       coverImageId
       coverThumbImageId
+      heroIconId
+      heroColorId
       primaryNeedSlug
       needs
       admittedHelperCount

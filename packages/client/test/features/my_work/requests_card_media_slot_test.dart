@@ -1,7 +1,7 @@
 // Requests list cards share one compact leading media slot (a design-system
 // token, 56 px) holding a cropped photo or a centred 44 px glyph, 12 px before
 // the text. Every text row (eyebrow, title, preview, people) starts at the
-// same x, so photo, category and fallback cards line up when they sit next to
+// same x, so photo, chosen-icon and fallback cards line up when they sit next to
 // each other, and rows below the overflow menu use the full card width.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -53,7 +53,7 @@ const _longTitle =
     'Teen garden food drive fundraiser needs ladders, gloves, wheelbarrows '
     'and a van on Saturday morning near the old market hall';
 
-enum _Media { photo, category, fallback }
+enum _Media { photo, chosen, fallback }
 
 class _Spec {
   const _Spec(
@@ -82,14 +82,14 @@ class _Spec {
 const _specs = [
   _Spec('Bphoto000001', 'Photo with people', _Media.photo, people: true),
   _Spec('Bphoto000002', 'Photo alone', _Media.photo),
-  _Spec('Bcateg000001', 'Category with people', _Media.category, people: true),
-  _Spec('Bcateg000002', 'Category alone', _Media.category),
+  _Spec('Bcateg000001', 'Chosen with people', _Media.chosen, people: true),
+  _Spec('Bcateg000002', 'Chosen alone', _Media.chosen),
   _Spec('Bfallb000001', 'Fallback with people', _Media.fallback, people: true),
   _Spec('Bfallb000002', 'Fallback alone', _Media.fallback),
   _Spec(
     'Bhelpo000001',
-    'Category from Alice',
-    _Media.category,
+    'Chosen from Alice',
+    _Media.chosen,
     author: _alice,
     kind: MyWorkCardKind.helpOfferedActive,
   ),
@@ -123,7 +123,7 @@ MyWorkCardViewModel _vm(_Spec spec) {
   final now = DateTime.now();
   final helping = spec.kind == MyWorkCardKind.helpOfferedActive;
   final photo = spec.media == _Media.photo;
-  final category = spec.media == _Media.category;
+  final chosen = spec.media == _Media.chosen;
   return MyWorkCardViewModel(
     beaconId: spec.id,
     kind: spec.kind,
@@ -144,8 +144,9 @@ MyWorkCardViewModel _vm(_Spec spec) {
       status: spec.finished ? BeaconStatus.closed : BeaconStatus.open,
       coverSource: photo ? BeaconCoverSource.photo : BeaconCoverSource.symbol,
       coverImageId: photo ? requestCoverId : null,
-      primaryNeedSlug: category ? _need : null,
-      needs: category ? {_need} : {},
+      heroIcon: chosen ? CoverIcon.heart : null,
+      primaryNeedSlug: chosen ? _need : null,
+      needs: chosen ? {_need} : {},
       admittedHelperUsers: spec.people ? const [_helper] : const [],
       admittedHelperCount: spec.people ? 1 : 0,
     ),
@@ -219,11 +220,11 @@ double _contentStart(BuildContext context) =>
 double _contentEnd(WidgetTester tester, Finder card) =>
     tester.getRect(card).right - tester.element(card).tt.cardPadding.right;
 
-/// Leading media of [card]: the photo, the category glyph or the neutral glyph.
+/// Leading media of [card]: the photo, or the placeholder glyph.
 Rect _media(WidgetTester tester, Finder card, _Media media) {
   final finder = switch (media) {
     _Media.photo => _in(card, find.byType(TenturaPhoto)),
-    _Media.category => _in(card, find.byType(TenturaCapabilityGlyph)),
+    _Media.chosen ||
     _Media.fallback => _in(card, find.byType(BeaconIdentityNeutralGlyph)),
   };
   expect(finder, findsOneWidget, reason: '$media media in $card');
@@ -263,7 +264,7 @@ void _expectSlot(WidgetTester tester, Finder card, _Media media) {
         _in(card, find.byType(TenturaPhoto)),
       );
       expect(photo.fit, BoxFit.cover, reason: 'cropped, never letterboxed');
-    case _Media.category:
+    case _Media.chosen:
     case _Media.fallback:
       expect(
         rect.size,
@@ -414,8 +415,9 @@ BeaconRequestPreviewData _data(_Media media, {String title = _longTitle}) =>
           ? BeaconCoverSource.photo
           : BeaconCoverSource.symbol,
       coverImageId: media == _Media.photo ? requestCoverId : null,
-      primaryNeedSlug: media == _Media.category ? _need : null,
-      needs: media == _Media.category ? const {_need} : const {},
+      heroIcon: media == _Media.chosen ? CoverIcon.heart : null,
+      primaryNeedSlug: media == _Media.chosen ? _need : null,
+      needs: media == _Media.chosen ? const {_need} : const {},
     );
 
 void main() {
@@ -431,7 +433,7 @@ void main() {
       Size(1440, 3000),
     ]) {
       testWidgets(
-        'adjacent photo, category and fallback cards line up at '
+        'adjacent photo, chosen-icon and fallback cards line up at '
         '${size.width.toInt()} px wide',
         (tester) async {
           await _mount(tester, _specs, size: size);
@@ -627,7 +629,7 @@ void main() {
   // shows a menu-less card; the same Requests header is rendered here in real
   // card shells, side by side, with and without a menu.
   group('adjacent Requests cards with and without a menu', () {
-    testWidgets('photo, category and fallback cards share one text edge and '
+    testWidgets('photo, chosen-icon and fallback cards share one text edge and '
         'only a card with a menu gives up width for it', (tester) async {
       // Phone width (375), tall enough to lay out all six cards.
       tester.view

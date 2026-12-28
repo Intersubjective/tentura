@@ -164,7 +164,7 @@ void requestOverviewOrderScrollScenario() {
       },
     );
     testWidgets(
-      'deadline, place, capability tags and the tappable author stay reachable in Overview',
+      'deadline, place and the tappable author stay reachable in Overview',
       (tester) async {
         await _phoneViewport(tester);
         final base = overviewHelperState(photos: 2);
@@ -202,9 +202,9 @@ void requestOverviewOrderScrollScenario() {
         expect(inOverviewBody(find.text(_address)), findsOneWidget);
         expect(
           inOverviewBody(find.byType(CapabilityRequirementTags)),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(inOverviewBody(find.text('Money')), findsOneWidget);
+        expect(inOverviewBody(find.text('Money')), findsNothing);
 
         // A helper sees whose Request this is, and the author opens the
         // author's profile.

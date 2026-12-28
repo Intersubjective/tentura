@@ -6,7 +6,6 @@ import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 
 import 'beacon_identity.dart';
 import 'beacon_kind.dart';
@@ -224,7 +223,7 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
   ImageEntity? get coverThumbImage => coverThumb;
 
   /// The only identity decision point. [allowPhoto] is false for image-error
-  /// fallbacks so a broken photo degrades to symbol or neutral.
+  /// fallbacks so a broken photo degrades to the neutral tile.
   BeaconIdentity resolveIdentity({required bool allowPhoto}) {
     if (!canReadContent) return const BeaconIdentityNeutral();
 
@@ -235,12 +234,7 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
       if (selected != null) return BeaconIdentityPhoto(selected);
     }
 
-    final slug = primaryNeedSlug;
-    if (slug != null && needs.contains(slug)) {
-      final tag = CapabilityTag.fromSlug(slug);
-      if (tag != null) return BeaconIdentitySymbol(tag);
-    }
-    return const BeaconIdentityNeutral();
+    return BeaconIdentityNeutral(icon: heroIcon, color: heroColor);
   }
 
   BeaconIdentity get identity => resolveIdentity(allowPhoto: true);

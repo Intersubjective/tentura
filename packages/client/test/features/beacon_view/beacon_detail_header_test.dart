@@ -103,6 +103,79 @@ void main() {
     }
   }
 
+  for (final size in [kBeaconViewHarnessCompact, const Size(1440, 900)]) {
+    testWidgets(
+      'Old categories add no tags or line to the header at ${size.width.toInt()}px',
+      (tester) async {
+        final author = beaconViewHarnessAuthorState();
+        final plain = author.copyWith(
+          beacon: author.beacon.copyWith(title: _title, needs: const {}),
+        );
+        final harness = await pumpBeaconViewHarness(
+          tester,
+          size: size,
+          beaconState: plain,
+          threadsState: beaconViewHarnessThreadsState(),
+        );
+        final height = tester.getSize(requestDetailHeader).height;
+
+        harnessSetBeaconViewState(
+          harness.beaconViewCubit,
+          plain.copyWith(
+            beacon: plain.beacon.copyWith(
+              needs: const {'software', 'transport'},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          inside(requestDetailHeader, find.byType(CapabilityRequirementTags)),
+          findsNothing,
+        );
+        expect(tester.getSize(requestDetailHeader).height, height);
+        expect(
+          inside(requestDetailHeader, find.text(_title)),
+          findsOneWidget,
+        );
+        expect(requestStatusPill, findsOneWidget);
+
+        harnessSetBeaconViewState(
+          harness.beaconViewCubit,
+          plain.copyWith(
+            beacon: plain.beacon.copyWith(
+              needs: const {'software', 'transport'},
+              endAt: DateTime.utc(2027, 5, 6, 21),
+              deadlineDate: DateTime.utc(2027, 5, 6),
+              coordinates: const Coordinates(lat: 51.5, long: -0.1),
+              addressLabel: _address,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          inside(
+            requestDetailHeader,
+            find.textContaining('May 6', findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        final place = inside(requestDetailHeader, find.text(_address));
+        expect(place, findsOneWidget);
+        expect(
+          find
+              .ancestor(of: place, matching: find.byType(InkWell))
+              .hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          inside(requestDetailHeader, find.byType(CapabilityRequirementTags)),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'Overview displays only supplied metadata, then a 16:9 photo strip',
     (tester) async {
@@ -137,11 +210,12 @@ void main() {
         requestDetailHeader,
         find.byType(CapabilityRequirementTags),
       );
+      expect(tags, findsNothing);
       final deadline = inside(
         requestDetailHeader,
         find.textContaining('May 6', findRichText: true),
       );
-      final capability = inside(tags, find.text('Money'));
+      expect(inside(requestDetailHeader, find.text('Money')), findsNothing);
       final gallery = overviewGallery;
       expect(
         inside(requestDetailHeader, find.byType(BeaconImageGallery)),
@@ -165,8 +239,6 @@ void main() {
         deadline,
         place,
         address,
-        tags,
-        capability,
       ]) {
         expect(metadata, findsOneWidget);
         expect(
@@ -187,7 +259,6 @@ void main() {
       expect(find.text(_address, findRichText: true), findsNothing);
       expect(place, findsNothing);
       expect(date, findsOneWidget);
-      expect(tags, findsOneWidget);
       expect(collage, findsOneWidget);
 
       harnessSetBeaconViewState(harness.beaconViewCubit, author);
@@ -201,7 +272,6 @@ void main() {
         deadline,
         place,
         address,
-        tags,
         gallery,
         inside(requestDetailHeader, find.byType(TenturaPhotoCollage)),
       ]) {

@@ -138,7 +138,11 @@ void main() {
       'a Request with only $name has no Details entry for viewers or authors',
       (tester) async {
         expect(request.description, isEmpty);
-        expect(beaconViewHasDetailsContent(request), isTrue);
+        // Old requirement slugs alone are no longer Details content.
+        expect(
+          beaconViewHasDetailsContent(request),
+          name != 'capability tags',
+        );
         final label = find.text(
           lookupL10n(const Locale('en')).beaconDetailsSection,
         );

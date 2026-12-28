@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_trailing_meta_layout.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/widget/beacon_image.dart';
 import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura/ui/widget/tentura_selection_area.dart';
 
-/// Beacon definition content for the HUD fold (needs, media, description).
+/// Beacon definition content for the HUD fold (media, description).
 class BeaconDefinitionBody extends StatelessWidget {
   const BeaconDefinitionBody({
     required this.beacon,
@@ -23,26 +22,13 @@ class BeaconDefinitionBody extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
     final textStyle = TenturaText.hudBodySmall(scheme.onSurface);
-    final mutedHudStyle = TenturaText.hudBodySmall(tt.textMuted);
-    final requirementTags = resolveCapabilityRequirementTags(beacon.needs);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (requirementTags.isNotEmpty) ...[
-          CapabilityRequirementTags(
-            tags: requirementTags,
-            showHeading: false,
-            labelStyle: mutedHudStyle,
-          ),
-        ],
-        if (beacon.hasPicture) ...[
-          if (requirementTags.isNotEmpty) SizedBox(height: tt.rowGap),
-          BeaconDefinitionMediaBand(beacon: beacon),
-        ],
+        if (beacon.hasPicture) BeaconDefinitionMediaBand(beacon: beacon),
         if (beacon.description.trim().isNotEmpty) ...[
-          if (requirementTags.isNotEmpty || beacon.hasPicture)
-            SizedBox(height: tt.rowGap),
+          if (beacon.hasPicture) SizedBox(height: tt.rowGap),
           TenturaSelectionArea(
             child: Text.rich(
               buildRoomMessageAnnotatedBodySpan(

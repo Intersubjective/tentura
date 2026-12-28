@@ -11,7 +11,6 @@ import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
-import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 /// Profile-beacon list tile — uses [Beacon] directly (no synthetic [InboxItem]).
@@ -99,10 +98,6 @@ class BeaconTile extends StatelessWidget {
                 ),
               ),
             ),
-          if (beacon.needs.isNotEmpty) ...[
-            SizedBox(height: tt.rowGap),
-            BeaconRequirementsBar(needs: beacon.needs),
-          ],
         ],
       ),
     );

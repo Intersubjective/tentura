@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
@@ -57,6 +58,8 @@ Future<Finder> _mountActiveRequest(
   String title = 'Need a ladder',
   String? coverImageId,
   String? category,
+  CoverIcon? heroIcon,
+  CoverColor? heroColor,
   Size size = requestsPhone,
 }) async {
   final loaded = loadedRequests(inProgress: 1);
@@ -71,6 +74,8 @@ Future<Finder> _mountActiveRequest(
             coverImageId: coverImageId,
             primaryNeedSlug: category,
             needs: {?category},
+            heroIcon: heroIcon,
+            heroColor: heroColor,
           ),
         ),
       ],
@@ -120,6 +125,36 @@ void _expectEyebrow(WidgetTester tester, String label) {
 }
 
 void main() {
+  testWidgets('a compact card draws the chosen icon, not an old category', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        Builder(
+          builder: (context) => BeaconRequestPreviewIdentity(
+            data: BeaconRequestPreviewData.fromBeacon(
+              L10n.of(context)!,
+              Beacon.empty.copyWith(
+                id: 'ladder',
+                title: 'Need a ladder',
+                needs: const {'transport'},
+                primaryNeedSlug: 'transport',
+                heroIcon: CoverIcon.heart,
+                heroColor: CoverColor.green,
+              ),
+              now: DateTime.utc(2026, 6, 30),
+            ),
+            currentUserId: 'viewer',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.byIcon(Icons.directions_car_rounded), findsNothing);
+    expect(find.byIcon(Icons.campaign_outlined), findsNothing);
+  });
+
   group('Requests preview and logistics', () {
     setUpRequestsTitleTests();
     testWidgets('status becomes a sentence-case eyebrow above the title', (
@@ -214,7 +249,7 @@ void main() {
     });
 
     testWidgets(
-      'a recognized category without a photo uses the scalloped tile',
+      'an old category without a photo or choice yields one neutral tile',
       (
         tester,
       ) async {
@@ -224,47 +259,38 @@ void main() {
         );
         final glyph = descendantOf(
           identity,
-          find.byType(TenturaCapabilityGlyph),
+          find.byType(BeaconIdentityNeutralGlyph),
         );
         expect(glyph, findsOneWidget);
-        expect(descendantOf(identity, find.byType(TenturaPhoto)), findsNothing);
         expect(
           tester.getSize(glyph),
           Size.square(tester.element(glyph).tt.categoryTileSize),
         );
+        expect(descendantOf(identity, find.byType(TenturaPhoto)), findsNothing);
         expect(
-          find.descendant(
-            of: glyph,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is DecoratedBox &&
-                  widget.decoration is ShapeDecoration &&
-                  (widget.decoration as ShapeDecoration).shape ==
-                      TenturaRadii.categoryTile,
-            ),
-          ),
-          findsOneWidget,
+          descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
+          findsNothing,
         );
       },
     );
 
-    testWidgets('no usable cover or known category yields one neutral tile', (
+    testWidgets('a chosen icon without a photo replaces the neutral tile', (
       tester,
     ) async {
       final identity = await _mountActiveRequest(
         tester,
-        category: 'unrecognized_category',
+        category: 'physical_help',
+        heroIcon: CoverIcon.heart,
+        heroColor: CoverColor.green,
       );
-      final glyph = descendantOf(
-        identity,
-        find.byType(BeaconIdentityNeutralGlyph),
-      );
-      expect(glyph, findsOneWidget);
       expect(
-        tester.getSize(glyph),
-        Size.square(tester.element(glyph).tt.categoryTileSize),
+        descendantOf(identity, find.byIcon(Icons.favorite)),
+        findsOneWidget,
       );
-      expect(descendantOf(identity, find.byType(TenturaPhoto)), findsNothing);
+      expect(
+        descendantOf(identity, find.byIcon(Icons.campaign_outlined)),
+        findsNothing,
+      );
       expect(
         descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
         findsNothing,

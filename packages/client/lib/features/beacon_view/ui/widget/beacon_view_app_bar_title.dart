@@ -4,7 +4,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/util/beacon_location_actions.dart';
@@ -71,7 +70,6 @@ class BeaconDetailHeader extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final metaStyle = TenturaText.bodySmall(tt.textMuted);
-    final tags = resolveCapabilityRequirementTags(beacon.needs);
     final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
     final title = beacon.title.isEmpty ? l10n.beaconViewTitle : beacon.title;
     final closedAt = beacon.status == BeaconStatus.closed
@@ -117,8 +115,7 @@ class BeaconDetailHeader extends StatelessWidget {
           status,
         if (trailing != null || status.children.isNotEmpty)
           SizedBox(height: tt.tightGap),
-        // The title starts on the page edge; its symbol is the first capability
-        // tag below and its photo is in the gallery.
+        // The title starts on the page edge; its photo is in the gallery.
         _RequestTitleButton(
           onTap: onTitleTap,
           child: Semantics(
@@ -160,7 +157,7 @@ class BeaconDetailHeader extends StatelessWidget {
               ),
             ),
           ),
-        if (beacon.hasScheduleDates || hasPlace || tags.isNotEmpty) ...[
+        if (beacon.hasScheduleDates || hasPlace) ...[
           SizedBox(height: tt.tightGap),
           Wrap(
             spacing: TenturaSpacing.metaItemGap,
@@ -194,12 +191,6 @@ class BeaconDetailHeader extends StatelessWidget {
                       style: metaStyle,
                     ),
                   ),
-                ),
-              if (tags.isNotEmpty)
-                CapabilityRequirementTags(
-                  tags: tags,
-                  showHeading: false,
-                  labelStyle: metaStyle,
                 ),
             ],
           ),

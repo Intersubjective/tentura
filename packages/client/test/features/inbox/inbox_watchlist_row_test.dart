@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
@@ -277,6 +278,90 @@ void main() {
       ),
     );
     expect(find.text('Only I can see this note'), findsOneWidget);
+  });
+
+  group('old categories on a watched Request', () {
+    final words = RegExp('software|transport', caseSensitive: false);
+
+    InboxItem watched({Set<String> needs = const {}, String description = ''}) {
+      final beacon = Beacon(
+        id: 'watched-categories',
+        title: 'Borrow a ladder',
+        description: description,
+        needs: needs,
+        author: const Profile(id: 'author', displayName: 'Alex River'),
+        createdAt: at,
+        updatedAt: at,
+      );
+      return InboxItem(
+        beaconId: beacon.id,
+        latestForwardAt: at,
+        status: InboxItemStatus.watching,
+        beacon: beacon,
+      );
+    }
+
+    void expectNoCategory() {
+      expect(find.textContaining(words, findRichText: true), findsNothing);
+      expect(find.byIcon(CapabilityTag.software.icon), findsNothing);
+      expect(find.byIcon(CapabilityTag.transport.icon), findsNothing);
+    }
+
+    testWidgets('leave no strip and no gap on the row', (tester) async {
+      const size = Size(375, 667);
+      await _pumpRow(tester, item: watched(), logicalSize: size);
+      final plain = tester.getSize(find.byType(InboxWatchlistRow));
+
+      await _pumpRow(
+        tester,
+        item: watched(needs: const {'software', 'transport'}),
+        logicalSize: size,
+      );
+      expectNoCategory();
+      expect(tester.getSize(find.byType(InboxWatchlistRow)), plain);
+    });
+
+    testWidgets('alone do not offer Details', (tester) async {
+      await _pumpRow(
+        tester,
+        item: watched(needs: const {'software'}),
+        logicalSize: logicalSize,
+      );
+      expect(find.byKey(TestIds.key(TestIds.beaconDetailsOpen)), findsNothing);
+    });
+
+    testWidgets('are left out of Details, above the description too', (
+      tester,
+    ) async {
+      const description = 'Bring a folding ladder to the north entrance.';
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(375, 667);
+      addTearDown(tester.view.reset);
+
+      Future<double> openAndMeasure(Set<String> needs) async {
+        await _pumpRow(
+          tester,
+          item: watched(needs: needs, description: description),
+          logicalSize: const Size(375, 667),
+        );
+        await tester.tap(
+          find.byKey(TestIds.key(TestIds.beaconDetailsOpen)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(description, findRichText: true), findsOneWidget);
+        expectNoCategory();
+        final gap =
+            tester.getTopLeft(find.text(description, findRichText: true)).dy -
+            tester.getBottomLeft(find.byType(TenturaSheetHeader)).dy;
+        await tester.tap(find.byType(TenturaDismissButton));
+        await tester.pumpAndSettle();
+        return gap;
+      }
+
+      final plain = await openAndMeasure(const {});
+      expect(await openAndMeasure(const {'software'}), plain);
+    });
   });
 
   testWidgets('empty details content omits Details row', (tester) async {

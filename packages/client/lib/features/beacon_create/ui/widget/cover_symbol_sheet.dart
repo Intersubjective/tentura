@@ -10,14 +10,6 @@ import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import '../bloc/beacon_create_cubit.dart';
 
 extension on CoverIcon {
-  IconData get glyph => switch (this) {
-    CoverIcon.gear => Icons.settings,
-    CoverIcon.sparkle => Icons.auto_awesome,
-    CoverIcon.sun => Icons.wb_sunny,
-    CoverIcon.heart => Icons.favorite,
-    CoverIcon.music => Icons.music_note,
-  };
-
   String label(L10n l) => switch (this) {
     CoverIcon.gear => l.beaconCoverGear,
     CoverIcon.sparkle => l.beaconCoverSparkle,
@@ -28,15 +20,6 @@ extension on CoverIcon {
 }
 
 extension on CoverColor {
-  TenturaTagSwatch swatch(BuildContext context) =>
-      context.tagColors.swatchFor(switch (this) {
-        CoverColor.blue => 5,
-        CoverColor.green => 3,
-        CoverColor.orange => 1,
-        CoverColor.purple => 6,
-        CoverColor.yellow => 2,
-      });
-
   String label(L10n l) => switch (this) {
     CoverColor.blue => l.beaconCoverBlue,
     CoverColor.green => l.beaconCoverGreen,
@@ -64,24 +47,12 @@ ImageProvider<Object>? postPhoto(BeaconCreateState state) {
   return null;
 }
 
-Widget coverPreview(BuildContext context, BeaconCreateState state) {
-  final swatch = state.heroColor?.swatch(context);
-  final scheme = Theme.of(context).colorScheme;
-  return BeaconIdentityTile(
-    key: const Key('BeaconCover.Preview'),
-    beacon: state.coverPreview,
-    attachment: postPhoto(state),
-    placeholder: ColoredBox(
-      color: swatch?.container ?? scheme.surfaceContainerHighest,
-      child: Center(
-        child: Icon(
-          state.heroIcon?.glyph ?? Icons.campaign_outlined,
-          color: swatch?.onContainer ?? scheme.onSurfaceVariant,
-        ),
-      ),
-    ),
-  );
-}
+Widget coverPreview(BuildContext context, BeaconCreateState state) =>
+    BeaconIdentityTile(
+      key: const Key('BeaconCover.Preview'),
+      beacon: state.coverPreview,
+      attachment: postPhoto(state),
+    );
 
 /// Picks the fallback shown when the editor has no usable cover photo.
 class CoverSymbolSheet extends StatelessWidget {

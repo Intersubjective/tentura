@@ -121,6 +121,8 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     coverSource: BeaconCoverSource.fromWireOrPhoto(row.coverSource),
     coverImageId: row.coverImageId,
     coverThumbImageId: row.coverThumbImageId,
+    heroIconId: row.heroIconId,
+    heroColorId: row.heroColorId,
     primaryNeedSlug: row.primaryNeedSlug,
     needs: {
       if (row.needs.isNotEmpty) ...row.needs.split(','),
@@ -171,6 +173,8 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     coverSource: BeaconCoverSource.fromWireOrPhoto(row.coverSource),
     coverImageId: row.coverImageId,
     coverThumbImageId: row.coverThumbImageId,
+    heroIconId: row.heroIconId,
+    heroColorId: row.heroColorId,
     primaryNeedSlug: row.primaryNeedSlug,
     needs: {
       if (row.needs.isNotEmpty) ...row.needs.split(','),

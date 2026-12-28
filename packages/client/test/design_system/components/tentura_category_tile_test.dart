@@ -20,11 +20,9 @@ const _authorId = 'Uviewer000001';
 const _transportIcon = Icons.directions_car_rounded;
 
 void main() {
-  group('Request category tiles', () {
+  group('Request placeholder tiles', () {
     for (final (mode, theme) in surfaceThemes) {
-      testWidgets('$mode category symbol has a 44 px non-rectangular surface', (
-        tester,
-      ) async {
+      testWidgets('$mode old category draws the neutral tile', (tester) async {
         final request = await _loadRequest(tester, BeaconStatus.open);
         await pumpSurfaceWidget(
           tester,
@@ -32,90 +30,77 @@ void main() {
           BeaconIdentityTile(beacon: request),
         );
 
-        final (surface, _, shape) = _categorySurface(tester);
-        final size = tester.getSize(surface);
-        final outline = shape?.getOuterPath(Offset.zero & size);
+        expect(find.byIcon(_transportIcon), findsNothing);
         expect(
+          _tileColors(tester, Icons.campaign_outlined),
           (
-            size: size,
-            centerInside: outline?.contains(size.center(Offset.zero)),
-            cornerInside: outline?.contains(const Offset(1, 1)),
-          ),
-          (
-            size: const Size.square(44),
-            centerInside: true,
-            cornerInside: false,
+            fill: theme.colorScheme.surfaceContainerHighest,
+            icon: theme.colorScheme.onSurfaceVariant,
           ),
         );
-        expect(shape, isNot(isA<RoundedRectangleBorder>()));
       });
 
-      testWidgets(
-        '$mode finished Requests use the finished tile fill and icon colors',
-        (tester) async {
-          final open = await _loadRequest(tester, BeaconStatus.open);
-          final closed = await _loadRequest(tester, BeaconStatus.closed);
-          final tokens = theme.extension<TenturaTokens>()!;
+      for (final (name, heroIconId, glyph) in [
+        ('neutral', null, Icons.campaign_outlined),
+        ('chosen', 'heart', Icons.favorite),
+      ]) {
+        testWidgets(
+          '$mode finished Requests use the finished tile fill and icon colors '
+          'on the $name icon',
+          (tester) async {
+            final open = await _loadRequest(
+              tester,
+              BeaconStatus.open,
+              heroIconId: heroIconId,
+            );
+            final closed = await _loadRequest(
+              tester,
+              BeaconStatus.closed,
+              heroIconId: heroIconId,
+            );
+            final tokens = theme.extension<TenturaTokens>()!;
 
-          await pumpSurfaceWidget(
-            tester,
-            theme,
-            BeaconIdentityTile(beacon: closed),
-          );
-          final (_, finishedFill, _) = _categorySurface(tester);
-          final glyph = find.byIcon(_transportIcon);
-          final icon = tester.widget<Icon>(glyph);
-          final foreground =
-              icon.color ?? IconTheme.of(tester.element(glyph)).color;
+            await pumpSurfaceWidget(
+              tester,
+              theme,
+              BeaconIdentityTile(beacon: closed),
+            );
+            final finished = _tileColors(tester, glyph);
 
-          await pumpSurfaceWidget(
-            tester,
-            theme,
-            BeaconIdentityTile(beacon: open),
-          );
-          final (_, openFill, _) = _categorySurface(tester);
-          expect(openFill, isNot(tokens.finishedTile));
-          expect(
-            (fill: finishedFill, icon: foreground),
-            (fill: tokens.finishedTile, icon: tokens.onFinishedTile),
-          );
-        },
-      );
+            await pumpSurfaceWidget(
+              tester,
+              theme,
+              BeaconIdentityTile(beacon: open),
+            );
+            expect(
+              _tileColors(tester, glyph).fill,
+              isNot(tokens.finishedTile),
+            );
+            expect(
+              finished,
+              (fill: tokens.finishedTile, icon: tokens.onFinishedTile),
+            );
+          },
+        );
+      }
     }
   });
 }
 
-(Finder, Color, ShapeBorder?) _categorySurface(WidgetTester tester) {
-  final icon = find.byIcon(_transportIcon);
+({Color fill, Color? icon}) _tileColors(WidgetTester tester, IconData glyph) {
+  final icon = find.byIcon(glyph);
   expect(icon, findsOneWidget);
-  // Follow the icon to its painted background inside the identity tile.
-  // The decoration may be supplied by a Material or a DecoratedBox.
-  for (final element
-      in find
-          .ancestor(
-            of: icon,
-            matching: find.descendant(
-              of: find.byType(BeaconIdentityTile),
-              matching: find.byWidgetPredicate(
-                (widget) => widget is DecoratedBox || widget is Material,
-              ),
-            ),
-          )
-          .evaluate()) {
-    final (fill, shape) = switch (element.widget) {
-      DecoratedBox(decoration: ShapeDecoration(:final color, :final shape)) => (
-        color,
-        shape,
-      ),
-      DecoratedBox(decoration: BoxDecoration(:final color)) => (color, null),
-      Material(:final color, :final shape) => (color, shape),
-      _ => (null, null),
-    };
-    if (fill != null && fill.a > 0) {
-      return (find.byWidget(element.widget), fill, shape);
-    }
-  }
-  fail('The category icon must have a painted tile background');
+  final background = find.ancestor(
+    of: icon,
+    matching: find.descendant(
+      of: find.byType(BeaconIdentityTile),
+      matching: find.byType(ColoredBox),
+    ),
+  );
+  return (
+    fill: tester.widget<ColoredBox>(background.first).color,
+    icon: tester.widget<Icon>(icon).color,
+  );
 }
 
 class _CurrentAccount extends Fake implements AuthLocalRepositoryPort {
@@ -123,7 +108,11 @@ class _CurrentAccount extends Fake implements AuthLocalRepositoryPort {
   Future<String> getCurrentAccountId() async => _authorId;
 }
 
-Future<Beacon> _loadRequest(WidgetTester tester, BeaconStatus status) async {
+Future<Beacon> _loadRequest(
+  WidgetTester tester,
+  BeaconStatus status, {
+  String? heroIconId,
+}) async {
   final result = await tester.runAsync(() async {
     final sent = <WireSent>[];
     late Beacon request;
@@ -131,7 +120,9 @@ Future<Beacon> _loadRequest(WidgetTester tester, BeaconStatus status) async {
       {
         'BeaconsFetchByUserId': {
           '__typename': 'query_root',
-          'beacon': [_wireRequest(status)],
+          'beacon': [
+            {..._wireRequest(status), 'hero_icon_id': heroIconId},
+          ],
         },
       },
       sent,
