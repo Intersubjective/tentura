@@ -334,8 +334,9 @@ final class AttentionCase implements AttentionReconcilePort {
     final AttentionSurfaceSummary summary;
     final List<AttentionFeed> feeds;
     try {
-      summary = await summaryFuture;
-      feeds = await Future.wait(pageFutures);
+      // Awaited together: an account switch fails every read at once, and a
+      // page read left behind by the summary's error would go unhandled.
+      (summary, feeds) = await (summaryFuture, Future.wait(pageFutures)).wait;
     } catch (error, stackTrace) {
       _logger.warning(
         'Attention surface move refresh failed',
