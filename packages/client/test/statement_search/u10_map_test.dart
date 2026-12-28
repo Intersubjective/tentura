@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -758,6 +759,36 @@ void main() {
           'B-0',
         ]);
         expect(onScreen, isNot(contains(_marias)));
+      },
+    );
+
+    fieldTest(
+      'asks again when a published statement was withdrawn, and drops its row',
+      arrange: _arrangePages,
+      window: smallPhone,
+      (field) async {
+        await field.search(_query);
+        final asked = field.server.callsWith(_query).length;
+        field.server.answer(
+          _query,
+          () => searchAnswer(
+            people: [searchPerson(_boris, reason: 'direct')],
+          ),
+        );
+        field.app.realtime.emitChange(
+          RealtimeEntityChange(
+            kind: RealtimeEntityKind.profile,
+            aggregateId: _boris.id,
+            operation: RealtimeOperation.update,
+            source: RealtimeChangeSource.serverInvalidation,
+          ),
+        );
+        await field.app.until(
+          'the same query is asked again',
+          () => field.server.callsWith(_query).length > asked,
+        );
+        await field.app.settle();
+        expect(await _allRows(field), ['People', _boris.id]);
       },
     );
   });

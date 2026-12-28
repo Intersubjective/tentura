@@ -328,7 +328,13 @@ Future<void> goToDeepLink(WidgetTester tester, String path) async {
   // after browser history.back().
   final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name);
   if (tabs == null) {
-    unawaited(router.replaceAll([browseStack.home, browseStack.detail]));
+    unawaited(
+      router.replaceAll([
+        browseStack.home,
+        browseStack.detail,
+        ?browseStack.dialog,
+      ]),
+    );
   } else {
     final query = transformed.queryParameters.isEmpty
         ? ''

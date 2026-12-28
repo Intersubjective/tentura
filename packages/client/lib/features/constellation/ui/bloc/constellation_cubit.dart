@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:get_it/get_it.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_window_class.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -6211,10 +6212,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   /// Fires when results found earlier may show what this account can no longer
-  /// see: the Field was read again, or a relationship on it changed.
+  /// see: the Field was read again, a relationship on it changed, or what is
+  /// published about a person did.
   Stream<void> get fieldSearchInvalidations {
     var seen = state.field;
-    return stream
+    final fieldChanges = stream
         .where((state) {
           final previous = seen;
           final field = seen = state.field;
@@ -6223,6 +6225,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
               (previous == null || !_sameRelationships(previous, field));
         })
         .map((_) {});
+    return Rx.merge([fieldChanges, ?_fieldSearchCase?.profileChanges]);
   }
 
   static bool _sameRelationships(ConstellationField a, ConstellationField b) =>

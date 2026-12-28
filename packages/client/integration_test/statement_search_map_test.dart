@@ -101,7 +101,8 @@ void main() {
       Future<void> expectPreview(String how) async {
         await pumpUntilVisible(tester, _preview, label: 'the preview by $how');
         await pumpSettleBounded(tester);
-        expect(find.descendant(of: _preview, matching: _back), findsWidgets);
+        // The return action stands above the preview card, in the same panel.
+        expect(_back.hitTestable(), findsWidgets);
         expect(outline, findsOneWidget);
         expect(finderHasMatch(row.hitTestable()), width >= 1200, reason: how);
         expect(tester.takeException(), isNull);
@@ -149,7 +150,7 @@ void main() {
       await touch(tester, row);
       await expectPreview('touch');
       final camera = cubit.graphController.cameraScale;
-      await touch(tester, find.descendant(of: _preview, matching: _back).first);
+      await touch(tester, _back.hitTestable().first);
       await expectResults('the return action');
       expect(cubit.graphController.cameraScale, closeTo(camera, 0.001));
 
