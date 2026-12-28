@@ -9,6 +9,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_activity_event_presenter.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
@@ -85,9 +86,10 @@ class _MyWorkLastEventBodyState extends State<MyWorkLastEventBody> {
         softWrap: true,
       );
       if (!widget.alignToCardKeyline) return text;
-      final tt = context.tt;
       return Padding(
-        padding: EdgeInsets.only(left: tt.avatarSize + tt.avatarTextGap),
+        padding: EdgeInsetsDirectional.only(
+          start: beaconRequestPreviewTextStart(context.tt),
+        ),
         child: text,
       );
     }
@@ -233,7 +235,9 @@ class _EventLineBody extends StatelessWidget {
     );
     if (!alignToCardKeyline) return line;
     return Padding(
-      padding: EdgeInsets.only(left: tt.avatarSize + tt.avatarTextGap),
+      padding: EdgeInsetsDirectional.only(
+        start: beaconRequestPreviewTextStart(tt),
+      ),
       child: line,
     );
   }
