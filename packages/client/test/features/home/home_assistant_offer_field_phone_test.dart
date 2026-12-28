@@ -164,6 +164,11 @@ Future<void> _openFieldAsNewAccount(
   await tester.tap(_navDestination(l10n.constellationNavLabel));
   await _settle(tester);
   expect(find.byType(ConstellationBody), findsOneWidget);
+  // Overview is the default. These checks exercise the interactive graph.
+  await tester.tap(
+    find.byKey(TestIds.key(TestIds.constellationAppBarViewModeMap)),
+  );
+  await _settle(tester);
   // Counted from the Field response. Whether the nodes are on screen is left to
   // each test: a squeezed map culls them.
   for (final kind in ['requests', 'posts']) {

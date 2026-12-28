@@ -116,7 +116,9 @@ class DashboardCalendar extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: TenturaSpacing.readingMaxWidth * (wide ? 2 : 1),
+                    maxWidth: wide
+                        ? TenturaSpacing.composerContentMaxWidth
+                        : TenturaSpacing.readingMaxWidth,
                   ),
                   child: wide
                       ? Row(
@@ -213,10 +215,11 @@ class DashboardCalendar extends StatelessWidget {
     final week = state.week;
     final first = week.first;
     final last = week.last;
-    final date = DateFormat.MMMMd(locale);
     if (first.month != last.month) {
+      final date = DateFormat.MMMd(locale);
       return '${date.format(first)} – ${date.format(last)}';
     }
+    final date = DateFormat.MMMMd(locale);
     final day = DateFormat.d(locale);
     return date
         .format(first)

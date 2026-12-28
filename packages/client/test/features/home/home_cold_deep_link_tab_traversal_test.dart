@@ -195,7 +195,7 @@ Future<RootRouter> _start(
     _RouterAuthCubit(),
     _Settings(),
     postJoin,
-  );
+  )..fieldShellOverride = constellationTabShell.page;
   tester.binding.platformDispatcher.defaultRouteNameTestValue = path;
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());

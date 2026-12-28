@@ -466,7 +466,7 @@ void main() {
     expect(
       find.text(
         'A soft green pulse means this person is online. '
-        'Text view and the person panel also show Online.',
+        'The person panel also shows Online.',
       ),
       findsOneWidget,
     );
@@ -516,7 +516,7 @@ void main() {
       "You and this person see each other through the trust network, but the Field can't show the path between you.",
       'Shown while someone is selected: a double line joins them to each person on the Field they trust both ways.',
       'A soft green pulse means this person is online. '
-          'Text view and the person panel also show Online.',
+          'The person panel also shows Online.',
       'Someone who appeared on your Field in the last week and you have not opened yet.',
       "Something new here: a Request or Post you haven't opened, or new messages in it.",
     ]);

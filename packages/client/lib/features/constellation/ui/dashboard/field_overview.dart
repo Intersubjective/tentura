@@ -8,7 +8,7 @@ import 'dashboard_actions.dart';
 import 'network/dashboard_network.dart';
 import 'news/dashboard_news.dart';
 
-/// Field's single scroll owner. TenturaSectionHeader covers each stub, not
+/// Field's single scroll owner. TenturaSectionHeader covers one section, not
 /// A2's asymmetric two-column grouping of those sections.
 class FieldOverview extends StatelessWidget {
   const FieldOverview({super.key});
@@ -41,13 +41,15 @@ class FieldOverview extends StatelessWidget {
           primary: false,
           padding: EdgeInsets.symmetric(
             horizontal: tt.screenHPadding,
-            vertical: tt.rowGap,
+            vertical: tt.tightGap,
           ),
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: TenturaSpacing.readingMaxWidth * (wide ? 2 : 1),
+                maxWidth: wide
+                    ? TenturaSpacing.composerContentMaxWidth
+                    : TenturaSpacing.readingMaxWidth,
               ),
               child: wide
                   ? Row(

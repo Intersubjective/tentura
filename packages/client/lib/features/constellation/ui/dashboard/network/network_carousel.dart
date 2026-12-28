@@ -21,7 +21,7 @@ class _NetworkCarousel extends StatefulWidget {
 class _NetworkCarouselState extends State<_NetworkCarousel> {
   late final _pages = PageController(
     initialPage: widget.state.cardIndex,
-    viewportFraction: widget.peek ? .9 : 1,
+    viewportFraction: widget.peek ? .96 : 1,
     keepPage: false,
   );
   final _activeContent = GlobalKey();
@@ -121,18 +121,23 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
     final state = widget.state;
     final cards = state.carousel;
     final scale = MediaQuery.textScalerOf(context);
-    // Two title lines and one line each for time, location and author.
+    // Two title lines, time, location, and the author name and role.
     // Scale each type size (not the sum) for nonlinear accessibility scaling.
     double line(TextStyle style) =>
         (scale.scale(style.fontSize!) * style.height!).ceilToDouble();
+    final largeText = scale.scale(16) > 20;
     final hero =
         2 * line(TenturaText.cardTitle(tt.text)) +
         2 * line(TenturaText.meta(tt.textMuted)) +
         2 * tt.iconTextGap +
-        // Leave room for rounding ascents and descents across four lines.
         2 * tt.tightGap;
+    // At fractional scales the two author lines can outgrow the avatar.
+    // The hero already includes one tightGap of line-rounding allowance.
+    final authorHeight =
+        line(TenturaText.titleSmall(tt.text)) +
+        (largeText ? 0 : line(TenturaText.meta(tt.textMuted)));
     final footer =
-        math.max(tt.avatarSize, line(TenturaText.titleSmall(tt.text))) +
+        math.max(tt.avatarSize, authorHeight - tt.tightGap) +
         2 * tt.iconTextGap;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,7 +169,13 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
                   ),
                   child: ExcludeFocus(
                     excluding: !active,
-                    child: _card(context, entry, hero, active),
+                    child: _card(
+                      context,
+                      entry,
+                      hero,
+                      active: active,
+                      largeText: largeText,
+                    ),
                   ),
                 );
               },
@@ -178,14 +189,14 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
   Widget _card(
     BuildContext context,
     DashboardEntry entry,
-    double hero,
-    bool active,
-  ) {
+    double hero, {
+    required bool active,
+    required bool largeText,
+  }) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     final when = entry.when(context);
     final author = entry.author;
-    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     void open() => widget.actions.open(entry);
     final label = [
       entry.request.title,
@@ -263,21 +274,20 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
                           image: author.image,
                         ),
                       ),
-                title: Text.rich(
-                  TextSpan(
-                    text: entry.name,
-                    children: [
-                      if (entry.name.isNotEmpty && !largeText)
-                        TextSpan(
-                          text: ' · ${l10n.updatesForwardHelpedAuthorFallback}',
-                          style: TenturaText.meta(tt.textMuted),
-                        ),
-                    ],
-                  ),
+                title: Text(
+                  entry.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TenturaText.titleSmall(tt.text),
                 ),
+                subtitle: entry.name.isNotEmpty && !largeText
+                    ? Text(
+                        l10n.updatesForwardHelpedAuthorFallback,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TenturaText.meta(tt.textMuted),
+                      )
+                    : null,
                 trailing: entry.badge(l10n),
               ),
           ],

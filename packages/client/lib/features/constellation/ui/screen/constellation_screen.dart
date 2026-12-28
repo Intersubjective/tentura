@@ -744,6 +744,9 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     final topBar = TenturaTopBar.of(
       context,
       title: const SizedBox.shrink(),
+      contentMaxWidth: MediaQuery.sizeOf(context).width >= 960
+          ? TenturaSpacing.composerContentMaxWidth
+          : null,
       row: ConstellationAppBarRow(
         legendExpanded: _legendExpanded,
         onToggleLegend: _toggleLegend,

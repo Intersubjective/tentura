@@ -5,7 +5,7 @@ library;
 // mapper and repository into the Field cubit and the mounted Field. A Post
 // selected on the Field draws the trust path Ego → … → author → Post and one
 // edge from the Post to every participant its preview shows; nothing is drawn
-// while nothing is selected, also after a list → map switch; Esc and
+// while nothing is selected, also after an Overview → map switch; Esc and
 // deselecting clear the edges; mutual trust stays one twin stroke.
 
 import 'dart:math' as math;
@@ -688,6 +688,19 @@ void main() {
         );
       });
 
+      testWidgets('switching to Overview dismisses the graph panel', (
+        tester,
+      ) async {
+        final cubit = await _mountField(tester, size: size);
+        await _tapPost(tester, cubit);
+        expect(cubit.state.hasContextPanel, isTrue);
+
+        cubit.setViewMode(ConstellationViewMode.overview);
+        await tester.pumpAndSettle();
+        expect(cubit.state.hasContextPanel, isFalse);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('deselecting the Post removes all its edges', (
         tester,
       ) async {
@@ -756,7 +769,7 @@ void main() {
   }
 
   testWidgets(
-    'at 375x667 switching to the list and back to the map with nothing '
+    'at 375x667 switching to Overview and back to the map with nothing '
     'selected draws no edge',
     (tester) async {
       final cubit = await _mountField(tester, size: kPhoneSurface);

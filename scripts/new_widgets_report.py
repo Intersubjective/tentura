@@ -59,6 +59,28 @@ PROFILE_HEADER_REMOVAL = frozenset({
 PROFILE_AUTO_TAG_ROW_ADDITION = frozenset({
     (f"{CLIENT_LIB}/features/people_tags/ui/widget/person_tags_block.dart", "PersonAutoTagsRow"),
 })
+# Field replaces its list view, not the graph. Review the nine-for-nine
+# substitution as a unit: an extra widget or a surviving list row still fails.
+FIELD_UI = f"{CLIENT_LIB}/features/constellation/ui"
+FIELD_OVERVIEW_ADDITIONS = frozenset({
+    (f"{FIELD_UI}/dashboard/calendar/calendar_agenda.dart", "CalendarAgenda"),
+    (f"{FIELD_UI}/dashboard/calendar/calendar_days.dart", "CalendarDays"),
+    (f"{FIELD_UI}/dashboard/calendar/dashboard_calendar.dart", "DashboardCalendar"),
+    (f"{FIELD_UI}/dashboard/field_overview.dart", "FieldOverview"),
+    (f"{FIELD_UI}/dashboard/network/dashboard_network.dart", "DashboardNetwork"),
+    (f"{FIELD_UI}/dashboard/network/network_carousel.dart", "_NetworkCarousel"),
+    (f"{FIELD_UI}/dashboard/news/dashboard_news.dart", "DashboardNews"),
+    (f"{FIELD_UI}/dashboard/news/dashboard_news_row.dart", "DashboardNewsRow"),
+    (f"{FIELD_UI}/screen/field_dashboard_screen.dart", "FieldDashboardScreen"),
+})
+FIELD_LIST_REMOVALS = frozenset({
+    (f"{FIELD_UI}/widget/constellation_field_item_actions.dart", "ConstellationFieldItemOverflowMenu"),
+    (f"{FIELD_UI}/widget/constellation_no_contacts.dart", "ConstellationNoContactsEmptyState"),
+    *((f"{FIELD_UI}/widget/constellation_text_view.dart", name) for name in (
+        "ConstellationTextView", "_ResultsOr", "_PersonRequestGroup", "_PersonRow",
+        "_ConstellationFieldListBeaconTitleRow", "_PostTile", "_RequestTile",
+    )),
+})
 WIDGET_BASES = {
     "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
     "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
@@ -190,6 +212,9 @@ def main():
     print_changes("Added", [after[key] for key in added], existing)
     print_changes("Removed", [before[key] for key in removed], existing)
     if args.forbid_additions and added:
+        if added == FIELD_OVERVIEW_ADDITIONS and removed == FIELD_LIST_REMOVALS:
+            print("Strict gate: exact Field list replacement by Overview.")
+            return 0
         if added == SEARCH_FIELD_ADDITION and removed == SEARCH_FIELD_REMOVALS:
             print("Strict gate: exact DSC-43 search field consolidation.")
             return 0

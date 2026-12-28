@@ -89,7 +89,7 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
     ].join(' · ');
     final row = TenturaListRow(
       inset: TenturaListRowInset.none,
-      verticalPadding: full ? tt.iconTextGap : 0,
+      verticalPadding: full ? tt.iconTextGap : tt.tightGap,
       onTap: widget.open,
       semanticsLabel: label,
       leading: Padding(
@@ -117,7 +117,7 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
               TextSpan(
                 children: [
                   TextSpan(text: prefix, style: strong),
-                  TextSpan(text: ' · $title'),
+                  TextSpan(text: ' · $title', style: TenturaText.body(tt.text)),
                 ],
               ),
               maxLines: 2,

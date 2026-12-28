@@ -10,7 +10,7 @@
       "packages/client/lib/features/constellation/ui/screen/constellation_screen.dart",
       "packages/client/lib/features/constellation/ui/widget/constellation_app_bar.dart",
       "packages/client/lib/features/constellation/ui/widget/constellation_body.dart",
-      "packages/client/lib/features/constellation/ui/widget/constellation_text_view.dart",
+      "packages/client/lib/features/constellation/ui/dashboard/field_overview.dart",
       "packages/client/lib/features/my_work/ui/widget/my_work_cards.dart",
       "packages/client/lib/features/people_tags/ui/screen/people_tags_screen.dart",
       "packages/client/lib/features/phantoms/ui/widget/phantom_context_panel.dart",
@@ -39,7 +39,7 @@
         "packages/client/lib/features/constellation/ui/widget/constellation_filter_bar.dart",
         "packages/client/lib/features/constellation/ui/widget/constellation_body.dart",
         "packages/client/lib/features/constellation/ui/widget/constellation_request_label.dart",
-        "packages/client/lib/features/constellation/ui/widget/constellation_text_view.dart",
+        "packages/client/lib/features/constellation/ui/dashboard/field_overview.dart",
         "packages/client/lib/features/constellation/ui/widget/constellation_tag_lens_panel.dart"
       ]
     },
@@ -2917,14 +2917,6 @@
     },
     {
       "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_hidden_text_view_pin_work_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_item_selection_edges_wire_phone_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
@@ -3076,33 +3068,17 @@
       "hits": 3
     },
     {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_text_view_recompute_budget_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_text_view_tag_lens_wire_test.dart",
+      "category": "fixtures",
+      "path": "packages/client/test/features/constellation/dashboard/dashboard_fixture.dart",
       "symbol": "'needs'",
       "owner": "U10",
       "decision": "remove",
       "hits": 1
     },
     {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_text_view_test.dart",
-      "symbol": "capabilityTagPhysicalHelp",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
       "category": "fixtures",
-      "path": "packages/client/test/features/constellation/fixtures/constellation_list_surface_fixture.dart",
-      "symbol": "primaryNeedSlug",
+      "path": "packages/client/test/features/constellation/fixtures/field_surface_fixture.dart",
+      "symbol": "'needs'",
       "owner": "U10",
       "decision": "remove",
       "hits": 2

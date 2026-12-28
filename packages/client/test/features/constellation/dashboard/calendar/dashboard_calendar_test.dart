@@ -173,7 +173,7 @@ void main() {
     await tester.tap(find.byTooltip('Следующая неделя'));
     await tester.pumpAndSettle();
     expect(cubit.state.selectedDay, DateTime(2028, 9, 30));
-    expect(find.textContaining('октября'), findsOneWidget);
+    expect(find.text('25 сент. – 1 окт.'), findsOneWidget);
     await tester.drag(find.text('26'), const Offset(200, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Предыдущая неделя'));

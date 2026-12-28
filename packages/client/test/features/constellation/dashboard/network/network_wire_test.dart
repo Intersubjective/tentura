@@ -35,7 +35,8 @@ void main() {
           'Все 1+',
           'Новых: 1+',
           'Need tools',
-          'Ann · автор',
+          'Ann',
+          'автор',
           'Orchard',
           'Новое',
         ]) {
@@ -79,7 +80,13 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await field.app.settle();
       expect(page, findsNothing);
-      expect(find.text('Move 1').hitTestable(), findsOneWidget);
+      // The selected day can also list this Request in the calendar.
+      expect(
+        find
+            .descendant(of: section, matching: find.text('Move 1'))
+            .hitTestable(),
+        findsOneWidget,
+      );
       await openList();
       expect(cubit.state.filter, DashboardFilter.week);
       expect(tester.getTopLeft(visible).dy, closeTo(y, 1));

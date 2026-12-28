@@ -202,22 +202,29 @@ class ConstellationAppBarRow extends StatelessWidget {
     if (!showLegend && !arranging) {
       return Row(
         children: [
-          Flexible(
-            child: Text(
-              title,
-              style: theme.textTheme.titleLarge,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          SizedBox(
-            width: (constraints.maxWidth - 2.5 * kMinInteractiveDimension)
-                .clamp(
-                  2 * kMinInteractiveDimension,
-                  7 * kMinInteractiveDimension,
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleLarge,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-            child: _ConstellationViewModeToggle(
-              viewMode: state.viewMode,
-              onChanged: cubit.setViewMode,
+                SizedBox(width: tt.iconTextGap),
+                SizedBox(
+                  width: (constraints.maxWidth - 2.5 * kMinInteractiveDimension)
+                      .clamp(
+                        2 * kMinInteractiveDimension,
+                        6 * kMinInteractiveDimension,
+                      ),
+                  child: _ConstellationViewModeToggle(
+                    viewMode: state.viewMode,
+                    onChanged: cubit.setViewMode,
+                  ),
+                ),
+              ],
             ),
           ),
           launcher(),
@@ -432,48 +439,54 @@ class _ConstellationViewModeToggle extends StatelessWidget {
           mapLabel: mapLabel,
           overviewLabel: overviewLabel,
         );
-        // Each segment is named once, by its own label (#678). The tooltip
-        // is for the pointer only and sits on the icon: a segment tooltip
-        // would add a text node beside the button on hover, and the web
-        // reads that as a second name ("Map Map").
+        // A separate ButtonSegment.icon forces 28 dp of horizontal padding
+        // per segment, wrapping even short RU labels on a 375 dp phone.
+        // Compose one label and keep the tooltip out of semantics (#678).
+        Widget label(String id, IconData icon, String name) =>
+            SemanticsFreeTooltip(
+              message: name,
+              child: Semantics(
+                key: TestIds.key(id),
+                identifier: id,
+                label: name,
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: TenturaSpacing.photoGap,
+                  children: [
+                    Icon(icon, size: context.tt.controlIconSize),
+                    if (showLabels) Text(name, maxLines: 1),
+                  ],
+                ),
+              ),
+            );
         return SegmentedButton<ConstellationViewMode>(
           key: const Key('constellation.app_bar.view_mode'),
           showSelectedIcon: false,
           // Full 48 dp touch targets on every platform (#659).
-          style: const ButtonStyle(
+          style: ButtonStyle(
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: context.tt.tightGap),
+            ),
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.padded,
           ),
           segments: [
             ButtonSegment(
               value: ConstellationViewMode.overview,
-              icon: SemanticsFreeTooltip(
-                message: overviewLabel,
-                child: Semantics(
-                  key: TestIds.key(TestIds.constellationAppBarViewModeOverview),
-                  identifier: TestIds.constellationAppBarViewModeOverview,
-                  label: overviewLabel,
-                  child: const Icon(Icons.grid_view_outlined),
-                ),
+              label: label(
+                TestIds.constellationAppBarViewModeOverview,
+                Icons.grid_view_outlined,
+                overviewLabel,
               ),
-              label: showLabels
-                  ? ExcludeSemantics(child: Text(overviewLabel))
-                  : null,
             ),
             ButtonSegment(
               value: ConstellationViewMode.map,
-              icon: SemanticsFreeTooltip(
-                message: mapLabel,
-                child: Semantics(
-                  key: TestIds.key(TestIds.constellationAppBarViewModeMap),
-                  identifier: TestIds.constellationAppBarViewModeMap,
-                  label: mapLabel,
-                  child: const Icon(TenturaIcons.graph),
-                ),
+              label: label(
+                TestIds.constellationAppBarViewModeMap,
+                TenturaIcons.graph,
+                mapLabel,
               ),
-              label: showLabels
-                  ? ExcludeSemantics(child: Text(mapLabel))
-                  : null,
             ),
           ],
           selected: {viewMode},
@@ -497,21 +510,20 @@ class _ConstellationViewModeToggle extends StatelessWidget {
     final style =
         SegmentedButtonTheme.of(context).style?.textStyle?.resolve({}) ??
         Theme.of(context).textTheme.labelLarge;
-    final iconSize = IconTheme.of(context).size ?? 24;
-    final gap = context.tt.iconTextGap;
+    final tt = context.tt;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
-    // Two segments + divider + outer padding allowance.
-    const chrome = 48.0;
-    final mapW =
-        _measureTextWidth(mapLabel, style, textScaler, textDirection) +
-        iconSize +
-        gap;
-    final textW =
-        _measureTextWidth(overviewLabel, style, textScaler, textDirection) +
-        iconSize +
-        gap;
-    return mapW + textW + chrome <= maxWidth;
+    // Segments divide the width equally, even for different label widths.
+    final available =
+        maxWidth / 2 -
+        tt.controlIconSize -
+        TenturaSpacing.photoGap -
+        2 * tt.tightGap;
+    return [mapLabel, overviewLabel].every(
+      (label) =>
+          _measureTextWidth(label, style, textScaler, textDirection).ceil() <=
+          available,
+    );
   }
 }
 

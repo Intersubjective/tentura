@@ -3895,6 +3895,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     _cancelUnsentPlacement(write: false);
+    // A node sheet belongs to the graph, not to the dashboard underneath.
+    // Search can still open a fresh preview directly on Overview.
+    if (viewMode == ConstellationViewMode.overview && state.hasContextPanel) {
+      clearInspection();
+    }
     emit(state.copyWith(viewMode: viewMode));
     // A visit that started in Overview is framed on its first switch to map.
     if (viewMode == ConstellationViewMode.map) {

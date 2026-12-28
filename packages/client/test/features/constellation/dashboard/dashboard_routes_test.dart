@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/dashboard_actions.dart';
 import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
@@ -32,6 +33,32 @@ void main() {
         );
         expect(cubit.state.news.single.id, 'B-move');
       }
+    },
+    arrange: (server) {
+      server.parts = {
+        'requests': [fieldRequest('B-move', 'Move')],
+      };
+    },
+  );
+
+  fieldTest(
+    'platform history from Month uncovers the selected day on Overview',
+    (field) async {
+      await field.showOverview();
+      final tester = field.tester;
+      final overview = find.byType(FieldOverview);
+      final cubit = tester.element(overview).read<FieldDashboardCubit>();
+      DashboardActions(cubit).show(DashboardPage.month);
+      await field.app.settle();
+      expect(field.app.address, '$kPathConstellation/overview/month');
+      final date = DateTime(2028, 9, 23);
+      cubit.selectDay(date);
+      await field.app.settle();
+      // A browser history change sends the destination URL, not a pop.
+      await field.app.followLink(kPathConstellation);
+      expect(find.byType(FieldDashboardScreen), findsNothing);
+      expect(tester.element(overview).read<FieldDashboardCubit>(), same(cubit));
+      expect(cubit.state.selectedDay, date);
     },
     arrange: (server) {
       server.parts = {
