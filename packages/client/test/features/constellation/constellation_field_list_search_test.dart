@@ -158,8 +158,12 @@ Future<void> _pumpList(WidgetTester tester, ConstellationCubit cubit) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _pumpMap(WidgetTester tester, ConstellationCubit cubit) async {
-  await tester.binding.setSurfaceSize(const Size(1200, 900));
+Future<void> _pumpMap(
+  WidgetTester tester,
+  ConstellationCubit cubit, {
+  Size size = const Size(1200, 900),
+}) async {
+  await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpPeopleTagsWidget(
     _app(
@@ -206,6 +210,38 @@ Finder _personGroup(String id) =>
     find.byKey(Key('constellation.text.person.$id'));
 
 void main() {
+  testWidgets(
+    'focusing List search after closing Field search keeps its semantics parent',
+    (tester) async {
+      // Web moves the DOM input when this parent changes, and the browser then
+      // drops typing focus.
+      final semantics = tester.ensureSemantics();
+      final cubit = await _loadCubit();
+      addTearDown(cubit.close);
+      await _pumpMap(tester, cubit, size: const Size(320, 568));
+      await tester.pumpAndSettle();
+      cubit.fieldSearch.open();
+      await tester.pumpAndSettle();
+      cubit.fieldSearch.close();
+      await tester.pumpAndSettle();
+      cubit.setViewMode(ConstellationViewMode.text);
+      await tester.pumpAndSettle();
+      final editor = find.descendant(
+        of: find.byKey(const Key('constellation.text.search')),
+        matching: find.byType(EditableText),
+      );
+      int parentId() => tester.getSemantics(editor).parent!.id;
+
+      final before = parentId();
+      await tester.tap(editor);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<EditableText>(editor).focusNode.hasFocus, isTrue);
+      expect(parentId(), before);
+      semantics.dispose();
+    },
+  );
+
   group('field people', () {
     test('are the map population: viewer first, then by name', () async {
       final cubit = await _loadCubit();

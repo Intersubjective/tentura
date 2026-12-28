@@ -440,24 +440,33 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
               child: Row(
                 children: [
                   Expanded(
-                    child: ValueListenableBuilder(
-                      valueListenable: _search,
-                      builder: (context, value, _) => SearchBar(
-                        key: const Key('constellation.text.search'),
-                        controller: _search,
-                        focusNode: _searchFocus,
-                        onTapOutside: (_) => _searchFocus.unfocus(),
-                        hintText: l10n.constellationFieldSearchHint,
-                        leading: const Icon(Icons.search),
-                        trailing: [
-                          if (value.text.isNotEmpty)
-                            IconButton(
-                              key: const Key('constellation.text.search.clear'),
-                              tooltip: l10n.constellationSearchClear,
-                              icon: const Icon(Icons.close),
-                              onPressed: _search.clear,
-                            ),
-                        ],
+                    // The bar's own tap node must exist before and after
+                    // focus: if it appears on focus, web moves the DOM input
+                    // under it and the browser drops the typing focus.
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      child: ValueListenableBuilder(
+                        valueListenable: _search,
+                        builder: (context, value, _) => SearchBar(
+                          key: const Key('constellation.text.search'),
+                          controller: _search,
+                          focusNode: _searchFocus,
+                          onTapOutside: (_) => _searchFocus.unfocus(),
+                          hintText: l10n.constellationFieldSearchHint,
+                          leading: const Icon(Icons.search),
+                          trailing: [
+                            if (value.text.isNotEmpty)
+                              IconButton(
+                                key: const Key(
+                                  'constellation.text.search.clear',
+                                ),
+                                tooltip: l10n.constellationSearchClear,
+                                icon: const Icon(Icons.close),
+                                onPressed: _search.clear,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
