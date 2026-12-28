@@ -246,6 +246,36 @@ void main() {
   });
 
   group('visibility', () {
+    test(
+      'combined visibility is readable immediately without emitting',
+      () async {
+        await build((_, _) async => _field(postId: 'p1'));
+        final events = <bool>[];
+        final subscription = store.visibilityChanges.listen(events.add);
+        addTearDown(subscription.cancel);
+        // With the account signed in, being able to fetch means being visible.
+        final snapshots = [store.canFetch]; // No lease.
+        final first = store.lease();
+        final second = store.lease();
+        first.setVisible(false);
+        snapshots.add(store.canFetch); // One visible lease.
+        second.setVisible(false);
+        snapshots.add(store.canFetch); // All leases hidden.
+        second.setVisible(true);
+        store.setVisible(false);
+        snapshots.add(store.canFetch); // Hidden tab wins.
+        store.setVisible(true);
+        snapshots.add(store.canFetch); // Tab shown again.
+        second.dispose();
+        snapshots.add(store.canFetch); // Last visible lease gone.
+        first.dispose();
+        snapshots.add(store.canFetch); // No leases again.
+        await advance(const Duration(milliseconds: 100));
+        expect(events, [true, false, true, false, true, false]);
+        expect(snapshots, [false, true, false, false, true, false, false]);
+      },
+    );
+
     test('a hidden lease fetches nothing, ANCHORS included', () async {
       await build((_, _) async => _field(postId: 'p1'));
       final lease = store.lease();

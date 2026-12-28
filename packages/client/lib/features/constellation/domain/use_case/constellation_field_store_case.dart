@@ -600,9 +600,10 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     );
   }
 
-  bool get _visible => _browserVisible && _leases.any((l) => l.visible);
+  /// The value [visibilityChanges] last reported, or would report now.
+  bool get isVisible => _browserVisible && _leases.any((l) => l.visible);
 
-  bool get _canFetch => _accountId.isNotEmpty && _visible;
+  bool get _canFetch => _accountId.isNotEmpty && isVisible;
 
   StoreLease lease() {
     final lease = _StoreLease(this);
@@ -763,7 +764,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
   }
 
   void _onVisibilityChanged() {
-    final visible = _visible;
+    final visible = isVisible;
     if (visible == _wasVisible) {
       return;
     }
