@@ -3,11 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/relative_time.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
-import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
-import 'attention_mini_card.dart' show kMiniCardAgeWidthShare;
+import 'activity_row.dart';
 
 /// Shared bounded offer-card chrome (design §5.1): avatar, headline, why, age, ✕.
 class ActivityOfferBoundedShell extends StatelessWidget {
@@ -35,142 +32,42 @@ class ActivityOfferBoundedShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
-    final localCreatedAt = createdAt.toLocal();
-    // #476: the card's short age («1d»), as every other Activity row reads;
-    // it follows the shared clock, so it keeps counting (#532).
-    final absoluteTime =
-        '${dateFormatDay(localCreatedAt, locale: l10n.localeName)} '
-        '${timeFormatHm(localCreatedAt, locale: l10n.localeName)}';
 
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(tt.cardRadius),
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          tt.rowGap,
-          tt.tightGap,
-          tt.tightGap,
-          tt.tightGap,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (onDismiss case final dismiss?)
-                  TenturaDismissButton(
-                    key: TestIds.key(TestIds.inboxDismiss),
-                    label: l10n.inboxDismissTooltip,
-                    onPressed: dismiss,
-                  ),
-                Padding(
-                  padding: EdgeInsets.only(top: tt.tightGap),
-                  child: leading,
-                ),
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(
-                  child: InkWell(
-                    onTap: onBodyTap,
-                    borderRadius: BorderRadius.circular(tt.cardRadius),
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        top: tt.tightGap,
-                        end: tt.tightGap,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LayoutBuilder(
-                            builder: (context, rowConstraints) => Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    headline,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style:
-                                        TenturaText.titleSmall(
-                                          scheme.onSurface,
-                                        ).copyWith(
-                                          fontWeight: showUnseenDot
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                        ),
-                                  ),
-                                ),
-                                if (showUnseenDot) ...[
-                                  SizedBox(width: tt.iconTextGap),
-                                  TenturaUnreadDot(
-                                    ringColor: scheme.surfaceContainerLow,
-                                  ),
-                                ],
-                                SizedBox(width: tt.iconTextGap),
-                                // #609: a dated age at 2x text is wider than a
-                                // 360 dp row; capped like the mini card's age,
-                                // and wraps past the cap rather than losing
-                                // the year.
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth:
-                                        rowConstraints.maxWidth *
-                                        kMiniCardAgeWidthShare,
-                                  ),
-                                  child: Tooltip(
-                                    message: absoluteTime,
-                                    child: RelativeTimestampTicker(
-                                      builder: (_) {
-                                        final now =
-                                            RelativeTimestampTicker.now();
-                                        return Text(
-                                          relativeOrDate(
-                                            when: createdAt,
-                                            now: now,
-                                            l10n: l10n,
-                                          ),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TenturaText.withTabular(
-                                            TenturaText.bodySmall(tt.textFaint),
-                                          ),
-                                          semanticsLabel: cardRelativeAgeSpoken(
-                                            when: createdAt,
-                                            now: now,
-                                            l10n: l10n,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (whyLine.isNotEmpty) ...[
-                            SizedBox(height: tt.tightGap),
-                            Text(
-                              whyLine,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TenturaText.bodySmall(tt.textMuted),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+    // The same columns as the rows of the day cards under it, without the ×
+    // these prompts never have: a decision waits here.
+    return TenturaTechCard(
+      padding: EdgeInsets.zero,
+      child: ActivityRow(
+        onTap: onBodyTap,
+        leading: leading,
+        title: TenturaUnreadTitle(
+          title: Text(
+            headline,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TenturaText.titleSmall(tt.text).copyWith(
+              fontWeight: showUnseenDot ? FontWeight.w600 : FontWeight.w500,
             ),
-            if (footer != null) ...[
-              SizedBox(height: tt.tightGap),
-              footer!,
-            ],
-          ],
+          ),
+          unread: showUnseenDot,
         ),
+        // #476: the short age («1d»), as every other Activity row reads.
+        meta: ActivityRowMeta(when: createdAt, detail: whyLine),
+        action: footer == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: tt.iconTextGap),
+                child: footer,
+              ),
+        end: switch (onDismiss) {
+          null => null,
+          final dismiss => TenturaDismissButton(
+            key: TestIds.key(TestIds.inboxDismiss),
+            label: l10n.inboxDismissTooltip,
+            onPressed: dismiss,
+          ),
+        },
       ),
     );
   }

@@ -63,6 +63,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **ProfileViewScreen** | `/profile/view/:id` | `lib/features/profile_view/ui/screen/profile_view_screen.dart` | Other user's profile |
 | **ProfileEditScreen** | `/profile/edit` | `lib/features/profile_edit/ui/screen/profile_edit_screen.dart` | Fullscreen dialog |
 | **SettingsScreen** | `/settings` | `lib/features/settings/ui/screen/settings_screen.dart` | Fullscreen settings screen |
+| **ChatBackgroundScreen** | `/settings/chat-background` | `lib/features/settings/ui/screen/chat_background_screen.dart` | Colour and pattern behind chat messages, with a preview |
 | **CredentialsScreen** | `/settings/sign-in-methods` | `lib/features/credentials/ui/screen/credentials_screen.dart` | Fullscreen dialog; linked accounts |
 | **BeaconCreateScreen** | `/beacon/new` | `lib/features/beacon_create/ui/screen/beacon_create_screen.dart` | Fullscreen dialog; create Request |
 | **PostCreateScreen** | `/post/new` | `lib/features/beacon_create/ui/screen/post_create_screen.dart` | Fullscreen dialog; create Post |
@@ -301,7 +302,7 @@ App (RootRouter — packages/client/lib/app/router/root_router.dart)
 ├── ProfileEditScreen (/profile/edit) [fullscreen dialog]
 │
 ├── SettingsScreen (/settings) [fullscreen page]
-│   ├── → CredentialsScreen, NotificationSettingsScreen, DebugSettingsScreen
+│   ├── → CredentialsScreen, NotificationSettingsScreen, ChatBackgroundScreen, DebugSettingsScreen
 │   └── [Dialog: ShowSeedDialog]
 │
 ├── CredentialsScreen (/settings/sign-in-methods) [fullscreen dialog]

@@ -23,6 +23,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../block/support/controllable_block_case.dart';
@@ -37,6 +38,8 @@ import 'support/noop_invite_setup_port.dart';
 // The receipt goes through Ferry → AttentionRepository → AttentionCase →
 // UpdatesFeedCubit → UpdatesFeedTile, on desktop in EN and at 375x667 in RU,
 // where the visible line must also fit without truncation.
+// Notices stored with English text (feedback prompt, statement review and
+// response) read in the viewer's language on both lines.
 
 const _request = 'Fix the roof';
 const _forwardSender = 'UrecoverySndr';
@@ -252,8 +255,246 @@ final _cases = <_Case>[
   ),
 ];
 
+/// Shows one wire receipt as a History row; returns the cleanup to call at the
+/// end of the test.
+Future<void Function()> _pumpRow(
+  WidgetTester tester,
+  Map<String, dynamic> wire,
+  Locale locale,
+  Size size, {
+  String destinationId = AttentionFeedDestinationId.activityStream,
+}) async {
+  late AttentionReceipt receipt;
+  await tester.runAsync(() async => receipt = await _mappedReceipt(wire));
+  final server = MarkUnreadServerFake([receipt]);
+  final accounts = _Accounts();
+  final actorProfiles = AttentionActorProfilesCase(_Profiles(), accounts);
+  addTearDown(actorProfiles.dispose);
+  final sync = buildTestRealtimeSync();
+  final attention = buildAttentionCase(
+    repository: server,
+    accounts: accounts,
+    realtimeSyncCase: sync.case_,
+    blockCase: noopBlockCase(),
+    feedSessions: FeedSessionRegistry(),
+    logger: Logger('updates-row-copy-real-path'),
+  );
+  final cubit = UpdatesFeedCubit(
+    destinationId: destinationId,
+    attention: attention,
+    setup: NoopInviteAcceptedSetupPort(),
+    realtime: sync.case_,
+    logger: Logger('updates-row-copy-real-path-cubit'),
+    actorProfiles: actorProfiles,
+  );
+  accounts.emit('viewer');
+  await _drain();
+
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MediaQuery(
+      data: MediaQueryData(size: size),
+      child: TenturaResponsiveScope(
+        child: MaterialApp(
+          locale: locale,
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: BlocProvider.value(
+              value: cubit,
+              child: const UpdatesFeedPane(),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  await _drain();
+  await tester.pumpAndSettle();
+
+  return () {
+    unawaited(cubit.close());
+    unawaited(attention.dispose());
+    unawaited(sync.port.dispose());
+    unawaited(accounts.close());
+  };
+}
+
+/// A notice that names nobody and no Request, as the server stores it: an
+/// English title and body, and only the event type in the payload.
+Map<String, dynamic> _noticeWire({
+  required String presentationKey,
+  required String eventType,
+  required String category,
+  required String kind,
+  required String targetEntityId,
+  required String actionUrl,
+  required String title,
+  required String body,
+}) => {
+  ..._wire(presentationKey: presentationKey, payload: const {}),
+  'category': category,
+  'kind': kind,
+  'priority': 'normal',
+  'title': title,
+  'body': body,
+  'actionUrl': actionUrl,
+  'beaconId': null,
+  'beaconTitle': null,
+  'actorUserId': null,
+  'sourceEventKey': '$eventType:$targetEntityId',
+  'destinationKind': 'safe_terminal',
+  'targetEntityId': targetEntityId,
+  'presentationPayloadJson': jsonEncode({'eventType': eventType}),
+};
+
+typedef _Notice = ({
+  String name,
+  Map<String, dynamic> wire,
+  ({String headline, String body}) en,
+  ({String headline, String body}) ru,
+});
+
+final _notices = <_Notice>[
+  (
+    name: 'a feedback prompt asks what they helped with',
+    wire: _noticeWire(
+      presentationKey: 'feedback_prompt',
+      eventType: 'feedbackPrompt',
+      category: 'connections',
+      kind: 'coordinationChanged',
+      targetEntityId: 'FP000000000001',
+      actionUrl: '',
+      title: 'Give feedback',
+      body: 'What did they help with?',
+    ),
+    en: (headline: 'Give feedback', body: 'What did they help with?'),
+    ru: (headline: 'Написать об участниках', body: 'С чем они помогли?'),
+  ),
+  (
+    name: 'a pending statement review says something waits for review',
+    wire: _noticeWire(
+      presentationKey: 'statement_review_requested',
+      eventType: 'statementReviewRequested',
+      category: 'unblocksMe',
+      kind: 'reviewReady',
+      targetEntityId: 'SR000000000001',
+      actionUrl: '/#/home/inbox?statementReview=SR000000000001',
+      title: 'Ready for review',
+      body: 'Something in Activity is waiting for your review',
+    ),
+    en: (
+      headline: 'Ready for review',
+      body: 'Something in Activity is waiting for your review',
+    ),
+    ru: (
+      headline: 'Ждёт проверки',
+      body: 'В «Активности» кое-что ждёт вашей проверки',
+    ),
+  ),
+  (
+    name: 'a statement response says there is a private message',
+    wire: _noticeWire(
+      presentationKey: 'statement_response',
+      eventType: 'statementResponse',
+      category: 'unblocksMe',
+      kind: 'reviewReady',
+      targetEntityId: 'SR000000000002',
+      actionUrl: '/#/home/inbox?statementResponse=SR000000000002',
+      title: 'New response',
+      body: 'There is a private message for you in Activity',
+    ),
+    en: (
+      headline: 'New response',
+      body: 'There is a private message for you in Activity',
+    ),
+    ru: (
+      headline: 'Новый ответ',
+      body: 'В «Активности» есть личное сообщение для вас',
+    ),
+  ),
+];
+
+void _noticeRowTests() {
+  for (final notice in _notices) {
+    for (final (locale, size, expected) in [
+      (const Locale('en'), const Size(800, 800), notice.en),
+      (const Locale('ru'), const Size(375, 667), notice.ru),
+    ]) {
+      testWidgets(
+        '${locale.languageCode} ${size.width.toInt()}x${size.height.toInt()}: '
+        '${notice.name}',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          final dispose = await _pumpRow(
+            tester,
+            notice.wire,
+            locale,
+            size,
+            destinationId: AttentionFeedDestinationId.history,
+          );
+
+          final row = find.byType(UpdatesFeedTile);
+          expect(row, findsOneWidget);
+          final visible = tester
+              .widgetList<RichText>(
+                find.descendant(of: row, matching: find.byType(RichText)),
+              )
+              .map((text) => text.text.toPlainText())
+              .join(' | ');
+          for (final line in [expected.headline, expected.body]) {
+            final hit = find.descendant(
+              of: row,
+              matching: find.byWidgetPredicate(
+                (w) => w is RichText && w.text.toPlainText() == line,
+              ),
+            );
+            expect(hit, findsOneWidget, reason: 'The row shows: $visible');
+            expect(
+              tester.renderObject<RenderParagraph>(hit).didExceedMaxLines,
+              isFalse,
+              reason: line,
+            );
+          }
+
+          if (locale.languageCode == 'en') {
+            // The generic headline of an unrecognised notice.
+            expect(
+              find.descendant(of: row, matching: find.text('Update')),
+              findsNothing,
+            );
+          }
+          if (locale.languageCode == 'ru') {
+            // Every Text builds a RichText, so `visible` is all the row's text.
+            final latin = RegExp('[A-Za-z]');
+            expect(visible, isNot(matches(latin)));
+            final spoken = tester
+                .getSemantics(
+                  find.bySemanticsIdentifier(
+                    TestIds.updatesReceipt('Ncopy000000001'),
+                  ),
+                )
+                .label;
+            expect(spoken, contains(expected.headline));
+            expect(spoken, isNot(matches(latin)));
+          }
+          expect(tester.takeException(), isNull);
+
+          dispose();
+          semantics.dispose();
+        },
+      );
+    }
+  }
+}
+
 void main() {
   setUpAll(loadBundledBodyFont);
+  _noticeRowTests();
   for (final c in _cases) {
     c.expected.forEach((locale, spec) {
       final (size, texts) = spec;
@@ -261,62 +502,7 @@ void main() {
         '${locale.languageCode} ${size.width.toInt()}x${size.height.toInt()}: '
         '${c.name}',
         (tester) async {
-          late AttentionReceipt receipt;
-          await tester.runAsync(
-            () async => receipt = await _mappedReceipt(c.wire),
-          );
-          final server = MarkUnreadServerFake([receipt]);
-          final accounts = _Accounts();
-          final actorProfiles = AttentionActorProfilesCase(
-            _Profiles(),
-            accounts,
-          );
-          addTearDown(actorProfiles.dispose);
-          final sync = buildTestRealtimeSync();
-          final attention = buildAttentionCase(
-            repository: server,
-            accounts: accounts,
-            realtimeSyncCase: sync.case_,
-            blockCase: noopBlockCase(),
-            feedSessions: FeedSessionRegistry(),
-            logger: Logger('updates-row-copy-real-path'),
-          );
-          final cubit = UpdatesFeedCubit(
-            destinationId: AttentionFeedDestinationId.activityStream,
-            attention: attention,
-            setup: NoopInviteAcceptedSetupPort(),
-            realtime: sync.case_,
-            logger: Logger('updates-row-copy-real-path-cubit'),
-            actorProfiles: actorProfiles,
-          );
-          accounts.emit('viewer');
-          await _drain();
-
-          await tester.binding.setSurfaceSize(size);
-          addTearDown(() => tester.binding.setSurfaceSize(null));
-          await tester.pumpWidget(
-            MediaQuery(
-              data: MediaQueryData(size: size),
-              child: TenturaResponsiveScope(
-                child: MaterialApp(
-                  locale: locale,
-                  theme: TenturaTheme.light(),
-                  localizationsDelegates: L10n.localizationsDelegates,
-                  supportedLocales: L10n.supportedLocales,
-                  home: Scaffold(
-                    body: BlocProvider.value(
-                      value: cubit,
-                      child: const UpdatesFeedPane(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          await tester.pump();
-          await tester.pump();
-          await _drain();
-          await tester.pumpAndSettle();
+          final dispose = await _pumpRow(tester, c.wire, locale, size);
 
           final row = find.byType(UpdatesFeedTile);
           expect(row, findsOneWidget);
@@ -371,10 +557,7 @@ void main() {
           }
           expect(tester.takeException(), isNull);
 
-          unawaited(cubit.close());
-          unawaited(attention.dispose());
-          unawaited(sync.port.dispose());
-          unawaited(accounts.close());
+          dispose();
         },
       );
     });

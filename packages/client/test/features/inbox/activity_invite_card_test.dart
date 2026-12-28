@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +14,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'activity_forward_removal_support.dart';
 import 'activity_offers_test_support.dart';
 import 'activity_stream_test_support.dart';
 import 'author_invite_test_support.dart';
@@ -228,4 +231,123 @@ void main() {
       });
     });
   }
+
+  group('The × of an invitation in Activity', () {
+    const decline = 'beaconAuthorInviteDecline';
+    const revert = 'beaconAuthorInviteRevertDecline';
+    late ForwardedItem invitation;
+    List<ForwardedItem> items() => [
+      invitation = ForwardedItem(_beaconId, _requestTitle, inviteId: _inviteId),
+    ];
+    final close = _inCard(find.byType(TenturaDismissButton));
+
+    forwardsTest(
+      'declines at once without a dialog, once by a double tap',
+      items: items,
+      body: (viewer) async {
+        final answer = viewer.server.gate = Completer<void>();
+
+        await viewer.pressTwice(close);
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(_card, findsNothing, reason: 'before the server has answered');
+        answer.complete();
+        await viewer.app.settle();
+
+        expect(_card, findsNothing);
+        expect(viewer.server.decisions.map((write) => write.operation), [
+          decline,
+        ]);
+        expect(viewer.server.decisions.single.arguments, {
+          'inviteId': _inviteId,
+        });
+        expect(viewer.inBar(viewer.undo), findsOneWidget);
+        viewer.expectNoRemovalActions();
+      },
+    );
+
+    forwardsTest(
+      'is taken back by Undo: the invitation is pending again',
+      items: items,
+      body: (viewer) async {
+        await viewer.press(close);
+        await viewer.pressTwice(viewer.inBar(viewer.undo));
+
+        expect(viewer.server.decisions.map((write) => write.operation), [
+          decline,
+          revert,
+        ]);
+        expect(viewer.server.decisions.last.arguments, {'inviteId': _inviteId});
+        expect(invitation.status, statusWaiting);
+        expect(_card, findsOneWidget);
+        expect(close, findsOneWidget);
+      },
+    );
+
+    forwardsTest(
+      'brings the invitation back with an error when declining fails',
+      items: items,
+      body: (viewer) async {
+        viewer.server.refused.add(decline);
+
+        await viewer.press(close);
+
+        expect(viewer.server.decisions, hasLength(1));
+        expect(_card, findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget, reason: 'the error');
+        expect(viewer.inBar(viewer.undo), findsNothing);
+        viewer.expectNoRemovalActions();
+      },
+    );
+
+    forwardsTest(
+      'fits a small phone in Russian with large text and has a name',
+      items: items,
+      locale: const Locale('ru'),
+      size: kPhoneSurface,
+      textScale: 1.3,
+      body: (viewer) async {
+        expect(close.hitTestable(), findsOneWidget);
+        final box = viewer.tester.getRect(close);
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(kPhoneSurface.width));
+        expect(
+          viewer.tester.widget<TenturaDismissButton>(close).label,
+          isNotEmpty,
+        );
+        expect(viewer.tester.takeException(), isNull);
+
+        await viewer.press(close);
+        expect(viewer.inBar('Отменить'), findsOneWidget);
+        viewer.expectNoRemovalActions();
+        expect(viewer.tester.takeException(), isNull);
+      },
+    );
+  });
+
+  testWidgets('An invitation embedded in the Request page has no ×', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        theme: TenturaTheme.light(),
+        home: Scaffold(
+          body: ActivityInviteCard(
+            beaconId: _beaconId,
+            inviter: _inviter,
+            framed: false,
+            onAccept: () {},
+            onDecline: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text("Can't make it"), findsOneWidget);
+    expect(_inCard(find.byType(TenturaDismissButton)), findsNothing);
+    expect(_inCard(find.byIcon(Icons.close)), findsNothing);
+  });
 }

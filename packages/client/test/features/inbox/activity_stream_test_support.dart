@@ -64,7 +64,7 @@ class TestActivityInboxCubit extends Cubit<InboxState> implements InboxCubit {
   Future<void> stopWatching(String beaconId) async {}
 
   @override
-  Future<void> dismiss(String beaconId, {String note = ''}) async {}
+  void Function() takeOut(String beaconId) => () {};
 
   final rejected = <({String beaconId, String message})>[];
 
@@ -80,6 +80,10 @@ class TestActivityInboxCubit extends Cubit<InboxState> implements InboxCubit {
   @override
   Future<void> dismissTombstone(String beaconId) async =>
       dismissedTombstones.add(beaconId);
+
+  // Whatever else the cubit grows is not used by the tests of this file.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _ForwardRepo implements ForwardRepository {

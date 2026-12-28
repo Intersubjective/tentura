@@ -123,16 +123,7 @@ class _RailAccountBody extends StatelessWidget {
         ),
         if (hasAccount)
           TenturaMenuAnchor(
-            style: MenuStyle(
-              surfaceTintColor: const WidgetStatePropertyAll(
-                Colors.transparent,
-              ),
-              shape: WidgetStatePropertyAll(
-                RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(context.tt.cardRadius),
-                ),
-              ),
-            ),
+            style: accountMenuStyle(context),
             menuChildren: buildAccountMenuChildren(context),
             builder: (context, controller, _) => visual(
               menuOpen: controller.isOpen,

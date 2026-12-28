@@ -12,7 +12,6 @@ import 'package:tentura/app/platform/text_input_focus.dart';
 import 'package:tentura/app/platform/web_safe_text_field_enabled.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
-import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -866,274 +865,265 @@ class BasicChatBodyState extends State<BasicChatBody> {
     final onMessageActions = widget.onMessageActions;
     final scrollableHeader = widget.headerBuilder?.call(_highlightedMessageId);
 
-    return TenturaChatColumn(
-      child: LayoutBuilder(
-        builder: (context, constraints) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (scrollableHeader == null) ?widget.header,
-            _expandTimeline(
-              scrollableHeader,
-              child: !showListContent
-                  ? Center(child: Text(widget.errorText))
-                  : widget.isLoading && messages.isEmpty
-                  ? const Center(
-                      child: TenturaCircularProgress(adaptive: true),
-                    )
-                  : messages.isEmpty && emptyPlaceholder != null
-                  ? listHeader == null
-                        ? emptyPlaceholder
-                        : CustomScrollView(
-                            primary: false,
-                            slivers: [
-                              SliverToBoxAdapter(child: listHeader),
-                              SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: emptyPlaceholder,
-                              ),
-                            ],
-                          )
-                  : Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        // Laid out but unpainted until positioned, so row
-                        // keys resolve for the unread jump.
-                        Opacity(
-                          opacity: _listHidden ? 0 : 1,
-                          child: NotificationListener<ScrollMetricsNotification>(
-                            onNotification: (notification) {
-                              if (notification.depth == 0) _keepRestingAtEnd();
-                              return false;
-                            },
-                            child: NotificationListener<ScrollEndNotification>(
-                              onNotification: (notification) {
-                                if (notification.depth == 0) {
-                                  _onScrollRest();
-                                }
-                                return false;
-                              },
-                              child: ListView.builder(
-                                controller: _scrollController,
-                                // Small gap so the last bubble (notably a full-width
-                                // poll) doesn't sit flush against the composer, which
-                                // made its tap target compete with the text field.
-                                // Where typing is reported, the line has its
-                                // place here.
-                                padding: EdgeInsets.only(
-                                  bottom: widget.onComposerTextChanged == null
-                                      ? kSpacingSmall
-                                      : _lineAboveComposerHeight(context),
-                                ),
-                                itemCount:
-                                    visibleMessages.length + listHeaderCount,
-                                // Move surviving rows with their overlay semantics
-                                // when a refresh changes their positions.
-                                findChildIndexCallback: (key) => switch (key) {
-                                  _ChatMessageRowKey(:final value) =>
-                                    messageRowIndices[value],
-                                  _ when key == listHeader?.key => 0,
-                                  _ => null,
-                                },
-                                itemBuilder: (context, i) {
-                                  if (listHeader != null && i == 0) {
-                                    return listHeader;
-                                  }
-                                  final msgIndex = i - listHeaderCount;
-                                  final m = visibleMessages[msgIndex];
-                                  final prev = msgIndex == 0
-                                      ? null
-                                      : visibleMessages[msgIndex - 1];
-                                  final next =
-                                      msgIndex + 1 >= visibleMessages.length
-                                      ? null
-                                      : visibleMessages[msgIndex + 1];
-                                  final dateChanged =
-                                      prev == null ||
-                                      !isSameLocalDay(
-                                        prev.createdAt,
-                                        m.createdAt,
-                                      );
-                                  final unreads = bandCount;
-                                  final showUnreadBand =
-                                      unreads > 0 &&
-                                      unreadBandMessageId != null &&
-                                      m.id == unreadBandMessageId;
-                                  final hasBandSlot =
-                                      m.id == _bandSlotMessageId;
-
-                                  final toggle = widget.onToggleReaction;
-                                  final vote = widget.onVotePoll;
-                                  final promotedChildBeaconId =
-                                      widget.capabilities.childPromotion
-                                      ? promotedChildFor(m)
-                                      : null;
-                                  final pinnedFact = widget.pinnedFactForMessage
-                                      ?.call(
-                                        m,
-                                      );
-                                  final messageTile = RoomMessageTile(
-                                    key: _messageKey(m.id),
-                                    message: m,
-                                    myProfile: widget.myProfile,
-                                    previousMessage: prev,
-                                    nextMessage: next,
-                                    promotedChildBeaconId:
-                                        promotedChildBeaconId,
-                                    breakGroupAbove:
-                                        dateChanged ||
-                                        hasBandSlot ||
-                                        (widget.capabilities.childPromotion &&
-                                            promotedChildFor(prev) != null),
-                                    onActionsPressed: onMessageActions == null
-                                        ? null
-                                        : (message) => onMessageActions(
-                                            message,
-                                            hasPromotedChild:
-                                                promotedChildBeaconId != null,
-                                          ),
-                                    onReplyPressed: widget.onReply,
-                                    onJumpToReply: widget.onJumpToReply,
-                                    onToggleReaction: toggle,
-                                    onOpenFileAttachment:
-                                        widget.onOpenFileAttachment,
-                                    participants: widget.participants,
-                                    onVotePoll: vote == null
-                                        ? null
-                                        : (pollingId, variantIds, {score}) =>
-                                              vote(
-                                                m.id,
-                                                pollingId,
-                                                variantIds,
-                                                score: score,
-                                              ),
-                                    onBatonRespond:
-                                        widget.onBatonRespond == null
-                                        ? null
-                                        : (batonId, canHelp, {partnerUserId}) =>
-                                              widget.onBatonRespond!(
-                                                m.id,
-                                                batonId,
-                                                canHelp,
-                                                partnerUserId: partnerUserId,
-                                              ),
-                                    onBatonPartnerRespond:
-                                        widget.onBatonPartnerRespond == null
-                                        ? null
-                                        : (
-                                            batonId,
-                                            inviterUserId, {
-                                            required accept,
-                                          }) => widget.onBatonPartnerRespond!(
-                                            m.id,
-                                            batonId,
-                                            inviterUserId,
-                                            accept: accept,
-                                          ),
-                                    onBatonSelect: widget.onBatonSelect == null
-                                        ? null
-                                        : (batonId, userId) =>
-                                              widget.onBatonSelect!(
-                                                m.id,
-                                                batonId,
-                                                userId,
-                                              ),
-                                    onBatonCancel: widget.onBatonCancel == null
-                                        ? null
-                                        : (batonId) => widget.onBatonCancel!(
-                                            m.id,
-                                            batonId,
-                                          ),
-                                    onScrollToPromoteSource:
-                                        widget.onScrollToPromoteSource,
-                                    onOpenCoordinationItem:
-                                        widget.onOpenCoordinationItem,
-                                    hideCoordinationLifecycleFooter:
-                                        widget.hideCoordinationLifecycleFooter,
-                                    pinnedFact:
-                                        pinnedFact != null &&
-                                            roomPinnedFactIsVisible(pinnedFact)
-                                        ? pinnedFact
-                                        : null,
-                                    highlightedMessageId: _highlightedMessageId,
-                                    receipt: widget.receiptIndex?.receiptFor(m),
-                                    capabilities: widget.capabilities,
-                                    requestAuthorId: widget.requestAuthorId,
-                                    requestAuthor: widget.requestAuthor,
-                                    pollsClosed: widget.pollsClosed,
-                                  );
-
-                                  return Column(
-                                    key: _ChatMessageRowKey(m.id),
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (dateChanged)
-                                        RoomDateSeparator(date: m.createdAt),
-                                      if (hasBandSlot)
-                                        TenturaAnimatedHeight(
-                                          child: showUnreadBand
-                                              ? Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal:
-                                                            TenturaSpacing
-                                                                .rowGap,
-                                                      ),
-                                                  child: RoomUnreadDivider(
-                                                    unreadCount: unreads,
-                                                  ),
-                                                )
-                                              : const SizedBox.shrink(),
-                                        ),
-                                      messageTile,
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+    final timeline = !showListContent
+        ? Center(child: Text(widget.errorText))
+        : widget.isLoading && messages.isEmpty
+        ? const Center(
+            child: TenturaCircularProgress(adaptive: true),
+          )
+        : messages.isEmpty && emptyPlaceholder != null
+        ? listHeader == null
+              ? emptyPlaceholder
+              : CustomScrollView(
+                  primary: false,
+                  slivers: [
+                    SliverToBoxAdapter(child: listHeader),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: emptyPlaceholder,
                     ),
-            ),
-            // A place of its own: over the list it covers a photo, a text or
-            // a time. The list gives up its bottom edge, so nothing moves.
-            if (_showJumpFab &&
-                !_listHidden &&
-                showListContent &&
-                messages.isNotEmpty)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Padding(
-                  padding: kPaddingH.add(
-                    const EdgeInsets.only(top: TenturaSpacing.tight),
-                  ),
-                  child: Badge(
-                    isLabelVisible: widget.unreadCount > 0,
-                    label: Text('${widget.unreadCount}'),
-                    child: FloatingActionButton.small(
-                      heroTag: widget.jumpFabHeroTag,
-                      tooltip: l10n.beaconRoomScrollToLatestTooltip,
-                      onPressed: () => unawaited(_jumpToLatest()),
-                      child: const Icon(Icons.arrow_downward_rounded),
+                  ],
+                )
+        : Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Laid out but unpainted until positioned, so row
+              // keys resolve for the unread jump.
+              Opacity(
+                opacity: _listHidden ? 0 : 1,
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (notification) {
+                    if (notification.depth == 0) _keepRestingAtEnd();
+                    return false;
+                  },
+                  child: NotificationListener<ScrollEndNotification>(
+                    onNotification: (notification) {
+                      if (notification.depth == 0) {
+                        _onScrollRest();
+                      }
+                      return false;
+                    },
+                    child: ListView.builder(
+                      controller: _scrollController,
+                      // Small gap so the last bubble (notably a full-width
+                      // poll) doesn't sit flush against the composer, which
+                      // made its tap target compete with the text field.
+                      // Where typing is reported, the line has its
+                      // place here.
+                      padding: EdgeInsets.only(
+                        bottom: widget.onComposerTextChanged == null
+                            ? kSpacingSmall
+                            : _lineAboveComposerHeight(context),
+                      ),
+                      itemCount: visibleMessages.length + listHeaderCount,
+                      // Move surviving rows with their overlay semantics
+                      // when a refresh changes their positions.
+                      findChildIndexCallback: (key) => switch (key) {
+                        _ChatMessageRowKey(:final value) =>
+                          messageRowIndices[value],
+                        _ when key == listHeader?.key => 0,
+                        _ => null,
+                      },
+                      itemBuilder: (context, i) {
+                        if (listHeader != null && i == 0) {
+                          return listHeader;
+                        }
+                        final msgIndex = i - listHeaderCount;
+                        final m = visibleMessages[msgIndex];
+                        final prev = msgIndex == 0
+                            ? null
+                            : visibleMessages[msgIndex - 1];
+                        final next = msgIndex + 1 >= visibleMessages.length
+                            ? null
+                            : visibleMessages[msgIndex + 1];
+                        final dateChanged =
+                            prev == null ||
+                            !isSameLocalDay(
+                              prev.createdAt,
+                              m.createdAt,
+                            );
+                        final unreads = bandCount;
+                        final showUnreadBand =
+                            unreads > 0 &&
+                            unreadBandMessageId != null &&
+                            m.id == unreadBandMessageId;
+                        final hasBandSlot = m.id == _bandSlotMessageId;
+
+                        final toggle = widget.onToggleReaction;
+                        final vote = widget.onVotePoll;
+                        final promotedChildBeaconId =
+                            widget.capabilities.childPromotion
+                            ? promotedChildFor(m)
+                            : null;
+                        final pinnedFact = widget.pinnedFactForMessage?.call(
+                          m,
+                        );
+                        final messageTile = RoomMessageTile(
+                          key: _messageKey(m.id),
+                          message: m,
+                          myProfile: widget.myProfile,
+                          previousMessage: prev,
+                          nextMessage: next,
+                          promotedChildBeaconId: promotedChildBeaconId,
+                          breakGroupAbove:
+                              dateChanged ||
+                              hasBandSlot ||
+                              (widget.capabilities.childPromotion &&
+                                  promotedChildFor(prev) != null),
+                          onActionsPressed: onMessageActions == null
+                              ? null
+                              : (message) => onMessageActions(
+                                  message,
+                                  hasPromotedChild:
+                                      promotedChildBeaconId != null,
+                                ),
+                          onReplyPressed: widget.onReply,
+                          onJumpToReply: widget.onJumpToReply,
+                          onToggleReaction: toggle,
+                          onOpenFileAttachment: widget.onOpenFileAttachment,
+                          participants: widget.participants,
+                          onVotePoll: vote == null
+                              ? null
+                              : (pollingId, variantIds, {score}) => vote(
+                                  m.id,
+                                  pollingId,
+                                  variantIds,
+                                  score: score,
+                                ),
+                          onBatonRespond: widget.onBatonRespond == null
+                              ? null
+                              : (batonId, canHelp, {partnerUserId}) =>
+                                    widget.onBatonRespond!(
+                                      m.id,
+                                      batonId,
+                                      canHelp,
+                                      partnerUserId: partnerUserId,
+                                    ),
+                          onBatonPartnerRespond:
+                              widget.onBatonPartnerRespond == null
+                              ? null
+                              : (
+                                  batonId,
+                                  inviterUserId, {
+                                  required accept,
+                                }) => widget.onBatonPartnerRespond!(
+                                  m.id,
+                                  batonId,
+                                  inviterUserId,
+                                  accept: accept,
+                                ),
+                          onBatonSelect: widget.onBatonSelect == null
+                              ? null
+                              : (batonId, userId) => widget.onBatonSelect!(
+                                  m.id,
+                                  batonId,
+                                  userId,
+                                ),
+                          onBatonCancel: widget.onBatonCancel == null
+                              ? null
+                              : (batonId) => widget.onBatonCancel!(
+                                  m.id,
+                                  batonId,
+                                ),
+                          onScrollToPromoteSource:
+                              widget.onScrollToPromoteSource,
+                          onOpenCoordinationItem: widget.onOpenCoordinationItem,
+                          hideCoordinationLifecycleFooter:
+                              widget.hideCoordinationLifecycleFooter,
+                          pinnedFact:
+                              pinnedFact != null &&
+                                  roomPinnedFactIsVisible(pinnedFact)
+                              ? pinnedFact
+                              : null,
+                          highlightedMessageId: _highlightedMessageId,
+                          receipt: widget.receiptIndex?.receiptFor(m),
+                          capabilities: widget.capabilities,
+                          requestAuthorId: widget.requestAuthorId,
+                          requestAuthor: widget.requestAuthor,
+                          pollsClosed: widget.pollsClosed,
+                        );
+
+                        return Column(
+                          key: _ChatMessageRowKey(m.id),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (dateChanged)
+                              RoomDateSeparator(date: m.createdAt),
+                            if (hasBandSlot)
+                              TenturaAnimatedHeight(
+                                child: showUnreadBand
+                                    ? Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: TenturaSpacing.rowGap,
+                                        ),
+                                        child: RoomUnreadDivider(
+                                          unreadCount: unreads,
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                            messageTile,
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
               ),
-            // The composer is the room's primary action at the body bottom:
-            // notice bars float above it instead of covering it, also when it
-            // grows or comes in after the bar is up (#605, from #406).
-            // A long draft scrolls inside the input instead of pushing the
-            // messages (and the tabs above them) out of a keyboard-short body.
-            ConstrainedBox(
+            ],
+          );
+
+    // A place of its own: over the list it covers a photo, a text or
+    // a time. The list gives up its bottom edge, so nothing moves.
+    final jumpFab =
+        _showJumpFab && !_listHidden && showListContent && messages.isNotEmpty
+        ? Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: kPaddingH.add(
+                const EdgeInsets.only(top: TenturaSpacing.tight),
+              ),
+              child: Badge(
+                isLabelVisible: widget.unreadCount > 0,
+                label: Text('${widget.unreadCount}'),
+                child: FloatingActionButton.small(
+                  heroTag: widget.jumpFabHeroTag,
+                  tooltip: l10n.beaconRoomScrollToLatestTooltip,
+                  onPressed: () => unawaited(_jumpToLatest()),
+                  child: const Icon(Icons.arrow_downward_rounded),
+                ),
+              ),
+            ),
+          )
+        : null;
+
+    // The background fills the pane; the column inside it keeps its width.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.header case final header? when scrollableHeader == null)
+            TenturaChatColumn(child: header),
+          _expandTimeline(
+            scrollableHeader,
+            timeline: timeline,
+            jumpFab: jumpFab,
+          ),
+          // The composer is the room's primary action at the body bottom:
+          // notice bars float above it instead of covering it, also when it
+          // grows or comes in after the bar is up (#605, from #406).
+          // A long draft scrolls inside the input instead of pushing the
+          // messages (and the tabs above them) out of a keyboard-short body.
+          TenturaChatColumn(
+            child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
               child: SnackBarClearance(
                 child: _buildComposerRow(context),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1145,28 +1135,35 @@ class BasicChatBodyState extends State<BasicChatBody> {
     ).scale(style.fontSize! * style.height!);
   }
 
-  Expanded _expandTimeline(Widget? header, {required Widget child}) {
+  Expanded _expandTimeline(
+    Widget? header, {
+    required Widget timeline,
+    required Widget? jumpFab,
+  }) {
     final line = widget.aboveComposer;
-    final timeline = Stack(
-      fit: StackFit.expand,
+    final area = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        child,
-        if (line != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            // Someone reading older messages has a message behind the line.
-            child: ColoredBox(
-              color: TenturaChatOnCard.of(context)
-                  ? context.tt.surface
-                  : context.tt.bg,
-              child: line,
+        Expanded(
+          child: TenturaChatBackground(
+            child: TenturaChatColumn(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  timeline,
+                  if (line != null)
+                    Positioned(left: 0, right: 0, bottom: 0, child: line),
+                ],
+              ),
             ),
           ),
+        ),
+        // On the composer's surface: a message ends where the background
+        // does, not in the middle of it.
+        if (jumpFab != null) TenturaChatColumn(child: jumpFab),
       ],
     );
-    if (header == null) return Expanded(child: timeline);
+    if (header == null) return Expanded(child: area);
     return Expanded(
       child: LayoutBuilder(
         builder: (context, constraints) => Column(
@@ -1174,13 +1171,15 @@ class BasicChatBodyState extends State<BasicChatBody> {
           children: [
             // This space is measured after the composer and its notices. Leave
             // part of it for the timeline even when the header has a large Post.
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: constraints.maxHeight * 2 / 3,
+            TenturaChatColumn(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: constraints.maxHeight * 2 / 3,
+                ),
+                child: SingleChildScrollView(primary: false, child: header),
               ),
-              child: SingleChildScrollView(primary: false, child: header),
             ),
-            Expanded(child: timeline),
+            Expanded(child: area),
           ],
         ),
       ),

@@ -58,6 +58,7 @@ class _PaletteWithLegacyOverrides extends TenturaColorPalette {
         insetStrong: palette.insetStrong,
         frame: palette.frame,
         navSurface: palette.navSurface,
+        chatTints: palette.chatTints,
         navDivider: palette.navDivider,
         paneBorder: palette.paneBorder,
         divider: palette.divider,

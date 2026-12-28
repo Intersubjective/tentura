@@ -135,6 +135,55 @@ void main() {
     },
   );
 
+  // Signing in as someone else cancels every read of the old account at once.
+  test(
+    'a surface move whose reads all fail leaves no unhandled error',
+    () async {
+      attention.attachFeedSession(attentionCaseTestFeedDest);
+      accounts.emit('account-1');
+      await attentionCaseTestSettle();
+
+      repository.hold = true;
+      realtimePort.emitChange(
+        const RealtimeEntityChange(
+          kind: RealtimeEntityKind.beacon,
+          aggregateId: 'B1',
+          operation: RealtimeOperation.update,
+          source: RealtimeChangeSource.serverInvalidation,
+        ),
+      );
+      await attentionCaseTestSettle();
+      // An unhandled page error would fail this test by itself.
+      expect(repository.failHeld(StateError('the client was closed')), (
+        summaries: 1,
+        fetches: 1,
+      ));
+      await attentionCaseTestSettle();
+
+      // The next move still reads and lands.
+      repository.hold = false;
+      repository.feedRows = [row('B2')];
+      realtimePort.emitChange(
+        const RealtimeEntityChange(
+          kind: RealtimeEntityKind.beacon,
+          aggregateId: 'B2',
+          operation: RealtimeOperation.update,
+          source: RealtimeChangeSource.serverInvalidation,
+        ),
+      );
+      await attentionCaseTestSettle();
+      await attentionCaseTestSettle();
+      expect(
+        attention
+            .feedSession(attentionCaseTestFeedDest)
+            .pages[AttentionView.all]
+            ?.items
+            .map((item) => item.beaconId),
+        ['B2'],
+      );
+    },
+  );
+
   test(
     'a surface move invalidates the Request for projection owners',
     () async {
@@ -223,6 +272,20 @@ final class _RealtimeRepository extends AttentionRepositoryFake {
         ),
       );
     }
+  }
+
+  /// Fails every held read, the summary first; returns how many there were.
+  ({int summaries, int fetches}) failHeld(Object error) {
+    final held = (
+      summaries: _heldSummaries.length,
+      fetches: _heldFetches.length,
+    );
+    for (final completer in [..._heldSummaries, ..._heldFetches]) {
+      completer.completeError(error);
+    }
+    _heldSummaries.clear();
+    _heldFetches.clear();
+    return held;
   }
 
   void releaseSummaries() {

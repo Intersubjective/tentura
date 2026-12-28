@@ -60,7 +60,11 @@ void main() {
     (
       tester,
     ) async {
-      await usePhoneSurface(tester);
+      // The window too: the row has another layout from 600 px up.
+      tester.view
+        ..physicalSize = kPhoneSurface
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await _showConnection(tester, locale: _ru, lapsedRequestTitle: _request);
 
       _expectPublicCopy();

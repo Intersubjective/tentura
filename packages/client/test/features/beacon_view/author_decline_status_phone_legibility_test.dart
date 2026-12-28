@@ -182,7 +182,7 @@ void main() {
   }
 
   testWidgets(
-    'split desktop detail header shows the lifecycle and full decline cue',
+    'split desktop shows the lifecycle and full decline cue',
     (tester) async {
       final slots = beaconViewStatusSlots(
         lookupL10n(const Locale('en')),
@@ -210,7 +210,10 @@ void main() {
       final phase = _normalized(slots.slot1);
       final cue = _normalized(slots.slot2);
       final paragraphs = _statusParagraphs(tester, pieces: [phase, cue]);
-      expect(_statusText(paragraphs), '$phase $cue');
+      // The toolbar has the status, Overview below it the cue.
+      expect(inside(find.byType(TenturaTopBar), requestStatusPill), findsOne);
+      expect(inside(requestDetailHeader, requestStatusPill), findsNothing);
+      expect(_statusText(paragraphs), '$cue $phase');
       paragraphs.forEach(_expectNotTruncated);
       expect(
         inside(find.byKey(beaconSplitChatHeaderKey), requestDetailHeader),

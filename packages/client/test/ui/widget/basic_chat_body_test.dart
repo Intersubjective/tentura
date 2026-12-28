@@ -148,6 +148,31 @@ void main() {
     expect(tester.getTopLeft(find.byType(TextField)).dx, greaterThan(340));
   });
 
+  testWidgets(
+    'the chat background fills a wide pane behind the messages only',
+    (tester) async {
+      await pumpBasicChatBody(tester, width: 1400);
+
+      final background = tester.getRect(find.byType(TenturaChatBackground));
+      expect(background.left, 0);
+      expect(background.right, 1400);
+      expect(background.top, 0);
+      expect(
+        background.bottom,
+        lessThanOrEqualTo(
+          tester.getTopLeft(find.byType(BeaconRoomComposer)).dy,
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(TenturaChatBackground),
+          matching: find.byType(ListView),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('regular windows keep chat full panel width', (tester) async {
     await pumpBasicChatBody(tester, width: 720);
 
@@ -1248,6 +1273,11 @@ void main() {
     expect(
       tester.getRect(button).top,
       greaterThanOrEqualTo(tester.getRect(list).bottom),
+    );
+    // Messages end with the background, not in the middle of it.
+    expect(
+      tester.getRect(find.byType(TenturaChatBackground)).bottom,
+      tester.getRect(list).bottom,
     );
     expect(position.pixels, 100);
 

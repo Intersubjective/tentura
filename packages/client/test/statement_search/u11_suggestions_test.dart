@@ -183,9 +183,11 @@ class _Wire extends ForwardScreenWire {
     }
   }
 
-  void refresh() => realtime.emitChange(
+  void refresh([
+    RealtimeEntityKind kind = RealtimeEntityKind.relationship,
+  ]) => realtime.emitChange(
     RealtimeEntityChange(
-      kind: RealtimeEntityKind.relationship,
+      kind: kind,
       aggregateId: forwardViewer.id,
       actorUserId: forwardViewer.id,
       operation: RealtimeOperation.update,
@@ -712,7 +714,12 @@ void main() {
     },
   );
 
-  for (final loss in ['quote removed', 'person removed', 'refresh failed']) {
+  for (final loss in [
+    'quote removed',
+    'statement withdrawn',
+    'person removed',
+    'refresh failed',
+  ]) {
     testWidgets(
       'relationship refresh: $loss drops cached evidence but preserves the recipient and note',
       (t) async {
@@ -724,10 +731,16 @@ void main() {
           expect(_sheet, findsOneWidget);
           expect(_text(_quote), findsOneWidget);
           expect(_text(_author.displayName), findsOneWidget);
-          if (loss == 'quote removed') w.quotes.clear();
+          // The server announces a withdrawal as a change of the profile.
+          final withdrawn = loss == 'statement withdrawn';
+          if (loss == 'quote removed' || withdrawn) w.quotes.clear();
           if (loss == 'person removed') w.rank = (_) => [_dina];
           if (loss == 'refresh failed') w.failed = true;
-          w.refresh();
+          w.refresh(
+            withdrawn
+                ? RealtimeEntityKind.profile
+                : RealtimeEntityKind.relationship,
+          );
           await _pause(t);
           expect(w.requests.map(_query), ['', '']);
           expect(_sheet, findsOneWidget);
@@ -737,7 +750,7 @@ void main() {
           await t.pumpAndSettle();
           if (loss == 'person removed') {
             _sections(t, [_help, _dina, _direct, _boris, _alex, _lena]);
-          } else if (loss == 'quote removed') {
+          } else if (loss == 'quote removed' || withdrawn) {
             _sections(t, [_help, _alex, _dina, _direct, _boris, _lena]);
           } else {
             _sections(t, [_direct, _boris, _alex, _lena, _dina]);

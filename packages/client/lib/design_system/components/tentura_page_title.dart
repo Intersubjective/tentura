@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -19,6 +21,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.reservedSubtitle,
     this.titleFocusNode,
     this.narrow = false,
+    this.otherSubtitles = const [],
     super.key,
   }) : _inSliver = false;
 
@@ -31,6 +34,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.titleFocusNode,
     super.key,
   }) : narrow = false,
+       otherSubtitles = const [],
        _inSliver = true;
 
   static Widget sliver({
@@ -61,6 +65,10 @@ class TenturaPageTitle extends StatelessWidget {
   /// [subtitleTrailing] wrap as they would with this text and content below
   /// the title (for example filter chips) does not jump.
   final String? reservedSubtitle;
+
+  /// Texts that may take the place of [subtitle]: the summary keeps the height
+  /// of the tallest.
+  final List<String> otherSubtitles;
 
   /// Focuses the heading when the page has lost what was focused below it.
   final FocusNode? titleFocusNode;
@@ -127,6 +135,26 @@ class TenturaPageTitle extends StatelessWidget {
           ),
         );
 
+  double _tallest(BuildContext context, TextStyle style, double maxWidth) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    var height = 0.0;
+    for (final text in otherSubtitles) {
+      painter
+        ..text = TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        )
+        ..layout(maxWidth: maxWidth);
+      height = math.max(height, painter.height);
+    }
+    painter.dispose();
+    return height;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -134,17 +162,19 @@ class TenturaPageTitle extends StatelessWidget {
     final trailing = this.trailing;
     final subtitleTrailing = this.subtitleTrailing;
     final text = subtitle ?? reservedSubtitle;
+    final summaryStyle = TenturaText.bodySmall(
+      Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     var summary = text == null
         ? null
         : Text(
                 text,
-                maxLines: subtitleTrailing == null ? 1 : null,
-                overflow: subtitleTrailing == null
+                // A side pane is too narrow for one line.
+                maxLines: subtitleTrailing == null && !narrow ? 1 : null,
+                overflow: subtitleTrailing == null && !narrow
                     ? TextOverflow.ellipsis
                     : null,
-                style: TenturaText.bodySmall(
-                  Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                style: summaryStyle,
               )
               as Widget;
     if (subtitle == null && summary != null) {
@@ -154,6 +184,17 @@ class TenturaPageTitle extends StatelessWidget {
         maintainAnimation: true,
         maintainState: true,
         child: summary,
+      );
+    }
+    if (otherSubtitles.isNotEmpty) {
+      final shown = summary;
+      summary = LayoutBuilder(
+        builder: (context, constraints) => ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: _tallest(context, summaryStyle, constraints.maxWidth),
+          ),
+          child: shown,
+        ),
       );
     }
     if (_inSliver && summary != null) {

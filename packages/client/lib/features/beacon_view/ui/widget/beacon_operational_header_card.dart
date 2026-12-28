@@ -88,11 +88,11 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
         ? deriveBeaconHudAuthorActSpec(l10n: l10n, state: state)
         : null;
     final authorSpec =
-        (offerReviewInOverview &&
-                derivedAuthorSpec?.action ==
+        derivedAuthorSpec == null ||
+            (offerReviewInOverview &&
+                derivedAuthorSpec.action ==
                     BeaconHudAuthorAction.reviewOffers) ||
-            // Ending the Request is rare: it is in ⋮ and the status sheet.
-            derivedAuthorSpec?.action == BeaconHudAuthorAction.wrapUpForReview
+            beaconHudAuthorActionIsMenuOnly(derivedAuthorSpec.action)
         ? null
         : derivedAuthorSpec;
     final showPostOriginCard =

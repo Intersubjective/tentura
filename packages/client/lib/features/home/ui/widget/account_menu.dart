@@ -11,112 +11,98 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
+/// The panel of the account menu, the same at the rail's foot and in the top
+/// bar.
+MenuStyle accountMenuStyle(BuildContext context) => MenuStyle(
+  surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+  shape: WidgetStatePropertyAll(
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(context.tt.cardRadius),
+    ),
+  ),
+  minimumSize: const WidgetStatePropertyAll(
+    Size(TenturaSpacing.menuMinWidth, 0),
+  ),
+  maximumSize: const WidgetStatePropertyAll(
+    Size(TenturaSpacing.menuMaxWidth, double.infinity),
+  ),
+);
+
 /// Items for the unified account menu (#1079): profile, settings, sign out.
+/// The avatar stands in the icon column, so all the texts share one edge.
 List<Widget> buildAccountMenuChildren(BuildContext context) {
   final l10n = L10n.of(context)!;
   final tt = context.tt;
   final profile = GetIt.I<ProfileCubit>().state.profile;
-  final theme = Theme.of(context);
+  final style = ButtonStyle(
+    padding: WidgetStatePropertyAll(
+      EdgeInsets.symmetric(
+        horizontal: TenturaSpacing.cardPadding,
+        vertical: tt.iconTextGap,
+      ),
+    ),
+    minimumSize: const WidgetStatePropertyAll(
+      Size(0, kMinInteractiveDimension),
+    ),
+  );
 
   void closeMenu() => MenuController.maybeOf(context)?.close();
 
   return [
     MenuItemButton(
-      style: _menuItemStyle(context),
+      style: style,
       onPressed: () {
         closeMenu();
         unawaited(GetIt.I<AppNavigator>().openMyProfile());
       },
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-        child: Row(
-          children: [
-            SelfAwareAvatar.small(profile: profile),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    profile.shownNameOr(l10n.profile),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  Text(
-                    l10n.accountMenuViewProfile,
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                ],
-              ),
+      child: Row(
+        children: [
+          SelfAwareAvatar.small(profile: profile),
+          SizedBox(width: tt.avatarTextGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  profile.shownNameOr(l10n.profile),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Text(
+                  l10n.accountMenuViewProfile,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
     MenuItemButton(
-      style: _menuItemStyle(context),
+      style: style,
       onPressed: () {
         closeMenu();
         GetIt.I<ScreenCubit>().showSettings();
       },
-      child: _accountMenuLabeledRow(
-        context,
-        text: l10n.labelSettings,
-        style: theme.textTheme.titleSmall!,
+      child: TenturaMenuItemLabel(
+        icon: Icons.settings_outlined,
+        label: l10n.labelSettings,
       ),
     ),
-    const Divider(height: 1),
+    const PopupMenuDivider(),
     MenuItemButton(
-      style: _menuItemStyle(context),
+      style: style,
       onPressed: () async {
         closeMenu();
         await confirmAndSignOut(context);
       },
-      child: _accountMenuLabeledRow(
-        context,
-        text: l10n.logout,
-        style: theme.textTheme.titleSmall!.copyWith(color: tt.danger),
+      child: TenturaMenuItemLabel(
+        icon: Icons.logout,
+        label: l10n.logout,
+        destructive: true,
       ),
     ),
   ];
-}
-
-Widget _accountMenuLabeledRow(
-  BuildContext context, {
-  required String text,
-  required TextStyle style,
-}) {
-  final tt = context.tt;
-  return SizedBox(
-    width: double.infinity,
-    height: kMinInteractiveDimension,
-    child: Row(
-      children: [
-        SizedBox(
-          width: tt.metadataAvatarSize + tt.avatarTextGap,
-        ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(text, style: style),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-ButtonStyle _menuItemStyle(BuildContext context) {
-  final tt = context.tt;
-  return ButtonStyle(
-    padding: WidgetStateProperty.all(
-      EdgeInsets.symmetric(horizontal: tt.rowGap, vertical: tt.tightGap),
-    ),
-    minimumSize: WidgetStateProperty.all(
-      const Size(0, kMinInteractiveDimension),
-    ),
-  );
 }

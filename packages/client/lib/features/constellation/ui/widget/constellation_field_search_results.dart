@@ -139,18 +139,9 @@ class _ConstellationFieldSearchResultsState
     ];
   }
 
-  String _personLabel(
-    ConstellationCubit cubit,
-    String personId, {
-    String? fallback,
-  }) {
-    final profile = cubit.profileForPersonId(personId);
-    if (profile != null) {
-      return profile.shownName;
-    }
-    final person = cubit.fieldPersonById(personId);
-    return person?.displayName ?? fallback ?? personId;
-  }
+  String? _fieldPersonLabel(ConstellationCubit cubit, String personId) =>
+      cubit.profileForPersonId(personId)?.shownName ??
+      cubit.fieldPersonById(personId)?.displayName;
 
   String _beaconSubtitle(
     L10n l10n,
@@ -164,7 +155,7 @@ class _ConstellationFieldSearchResultsState
     final parts = <String>[
       if (reason == ConstellationFieldSearchReason.semantic)
         l10n.constellationFieldSearchRelated,
-      _personLabel(cubit, authorId),
+      if (_fieldPersonLabel(cubit, authorId) case final String name) name,
     ];
     if (hidden) {
       parts.add(l10n.constellationFieldSearchStatusHidden);
@@ -414,11 +405,11 @@ class _ConstellationFieldSearchResultsState
       );
       for (final hit in serverPeopleFiltered) {
         final row = 'person.${hit.id}';
-        final name = _personLabel(
-          cubit,
-          hit.id,
-          fallback: hit.displayName ?? hit.handle,
-        );
+        final name =
+            _fieldPersonLabel(cubit, hit.id) ??
+            hit.displayName ??
+            hit.handle ??
+            hit.id;
         widgets.add(
           ListTile(
             key: Key('constellation.field_search.$row'),

@@ -339,8 +339,17 @@ class InboxCubit extends Cubit<InboxState> {
     await _updateStatus(beaconId, InboxItemStatus.needsMe);
   }
 
-  Future<void> dismiss(String beaconId, {String note = ''}) async {
-    await _updateStatus(beaconId, InboxItemStatus.rejected, privateNote: note);
+  /// Takes the item off the list until the server has answered; the result
+  /// puts it back.
+  void Function() takeOut(String beaconId) {
+    final item = state.items.where((e) => e.beaconId == beaconId).firstOrNull;
+    if (item == null) return () {};
+    _removeInboxItem(beaconId);
+    return () {
+      if (isClosed || state.items.any((e) => e.beaconId == beaconId)) return;
+      emit(state.copyWith(items: [...state.items, item]));
+      _reportInboxActivity();
+    };
   }
 
   /// «Can't help» (#486): on a Request the server tells the author, with
@@ -421,16 +430,13 @@ class InboxCubit extends Cubit<InboxState> {
     String beaconId,
     InboxItemStatus status, {
     String rejectionMessage = '',
-    String? privateNote,
     bool cantHelp = false,
   }) async {
     final idx = state.items.indexWhere((e) => e.beaconId == beaconId);
     if (idx < 0) return;
     final item = state.items[idx];
     try {
-      if (privateNote != null) {
-        await _inboxCase.dismiss(beaconId: beaconId, privateNote: privateNote);
-      } else if (cantHelp) {
+      if (cantHelp) {
         final declined = await _inboxCase.cantHelp(
           beaconId: beaconId,
           message: rejectionMessage,
@@ -455,7 +461,6 @@ class InboxCubit extends Cubit<InboxState> {
             item.copyWith(
               status: status,
               rejectionMessage: rejectionMessage,
-              privateNote: privateNote ?? item.privateNote,
             ),
             ...state.items.sublist(idx + 1),
           ],

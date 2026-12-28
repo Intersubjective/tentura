@@ -18,7 +18,6 @@ import '../gql/_g/forward_removal_return.req.gql.dart';
 import '../gql/_g/forward_removal_undo.req.gql.dart';
 import '../gql/_g/forward_remove.req.gql.dart';
 import '../gql/_g/inbox_cant_help.req.gql.dart';
-import '../gql/_g/inbox_dismiss.req.gql.dart';
 import '../gql/_g/inbox_fetch.req.gql.dart';
 import '../gql/_g/inbox_item_fields.data.gql.dart';
 import '../gql/_g/inbox_item_status_for_beacon.req.gql.dart';
@@ -252,29 +251,20 @@ class InboxRepository {
     return declined;
   }
 
-  /// Stores the note only on the viewer's inbox row. The forward edge receives
-  /// an empty rejection message, so no sender can read this note.
-  Future<void> dismiss({
+  /// Takes a forwarded item out of the viewer's Activity. [privateNote], when
+  /// given, replaces the viewer's note on it, which nobody else can read.
+  Future<ForwardRemoval> removeForward({
     required String beaconId,
-    String privateNote = '',
+    String? privateNote,
   }) async {
-    await _remoteApiService
+    final data = await _remoteApiService
         .request(
-          GInboxDismissReq(
+          GForwardRemoveReq(
             (r) => r
               ..vars.beaconId = beaconId
               ..vars.privateNote = privateNote,
           ),
         )
-        .firstLinkResponse(label: _label)
-        .then((r) => r.dataOrThrow(label: _label));
-    _notifyLocalMutation();
-  }
-
-  /// Takes a forwarded item out of the viewer's Activity.
-  Future<ForwardRemoval> removeForward({required String beaconId}) async {
-    final data = await _remoteApiService
-        .request(GForwardRemoveReq((r) => r..vars.beaconId = beaconId))
         .firstLinkResponse(label: _label)
         .then((r) => r.dataOrThrow(label: _label).forwardRemove);
     return _removalDone(data);

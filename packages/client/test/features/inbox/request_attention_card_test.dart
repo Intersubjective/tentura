@@ -21,6 +21,7 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/unread_title_expectations.dart';
 import '../../support/attachment_photo_fixture.dart';
 import '../../support/filled_button_emphasis.dart';
 import '../../support/request_schedule_cases.dart';
@@ -43,7 +44,9 @@ import 'inbox_case_test.dart' show FakeInboxRepository;
 /// The number is the floor of the guarantee, not the guarantee itself — what
 /// §9 actually promises is that the height does not depend on how many events
 /// the Request has, which the D-171-5b test asserts directly.
-const double kCardCeiling360Scale13 = 528;
+// 3 dp over the measured 548: the age of the forward and of the event each
+// have a line of their own.
+const double kCardCeiling360Scale13 = 551;
 
 final _bai = Profile(id: 'u1', displayName: 'Bai Yue');
 final _gleb = Profile(id: 'u2', displayName: 'Глеб');
@@ -272,8 +275,8 @@ void main() {
       );
     });
 
-    testWidgets('an unanswered forward has no dismiss control or @ badge '
-        'and declining from overflow opens the rejection dialog', (
+    testWidgets('an unanswered forward has one ×, for removing it, no @ badge, '
+        'and declining from overflow still opens the rejection dialog', (
       tester,
     ) async {
       final inboxRepo = FakeInboxRepository();
@@ -310,11 +313,10 @@ void main() {
       final hadLegacyBadge = _cardContent(
         find.byKey(RequestAttentionCard.forYouIndicatorKey),
       ).evaluate().isNotEmpty;
-      expect(_cardContent(find.byIcon(Icons.close)), findsNothing);
-      expect(_cardContent(find.text('×')), findsNothing);
+      expect(_cardContent(find.byIcon(Icons.close)), findsOneWidget);
       expect(
-        _cardContent(find.bySubtype<TenturaDismissButton>()),
-        findsNothing,
+        _cardContent(find.byTooltip(l10n.inboxDismissTooltip)),
+        findsOneWidget,
       );
       expect(
         _cardContent(find.byKey(AttentionMiniCard.dismissKey)),
@@ -399,7 +401,15 @@ void main() {
         ),
       );
       expect(age, findsOneWidget);
-      expect(tester.getCenter(age).dy, closeTo(tester.getCenter(sender).dy, 1));
+      // Under the name, at the start of its column.
+      expect(
+        tester.getTopLeft(age).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(sender).dy),
+      );
+      expect(
+        tester.getTopLeft(age).dx,
+        closeTo(tester.getTopLeft(sender).dx, 0.5),
+      );
       final avatar = find.descendant(
         of: row,
         matching: find.byWidgetPredicate(
@@ -407,7 +417,7 @@ void main() {
         ),
       );
       expect(avatar, findsOneWidget);
-      expect(tester.getSize(avatar), const Size.square(24));
+      expect(tester.getSize(avatar), const Size.square(40));
       _expectNoLegacyForwardIndicator();
     });
 
@@ -1033,7 +1043,8 @@ void main() {
     expect(height, lessThanOrEqualTo(kCardCeiling360Scale13));
   });
 
-  testWidgets('the pinned card has no ×; declining is a named ⋮ action', (
+  testWidgets('the pinned card clears no events; declining is a named ⋮ '
+      'action', (
     tester,
   ) async {
     var declined = 0;
@@ -1044,7 +1055,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Nothing on the pinned card offers the quiet private gesture.
+    // Neither the × of an event nor the one that clears them all.
     expect(find.byKey(AttentionMiniCard.dismissKey), findsNothing);
     expect(find.byKey(RequestAttentionCard.clearAllKey), findsNothing);
 
@@ -1484,7 +1495,10 @@ void main() {
 
       expect(find.byKey(RequestAttentionCard.forYouZoneKey), findsNothing);
       expect(find.byKey(RequestAttentionCard.forYouIndicatorKey), findsNothing);
-      expect(find.byKey(RequestAttentionIndicators.dotKey), findsOneWidget);
+      expectDotAfterTitle(
+        tester,
+        find.byKey(RequestAttentionIndicators.dotKey),
+      );
       expect(find.text('Хронология ›'), findsOneWidget);
     });
 

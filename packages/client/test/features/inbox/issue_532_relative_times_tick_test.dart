@@ -18,6 +18,7 @@ import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/post_feed_finders.dart';
 import 'post_feed_card_test_support.dart';
 
@@ -240,10 +241,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('now'), findsOneWidget);
+    expect(activityRowAge('now'), findsOneWidget);
 
     await advance(tester, const Duration(minutes: 2));
-    expect(find.text('now'), findsNothing);
-    expect(find.text('2m'), findsOneWidget);
+    expect(activityRowAge('now'), findsNothing);
+    expect(activityRowAge('2m'), findsOneWidget);
   });
 }

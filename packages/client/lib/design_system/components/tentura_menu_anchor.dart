@@ -73,6 +73,8 @@ class _TenturaMenuAnchorState extends State<TenturaMenuAnchor> {
       child: MenuAnchor(
         controller: _controller,
         style: widget.style,
+        // Otherwise the panel ignores the style's widths.
+        crossAxisUnconstrained: widget.style?.maximumSize == null,
         menuChildren: widget.menuChildren,
         builder: (context, controller, child) => MediaQuery(
           data: media,

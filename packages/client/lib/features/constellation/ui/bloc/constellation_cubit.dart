@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:get_it/get_it.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_window_class.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -1443,8 +1444,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   /// Keep the camera tied to the window, not to the temporary space left
-  /// above a keyboard or context sheet. The loading shell, by contrast, must
-  /// still fit the actual map before its first paint.
+  /// above a keyboard or context sheet, or beside search results. The loading
+  /// shell, by contrast, must still fit the actual map before its first paint.
   void prepareFieldMapLayout(
     Size viewport,
     EdgeInsets insets, {
@@ -3275,6 +3276,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     _cancelUnsentPlacement(write: false);
   }
+
+  /// The browser tab or app as the store sees it. Null means the engine has
+  /// reported nothing yet, which counts as visible.
+  void onAppLifecycle(AppLifecycleState? state) =>
+      _case.setVisible(switch (state) {
+        null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached => false,
+      });
 
   /// A hidden tab loses its pointer: a drag in progress ends as a cancel.
   void onTabHidden() => onPointerCancelDuringDrag();
@@ -6201,10 +6212,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   /// Fires when results found earlier may show what this account can no longer
-  /// see: the Field was read again, or a relationship on it changed.
+  /// see: the Field was read again, a relationship on it changed, or what is
+  /// published about a person did.
   Stream<void> get fieldSearchInvalidations {
     var seen = state.field;
-    return stream
+    final fieldChanges = stream
         .where((state) {
           final previous = seen;
           final field = seen = state.field;
@@ -6213,6 +6225,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
               (previous == null || !_sameRelationships(previous, field));
         })
         .map((_) {});
+    return Rx.merge([fieldChanges, ?_fieldSearchCase?.profileChanges]);
   }
 
   static bool _sameRelationships(ConstellationField a, ConstellationField b) =>

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import '../tentura_tokens.dart';
+import 'tentura_filter_pane_layout.dart';
 import 'tentura_top_bar_control.dart';
 import '../tentura_text.dart';
 
@@ -14,6 +15,9 @@ enum TenturaTopBarTone { primary, surface }
 enum TenturaTopBarAlignment {
   content,
   fullWidth,
+
+  /// Over the content column of a [TenturaFilterPaneLayout] body.
+  besideFilterPane,
 
   /// No horizontal screen padding: a custom [TenturaTopBar.row] owns its
   /// insets so split headers can share the body's pane edges.
@@ -36,6 +40,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
     Widget? row,
     Widget? account,
     double? minimumToolbarHeight,
+    double? contentMaxWidth,
     Key? key,
   }) {
     assert(
@@ -62,7 +67,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
         double.infinity,
       ),
       screenHPadding: tt.screenHPadding,
-      contentMaxWidth: tt.contentMaxWidth,
+      contentMaxWidth: contentMaxWidth ?? tt.contentMaxWidth,
       iconTextGap: tt.iconTextGap,
       iconEdgeCompensation: _iconEdgeCompensation(tt),
     );
@@ -107,6 +112,9 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? account;
   final double toolbarHeight;
   final double screenHPadding;
+
+  /// Width of the column the bar shares with the body below it
+  /// ([TenturaTopBarAlignment.content]); the page's content column if unset.
   final double? contentMaxWidth;
   final double iconTextGap;
   final double iconEdgeCompensation;
@@ -325,8 +333,18 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       );
     }
+    if (alignment == TenturaTopBarAlignment.besideFilterPane) {
+      current = TenturaFilterPaneLayout(
+        pane: const SizedBox.shrink(),
+        content: current,
+      );
+    }
     return Padding(
-      padding: EdgeInsetsDirectional.symmetric(horizontal: screenHPadding),
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: alignment == TenturaTopBarAlignment.besideFilterPane
+            ? 0
+            : screenHPadding,
+      ),
       child: current,
     );
   }

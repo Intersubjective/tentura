@@ -7,7 +7,6 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
-import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -20,6 +19,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import '../bloc/noisy_wall_cubit.dart';
 import '../bloc/settings_cubit.dart';
 import '../sheet/assistant_onboarding.dart';
+import '../widget/chat_background_tile.dart';
 import '../widget/email_discoverability_control.dart';
 import '../widget/language_switch_button.dart';
 import '../widget/noisy_wall_tile.dart';
@@ -29,257 +29,111 @@ import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/consts.dart';
 
-/// Settings pages that open beside the list on a wide window.
-enum SettingsDetail {
-  signIns,
-  inviteNetwork,
-  notifications,
-  statements,
-  peopleTags,
-  debug;
-
-  static SettingsDetail? ofRoute(String? name) => switch (name) {
-    CredentialsRoute.name => signIns,
-    AssistantOnboardingRoute.name => inviteNetwork,
-    NotificationSettingsRoute.name => notifications,
-    StatementsRoute.name => statements,
-    PeopleTagsRoute.name ||
-    PeopleTagRoute.name ||
-    PeopleAutoTagRoute.name => peopleTags,
-    DebugSettingsRoute.name => debug,
-    _ => null,
-  };
-}
-
-/// Opens [route] from the Settings list. A page already open beside the list
-/// gives way to it, so Back still leads to Settings.
-void openSettingsDetail(BuildContext context, PageRouteInfo route) {
-  final router = context.router;
-  if (router.current.name == route.routeName) return;
-  bool isDetail(String? name) => SettingsDetail.ofRoute(name) != null;
-  final onlyDetails = router.stackData.every((data) => isDetail(data.name));
-  router.popUntil((r) => r.isFirst || !isDetail(r.settings.name));
-  unawaited(onlyDetails ? router.replace(route) : router.push(route));
-}
-
 @RoutePage()
-class SettingsScreen extends StatelessWidget implements AutoRouteWrapper {
+class SettingsScreen extends StatefulWidget implements AutoRouteWrapper {
   const SettingsScreen({
     super.key,
     this.peopleTagsEnabled,
+    this.fieldActivityEnabled,
+    this.showIgnoredForwards = false,
   });
 
   /// Defaults to [kPeopleTagsEnabled]; null because the generated route
   /// cannot reference that constant.
   final bool? peopleTagsEnabled;
 
+  /// Defaults to [kFieldActivityEnabled], as [peopleTagsEnabled] does.
+  final bool? fieldActivityEnabled;
+
+  /// Starts at the setting about ignored forwards instead of the top.
+  final bool showIgnoredForwards;
+
   @override
   Widget wrappedRoute(BuildContext context) => this;
 
   @override
-  Widget build(BuildContext context) => HomeRailFrame(
-    selectedTab: HomeTab.me,
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final list = SettingsListPane(peopleTagsEnabled: peopleTagsEnabled);
-        if (!TenturaListDetailLayout.fits(constraints)) return list;
-        return TenturaListDetailLayout(
-          roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
-          list: TenturaListDetailSelection(
-            selectedId: SettingsDetail.signIns.name,
-            child: list,
-          ),
-          // The first page of the list, so the pane is never empty.
-          detail: _SettingsDetailScope(
-            child: Builder(builder: const CredentialsScreen().wrappedRoute),
-          ),
-        );
-      },
-    ),
-  );
+  State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-/// Marks a page built inside the detail pane of [SettingsScreen].
-class _SettingsDetailScope extends InheritedWidget {
-  const _SettingsDetailScope({required super.child});
+class _SettingsScreenState extends State<SettingsScreen> {
+  /// Debug is a hidden entry: a long press on the version line reveals it
+  /// for this visit only.
+  bool _isDebugRevealed = false;
 
-  static bool of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_SettingsDetailScope>() != null;
+  final Future<String?> _seed = GetIt.I<SettingsCubit>()
+      .tryGetCurrentAccountSeed();
 
-  @override
-  bool updateShouldNotify(_SettingsDetailScope oldWidget) => false;
-}
-
-/// Frame of a Settings page: the page alone on a narrow window, beside the
-/// Settings list on a wide one. The page stays a real route, as a profile
-/// beside `PeopleListPane` does.
-class SettingsDetailFrame extends StatelessWidget {
-  const SettingsDetailFrame({
-    required this.detail,
-    required this.builder,
-    this.fallbackPath = kPathSettings,
-    this.nested = false,
-    super.key,
-  });
-
-  final SettingsDetail detail;
-
-  /// Where Back leads when the page was opened by its link.
-  final String fallbackPath;
-
-  /// A page below another Settings page keeps its Back button beside the list.
-  final bool nested;
-
-  /// Builds the page's [Scaffold] with the leading button of its app bar.
-  final Widget Function(BuildContext context, Widget? leading) builder;
-
-  @override
-  Widget build(BuildContext context) {
-    if (_SettingsDetailScope.of(context)) return builder(context, null);
-    return HomeRailFrame(
-      selectedTab: HomeTab.me,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final split = TenturaListDetailLayout.fits(constraints);
-          return TenturaListDetailLayout(
-            roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
-            list: split
-                ? TenturaListDetailSelection(
-                    selectedId: detail.name,
-                    child: const SettingsListPane(),
-                  )
-                : null,
-            detail: Builder(
-              builder: (context) => builder(
-                context,
-                split && !nested
-                    ? null
-                    : AutoLeadingWithFallback(fallbackPath: fallbackPath),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// A value the next Settings list can show in its first frame.
-class _Loaded<T> {
-  _Loaded(this._source) {
-    unawaited(
-      _source.then<void>((value) {
-        _future = SynchronousFuture(value);
-      }, onError: (Object _) {}),
-    );
-  }
-
-  final Future<T> _source;
-  late Future<T> _future = _source;
-
-  Future<T> get future => _future;
-}
-
-/// What one visit to Settings has loaded. Each page opened beside the list is
-/// a route with its own [SettingsListPane]; sharing this keeps the rows, the
-/// switches and the scroll position still while the person switches pages.
-class _SettingsVisit {
-  _SettingsVisit._(this._accountId);
-
-  /// Nothing loaded for one account is shown to the next.
-  factory _SettingsVisit.enter() {
-    final accountId = GetIt.I<AuthCubit>().state.currentAccountId;
-    final current = _current;
-    final visit = current != null && current._accountId == accountId
-        ? current
-        : _current = _SettingsVisit._(accountId);
-    return visit.._panes += 1;
-  }
-
-  static _SettingsVisit? _current;
-
-  final String _accountId;
-
-  void leave() {
-    if (--_panes > 0) return;
-    if (identical(_current, this)) _current = null;
-    unawaited(noisyWall.close());
-  }
-
-  int _panes = 0;
-
-  final bucket = PageStorageBucket();
-  bool debugRevealed = false;
-
-  late final noisyWall = () {
-    final cubit = NoisyWallCubit();
-    unawaited(cubit.fetch());
-    return cubit;
-  }();
-
-  late final seed = _Loaded(
-    GetIt.I<SettingsCubit>().tryGetCurrentAccountSeed(),
-  );
-
-  late final grants =
+  final _grants =
       GetIt.I<SettingsCubit>().state.assistantConnectionHintDismissed
       ? null
-      : switch (GetIt.I.maybeGet<CredentialsCase>()) {
-          final credentials? => _Loaded(credentials.fetchAgentGrants()),
-          null => null,
-        };
+      : GetIt.I.maybeGet<CredentialsCase>()?.fetchAgentGrants();
 
-  _Loaded<bool>? _maps;
+  final _noisyWall = NoisyWallCubit();
+  final _ignoredForwardsKey = GlobalKey();
 
-  Future<bool> maps(GeoRepository geo) =>
-      (_maps ??= _Loaded(geo.mapsAndLocationEnabled())).future;
+  /// Whether the person has begun to scroll, so nothing may move the list.
+  var _scrolled = false;
 
-  Future<void> setMaps(GeoRepository geo, bool enabled) {
-    final saving = geo.setMapsAndLocationEnabled(enabled).then((_) => enabled);
-    _maps = _Loaded(saving);
-    return saving;
-  }
-}
-
-/// The Settings list with its app bar: the whole page on a narrow window, the
-/// left pane beside an open page on a wide one.
-class SettingsListPane extends StatefulWidget {
-  const SettingsListPane({this.peopleTagsEnabled, super.key});
-
-  final bool? peopleTagsEnabled;
+  Future<bool>? _mapsChoice;
 
   @override
-  State<SettingsListPane> createState() => _SettingsListPaneState();
-}
-
-class _SettingsListPaneState extends State<SettingsListPane> {
-  final _session = _SettingsVisit.enter();
+  void initState() {
+    super.initState();
+    unawaited(_noisyWall.fetch());
+    if (!widget.showIgnoredForwards) return;
+    // The setting and the rows above it load late, in any order, and each of
+    // them can move it.
+    for (final loading in <Future<void>?>[
+      _noisyWallLoaded(),
+      _seed,
+      _grants,
+    ]) {
+      if (loading == null) continue;
+      unawaited(
+        loading.then<void>(
+          (_) => _showIgnoredForwards(),
+          onError: (Object _) => _showIgnoredForwards(),
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {
-    _session.leave();
+    unawaited(_noisyWall.close());
     super.dispose();
   }
 
+  Future<void> _noisyWallLoaded() async {
+    if (!_noisyWall.state.isLoading) return;
+    await _noisyWall.stream.firstWhere(
+      (state) => !state.isLoading,
+      orElse: () => _noisyWall.state,
+    );
+  }
+
+  Future<void> _showIgnoredForwards() async {
+    await _noisyWallLoaded();
+    // The rows ease into place from the frame that shows what has loaded.
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(TenturaAnimatedHeight.duration);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _scrolled) return;
+    if (_ignoredForwardsKey.currentContext case final setting?
+        when setting.mounted) {
+      await Scrollable.ensureVisible(setting, alignment: 0.5);
+    }
+  }
+
   Future<void> _setMapsChoice(GeoRepository geo, bool enabled) async {
-    late final Future<void> saving;
+    final saving = geo.setMapsAndLocationEnabled(enabled).then((_) => enabled);
     setState(() {
-      saving = _session.setMaps(geo, enabled);
+      _mapsChoice = saving;
     });
     await saving;
   }
 
-  /// Leaves Settings together with the page open beside the list.
-  void _leave() {
-    final router = context.router;
-    bool isSettings(String? name) =>
-        name == SettingsRoute.name || SettingsDetail.ofRoute(name) != null;
-    if (router.stackData.every((data) => isSettings(data.name))) {
-      unawaited(router.navigatePath(kPathProfile));
-    } else {
-      router.popUntil((r) => r.isFirst || !isSettings(r.settings.name));
-    }
-  }
+  void _open(PageRouteInfo route) => unawaited(context.router.push(route));
 
   Future<void> _confirmResetLocal(BuildContext context) async {
     final l10n = L10n.of(context)!;
@@ -304,16 +158,12 @@ class _SettingsListPaneState extends State<SettingsListPane> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final split = TenturaListDetailSelection.of(context) != null;
-    return PageStorage(
-      bucket: _session.bucket,
+    return HomeRailFrame(
+      selectedTab: HomeTab.me,
       child: Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: AutoLeadingWithFallback(
-            fallbackPath: kPathProfile,
-            onPressed: split ? _leave : null,
-          ),
+          leading: const AutoLeadingWithFallback(fallbackPath: kPathProfile),
           title: Text(l10n.labelSettings),
           progress: BlocSelector<AuthCubit, AuthState, bool>(
             bloc: GetIt.I<AuthCubit>(),
@@ -323,18 +173,23 @@ class _SettingsListPaneState extends State<SettingsListPane> {
         ),
         body: SafeArea(
           child: TenturaContentColumn(
-            child: SingleChildScrollView(
-              key: const PageStorageKey('settings-list'),
-              padding: EdgeInsets.all(context.tt.screenHPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _general(context),
-                  _account(context),
-                  _app(context),
-                  _danger(context),
-                  _version(context),
-                ],
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: (_) {
+                _scrolled = true;
+                return false;
+              },
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(context.tt.screenHPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _general(context),
+                    _account(context),
+                    _app(context),
+                    _danger(context),
+                    _version(context),
+                  ],
+                ),
               ),
             ),
           ),
@@ -350,9 +205,10 @@ class _SettingsListPaneState extends State<SettingsListPane> {
       children: [
         const LanguageSwitchButton(),
         const ThemeSwitchButton(),
+        ChatBackgroundTile(onTap: () => _open(const ChatBackgroundRoute())),
         if (geo != null)
           FutureBuilder<bool>(
-            future: _session.maps(geo),
+            future: _mapsChoice ??= geo.mapsAndLocationEnabled(),
             builder: (context, snapshot) {
               if (snapshot.hasError) return const SizedBox.shrink();
               final enabled = snapshot.data;
@@ -382,17 +238,16 @@ class _SettingsListPaneState extends State<SettingsListPane> {
 
   Widget _account(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final selection = TenturaListDetailSelection.of(context);
     final settingsCubit = GetIt.I<SettingsCubit>();
     return FutureBuilder<String?>(
-      future: _session.seed.future,
+      future: _seed,
       builder: (context, snapshot) {
         final seed = snapshot.data;
         return BlocSelector<SettingsCubit, SettingsState, bool>(
           bloc: settingsCubit,
           selector: (state) => state.assistantConnectionHintDismissed,
           builder: (context, dismissed) => FutureBuilder(
-            future: _session.grants?.future,
+            future: _grants,
             builder: (context, grants) => TenturaMenuGroup(
               title: l10n.settingsSectionAccount,
               children: [
@@ -415,8 +270,7 @@ class _SettingsListPaneState extends State<SettingsListPane> {
                 TenturaMenuTile(
                   icon: Icons.key_outlined,
                   title: l10n.signInsAndAccess,
-                  selected: selection == SettingsDetail.signIns.name,
-                  onTap: () => openSettingsDetail(context, CredentialsRoute()),
+                  onTap: () => _open(CredentialsRoute()),
                 ),
                 TenturaAnimatedHeight(
                   child: dismissed || !grants.hasData
@@ -432,40 +286,28 @@ class _SettingsListPaneState extends State<SettingsListPane> {
                 TenturaMenuTile(
                   icon: Icons.group_add_outlined,
                   title: l10n.assistantOnboardingTitle,
-                  selected: selection == SettingsDetail.inviteNetwork.name,
-                  onTap: () => selection == null
-                      ? unawaited(showAssistantOnboardingSheet(context))
-                      : openSettingsDetail(
-                          context,
-                          const AssistantOnboardingRoute(),
-                        ),
+                  onTap: () => unawaited(showAssistantOnboardingSheet(context)),
                 ),
                 TenturaMenuTile(
                   icon: Icons.notifications_outlined,
                   title: l10n.notificationSettings,
-                  selected: selection == SettingsDetail.notifications.name,
-                  onTap: () => openSettingsDetail(
-                    context,
+                  onTap: () => _open(
                     const NotificationSettingsRoute(),
                   ),
                 ),
                 TenturaMenuTile(
                   icon: Icons.format_quote_outlined,
                   title: l10n.statementsManage,
-                  selected: selection == SettingsDetail.statements.name,
-                  onTap: () =>
-                      openSettingsDetail(context, const StatementsRoute()),
+                  onTap: () => _open(const StatementsRoute()),
                 ),
                 if (widget.peopleTagsEnabled ?? kPeopleTagsEnabled)
                   TenturaMenuTile(
                     key: const Key('settings.people_tags'),
                     icon: Icons.sell_outlined,
                     title: l10n.peopleTagsScreenTitle,
-                    selected: selection == SettingsDetail.peopleTags.name,
-                    onTap: () =>
-                        openSettingsDetail(context, const PeopleTagsRoute()),
+                    onTap: () => _open(const PeopleTagsRoute()),
                   ),
-                NoisyWallTile(cubit: _session.noisyWall),
+                NoisyWallTile(key: _ignoredForwardsKey, cubit: _noisyWall),
                 EmailDiscoverabilityControl(l10n: l10n),
               ],
             ),
@@ -477,7 +319,6 @@ class _SettingsListPaneState extends State<SettingsListPane> {
 
   Widget _app(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final selection = TenturaListDetailSelection.of(context);
     final settingsCubit = GetIt.I<SettingsCubit>();
     return TenturaMenuGroup(
       title: l10n.settingsSectionApp,
@@ -508,14 +349,32 @@ class _SettingsListPaneState extends State<SettingsListPane> {
             serverAbsoluteUri(kPathAiAssistantTerms),
           ),
         ),
+        if (widget.fieldActivityEnabled ?? kFieldActivityEnabled)
+          BlocSelector<SettingsCubit, SettingsState, bool>(
+            bloc: settingsCubit,
+            selector: (state) => state.fieldActivityEnabled,
+            builder: (context, enabled) {
+              void change(bool value) =>
+                  unawaited(settingsCubit.setFieldActivityEnabled(value));
+              return MergeSemantics(
+                child: TenturaMenuTile(
+                  icon: Icons.bolt_outlined,
+                  title: l10n.settingsFieldActivity,
+                  subtitle: l10n.settingsFieldActivityHint,
+                  opensPage: false,
+                  canRequestFocus: false,
+                  onTap: () => change(!enabled),
+                  trailing: TenturaMenuSwitch(value: enabled, onChanged: change),
+                ),
+              );
+            },
+          ),
         const ResetCountersButton(),
-        if (_session.debugRevealed || selection == SettingsDetail.debug.name)
+        if (_isDebugRevealed)
           TenturaMenuTile(
             icon: Icons.bug_report_outlined,
             title: l10n.settingsDebug,
-            selected: selection == SettingsDetail.debug.name,
-            onTap: () =>
-                openSettingsDetail(context, const DebugSettingsRoute()),
+            onTap: () => _open(const DebugSettingsRoute()),
           ),
       ],
     );
@@ -572,7 +431,7 @@ class _SettingsListPaneState extends State<SettingsListPane> {
       padding: EdgeInsets.only(top: context.tt.sectionGap),
       child: Center(
         child: GestureDetector(
-          onLongPress: () => setState(() => _session.debugRevealed = true),
+          onLongPress: () => setState(() => _isDebugRevealed = true),
           child: TenturaMetaText(version, maxLines: 2),
         ),
       ),

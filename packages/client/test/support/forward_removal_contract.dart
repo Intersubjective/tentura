@@ -55,6 +55,10 @@ abstract final class RemovalWire {
     returnToInbox,
   ];
 
+  /// The optional second argument of [remove]: the viewer's private note.
+  /// Left out (or null), the note stored before stays.
+  static const note = 'privateNote';
+
   /// Answer: true when done, now or by an identical earlier call; false when
   /// something newer has overtaken the removal.
   static const applied = 'applied';
@@ -76,8 +80,15 @@ abstract final class RemovalWire {
   };
 
   /// [call] about [id], written out as a selection of the mutation root.
-  static String field(RemovalCall call, String id) =>
-      '${call.operation}(${call.argument}: "$id") { ${selection(call)} }';
+  /// A [note] is for [remove] only.
+  static String field(RemovalCall call, String id, {String? note}) =>
+      '${call.operation}(${call.argument}: "$id"'
+      '${note == null ? '' : ', ${RemovalWire.note}: "$note"'}) '
+      '{ ${selection(call)} }';
+
+  /// [call] about [id], as a complete GraphQL document.
+  static String text(RemovalCall call, String id) =>
+      'mutation { ${field(call, id)} }';
 }
 
 /// The removal through MCP itself is `tentura_inbox_set_status`.

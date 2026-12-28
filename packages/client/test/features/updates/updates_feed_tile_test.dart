@@ -6,10 +6,12 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_row.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/unread_title_expectations.dart';
 import '../../support/activity_stream_row_fixtures.dart';
 import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
@@ -150,9 +152,9 @@ void main() {
         tester.getTopLeft(headline).dy,
         lessThan(tester.getTopLeft(title).dy),
       );
-      final meta = find.byType(TenturaMetaText);
+      final meta = find.byKey(ActivityRowMeta.ageKey);
       expect(
-        find.descendant(of: meta, matching: age),
+        find.descendant(of: meta, matching: age, matchRoot: true),
         findsOneWidget,
         reason: 'The age is part of the metadata line, not standalone text',
       );
@@ -164,7 +166,10 @@ void main() {
       );
       final avatar = find.byType(TenturaAvatar);
       expect(avatar, findsOneWidget);
-      expect(tester.getSize(avatar).width, 32);
+      expect(
+        tester.getSize(avatar).width,
+        tester.element(avatar).tt.avatarSize,
+      );
       expect(
         tester.getRect(avatar).right,
         lessThan(tester.getTopLeft(headline).dx),
@@ -443,7 +448,7 @@ void main() {
 
   for (final (leading, actor) in [('glyph', null), ('avatar', _actor)]) {
     testWidgets(
-      'an unread $leading uses a shared unread dot with a background ring',
+      'an unread $leading row has the shared unread dot after its headline',
       (
         tester,
       ) async {
@@ -454,7 +459,8 @@ void main() {
         );
         final dot = find.byKey(UpdatesFeedTile.unreadDotKey);
         expect(dot, findsOneWidget);
-        expectUnreadDot(tester, dot, ring: tester.element(dot).tt.bg);
+        expectUnreadDot(tester, dot);
+        expectDotAfterTitle(tester, dot);
         expect(
           find.descendant(of: dot, matching: sharedUnreadDot, matchRoot: true),
           findsOneWidget,

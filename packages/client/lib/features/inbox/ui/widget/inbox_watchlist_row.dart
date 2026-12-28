@@ -41,6 +41,7 @@ class InboxWatchlistRow extends StatelessWidget {
     this.onStopWatching,
     this.onCantHelp,
     this.onDismissFromInbox,
+    this.onDismissWithNote,
     this.onMoveToInbox,
     this.onOfferHelp,
     this.showCtaRow = true,
@@ -58,8 +59,11 @@ class InboxWatchlistRow extends StatelessWidget {
   final VoidCallback? onStopWatching;
   final Future<void> Function()? onCantHelp;
 
-  /// Card dismiss (X) — inbox-oriented dialog; falls back to [onCantHelp].
+  /// Card dismiss (X), at once; falls back to [onCantHelp].
   final Future<void> Function()? onDismissFromInbox;
+
+  /// The same from the overflow menu, with a note only the viewer sees.
+  final Future<void> Function()? onDismissWithNote;
   final VoidCallback? onMoveToInbox;
   final Future<void> Function()? onOfferHelp;
 
@@ -213,6 +217,7 @@ class InboxWatchlistRow extends StatelessWidget {
               onWatch: onWatch,
               onStopWatching: onStopWatching,
               onCantHelp: onCantHelp,
+              onRemoveWithNote: onDismissWithNote,
               onMoveToInbox: onMoveToInbox,
               onComplaint: () =>
                   context.read<ScreenCubit>().showComplaint(beacon.id),

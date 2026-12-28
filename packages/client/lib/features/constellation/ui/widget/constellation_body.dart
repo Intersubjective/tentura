@@ -63,6 +63,7 @@ import '../util/constellation_graph_scene.dart';
 import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
+import 'constellation_field_search_layout.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_link_notices.dart';
 import 'constellation_field_topo_backdrop.dart';
@@ -639,6 +640,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
       _recomputeMinimapChromeVisible();
     });
     WidgetsBinding.instance.addObserver(this);
+    context.read<ConstellationCubit>().onAppLifecycle(
+      WidgetsBinding.instance.lifecycleState,
+    );
     final peopleTags = _peopleTags;
     if (widget.peopleTagsEnabled && peopleTags != null) {
       unawaited(peopleTags.ensureLoaded().catchError((Object _) {}));
@@ -741,6 +745,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   /// A hidden tab loses the pointer, so a drag in progress ends as a cancel.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    context.read<ConstellationCubit>().onAppLifecycle(state);
     if (state == AppLifecycleState.hidden) {
       maybeConstellationSelection(context)?.exitArrangingForNavigation();
       context.read<ConstellationCubit>().onTabHidden();
@@ -2069,7 +2074,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                                   overlayVisible:
                                                       panelVisible ||
                                                       view.viewInsets.bottom >
-                                                          0,
+                                                          0 ||
+                                                      // The results beside the
+                                                      // map take space only for
+                                                      // the time of the search.
+                                                      (cubit
+                                                              .fieldSearch
+                                                              .isOpen &&
+                                                          ConstellationFieldSearchLayout.isWideOf(
+                                                            context,
+                                                          )),
                                                   windowWidth:
                                                       MediaQuery.sizeOf(
                                                         context,

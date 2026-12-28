@@ -5,6 +5,7 @@
 # Usage:
 #   ./scripts/run_client_integration_web_local.sh                 # all tests
 #   ./scripts/run_client_integration_web_local.sh integration_test/request_lifecycle_create_forward_inbox_test.dart
+#   flutter drive does not support --plain-name; pass only the test file.
 #   ./scripts/run_client_integration_web_local.sh --browser-dimension WIDTHxHEIGHT integration_test/...
 #   TENTURA_WEB_E2E_WASM=1 ./scripts/run_client_integration_web_local.sh ...   # wasm build behind Caddy
 #
@@ -206,9 +207,11 @@ HASURA_URL=http://127.0.0.1:8080 METADATA_FILE="$ROOT/hasura/metadata.json" \
 
 # /health cannot tell whether a reused server supports placement apply and the
 # Field's post thumbnail and peer auto-tag selections. Check before QA bootstrap.
+SCHEMA_PROBE_REQUIREMENTS=':2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds'
+SCHEMA_PROBE_QUERY='{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } peer: __type(name: \"ConstellationPeer\") { name fields { name } } }"}'
 if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } peer: __type(name: \"ConstellationPeer\") { name fields { name } } }"}' ||
+  -d "$SCHEMA_PROBE_QUERY" ||
   ! jq -e '
     .data.__type.name == "ConstellationAnchorOpInput" and
     .data.post.name == "ConstellationPost" and
@@ -216,7 +219,14 @@ if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
     .data.peer.name == "ConstellationPeer" and
     any(.data.peer.fields[]?; .name == "autoTagKinds")
   ' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
-  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds) — this run did not start that server, so do not stop it: it may belong to another checkout or person. Report it, and rerun once it serves the current build"
+  if [[ -n "$STARTED_SERVER" ]]; then
+    GRAPHQL_ERROR="$(jq -r 'if (.errors | type) == "array" and (.errors | length) > 0 then .errors[0].message else empty end' <<<"$STEP_OUTPUT" 2>/dev/null || true)"
+    if [[ -n "$GRAPHQL_ERROR" ]]; then
+      die "tentura-server started by this run failed the schema introspection probe ($SCHEMA_PROBE_REQUIREMENTS): $GRAPHQL_ERROR — this usually means a broken checkout build (stale generated DI/codegen or another runtime fault), not a foreign or merely outdated server. See $SERVER_LOG, regenerate packages/server (dart run build_runner build -d), and rerun"
+    fi
+    die "tentura-server started by this run does not expose the required schema ($SCHEMA_PROBE_REQUIREMENTS) — ensure this checkout is built and migrations/codegen are current (see $SERVER_LOG)"
+  fi
+  die "tentura-server schema is outdated or cannot be verified ($SCHEMA_PROBE_REQUIREMENTS) — this run reused a server it did not start, so do not stop it: it may belong to another checkout or person. Report it, and rerun once it serves the current build"
 fi
 log "tentura-server schema OK (ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds)"
 
@@ -236,13 +246,17 @@ if [[ ! -x "$CHROMEDRIVER_BIN" ]] || ! capture_step "$CHROMEDRIVER_BIN" --versio
   ! grep -q " $CHROME_MAJOR\." <<<"$STEP_OUTPUT"; then
   log "fetching chromedriver for Chrome $CHROME_MAJOR"
   CHROME_BUILD="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$CHROME_VERSION")"
+  case "$(uname -m)" in
+    aarch64 | arm64) CHROMEDRIVER_PLATFORM=linux-arm64 ;;
+    *) CHROMEDRIVER_PLATFORM=linux64 ;;
+  esac
   capture_step curl -sf https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json
-  URL="$(jq -r --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform=="linux64") | .url' <<<"$STEP_OUTPUT")"
+  URL="$(jq -r --arg p "$CHROMEDRIVER_PLATFORM" --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform==$p) | .url' <<<"$STEP_OUTPUT")"
   [[ -n "$URL" && "$URL" != null ]] || die "no chromedriver download for Chrome build $CHROME_BUILD"
   mkdir -p "$CHROMEDRIVER_DIR"
   TMPZIP="$(mktemp --suffix=.zip)"
   run_step curl -sf -o "$TMPZIP" "$URL"
-  run_step unzip -o -q -j "$TMPZIP" 'chromedriver-linux64/chromedriver' -d "$CHROMEDRIVER_DIR"
+  run_step unzip -o -q -j "$TMPZIP" "chromedriver-$CHROMEDRIVER_PLATFORM/chromedriver" -d "$CHROMEDRIVER_DIR"
   rm -f "$TMPZIP"
   capture_step "$CHROMEDRIVER_BIN" --version
 fi
@@ -371,8 +385,29 @@ if [[ "$WASM_MODE" == "1" ]]; then
 fi
 
 # --- 5. run the tests --------------------------------------------------------
+DRIVE_EXTRA_ARGS=()
 if [[ $# -gt 0 ]]; then
-  TARGETS=("$@")
+  TARGETS=()
+  for arg in "$@"; do
+    case "$arg" in
+      integration_test/*_test.dart)
+        TARGETS+=("$arg")
+        ;;
+      *)
+        DRIVE_EXTRA_ARGS+=("$arg")
+        ;;
+    esac
+  done
+  if [[ ${#TARGETS[@]} -eq 0 ]]; then
+    die "expected at least one integration_test/*_test.dart target (args: $*)"
+  fi
+  for arg in "${DRIVE_EXTRA_ARGS[@]}"; do
+    case "$arg" in
+      --plain-name|--plain-name=*|--name|--name=*| -N | -N*)
+        die "flutter drive does not support test-name filters ($arg); run the whole integration_test/*_test.dart file"
+        ;;
+    esac
+  done
 else
   TARGETS=()
   # Profile-only benchmark runs via run_client_profile_web_bench_local.sh.
@@ -428,6 +463,9 @@ for target in "${TARGETS[@]}"; do
       integration_test/constellation_person_panel_shared_work_web_test.dart | \
       integration_test/post_chat_message_link_test.dart)
         browser_dimension="375x667@1" ;;
+      # The short Requests journey also asserts the exact content viewport.
+      integration_test/requests_short_viewport_web_test.dart)
+        browser_dimension="667x375@1" ;;
       # These journeys need a 375x667 app viewport. Local headless Chrome
       # uses 143 px of the outer window for browser chrome.
       integration_test/constellation_add_person_gestures_test.dart | \
@@ -504,7 +542,8 @@ for target in "${TARGETS[@]}"; do
     --dart-define-from-file="$DEFINES_FILE" \
     --dart-define=QA_AUTH_TOKEN="$QA_AUTH_TOKEN" \
     --dart-define=QA_INTEGRATION_TEST_MODE=true \
-    "${fixture_defines[@]}"; then
+    "${fixture_defines[@]}" \
+    ${DRIVE_EXTRA_ARGS[@]+"${DRIVE_EXTRA_ARGS[@]}"}; then
     log "PASS: $target"
   else
     log "FAIL: $target"

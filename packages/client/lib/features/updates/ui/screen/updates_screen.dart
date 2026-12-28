@@ -1,12 +1,14 @@
 import 'dart:async';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_archive_scaffold.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_filter_pane.dart';
 
 import '../bloc/updates_feed_cubit.dart';
 import '../widget/updates_feed_pane.dart';
@@ -34,63 +36,53 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
     final compact = context.windowClass == WindowClass.compact;
 
     return BlocProvider(
       create: (_) => UpdatesFeedCubit(
         destinationId: AttentionFeedDestinationId.history,
       ),
-      child: HomeRailFrame(
-        selectedTab: HomeTab.inbox,
-        child: Builder(
-          builder: (context) {
-            final hasUnread = context.select<UpdatesFeedCubit, bool>(
-              (cubit) => cubit.state.canReadAll,
-            );
-            return Scaffold(
-              backgroundColor: tt.bg,
-              // "Read all" and search live in the bar, not on a row of
-              // their own under it (UI review #201).
-              appBar: TenturaTopBar.of(
-                context,
-                leading: const AutoLeadingWithFallback(
-                  fallbackPath: kPathInbox,
-                ),
-                title: Text(
-                  l10n.notificationHistoryScreenTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                actions: [
-                  // #258: text at every width, never an icon-only ✓✓.
-                  TenturaTextAction(
-                    label: l10n.updatesMarkAllSeen,
-                    onPressed: hasUnread
-                        ? () => unawaited(markAllUpdatesSeen(context))
-                        : null,
+      child: Builder(
+        builder: (context) {
+          final hasUnread = context.select<UpdatesFeedCubit, bool>(
+            (cubit) => cubit.state.canReadAll,
+          );
+          return ActivityArchiveScaffold(
+            section: ActivitySection.history,
+            title: l10n.notificationHistoryScreenTitle,
+            leading: const AutoLeadingWithFallback(
+              fallbackPath: kPathInbox,
+            ),
+            onSection: (section) =>
+                unawaited(switchActivitySection(context, section)),
+            paneFooter: const UpdatesViewFilter(),
+            // "Read all" and search live in the bar, not on a row of
+            // their own under it (UI review #201).
+            actions: [
+              // #258: text at every width, never an icon-only ✓✓.
+              TenturaTextAction(
+                label: l10n.updatesMarkAllSeen,
+                onPressed: hasUnread
+                    ? () => unawaited(markAllUpdatesSeen(context))
+                    : null,
+              ),
+              if (compact)
+                ValueListenableBuilder<bool>(
+                  valueListenable: _searchOpen,
+                  builder: (context, open, _) => IconButton(
+                    tooltip: l10n.updatesSearchHint,
+                    isSelected: open,
+                    onPressed: () => _searchOpen.value = !open,
+                    icon: const Icon(Icons.search),
                   ),
-                  if (compact)
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _searchOpen,
-                      builder: (context, open, _) => IconButton(
-                        tooltip: l10n.updatesSearchHint,
-                        isSelected: open,
-                        onPressed: () => _searchOpen.value = !open,
-                        icon: const Icon(Icons.search),
-                      ),
-                    ),
-                ],
-              ),
-              body: SafeArea(
-                minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-                child: TenturaContentColumn(
-                  child: UpdatesFeedPane(searchOpen: _searchOpen),
                 ),
-              ),
-            );
-          },
-        ),
+            ],
+            body: (context, {required hasFilterPane}) => UpdatesFeedPane(
+              searchOpen: _searchOpen,
+              showViewControl: !hasFilterPane,
+            ),
+          );
+        },
       ),
     );
   }

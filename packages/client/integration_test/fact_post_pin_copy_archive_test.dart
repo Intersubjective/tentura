@@ -30,7 +30,7 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_fact_card.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
-import 'package:tentura/features/post_view/ui/widget/post_action.dart';
+import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
 import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/main.dart' as app;
@@ -124,14 +124,29 @@ Future<void> _openPost(
   );
 }
 
-/// ⋮ → «Post details»; waits for the sheet.
-Future<void> _openPostInfo(WidgetTester tester) async {
-  await tapAndSettle(tester, find.byType(PopupMenuButton<PostAction>).first);
+/// Use the Post's top bar, not a message tile's overflow. Match the menu
+/// entry by its label: compact widths render it as a sheet row.
+Future<void> _selectPostAction(WidgetTester tester, String label) async {
+  final postBar = find.descendant(
+    of: find.byType(PostViewScreen),
+    matching: find.byType(AppBar),
+  );
   await tapAndSettle(
     tester,
-    find.widgetWithText(PopupMenuItem<PostAction>, _l10n.postMenuDetails),
+    find.descendant(of: postBar, matching: find.byIcon(Icons.more_vert)),
   );
-  await pumpUntilVisible(tester, find.byType(PostInfoSheet));
+  await tapAndSettle(tester, find.text(label));
+}
+
+/// The runner gives this journey a compact browser window: require the sheet,
+/// not a facts card rendered elsewhere in the Post.
+Future<void> _openPostInfo(WidgetTester tester) async {
+  await _selectPostAction(tester, _l10n.postMenuDetails);
+  await pumpUntilVisible(
+    tester,
+    find.byType(PostInfoSheet),
+    label: 'Post info sheet open',
+  );
 }
 
 Finder get _factsInPostInfo => find.descendant(
@@ -372,17 +387,7 @@ void main() {
 
       await runE2eStep('Alice ends the Post', () async {
         await _openPost(tester, postId, rootBody: rootBody);
-        await tapAndSettle(
-          tester,
-          find.byType(PopupMenuButton<PostAction>).first,
-        );
-        await tapAndSettle(
-          tester,
-          find.widgetWithText(
-            PopupMenuItem<PostAction>,
-            _l10n.postActionCloseNow,
-          ),
-        );
+        await _selectPostAction(tester, _l10n.postActionCloseNow);
         await pumpUntilVisible(
           tester,
           find.text(_l10n.postCloseNowConfirmTitle),

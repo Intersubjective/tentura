@@ -407,8 +407,6 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
-  "peopleDetailHintTitle": "Select a person",
-  "peopleDetailHintBody": "Their profile and actions will appear here",
   "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
   "@peopleRootSubtitle": {
     "description": "Counts of trusted and new people on the People screen",
@@ -469,7 +467,7 @@
   "@friendsScanInviteCode": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleSearch": "Search trusted people",
+  "friendsPeopleSearch": "Search people",
   "@friendsPeopleSearch": {
     "context": "FriendsScreen",
     "description": "People tab: search icon tooltip and inline field hint"
@@ -2261,6 +2259,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsFieldActivity": "Show activity on the Field",
+  "@settingsFieldActivity": {
+    "context": "SettingsScreen"
+  },
+  "settingsFieldActivityHint": "Brief impulses show when people act on requests and posts you can see.",
+  "@settingsFieldActivityHint": {
+    "context": "SettingsScreen"
+  },
   "settingsPrivacyPolicy": "Privacy policy",
   "@settingsPrivacyPolicy": {
     "context": "SettingsScreen"
@@ -2532,6 +2538,66 @@
   "@labelTheme": {
     "context": "ThemeSwitchButton"
   },
+  "chatBackgroundTitle": "Chat background",
+  "@chatBackgroundTitle": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintHeading": "Colour",
+  "@chatBackgroundTintHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternHeading": "Pattern",
+  "@chatBackgroundPatternHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintNeutral": "Grey",
+  "@chatBackgroundTintNeutral": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSand": "Sand",
+  "@chatBackgroundTintSand": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSage": "Green",
+  "@chatBackgroundTintSage": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintRose": "Pink",
+  "@chatBackgroundTintRose": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintLilac": "Lilac",
+  "@chatBackgroundTintLilac": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternNone": "No pattern",
+  "@chatBackgroundPatternNone": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDoodles": "Drawings",
+  "@chatBackgroundPatternDoodles": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDots": "Dots",
+  "@chatBackgroundPatternDots": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternWaves": "Waves",
+  "@chatBackgroundPatternWaves": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewName": "Neighbour",
+  "@chatBackgroundPreviewName": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewIncoming": "Hi! When can I pick up the keys?",
+  "@chatBackgroundPreviewIncoming": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewOutgoing": "Any time after six.",
+  "@chatBackgroundPreviewOutgoing": {
+    "context": "ChatBackgroundScreen"
+  },
   "labelLanguage": "Language",
   "@labelLanguage": {
     "context": "LanguageSwitchButton"
@@ -2660,7 +2726,7 @@
   "@settingsNoisyWall": {
     "description": "Settings switch: noisy-contact walls in the user's own frame (m0209)."
   },
-  "settingsNoisyWallHint": "If you leave several requests forwarded by the same person unanswered, Tentura lowers that person in your own view of the network for a while, and they may be unable to forward requests to you. Only your view changes; nobody is notified.",
+  "settingsNoisyWallHint": "After several unanswered forwards from one person, Tentura shows that person's forwards quietly for two weeks. This is only for you: the person is not told.",
   "@settingsNoisyWallHint": {
     "description": "Supporting line under the noisy-wall settings switch."
   },
@@ -2715,6 +2781,10 @@
   "attentionRelationHelping": "Helping",
   "@attentionRelationHelping": {
     "description": "First-person relation chip on a Request card when the viewer offered help (issue #171 spec 6.1). The following counterpart is inboxWatching."
+  },
+  "activityFilterCurrent": "Current",
+  "@activityFilterCurrent": {
+    "description": "First filter beside Activity on a wide window: the live feed, as opposed to Following, Dismissed and the history."
   },
   "inboxWatching": "Following",
   "@inboxWatching": {
@@ -6429,6 +6499,11 @@
   "updatesFallbackBodyDeadlineChanged": "The request deadline changed.",
   "updatesFallbackTitleDeadlineReminder": "Deadline reminder",
   "updatesFallbackBodyDeadlineReminder": "This request deadline is tomorrow.",
+  "updatesFallbackBodyFeedbackPrompt": "What did they help with?",
+  "updatesFallbackTitleStatementReview": "Ready for review",
+  "updatesFallbackBodyStatementReview": "Something in Activity is waiting for your review",
+  "updatesFallbackTitleStatementResponse": "New response",
+  "updatesFallbackBodyStatementResponse": "There is a private message for you in Activity",
   "updatesFallbackTitleStaleReminder": "Still needs attention",
   "updatesFallbackBodyStaleReminder": "Something in a request thread needs attention.",
   "updatesFallbackTitlePostFirstResponse": "Reply on your post",
@@ -8923,10 +8998,6 @@
   "planNoAssignee": "no assignee",
   "@planNoAssignee": {
     "description": "Step row: the step has nobody assigned."
-  },
-  "planUntimed": "—",
-  "@planUntimed": {
-    "description": "Step row time slot of a step without time."
   },
   "planUntimedSemantics": "no time",
   "@planUntimedSemantics": {
@@ -13141,5 +13212,27 @@
   "feedbackDone": "Done",
   "@feedbackDone": {"description": "The account has written all it wants to; removes the feedback card"},
   "feedbackUnavailable": "Couldn't open this. It may no longer be available.",
-  "@feedbackUnavailable": {"description": "The feedback card is no longer there; names nobody"}
+  "@feedbackUnavailable": {"description": "The feedback card is no longer there; names nobody"},
+  "forwardRemovedMessage": "Removed from Activity",
+  "@forwardRemovedMessage": {"description": "After a forwarded Request or Post was removed from Activity; next to Not for me, Less from and Undo"},
+  "forwardNotForMe": "Not for me",
+  "@forwardNotForMe": {"description": "After a removal from Activity: says that this item is not for the viewer. Private"},
+  "forwardNotForMeMessage": "Removed as not for me",
+  "@forwardNotForMeMessage": {"description": "After Not for me; next to Undo"},
+  "forwardLessFrom": "Less from {name}",
+  "@forwardLessFrom": {"description": "After a removal from Activity: makes the forwards of this one person quiet. Private", "placeholders": {"name": {"type": "String"}}},
+  "forwardLessFromMessage": "Forwards from {name} are quiet now",
+  "@forwardLessFromMessage": {"description": "After Less from; next to an Undo of that alone", "placeholders": {"name": {"type": "String"}}},
+  "activityQuietGroup": "Quiet: {names} · {count}",
+  "@activityQuietGroup": {"description": "Header of the collapsed group of quiet forwards at the end of Activity: who forwarded, then how many Requests and Posts", "placeholders": {"names": {"type": "String"}, "count": {"type": "int"}}},
+  "forwardRemoveWithNote": "Remove with a private note",
+  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"},
+  "quietOfferQuestion": "You don't respond to forwards from {name}. Show them more quietly?",
+  "@quietOfferQuestion": {"description": "Asked in Activity about a person whose forwards the viewer keeps ignoring. Private", "placeholders": {"name": {"type": "String"}}},
+  "quietOfferAccept": "Quieter",
+  "@quietOfferAccept": {"description": "Yes to quietOfferQuestion"},
+  "quietOfferDecline": "No",
+  "@quietOfferDecline": {"description": "No to quietOfferQuestion"},
+  "quietOfferSettingsLink": "Do this automatically — in Settings",
+  "@quietOfferSettingsLink": {"description": "Link under quietOfferQuestion to the setting settingsNoisyWall"}
 }

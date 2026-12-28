@@ -256,17 +256,6 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     ),
 
     AutoRoute(
-      page: AssistantOnboardingRoute.page,
-      path: kPathAssistantOnboarding,
-      guards: [
-        AutoRouteGuard.redirect(
-          (_) => _introPending ? const IntroRoute() : null,
-        ),
-        AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
-      ],
-    ),
-
-    AutoRoute(
       page: StatementsRoute.page,
       path: kPathStatements,
       guards: [
@@ -483,10 +472,21 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     ),
 
     // Settings — a page (back arrow), not a modal task (close).
+    // It stays mounted under a page it opened: Back returns to the same rows
+    // and scroll position.
     AutoRoute(
-      maintainState: false,
       page: SettingsRoute.page,
       path: kPathSettings,
+      guards: [
+        AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
+      ],
+    ),
+
+    AutoRoute(
+      keepHistory: false,
+      maintainState: false,
+      page: ChatBackgroundRoute.page,
+      path: kPathChatBackground,
       guards: [
         AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
       ],
@@ -1128,6 +1128,10 @@ class RootRouter extends RootStackRouter implements AppNavigator {
 
   @override
   Future<void> openStatements() => push(const StatementsRoute());
+
+  @override
+  Future<void> openIgnoredForwardsSetting() =>
+      push(SettingsRoute(showIgnoredForwards: true));
 
   @override
   Future<void> openPeopleTags() => push(const PeopleTagsRoute());

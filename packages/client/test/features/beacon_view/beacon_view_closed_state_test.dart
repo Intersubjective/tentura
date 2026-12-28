@@ -25,7 +25,7 @@ import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/compact_composer.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import 'beacon_detail_header_finders.dart'
-    show expectRequestTabs, requestDetailHeader;
+    show expectRequestTabs, requestDetailHeader, requestStatusPill;
 import 'beacon_view_screen_harness.dart';
 
 final _completedAt = DateTime(2026, 6, 30, 1, 11);
@@ -55,17 +55,16 @@ List<String> _displayedTimes(Finder section) => [
       match.group(0)!,
 ];
 
-/// On a phone the result card right below the title is the one place with the
-/// completion time; beside the split the header repeats the same one.
+/// The result card at the top of Overview is the one place with the completion
+/// time.
 void _expectMatchingCompletionTimes({
   required List<String> outcome,
   required List<String> header,
-  required bool split,
   required L10n l10n,
 }) {
   final time = timeFormatHm(_completedAt, locale: l10n.localeName);
   expect(outcome, [time]);
-  expect(header, [if (split) time]);
+  expect(header, isEmpty);
 }
 
 Future<void> _pumpRequest(
@@ -186,7 +185,11 @@ void main() {
         (tester) async {
           await _pumpRequest(tester, size: size, brightness: brightness);
           expect(_overview, findsOneWidget);
-          expect(requestDetailHeader, findsOneWidget);
+          if (size == _desktop) {
+            expect(requestStatusPill.hitTestable(), findsOneWidget);
+          } else {
+            expect(requestDetailHeader, findsOneWidget);
+          }
           expectRequestTabs(split: size == _desktop);
           expect(_in(_overview, find.bySubtype<FilledButton>()), findsNothing);
           expect(_in(_overview, find.text(en.labelForward)), findsNothing);
@@ -194,7 +197,6 @@ void main() {
           _expectMatchingCompletionTimes(
             outcome: _displayedTimes(_outcome),
             header: _displayedTimes(requestDetailHeader),
-            split: size == _desktop,
             l10n: en,
           );
           expect(
@@ -303,7 +305,6 @@ void main() {
       _expectMatchingCompletionTimes(
         outcome: _displayedTimes(_outcome),
         header: _displayedTimes(requestDetailHeader),
-        split: false,
         l10n: en,
       );
     },
@@ -342,7 +343,6 @@ void main() {
       _expectMatchingCompletionTimes(
         outcome: outcomeTimes,
         header: headerTimes,
-        split: false,
         l10n: ru,
       );
     },

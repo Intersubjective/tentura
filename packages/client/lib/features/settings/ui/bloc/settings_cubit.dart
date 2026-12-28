@@ -3,12 +3,14 @@
 // ignore: avoid_flutter_imports
 import 'package:flutter/material.dart';
 import 'package:injectable/injectable.dart';
+import 'package:synchronized/synchronized.dart';
 
 import 'package:tentura/app/boot_step.dart';
 import 'package:tentura/app/platform/landing_locale_handoff.dart';
 import 'package:tentura/app/platform/landing_locale_handoff_logic.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/config/app_build_info.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -63,6 +65,8 @@ class SettingsCubit extends Cubit<SettingsState> {
       effects: effects,
       state: SettingsState(
         introEnabled: isIntroEnabled,
+        fieldActivityEnabled:
+            await settingsRepository.getFieldActivityEnabled() ?? true,
         assistantConnectionHintDismissed: await settingsRepository
             .getAssistantConnectionHintDismissed(),
         visibleVersion: AppBuildInfo.formatVisibleVersionLabel(
@@ -75,6 +79,16 @@ class SettingsCubit extends Cubit<SettingsState> {
         themeMode: ThemeMode.values.firstWhere(
           (themeMode) => themeMode.name == themeModeName,
           orElse: () => ThemeMode.system,
+        ),
+        chatBackground: (
+          tint:
+              TenturaChatTint.values.asNameMap()[await settingsRepository
+                  .getChatTintName()] ??
+              kTenturaChatBackgroundDefault.tint,
+          pattern:
+              TenturaChatPattern.values.asNameMap()[await settingsRepository
+                  .getChatPatternName()] ??
+              kTenturaChatBackgroundDefault.pattern,
         ),
       ),
     );
@@ -101,6 +115,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     required UiEffectPort effects,
     SettingsState state = const SettingsState(),
   }) : _effects = effects,
+       _savedFieldActivityEnabled = state.fieldActivityEnabled,
        super(state);
 
   final AuthCase _authCase;
@@ -112,6 +127,10 @@ class SettingsCubit extends Cubit<SettingsState> {
   final SettingsRepositoryPort _settingsRepository;
 
   final UiEffectPort _effects;
+
+  final _fieldActivityWrites = Lock();
+  bool _savedFieldActivityEnabled;
+  int _fieldActivityChoice = 0;
 
   //
   //
@@ -141,6 +160,32 @@ class SettingsCubit extends Cubit<SettingsState> {
     try {
       await _settingsRepository.setThemeMode(themeMode.name);
       emit(state.copyWith(themeMode: themeMode));
+    } catch (e) {
+      _effects.emit(ShowError(e));
+    }
+  }
+
+  Future<void> setChatTint(TenturaChatTint tint) async {
+    try {
+      await _settingsRepository.setChatTint(tint.name);
+      emit(
+        state.copyWith(
+          chatBackground: (tint: tint, pattern: state.chatBackground.pattern),
+        ),
+      );
+    } catch (e) {
+      _effects.emit(ShowError(e));
+    }
+  }
+
+  Future<void> setChatPattern(TenturaChatPattern pattern) async {
+    try {
+      await _settingsRepository.setChatPattern(pattern.name);
+      emit(
+        state.copyWith(
+          chatBackground: (tint: state.chatBackground.tint, pattern: pattern),
+        ),
+      );
     } catch (e) {
       _effects.emit(ShowError(e));
     }
@@ -180,6 +225,26 @@ class SettingsCubit extends Cubit<SettingsState> {
 
   //
   //
+  Future<void> setFieldActivityEnabled(bool enabled) {
+    final choice = ++_fieldActivityChoice;
+    emit(state.copyWith(fieldActivityEnabled: enabled));
+    // Keep the switch responsive while a single writer persists tap order.
+    return _fieldActivityWrites.synchronized(() async {
+      try {
+        await _settingsRepository.setFieldActivityEnabled(enabled);
+        _savedFieldActivityEnabled = enabled;
+      } catch (error) {
+        if (isClosed) return;
+        if (choice == _fieldActivityChoice) {
+          emit(
+            state.copyWith(fieldActivityEnabled: _savedFieldActivityEnabled),
+          );
+        }
+        _effects.emit(ShowError(error));
+      }
+    });
+  }
+
   Future<void> signOut() => _authCubit.signOut();
 
   Future<void> resetLocalAuthState() => _authCubit.resetLocalAuthState();

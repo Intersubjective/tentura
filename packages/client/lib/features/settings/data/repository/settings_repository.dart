@@ -119,6 +119,16 @@ class SettingsRepository implements SettingsRepositoryPort {
         ),
       );
 
+  @override
+  Future<bool?> getFieldActivityEnabled() => _database.managers.settings
+      .filter((f) => f.key.equals(_kFieldActivityEnabledKey))
+      .getSingleOrNull()
+      .then((v) => v?.valueBool);
+
+  @override
+  Future<void> setFieldActivityEnabled(bool value) =>
+      _writeDeviceFlag(_kFieldActivityEnabledKey, value);
+
   ///
   /// Theme
   ///
@@ -143,6 +153,23 @@ class SettingsRepository implements SettingsRepositoryPort {
       ),
     ),
   );
+
+  ///
+  /// Chat background
+  ///
+  @override
+  Future<String?> getChatTintName() => _readDeviceText(_kChatTintKey);
+
+  @override
+  Future<void> setChatTint(String value) =>
+      _writeDeviceText(_kChatTintKey, value);
+
+  @override
+  Future<String?> getChatPatternName() => _readDeviceText(_kChatPatternKey);
+
+  @override
+  Future<void> setChatPattern(String value) =>
+      _writeDeviceText(_kChatPatternKey, value);
 
   ///
   /// Locale
@@ -257,6 +284,21 @@ class SettingsRepository implements SettingsRepositoryPort {
   Future<void> setPushNotificationsEnabled(bool value) =>
       _writeDeviceFlag('pushNotificationsEnabled', value);
 
+  Future<String?> _readDeviceText(String key) async {
+    final row = await (_database.select(
+      _database.settings,
+    )..where((table) => table.key.equals(key))).getSingleOrNull();
+    return row?.valueText;
+  }
+
+  Future<void> _writeDeviceText(String key, String value) async {
+    await _database
+        .into(_database.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: key, valueText: Value(value)),
+        );
+  }
+
   Future<bool> _readDeviceFlag(String key) async {
     final row = await (_database.select(
       _database.settings,
@@ -275,8 +317,11 @@ class SettingsRepository implements SettingsRepositoryPort {
   static const _kAppIdKey = 'appId';
   static const _kLastFcmRegistrationKey = 'lastFcmRegistration';
   static const _kThemeModeKey = 'themeMode';
+  static const _kChatTintKey = 'chatTint';
+  static const _kChatPatternKey = 'chatPattern';
   static const _kLocalePreferenceKey = 'localePreference';
   static const _kIsIntroEnabledKey = 'isIntroEnabled';
+  static const _kFieldActivityEnabledKey = 'fieldActivityEnabled';
   static const _kNotificationPromptDismissedKey = 'notificationPromptDismissed';
   static const _kNotificationOffersKey = 'notificationOffers';
   static const _kAssistantConnectionHintDismissedKey =

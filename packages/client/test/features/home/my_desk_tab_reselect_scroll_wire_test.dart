@@ -607,7 +607,8 @@ Future<void> _expectRegularRequestTitle(
       of: screen,
       matching: find.byType(BeaconDetailHeader),
     );
-    final detailTitle = titleIn(header, title);
+    final split = size.width >= 600;
+    final detailTitle = titleIn(split ? bar : header, title);
     final overview = find.byType(BeaconNowSurface);
     final scroll = verticalRootScroll(overview);
     expect(scroll, findsOneWidget);
@@ -630,18 +631,21 @@ Future<void> _expectRegularRequestTitle(
       expect(position.pixels, offset);
       expect(tester.takeException(), isNull, reason: 'layout at $offset px');
       // The single-pane toolbar takes the title over once the overview's own
-      // title has scrolled off; the split leaves the toolbar untitled.
+      // title has scrolled off; the split names the Request there throughout.
       expect(
         titleIn(bar, title),
-        size.width < 600 && offset > 0 ? findsOneWidget : findsNothing,
+        split || offset > 0 ? findsOneWidget : findsNothing,
       );
       expect(pageTitle, findsNothing);
     }
 
     expectTitleAt(0);
-    expect(header, findsOneWidget);
+    expect(header, split ? findsNothing : findsOneWidget);
     expect(detailTitle.hitTestable(), findsOneWidget);
-    expect(titleFits(tester, detailTitle, tester.getRect(header)), isTrue);
+    expect(
+      titleFits(tester, detailTitle, tester.getRect(split ? bar : header)),
+      isTrue,
+    );
     position.jumpTo(300);
     await tester.pumpAndSettle();
     expectTitleAt(300);
@@ -667,7 +671,7 @@ void main() {
     ]) {
       for (final scale in [1.3, 2.0]) {
         testWidgets(
-          'keeps the root title and shows the Request title in the body at $label width and $scale× in Russian',
+          'keeps the root title and shows the Request title once at $label width and $scale× in Russian',
           (tester) async {
             await tester.runAsync(loadBundledBodyFont);
             useTitleTestViewport(tester, size, scale);
@@ -681,8 +685,15 @@ void main() {
               );
               final screen = find.byType(MyWorkScreen);
               // The title never scrolls away: a phone has it in the bar, a
-              // wide window in the filter pane beside the cards.
+              // wide window in the filter pane beside the cards. Text twice
+              // as large leaves no room for that pane: the title then stands
+              // above the filters until the bar takes it over.
               final phone = size == kPhoneSurface;
+              final pane = !phone && scale < 2;
+              expect(
+                find.byKey(MyWorkScreen.filterPaneKey),
+                pane ? findsOneWidget : findsNothing,
+              );
               final cards = find.descendant(
                 of: screen,
                 matching: find.byType(CustomScrollView),
@@ -696,15 +707,21 @@ void main() {
                 expect(controller.offset, offset);
                 expect(
                   titleIn(rootToolbar(screen), l10n.myWork),
-                  phone ? findsOneWidget : findsNothing,
+                  phone || !pane && offset > 0 ? findsOneWidget : findsNothing,
                 );
                 expect(
                   titleIn(
                     find.byKey(MyWorkScreen.filterPaneKey),
                     l10n.myWork,
                   ),
-                  phone ? findsNothing : findsOneWidget,
+                  pane ? findsOneWidget : findsNothing,
                 );
+                if (!phone && !pane && offset == 0) {
+                  expect(
+                    titleIn(find.byType(TenturaPageTitle), l10n.myWork),
+                    findsOneWidget,
+                  );
+                }
                 expect(tester.takeException(), isNull);
               }
             });

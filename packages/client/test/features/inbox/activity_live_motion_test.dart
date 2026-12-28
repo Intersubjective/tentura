@@ -30,6 +30,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/test_realtime_sync.dart';
@@ -213,7 +214,7 @@ class _TestInboxCubit extends Cubit<InboxState> implements InboxCubit {
   Future<void> stopWatching(String beaconId) async {}
 
   @override
-  Future<void> dismiss(String beaconId, {String note = ''}) async {}
+  void Function() takeOut(String beaconId) => () {};
 
   @override
   Future<void> reject(String beaconId, {String message = ''}) async {}
@@ -605,7 +606,7 @@ void main() {
 
     expect(find.byType(RequestAttentionCard), findsNothing);
     expect(find.byType(TombstoneRow), findsOneWidget);
-    expect(find.text('Вы начали следить'), findsOneWidget);
+    expect(activityRowDetail('Вы начали следить'), findsOneWidget);
     expect(
       find.bySemanticsIdentifier(TestIds.activityForwardRow(beaconId)),
       findsOneWidget,

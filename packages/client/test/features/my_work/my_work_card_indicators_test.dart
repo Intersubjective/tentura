@@ -87,12 +87,15 @@ Future<MyWorkCubit> _pump(
                 final entry = state.attentionByBeacon['b1'];
                 return Column(
                   children: [
-                    MyWorkCardAttentionIndicators(vm: _vm()),
+                    TenturaUnreadTitle(
+                      title: const Text('Request'),
+                      unread: myWorkCardHasDot(context, _vm()),
+                      dotKey: RequestAttentionIndicators.dotKey,
+                    ),
                     MyWorkObligationBlock(
                       vm: _vm(),
                       obligations:
-                          entry?.liveObligations ??
-                          const <AttentionReceipt>[],
+                          entry?.liveObligations ?? const <AttentionReceipt>[],
                       optionalEvents: <AttentionReceipt>[?entry?.latestUnseen],
                       optionalTotal: entry?.unseenCount ?? 0,
                       onClearEvent: (receiptId) => unawaited(

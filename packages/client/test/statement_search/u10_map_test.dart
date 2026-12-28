@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -760,6 +761,36 @@ void main() {
         expect(onScreen, isNot(contains(_marias)));
       },
     );
+
+    fieldTest(
+      'asks again when a published statement was withdrawn, and drops its row',
+      arrange: _arrangePages,
+      window: smallPhone,
+      (field) async {
+        await field.search(_query);
+        final asked = field.server.callsWith(_query).length;
+        field.server.answer(
+          _query,
+          () => searchAnswer(
+            people: [searchPerson(_boris, reason: 'direct')],
+          ),
+        );
+        field.app.realtime.emitChange(
+          RealtimeEntityChange(
+            kind: RealtimeEntityKind.profile,
+            aggregateId: _boris.id,
+            operation: RealtimeOperation.update,
+            source: RealtimeChangeSource.serverInvalidation,
+          ),
+        );
+        await field.app.until(
+          'the same query is asked again',
+          () => field.server.callsWith(_query).length > asked,
+        );
+        await field.app.settle();
+        expect(await _allRows(field), ['People', _boris.id]);
+      },
+    );
   });
 
   group('With the keyboard and the system Back', () {
@@ -1051,6 +1082,33 @@ void main() {
         }
         expect(await _allRows(field), rows);
         expect(field.server.calls, hasLength(asked));
+      },
+    );
+
+    fieldTest(
+      'keeps the whole Field where it was when the search opens beside it and closes',
+      arrange: _arrangePages,
+      window: _wide,
+      (field) async {
+        await field.tester.tap(
+          find.byKey(TestIds.key(TestIds.constellationFitAll)),
+        );
+        await field.app.settle();
+        final camera = field.camera;
+        final arrangement = field.arrangement;
+
+        await field.search(_query);
+        expect(field.showsResults, isTrue);
+        field.expectCamera(camera);
+        expect(field.arrangement, arrangement);
+
+        await field.backToField();
+        field.expectCamera(camera);
+        expect(field.arrangement, arrangement);
+
+        // A real change of the window still fits the whole Field again.
+        await field.resize(const Size(700, 600));
+        expect(field.camera.zoom, lessThan(camera.zoom - 0.05));
       },
     );
 

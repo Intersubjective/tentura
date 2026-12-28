@@ -7,7 +7,8 @@
 #     viewport; local headless Chrome uses 143 px, so the window is 375x810.
 #   - fact history, fact picker and quoted photo album use the same viewport.
 #   - request_threads_navigation_test.dart keeps its 390x844 window.
-#   - every other target keeps the 1600x1024 default.
+#   - the short Requests journey gets a short landscape window.
+#   - other targets keep the 1600x1024 default.
 # An explicit BROWSER_DIMENSION always wins. Everything the runner shells out
 # to is stubbed (same style as the no-sandbox test).
 set -euo pipefail
@@ -37,6 +38,7 @@ THREADS_TARGET=integration_test/request_threads_navigation_test.dart
 OTHER_TARGET=integration_test/placement_probe_test.dart
 SHARED_FIXTURE_TARGET=integration_test/constellation_sheet_frames_web_test.dart
 SHEET_PILOT_TARGET=integration_test/sheet_pilot_interaction_web_test.dart
+SHORT_REQUESTS_TARGET=integration_test/requests_short_viewport_web_test.dart
 
 # run_case <name> <target> [BROWSER_DIMENSION value]
 # Sets T, ROOT, OUT, EVENTS, RC. Runs the runner against a single target.
@@ -161,6 +163,24 @@ expect_dimension() {
     || fail "$label: log must read '=== flutter drive: $target (browser $dimension)'"
 }
 
+check_short_requests_default() {
+  run_case short_requests_default "$SHORT_REQUESTS_TARGET"
+  [[ "$RC" -eq 0 ]] || fail "short Requests: run must succeed (rc=$RC)"
+  local dimension
+  dimension=$(flutter_line | sed -nE 's/.* --browser-dimension=([^ ]+).*/\1/p')
+  # Match the exact MediaQuery size in requests_short_viewport_web_test.dart.
+  # Outer-window heights, including 518, do not pin that content size.
+  [[ "$dimension" =~ ^667x375@([1-9][0-9]*(\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)$ ]] ||
+    fail "short Requests needs a 667x375 emulated content viewport by default; got ${dimension:-no browser dimension}"
+  expect_dimension "short Requests, BROWSER_DIMENSION unset" "$SHORT_REQUESTS_TARGET" "$dimension"
+  ok "short Requests receives its own viewport without an override"
+}
+
+if [[ "${1:-}" == --short-requests-only ]]; then
+  check_short_requests_default
+  exit 0
+fi
+
 run_case fact_history_default "$FACT_HISTORY_TARGET"
 expect_dimension "fact history, BROWSER_DIMENSION unset" "$FACT_HISTORY_TARGET" 375x810
 grep -qF "PASS: $FACT_HISTORY_TARGET" "$OUT" \
@@ -197,5 +217,7 @@ ok "request threads journey still defaults to 390x844"
 run_case other_default "$OTHER_TARGET"
 expect_dimension "other target, BROWSER_DIMENSION unset" "$OTHER_TARGET" 1600x1024
 ok "any other target still defaults to 1600x1024"
+
+check_short_requests_default
 
 echo "All run_client_integration_web_local browser-dimension tests passed."

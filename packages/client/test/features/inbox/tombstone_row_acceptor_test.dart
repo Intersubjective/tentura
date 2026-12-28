@@ -7,6 +7,8 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/activity_row_finders.dart';
+
 /// #507 / #601: a steward can accept a helper's offer, and the helper's
 /// Activity row still credited the Request's author ("Tab QA accepted your
 /// offer"). The accepted forward row carries the acceptor in its payload as
@@ -91,7 +93,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('You offered help'), findsNothing);
+      expect(activityRowDetail('You offered help'), findsNothing);
     });
 
     testWidgets('the Semantics label does not credit the author either', (
@@ -115,7 +117,7 @@ void main() {
         await _pump(tester, _row(payload));
 
         expect(
-          find.text('Tab QA accepted your offer · role: Driver'),
+          activityRowDetail('Tab QA accepted your offer · role: Driver'),
           findsOneWidget,
         );
       });
@@ -130,7 +132,9 @@ void main() {
       );
 
       expect(
-        find.text('Request is in final check — review your collaboration'),
+        activityRowDetail(
+          'Request is in final check — review your collaboration',
+        ),
         findsOneWidget,
       );
     });
@@ -148,7 +152,7 @@ void main() {
         _textWhere((t) => t.contains('Driver') && t.contains('Tab QA')),
         findsNothing,
       );
-      expect(find.text('Вы предложили помощь'), findsNothing);
+      expect(activityRowDetail('Вы предложили помощь'), findsNothing);
     });
   });
 }

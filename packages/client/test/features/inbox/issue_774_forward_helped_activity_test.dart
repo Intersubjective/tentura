@@ -72,7 +72,7 @@ class _TestInboxCubit extends Cubit<InboxState> implements InboxCubit {
   Future<void> stopWatching(String beaconId) async {}
 
   @override
-  Future<void> dismiss(String beaconId, {String note = ''}) async {}
+  void Function() takeOut(String beaconId) => () {};
 
   @override
   Future<void> reject(String beaconId, {String message = ''}) async {}
@@ -485,7 +485,10 @@ Future<void> _pumpCard(
         ),
         child: BlocProvider<ScreenCubit>.value(
           value: ScreenCubit(FakeUiEffectPort()),
-          child: TenturaResponsiveScope(child: Scaffold(body: child)),
+          child: TenturaResponsiveScope(
+            // Activity scrolls: at 2x text a card may be taller than a phone.
+            child: Scaffold(body: SingleChildScrollView(child: child)),
+          ),
         ),
       ),
     ),

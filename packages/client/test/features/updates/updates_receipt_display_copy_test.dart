@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 
@@ -422,5 +423,66 @@ void main() {
 
       expect(copy.body, 'Post: a <b>bold</b> word · 2 <3');
     });
+  });
+
+  group('notices stored with fixed server text are worded from their type', () {
+    const stored = 'Stored server text';
+    for (final (key, eventType, copyL10n, headline, body) in [
+      (
+        'feedback_prompt',
+        'feedbackPrompt',
+        L10nEn() as L10n,
+        'Give feedback',
+        'What did they help with?',
+      ),
+      (
+        'feedback_prompt',
+        'feedbackPrompt',
+        L10nRu() as L10n,
+        'Написать об участниках',
+        'С чем они помогли?',
+      ),
+      (
+        'statement_review_requested',
+        'statementReviewRequested',
+        L10nEn() as L10n,
+        'Ready for review',
+        'Something in Activity is waiting for your review',
+      ),
+      (
+        'statement_review_requested',
+        'statementReviewRequested',
+        L10nRu() as L10n,
+        'Ждёт проверки',
+        'В «Активности» кое-что ждёт вашей проверки',
+      ),
+      (
+        'statement_response',
+        'statementResponse',
+        L10nEn() as L10n,
+        'New response',
+        'There is a private message for you in Activity',
+      ),
+      (
+        'statement_response',
+        'statementResponse',
+        L10nRu() as L10n,
+        'Новый ответ',
+        'В «Активности» есть личное сообщение для вас',
+      ),
+    ]) {
+      test('$key, ${copyL10n.localeName}', () {
+        final copy = resolveUpdatesFeedRowCopy(
+          title: stored,
+          body: stored,
+          presentationKey: key,
+          presentationPayloadJson: jsonEncode({'eventType': eventType}),
+          l10n: copyL10n,
+        );
+
+        expect(copy.headline, headline);
+        expect(copy.body, body);
+      });
+    }
   });
 }

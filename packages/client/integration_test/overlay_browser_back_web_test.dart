@@ -38,14 +38,37 @@ const _filterMenu = Size(800, 1100);
 Finder get _people => find.byType(FriendsScreen);
 Finder get _work => find.byType(MyWorkScreen);
 
+Future<void> _ensureChromeViewport(WidgetTester tester, Size size) async {
+  final width = size.width.round();
+  final height = size.height.round();
+  if (web.window.innerWidth == width && web.window.innerHeight == height) {
+    return;
+  }
+  await tester.pumpWidget(const SizedBox.shrink());
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  await binding
+      .takeScreenshot('request-phone-viewport', {
+        'width': width,
+        'height': height,
+      })
+      .timeout(const Duration(seconds: 10));
+  await tester.pump();
+  expect(web.window.innerWidth, width);
+  expect(web.window.innerHeight, height);
+}
+
 void _browserTest(
   String description,
   Future<void> Function(WidgetTester, IntegrationFixture) journey, {
   Size window = _wide,
+  Size? chromeViewport,
 }) {
   testWidgets(
     description,
     (tester) async {
+      if (chromeViewport != null) {
+        await _ensureChromeViewport(tester, chromeViewport);
+      }
       tester.view.physicalSize = window * tester.view.devicePixelRatio;
       addTearDown(tester.view.resetPhysicalSize);
       await launchApp(app.main);
@@ -514,11 +537,8 @@ void main() {
       await pumpSettleBounded(tester);
       final address = browserRoute();
       final l10n = L10n.of(tester.element(picture))!;
-      // A long press opens the menu as a sheet.
-      final profileItem = find.descendant(
-        of: find.byType(TenturaSheetBody),
-        matching: find.text(l10n.profile),
-      );
+      // A long press opens the menu as a sheet on compact Chrome.
+      final profileItem = find.text(l10n.profile);
       final tagItem = _personItem(l10n);
       await tester.longPress(picture);
       await pumpSettleBounded(tester);
@@ -544,5 +564,6 @@ void main() {
       _expectOn(previous, _people);
     },
     window: _compact,
+    chromeViewport: _compact,
   );
 }

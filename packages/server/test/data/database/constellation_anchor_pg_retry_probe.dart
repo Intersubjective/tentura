@@ -1,5 +1,7 @@
 import 'package:postgres/postgres.dart';
 
+import 'package:tentura_server/data/database/postgres_serialization_retry.dart';
+
 /// Test-only SQL helpers for P02 repository deadlock-retry proofs against a
 /// disposable PostgreSQL database. Not used in production code.
 enum ConstellationAnchorDeadlockProbeMode {
@@ -91,4 +93,16 @@ bool isServerExceptionSqlState(Object error, String sqlState) {
     return false;
   }
   return error.code == sqlState;
+}
+
+/// True when [error] is SQLSTATE [sqlState] or a bounded-retry deadline wrapper
+/// around it. [PostgresRetryDeadlineExceededException] with a null [cause]
+/// still counts: owner-graph scope budgeting can exhaust the deadline after
+/// rollback without re-attaching the last 40P01.
+bool isDeadlockRetryExhausted(Object error, [String sqlState = '40P01']) {
+  if (error is PostgresRetryDeadlineExceededException) {
+    final cause = error.cause;
+    return cause == null || isServerExceptionSqlState(cause, sqlState);
+  }
+  return isServerExceptionSqlState(error, sqlState);
 }

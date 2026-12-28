@@ -7,6 +7,8 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/activity_row_finders.dart';
+
 /// #665: accepting a bud invitation admits the viewer to the Request, and
 /// their Activity row then read "Mira accepted your offer" — reversing who
 /// did what. The accepted forward row carries `acceptedInvite: true` in its
@@ -78,15 +80,18 @@ void main() {
     ) async {
       await _pump(tester, _row(_invitePayload));
 
-      expect(find.text("You accepted Mira's invitation"), findsOneWidget);
+      expect(
+        activityRowDetail("You accepted Mira's invitation"),
+        findsOneWidget,
+      );
       expect(find.textContaining('accepted your offer'), findsNothing);
     });
 
     testWidgets('without a readable author it names no one', (tester) async {
       await _pump(tester, _row(_invitePayload, authorName: ''));
 
-      expect(find.text('You accepted the invitation'), findsOneWidget);
-      expect(find.text('Your offer was accepted'), findsNothing);
+      expect(activityRowDetail('You accepted the invitation'), findsOneWidget);
+      expect(activityRowDetail('Your offer was accepted'), findsNothing);
     });
 
     testWidgets('the Semantics label does not reverse who acted', (
@@ -114,7 +119,7 @@ void main() {
       ) async {
         await _pump(tester, _row(payload));
 
-        expect(find.text('Mira accepted your offer'), findsOneWidget);
+        expect(activityRowDetail('Mira accepted your offer'), findsOneWidget);
       });
     }
 
@@ -131,7 +136,7 @@ void main() {
         ),
       );
 
-      expect(find.text('You accepted the invitation'), findsOneWidget);
+      expect(activityRowDetail('You accepted the invitation'), findsOneWidget);
       // The row's own author line ("By Mira") stays; only the outcome
       // sentence must not credit Mira with the invite.
       expect(find.textContaining("Mira's invitation"), findsNothing);
@@ -148,7 +153,10 @@ void main() {
         ),
       );
 
-      expect(find.text("You accepted Mira's invitation"), findsOneWidget);
+      expect(
+        activityRowDetail("You accepted Mira's invitation"),
+        findsOneWidget,
+      );
     });
 
     testWidgets('wrappingUp is unaffected by the invite flag', (tester) async {
@@ -158,7 +166,9 @@ void main() {
       );
 
       expect(
-        find.text('Request is in final check — review your collaboration'),
+        activityRowDetail(
+          'Request is in final check — review your collaboration',
+        ),
         findsOneWidget,
       );
     });
@@ -170,7 +180,10 @@ void main() {
     ) async {
       await _pump(tester, _row(_invitePayload), locale: const Locale('ru'));
 
-      expect(find.text('Вы приняли приглашение от Mira'), findsOneWidget);
+      expect(
+        activityRowDetail('Вы приняли приглашение от Mira'),
+        findsOneWidget,
+      );
       expect(find.textContaining('ваше предложение'), findsNothing);
     });
   });

@@ -33,6 +33,7 @@ import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_filter_pane.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/for_you_empty_state.dart';
@@ -91,7 +92,7 @@ class _TestInboxCubit extends Cubit<InboxState> implements InboxCubit {
   Future<void> stopWatching(String beaconId) async {}
 
   @override
-  Future<void> dismiss(String beaconId, {String note = ''}) async {}
+  void Function() takeOut(String beaconId) => () {};
 
   @override
   Future<void> reject(String beaconId, {String message = ''}) async {}
@@ -955,9 +956,14 @@ void _forwardedRequestScreenTests() {
                   tester.getTopLeft(forwarder).dy,
                   lessThan(tester.getTopLeft(title).dy),
                 );
+                // Under the name, at the start of its column.
                 expect(
-                  tester.getCenter(age).dy,
-                  closeTo(tester.getCenter(forwarder).dy, 1),
+                  tester.getTopLeft(age).dy,
+                  greaterThanOrEqualTo(tester.getBottomLeft(forwarder).dy),
+                );
+                expect(
+                  tester.getTopLeft(age).dx,
+                  closeTo(tester.getTopLeft(forwarder).dx, 0.5),
                 );
                 if (!withNote) {
                   expect(inside(find.text(_forwardNote)), findsNothing);
@@ -1481,8 +1487,12 @@ void _activityChromeTests() {
             find.widgetWithText(TenturaPageTitle, 'Activity'),
             findsOneWidget,
           );
-          expect(_overflow(), findsOneWidget);
-          expect(_inBar(find.byIcon(Icons.more_vert)), findsOneWidget);
+          final beside = size == _desktopSize;
+          expect(_overflow(), beside ? findsNothing : findsOneWidget);
+          expect(
+            find.byKey(ActivityFilterPane.paneKey),
+            beside ? findsOneWidget : findsNothing,
+          );
           expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
           expect(_inBar(find.text('Dismiss all')), findsNothing);
           final avatarInBar = _inBar(
@@ -1493,20 +1503,23 @@ void _activityChromeTests() {
           } else {
             expect(avatarInBar, findsNothing);
           }
-          _expectActivitySubtitle(tester, L10nEn(), forYou: 1, updates: 5);
+          // The pane is the same for every section and sums up none of them.
+          if (!beside) {
+            _expectActivitySubtitle(tester, L10nEn(), forYou: 1, updates: 5);
+          }
         },
       );
     }
   }
 
-  testWidgets('desktop page heading and first section share a left edge', (
+  testWidgets('tablet page heading and first section share a left edge', (
     tester,
   ) async {
     await _pumpInbox(
       tester,
       attentionRepo: _countedActivity(forYou: 1, updates: 5),
       router: _HarnessRouter(),
-      logicalSize: _desktopSize,
+      logicalSize: tabletSize,
     );
 
     final title = find.widgetWithText(TenturaPageTitle, 'Activity');
@@ -1519,14 +1532,14 @@ void _activityChromeTests() {
     );
   });
 
-  testWidgets('desktop overflow is inside the centered activity column', (
+  testWidgets('tablet overflow is inside the centered activity column', (
     tester,
   ) async {
     await _pumpInbox(
       tester,
       attentionRepo: _countedActivity(forYou: 1, updates: 5),
       router: _HarnessRouter(),
-      logicalSize: _desktopSize,
+      logicalSize: tabletSize,
     );
 
     final title = find.widgetWithText(TenturaPageTitle, 'Activity');
@@ -1597,6 +1610,35 @@ void _activityChromeTests() {
       },
     );
 
+    for (final size in [const Size(1024, 768), const Size(1440, 900)]) {
+      testWidgets('the counts stand under the title of the filters at '
+          '${size.width}', (tester) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _pumpInbox(
+          tester,
+          attentionRepo: _countedActivity(forYou: 1, updates: 5),
+          router: _HarnessRouter(),
+          logicalSize: size,
+          locale: locale,
+        );
+        final expected = _expectActivitySubtitle(
+          tester,
+          l10n,
+          forYou: 1,
+          updates: 5,
+        )!;
+        expect(
+          find.descendant(
+            of: find.byKey(ActivityFilterPane.paneKey),
+            matching: find.text(expected),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     for (final (locale, size, label) in [
       (const Locale('ru'), kPhoneSurface, 'RU 375×667'),
       (const Locale('en'), kPhoneSurface, 'EN 375×667'),
@@ -1618,6 +1660,25 @@ void _activityChromeTests() {
             expect(find.byIcon(Icons.clear_all), findsNothing);
             _expectWholeLine(tester, l10n.inbox);
 
+            if (size.width >= 840) {
+              final action = find.widgetWithText(
+                TenturaTextAction,
+                l10n.inboxDismissAllMenuItem,
+              );
+              expect(
+                tester.widget<TenturaTextAction>(action).onPressed,
+                eligible ? isNotNull : isNull,
+              );
+              expect(
+                find.ancestor(
+                  of: action,
+                  matching: find.byKey(ActivityFilterPane.paneKey),
+                ),
+                findsOneWidget,
+              );
+              expect(tester.takeException(), isNull);
+              return;
+            }
             await _openOverflow(tester, l10n: l10n);
             final dismissLabel = _dismissMenuLabel(l10n);
             final action = _menuItem(dismissLabel);

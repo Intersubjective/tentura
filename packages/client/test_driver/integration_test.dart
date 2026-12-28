@@ -14,6 +14,7 @@ Future<void> main() => integrationDriver(
     }
     if (!const {
       'set-composer-viewport',
+      'set-content-viewport',
       'type-composer-text',
       'type-field-query',
       'type-discussion-draft',
@@ -32,7 +33,7 @@ Future<void> main() => integrationDriver(
       WebDriverSpec.W3c,
       uri: Uri.parse(Platform.environment['DRIVER_SESSION_URI']!),
     );
-    if (step == 'set-composer-viewport') {
+    if (step == 'set-composer-viewport' || step == 'set-content-viewport') {
       await browser.postRequest('goog/cdp/execute', {
         'cmd': 'Emulation.setDeviceMetricsOverride',
         'params': {

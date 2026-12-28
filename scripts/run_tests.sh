@@ -675,9 +675,16 @@ server_files() {
   # rss-isolated files (RSS-growth bound) run one by one, after the shared run.
   # A wide affected selection can include both suites. Use each suite's
   # measured concurrency instead of sharing the lower targeted-file cap.
-  local -a mr=() rest=() isolated=() unit=() multi_connection=()
+  local -a mr=() rest=() isolated=() unit=() multi_connection=() model_free=()
   local rc=0
   for f in "${files[@]}"; do
+    if [[ -n "${TENTURA_ENCODER_DIR:-}" ]]; then
+      case "$f" in
+        test/statement_search/l04_field_api_pg_test.dart|test/statement_search/l05_forward_api_pg_test.dart)
+          model_free+=("$f")
+          continue ;;
+      esac
+    fi
     if grep -qE "['\"]mr['\"]" "$ROOT/packages/server/$f" 2>/dev/null; then mr+=("$f")
     elif server_header_has_tag rss-isolated "$f"; then isolated+=("$f")
     elif [[ "$profile" == server-affected* ]]; then
@@ -689,15 +696,21 @@ server_files() {
   if [[ "$profile" == server-affected* ]]; then
     order_longest_first unit
     order_longest_first rest
+    order_longest_first model_free
     order_longest_first multi_connection
   fi
   if (( ${#unit[@]} > 0 )); then
     server_file_chunks "$(concurrency server-unit)" "${unit[@]}" || merge_test_failure rc "$?"
   fi
+  local budget=server-files
+  if [[ "$profile" == server-affected* ]]; then budget=server-pg; fi
   if (( ${#rest[@]} > 0 )); then
-    local budget=server-files
-    if [[ "$profile" == server-affected* ]]; then budget=server-pg; fi
     server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || merge_test_failure rc "$?"
+  fi
+  if (( ${#model_free[@]} > 0 )); then
+    # These API suites verify independence from the mount. Unset it only for
+    # their Dart process, not for model suites selected in the same profile.
+    (unset TENTURA_ENCODER_DIR; server_file_chunks "$(concurrency "$budget")" "${model_free[@]}") || merge_test_failure rc "$?"
   fi
   if (( ${#multi_connection[@]} > 0 )); then
     (test_lane=shared-instance; server_file_chunks "$(concurrency multi-connection)" "${multi_connection[@]}") || merge_test_failure rc "$?"

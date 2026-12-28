@@ -369,8 +369,6 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
-  "peopleDetailHintTitle": "Выберите человека",
-  "peopleDetailHintBody": "Здесь появятся профиль и действия",
   "peopleRootSubtitle": "{trusted} {trusted, plural, one{доверенный} few{доверенных} many{доверенных} other{доверенного}} · {newCount} {newCount, plural, one{новый} few{новых} many{новых} other{нового}}",
   "friendsHowTrustWorks": "Как устроено доверие",
   "friendsTitle": "Доверенные",
@@ -424,7 +422,7 @@
   "@friendsScanInviteCode": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleSearch": "Поиск среди доверенных",
+  "friendsPeopleSearch": "Поиск людей",
   "@friendsPeopleSearch": {
     "context": "FriendsScreen",
     "description": "People tab: search icon tooltip and inline field hint"
@@ -2014,6 +2012,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsFieldActivity": "Показывать активность на Поле",
+  "@settingsFieldActivity": {
+    "context": "SettingsScreen"
+  },
+  "settingsFieldActivityHint": "Короткие импульсы показывают, когда люди что-то делают с запросами и постами, которые вам видны.",
+  "@settingsFieldActivityHint": {
+    "context": "SettingsScreen"
+  },
   "settingsPrivacyPolicy": "Политика конфиденциальности",
   "@settingsPrivacyPolicy": {
     "context": "SettingsScreen"
@@ -2254,6 +2260,66 @@
   "@labelTheme": {
     "context": "ThemeSwitchButton"
   },
+  "chatBackgroundTitle": "Фон чата",
+  "@chatBackgroundTitle": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintHeading": "Цвет",
+  "@chatBackgroundTintHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternHeading": "Узор",
+  "@chatBackgroundPatternHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintNeutral": "Серый",
+  "@chatBackgroundTintNeutral": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSand": "Песочный",
+  "@chatBackgroundTintSand": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSage": "Зелёный",
+  "@chatBackgroundTintSage": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintRose": "Розовый",
+  "@chatBackgroundTintRose": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintLilac": "Сиреневый",
+  "@chatBackgroundTintLilac": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternNone": "Без узора",
+  "@chatBackgroundPatternNone": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDoodles": "Рисунки",
+  "@chatBackgroundPatternDoodles": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDots": "Точки",
+  "@chatBackgroundPatternDots": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternWaves": "Волны",
+  "@chatBackgroundPatternWaves": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewName": "Сосед",
+  "@chatBackgroundPreviewName": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewIncoming": "Привет! Когда можно забрать ключи?",
+  "@chatBackgroundPreviewIncoming": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewOutgoing": "В любое время после шести.",
+  "@chatBackgroundPreviewOutgoing": {
+    "context": "ChatBackgroundScreen"
+  },
   "labelLanguage": "Язык",
   "@labelLanguage": {
     "context": "LanguageSwitchButton"
@@ -2344,7 +2410,7 @@
   "attentionResetCountersDone": "Счётчики обновлены",
   "attentionResetCountersFailed": "Не удалось обновить счётчики. Попробуйте ещё раз.",
   "settingsNoisyWall": "Глушить тех, чьи пересылки я игнорирую",
-  "settingsNoisyWallHint": "Если вы несколько раз оставили без ответа запросы, пересланные одним и тем же человеком, Тентура на время понизит его в вашем личном взгляде на сеть, и он может временно потерять возможность пересылать вам запросы. Меняется только ваш взгляд; никто не получает уведомлений.",
+  "settingsNoisyWallHint": "Если вы несколько раз не ответили на пересылки от одного человека, Тентура две недели показывает его пересылки тихо. Это только для вас: человеку об этом не сообщается.",
   "settingsEmailDiscoverability": "Люди, у которых есть мой адрес электронной почты, могут узнать, что я в Тентуре",
   "signupChooseEmailDiscoverability": "Выберите «Да» или «Нет», чтобы продолжить.",
   "emailDiscoverabilityExplainerTitle": "Поиск по электронной почте",
@@ -2380,6 +2446,10 @@
   "attentionEventDismiss": "Убрать событие",
   "attentionEventDismissed": "Событие убрано",
   "attentionRelationHelping": "Помогаю",
+  "activityFilterCurrent": "Актуальное",
+  "@activityFilterCurrent": {
+    "description": "First filter beside Activity on a wide window: the live feed, as opposed to Following, Dismissed and the history."
+  },
   "inboxWatching": "Слежу",
   "@inboxWatching": {
     "context": "InboxScreen"
@@ -5437,6 +5507,11 @@
   "updatesFallbackBodyDeadlineChanged": "Срок запроса изменён.",
   "updatesFallbackTitleDeadlineReminder": "Напоминание о сроке",
   "updatesFallbackBodyDeadlineReminder": "Срок этого запроса наступает завтра.",
+  "updatesFallbackBodyFeedbackPrompt": "С чем они помогли?",
+  "updatesFallbackTitleStatementReview": "Ждёт проверки",
+  "updatesFallbackBodyStatementReview": "В «Активности» кое-что ждёт вашей проверки",
+  "updatesFallbackTitleStatementResponse": "Новый ответ",
+  "updatesFallbackBodyStatementResponse": "В «Активности» есть личное сообщение для вас",
   "updatesFallbackTitleStaleReminder": "Всё ещё ждёт внимания",
   "updatesFallbackBodyStaleReminder": "В теме запроса нужно внимание.",
   "updatesFallbackTitlePostFirstResponse": "Отклик на ваш пост",
@@ -6428,7 +6503,6 @@
   "planHistoryAction": "История",
   "planNowLineLabel": "{time} сейчас",
   "planNoAssignee": "нет исполнителя",
-  "planUntimed": "—",
   "planUntimedSemantics": "без времени",
   "planEndOnly": "до {time}",
   "planDoneBy": "отметка: {name}",
@@ -7505,5 +7579,26 @@
   "feedbackDismissed": "Карточка убрана",
   "feedbackWrite": "Написать",
   "feedbackDone": "Готово",
-  "feedbackUnavailable": "Не удалось открыть. Возможно, это больше недоступно."
+  "feedbackUnavailable": "Не удалось открыть. Возможно, это больше недоступно.",
+  "forwardRemovedMessage": "Убрано из активности",
+  "@forwardRemovedMessage": {"description": "After a forwarded Request or Post was removed from Activity; next to Not for me, Less from and Undo"},
+  "forwardNotForMe": "Не для меня",
+  "@forwardNotForMe": {"description": "After a removal from Activity: says that this item is not for the viewer. Private"},
+  "forwardNotForMeMessage": "Убрано: не для меня",
+  "@forwardNotForMeMessage": {"description": "After Not for me; next to Undo"},
+  "forwardLessFrom": "Реже от {name}",
+  "@forwardLessFrom": {"description": "After a removal from Activity: makes the forwards of this one person quiet. Private", "placeholders": {"name": {"type": "String"}}},
+  "forwardLessFromMessage": "Пересылки от {name} теперь приглушены",
+  "@forwardLessFromMessage": {"description": "After Less from; next to an Undo of that alone", "placeholders": {"name": {"type": "String"}}},
+  "activityQuietGroup": "Тихо: {names} · {count}",
+  "forwardRemoveWithNote": "Убрать с личной заметкой",
+  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"},
+  "quietOfferQuestion": "Вы не отвечаете на пересылки от {name}. Показывать их тише?",
+  "@quietOfferQuestion": {"description": "Asked in Activity about a person whose forwards the viewer keeps ignoring. Private", "placeholders": {"name": {"type": "String"}}},
+  "quietOfferAccept": "Тише",
+  "@quietOfferAccept": {"description": "Yes to quietOfferQuestion"},
+  "quietOfferDecline": "Нет",
+  "@quietOfferDecline": {"description": "No to quietOfferQuestion"},
+  "quietOfferSettingsLink": "Делать это автоматически — в настройках",
+  "@quietOfferSettingsLink": {"description": "Link under quietOfferQuestion to the setting settingsNoisyWall"}
 }

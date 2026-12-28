@@ -47,6 +47,7 @@ import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
+import 'package:tentura/features/inbox/ui/bloc/activity_feedback_host.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_watching_screen.dart';
 import 'package:tentura/features/inbox/ui/widget/inbox_watchlist_row.dart';
@@ -297,6 +298,19 @@ Widget _app(
         ? app
         : wrapWithMockStackRouter(app, router: router as MockStackRouterScope),
   );
+}
+
+/// Records what a card's X removes; the removal itself has its own tests.
+class _Removals extends Fake implements ActivityFeedbackHost {
+  final removed = <String>[];
+
+  @override
+  Future<void> removeForward({
+    required String beaconId,
+    required TakeOut takeOut,
+    required Future<void> Function() reload,
+    String? privateNote,
+  }) async => removed.add(beaconId);
 }
 
 class _Router extends MockStackRouterScope {
@@ -1728,6 +1742,8 @@ void main() {
                   ])
                 : {},
             (session) async {
+              final removals = _Removals();
+              GetIt.I.registerSingleton<ActivityFeedbackHost>(removals);
               final router = await _showWatching(
                 tester,
                 session,
@@ -1766,9 +1782,9 @@ void main() {
                 ),
               );
               await tester.pump(const Duration(milliseconds: 400));
-              expect(find.byType(Dialog), findsOneWidget);
-              Navigator.of(tester.element(find.byType(Dialog))).pop();
-              await tester.pump(const Duration(milliseconds: 400));
+              // It removes at once, without asking.
+              expect(removals.removed, ['Bold00000001']);
+              expect(find.byType(Dialog), findsNothing);
 
               await tester.scrollUntilVisible(
                 find.text(_plain),

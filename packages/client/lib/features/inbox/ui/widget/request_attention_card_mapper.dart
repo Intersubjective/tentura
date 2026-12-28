@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/attention/closed_request_attention.dart';
+import 'package:tentura/domain/attention/entity/activity_quiet_forward.dart';
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/for_you_stream_entries.dart';
 import 'package:tentura/domain/attention/request_attention_predicate.dart';
@@ -10,8 +14,11 @@ import 'package:tentura/domain/entity/profile.dart';
 
 import '../../domain/entity/inbox_item.dart';
 import '../../domain/entity/inbox_provenance.dart';
+import '../../domain/entity/post_participant_preview.dart';
+import '../../domain/entity/post_summary.dart';
 import 'package:tentura/domain/attention/request_card_room_attention.dart';
 import '../bloc/activity_offers_state.dart';
+import 'post_attention_row.dart';
 import 'request_attention_card.dart';
 
 /// Everything one [RequestAttentionCard] needs, from either of the two shapes
@@ -144,3 +151,42 @@ ImageEntity? _imageOf(String? imageId, String authorId) {
   if (id == null || authorId.isEmpty) return null;
   return ImageEntity(id: id, authorId: authorId);
 }
+
+/// The arrival row of a Post that came by quiet forwards alone. The feed has
+/// none for it: such a forward is no event.
+AttentionReceipt postArrivalFromQuietForward(
+  ActivityQuietForward forward,
+  PostSummary post,
+) => AttentionReceipt(
+  id: 'quiet:${forward.beaconId}',
+  category: '',
+  kind: '',
+  priority: '',
+  title: '',
+  body: '',
+  actionUrl: '',
+  createdAt: forward.listPositionAt,
+  collapsedCount: 1,
+  presentationPayloadJson: '{}',
+  surface: AttentionSurface.activity,
+  beaconId: forward.beaconId,
+  beaconKind: kBeaconKindPost,
+  beaconAuthorId: post.authorId,
+  beaconAuthorName: post.authorName,
+  beaconAuthorImageId: uploadedImageOf(
+    post.authorAvatar,
+    authorId: post.authorId,
+  )?.id,
+  postRootExcerpt: post.rootExcerpt,
+  postRootImageId: uploadedImageOf(
+    post.rootImageUrl ?? '',
+    authorId: post.authorId,
+  )?.id,
+  provenanceJson: jsonEncode({
+    'senders': [
+      for (final sender in forward.senders)
+        {'id': sender.id, 'displayName': sender.displayName},
+    ],
+    'totalDistinctSenders': forward.totalDistinctSenders,
+  }),
+);

@@ -5,6 +5,13 @@ import 'tentura_capability_colors.dart';
 /// Container + on-container pair (avatar hues, capability groups, …).
 typedef TenturaSwatch = CapabilitySwatch;
 
+/// Colour choices for the area behind chat bubbles.
+enum TenturaChatTint { neutral, sand, sage, rose, lilac }
+
+/// Fill of the chat area and the ink of the pattern drawn over it. `swatch`
+/// names the tint in a picker: a dark `base` alone has no visible hue there.
+typedef TenturaChatTintColors = ({Color base, Color pattern, Color swatch});
+
 /// THE colour source of truth for the Tentura client.
 ///
 /// Every colour the app paints is defined once here, for light and dark.
@@ -79,6 +86,7 @@ class TenturaColorPalette {
     required this.dangerContainer,
     required this.onDangerContainer,
     required this.scrim,
+    required this.chatTints,
     required this.avatarHues,
     required this.capabilities,
   });
@@ -177,6 +185,11 @@ class TenturaColorPalette {
   final Color onDangerContainer;
 
   final Color scrim;
+
+  /// Chat backgrounds. Text sits directly on them (system lines, empty
+  /// states), so every text tier and [brand] keep ≥ 4.5:1 on each base, and
+  /// [textMuted] on the pattern ink too.
+  final Map<TenturaChatTint, TenturaChatTintColors> chatTints;
 
   /// Deterministic per-person colours for initials avatars.
   final List<TenturaSwatch> avatarHues;
@@ -335,6 +348,33 @@ class TenturaColorPalette {
     dangerContainer: Color(0xFFFFDAD6),
     onDangerContainer: Color(0xFF410002),
     scrim: Color(0xFF000000),
+    chatTints: {
+      TenturaChatTint.neutral: (
+        base: Color(0xFFDFE3E7),
+        pattern: Color(0xFFCED4DA),
+        swatch: Color(0xFFC3CAD2),
+      ),
+      TenturaChatTint.sand: (
+        base: Color(0xFFEBE4D6),
+        pattern: Color(0xFFDDD4C1),
+        swatch: Color(0xFFE3CD9B),
+      ),
+      TenturaChatTint.sage: (
+        base: Color(0xFFDAE6DB),
+        pattern: Color(0xFFC9D9CB),
+        swatch: Color(0xFFA9D0AF),
+      ),
+      TenturaChatTint.rose: (
+        base: Color(0xFFF1E1DE),
+        pattern: Color(0xFFE5D0CC),
+        swatch: Color(0xFFEDB5AD),
+      ),
+      TenturaChatTint.lilac: (
+        base: Color(0xFFE5E0EF),
+        pattern: Color(0xFFD6CFE5),
+        swatch: Color(0xFFC4ADEB),
+      ),
+    },
     avatarHues: [
       TenturaSwatch(
         container: Color(0xFFD5E3FF),
@@ -451,6 +491,33 @@ class TenturaColorPalette {
     dangerContainer: Color(0xFF93000A),
     onDangerContainer: Color(0xFFFFDAD6),
     scrim: Color(0xFF000000),
+    chatTints: {
+      TenturaChatTint.neutral: (
+        base: Color(0xFF131A21),
+        pattern: Color(0xFF1E2831),
+        swatch: Color(0xFF66727E),
+      ),
+      TenturaChatTint.sand: (
+        base: Color(0xFF1C1913),
+        pattern: Color(0xFF2B261C),
+        swatch: Color(0xFF94783A),
+      ),
+      TenturaChatTint.sage: (
+        base: Color(0xFF131F18),
+        pattern: Color(0xFF1E2E24),
+        swatch: Color(0xFF3F8058),
+      ),
+      TenturaChatTint.rose: (
+        base: Color(0xFF1F1617),
+        pattern: Color(0xFF2F2223),
+        swatch: Color(0xFFA3585C),
+      ),
+      TenturaChatTint.lilac: (
+        base: Color(0xFF1A1722),
+        pattern: Color(0xFF282333),
+        swatch: Color(0xFF7560AB),
+      ),
+    },
     avatarHues: [
       TenturaSwatch(
         container: Color(0xFF284777),

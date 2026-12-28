@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
@@ -22,7 +23,6 @@ import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/friends/ui/widget/accepted_invite_list_tile.dart';
-import 'package:tentura/features/friends/ui/widget/people_detail_hint.dart';
 import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -47,6 +47,7 @@ import '../../support/people_tags_widget_harness.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/root_title_expectations.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
@@ -56,12 +57,11 @@ const _anna = 'Uanna0000001';
 const _boris = 'Uboris000001';
 const _people = {_anna: 'Anna Keller', _boris: 'Boris Volkov'};
 final _root = find.byType(FriendsScreen);
-final _rootPane = _in(_root, find.byKey(TenturaListDetailLayout.listPaneKey));
-final _rootList = _in(_rootPane, find.byType(PeopleListPane));
+final _filters = _in(_root, find.byKey(PeopleListPaneState.filterPaneKey));
+final _rootList = _in(_root, find.byType(FriendsListBody));
 final _cards = find.byType(NetworkPersonCard);
 final _tabs = find.byType(TenturaPrimaryTabBar);
 final _search = find.byType(TenturaSearchField);
-final _hint = find.byWidget(peopleDetailHint);
 
 Finder _in(Finder parent, Finder child) =>
     find.descendant(of: parent, matching: child);
@@ -71,24 +71,10 @@ Finder _card(String id) => find.byWidgetPredicate(
 );
 
 void main() {
-  for (final (language, dark, title, body) in [
-    (
-      'en',
-      false,
-      'Select a person',
-      'Their profile and actions will appear here',
-    ),
-    (
-      'en',
-      true,
-      'Select a person',
-      'Their profile and actions will appear here',
-    ),
-    ('ru', false, 'Выберите человека', 'Здесь появятся профиль и действия'),
-  ]) {
+  for (final (language, dark) in [('en', false), ('en', true), ('ru', false)]) {
     testWidgets(
-      'desktop People opens with remote friends in a 420 px list and a '
-      'localized hint without loading a profile ($language, ${dark ? 'dark' : 'light'})',
+      'desktop People opens with its friends in the middle and the filters '
+      'left of them, loading no profile ($language, ${dark ? 'dark' : 'light'})',
       (tester) async {
         final observer = _ProfileCreations();
         final previous = Bloc.observer;
@@ -99,98 +85,119 @@ void main() {
         ) async {
           expect(observer.count, 0);
           expect(effects.emitted.whereType<NavigatePush>(), isEmpty);
-          expect(_cards, findsNWidgets(_people.length));
           for (final friend in _people.entries) {
             expect(
               _in(_card(friend.key), find.text(friend.value)).hitTestable(),
               findsOneWidget,
             );
           }
-          expect(find.byType(TenturaListDetailLayout), findsOneWidget);
-          expect(_rootPane, findsOneWidget);
-          expect(
-            tester.getSize(_rootPane).width,
-            closeTo(
-              TenturaSpacing.peopleListPaneWidth,
-              tester.element(_rootPane).tt.tightGap,
-            ),
-          );
-          expect(_rootList, findsOneWidget);
+          expect(find.byType(TenturaListDetailLayout), findsNothing);
+          expect(_tabs, findsNothing);
           expect(_in(_rootList, _cards), findsNWidgets(_people.length));
-          expect(_hint, findsOneWidget);
-          expect(_in(_hint, find.byType(Text)), findsNWidgets(2));
-          for (final line in [title, body]) {
-            final text = _in(_hint, find.text(line));
-            expect(text.hitTestable(), findsOneWidget);
-            expect(
-              tester.getTopLeft(text).dx,
-              greaterThan(tester.getTopRight(_rootPane).dx),
-            );
-          }
+          final list = tester.getRect(_rootList);
+          expect(list.width, TenturaSpacing.requestsColumnMaxWidth);
+          expect(list.center.dx, closeTo(720, 0.5));
+          expect(tester.getTopRight(_filters).dx, lessThan(list.left));
           expect(tester.takeException(), isNull);
         });
       },
     );
   }
 
-  testWidgets(
-    'the list places Add and More beside People, then tabs and inline search',
-    (tester) async {
-      await _withDesktop(tester, (effects) async {
-        expect(_rootList, findsOneWidget);
-        _expectHeader(tester, _rootList);
+  for (final locale in [const Locale('ru'), const Locale('en')]) {
+    for (final size in [const Size(1024, 768), const Size(1440, 900)]) {
+      testWidgets('the search hint is whole at ${size.width} $locale', (
+        tester,
+      ) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await _withDesktop(tester, locale: locale, size: size, (_) async {
+          final hint = _in(
+            _filters,
+            find.text(lookupL10n(locale).friendsPeopleSearch),
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: hint, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+          expect(
+            paragraph.getMaxIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(paragraph.size.width + 0.5),
+          );
+        });
       });
-    },
-  );
+    }
+  }
 
-  testWidgets('the tabs stay put when Invitations has no search', (
+  testWidgets('title, search and filters stand in one column, actions above', (
     tester,
   ) async {
     await _withDesktop(tester, (effects) async {
-      final before = tester.getRect(_tabs);
-      await _openInvitations(tester);
-      expect(_search, findsNothing);
-      expect(tester.getRect(_tabs), before);
+      final title = _in(_filters, find.text('People'));
+      final field = _in(_filters, _search);
+      expect(title.hitTestable(), findsOneWidget);
+      expect(field.hitTestable(), findsOneWidget);
+      final rows = [
+        for (final label in ['Trusted', 'Invitations', 'Pending', 'Accepted'])
+          _in(_filters, find.text(label)),
+      ];
+      var bottom = tester.getBottomLeft(title).dy;
+      for (final finder in [field, ...rows]) {
+        expect(finder, findsOneWidget);
+        expect(tester.getTopLeft(finder).dy, greaterThanOrEqualTo(bottom));
+        bottom = tester.getBottomLeft(finder).dy;
+      }
+      for (final id in [TestIds.friendsAddPerson, TestIds.friendsMore]) {
+        final action = find.byKey(TestIds.key(id)).hitTestable();
+        expect(_in(find.byType(TenturaTopBar), action), findsOneWidget);
+      }
+      expect(
+        find.byKey(TestIds.key(TestIds.friendsPeopleSearch)),
+        findsNothing,
+      );
     });
   });
 
-  testWidgets(
-    'inline name search filters trusted people without replacing the hint',
-    (tester) async {
-      await _withDesktop(tester, (effects) async {
-        expect(_cards, findsNWidgets(2));
-        final field = _in(_rootPane, _search);
-        expect(field, findsOneWidget);
-        await tester.enterText(field, 'kell');
-        await _settle(tester);
-        expect(_in(_rootPane, _cards), findsOneWidget);
-        expect(_in(_rootPane, _card(_anna)).hitTestable(), findsOneWidget);
-        expect(_card(_boris), findsNothing);
-        expect(_hint, findsOneWidget);
-      });
-    },
-  );
+  testWidgets('the filters stay put when Invitations has no search', (
+    tester,
+  ) async {
+    await _withDesktop(tester, (effects) async {
+      final before = tester.getRect(_filterRow('trusted'));
+      final field = tester.getRect(_search);
+      await _openInvitations(tester);
+      expect(tester.getRect(_search), field);
+      expect(tester.widget<TextField>(_searchInput).enabled, isFalse);
+      expect(tester.getRect(_filterRow('trusted')), before);
+    });
+  });
 
-  testWidgets(
-    'tapping a pending invitation keeps the hint without navigating',
-    (tester) async {
-      await _withDesktop(tester, (effects) async {
-        await _openInvitations(tester);
-        await tester.tap(find.text('Clara'));
-        await _settle(tester);
-        expect(effects.emitted, isEmpty);
-        expect(_hint, findsOneWidget);
-        expect(_in(_rootPane, find.text('Clara')), findsOneWidget);
-      });
-    },
-  );
+  testWidgets('the search in the column filters trusted people by name', (
+    tester,
+  ) async {
+    await _withDesktop(tester, (effects) async {
+      expect(_cards, findsNWidgets(2));
+      await tester.enterText(_search, 'kell');
+      await _settle(tester);
+      expect(_cards, findsOneWidget);
+      expect(_card(_anna).hitTestable(), findsOneWidget);
+      expect(_card(_boris), findsNothing);
+    });
+  });
+
+  testWidgets('tapping a pending invitation navigates nowhere', (tester) async {
+    await _withDesktop(tester, (effects) async {
+      await _openInvitations(tester);
+      await tester.tap(find.text('Clara'));
+      await _settle(tester);
+      expect(effects.emitted, isEmpty);
+      expect(find.text('Clara'), findsOneWidget);
+    });
+  });
 
   testWidgets('an accepted invitation opens the invited profile from People', (
     tester,
   ) async {
     await _withDesktop(tester, (effects) async {
-      await _openInvitations(tester);
-      await tester.tap(find.byKey(const ValueKey('invites-segment-accepted')));
+      await tester.tap(_filterRow('accepted'));
       await _settle(tester);
       final accepted = find.byType(AcceptedInviteListTile);
       expect(
@@ -204,19 +211,14 @@ void main() {
   });
 
   testWidgets(
-    'tapping a trusted row in the desktop list requests that profile with People as the entry',
+    'tapping a trusted row requests that profile with People as the entry',
     (tester) async {
       await _withDesktop(tester, (effects) async {
         final row = _in(_root, _card(_anna));
-        expect(row.hitTestable(), findsOneWidget);
         expect(effects.emitted.whereType<NavigatePush>(), isEmpty);
         await tester.tap(row);
         await tester.pump();
         _expectProfilePath(effects, _anna);
-        // The recording port does not push a route. The source of this
-        // navigation must be the desktop list alongside the unselected hint.
-        expect(_in(_rootList, row), findsOneWidget);
-        expect(_in(_root, _hint), findsOneWidget);
       });
     },
   );
@@ -440,8 +442,18 @@ Future<void> _settle(WidgetTester tester) async {
   );
 }
 
+final _searchInput = find.descendant(
+  of: _search,
+  matching: find.byType(TextField),
+);
+
+Finder _filterRow(String name) => switch (name) {
+  'trusted' => find.byKey(const ValueKey('people-trusted-filter')),
+  _ => find.byKey(ValueKey('invites-segment-$name')),
+};
+
 Future<void> _openInvitations(WidgetTester tester) async {
-  await tester.tap(_in(_tabs, find.text('Invitations')));
+  await tester.tap(_filterRow('pending'));
   await _settle(tester);
   expect(find.text('Clara').hitTestable(), findsOneWidget);
 }
@@ -502,8 +514,9 @@ Future<void> _withDesktop(
   Locale locale = const Locale('en'),
   bool dark = false,
   int extraFriends = 0,
+  Size size = const Size(1440, 900),
 }) async {
-  useTitleTestViewport(tester, const Size(1440, 900), 1);
+  useTitleTestViewport(tester, size, 1);
   final sent = <WireSent>[];
   final logger = Logger.detached('DesktopPeople');
   await withRemoteWire(

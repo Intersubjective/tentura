@@ -90,6 +90,9 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
   final _deskRelevantTimers = <String, Timer>{};
   final _heldBackOrder = <String>[];
 
+  /// The server's ordering key of each row, as last read.
+  final _listPositions = <String, DateTime>{};
+
   bool _scrolledAway = false;
   int _loadGeneration = 0;
   int _unseenGeneration = 0;
@@ -315,15 +318,28 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
     );
   }
 
+  /// Takes a forward out of the pinned zone until the server has answered;
+  /// the result puts it back where it was.
+  void Function() takeOut(String beaconId) {
+    final index = state.items.indexWhere((e) => e.beaconId == beaconId);
+    if (index < 0) return () {};
+    final item = state.items[index];
+    emit(state.copyWith(items: [...state.items]..removeAt(index)));
+    return () {
+      if (!isClosed) emit(state.copyWith(items: _withItemAt(item, index)));
+    };
+  }
+
+  List<InboxItem> _withItemAt(InboxItem item, int index) =>
+      state.items.any((e) => e.beaconId == item.beaconId)
+      ? state.items
+      : ([...state.items]..insert(index.clamp(0, state.items.length), item));
+
   /// The row [item] and its invite back in the pinned zone at [index].
   void _putBack(String beaconId, String inviteId, InboxItem? item, int index) {
-    final items = [...state.items];
-    if (item != null && !items.any((e) => e.beaconId == beaconId)) {
-      items.insert(index.clamp(0, items.length), item);
-    }
     emit(
       state.copyWith(
-        items: items,
+        items: item == null ? state.items : _withItemAt(item, index),
         inviteIdByBeacon: {...state.inviteIdByBeacon, beaconId: inviteId},
       ),
     );
@@ -484,6 +500,11 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
     });
   }
 
+  /// Reads whether [beaconId] is in the pinned zone, and how.
+  Future<void> refreshBeacon(String beaconId) async {
+    if (!isClosed) await _refreshBeaconRow(beaconId);
+  }
+
   Future<void> _refreshBeaconRow(String beaconId) async {
     ActivityOfferSortRow? row;
     try {
@@ -496,6 +517,7 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
     if (row == null) {
       _demoteBeacon(beaconId);
     } else {
+      final moved = _listPositions[beaconId] != row.listPositionAt;
       List<InboxItem> hydrated;
       try {
         hydrated = await _hydrateInboxItems([row]);
@@ -506,7 +528,7 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
       final arrived =
           !state.items.any((e) => e.beaconId == beaconId) &&
           !state.heldBackIds.contains(beaconId);
-      _upsertOpenForward(hydrated.single);
+      _upsertOpenForward(hydrated.single, moved: moved);
       final inviteId = row.inviteId;
       final hasInvite = inviteId != null && inviteId.isNotEmpty;
       emit(
@@ -530,8 +552,17 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
     unawaited(_refreshUnseenDots());
   }
 
-  void _upsertOpenForward(InboxItem item) {
+  /// A row that is listed and has not [moved] stays where the viewer sees it.
+  void _upsertOpenForward(InboxItem item, {required bool moved}) {
     final id = item.beaconId;
+    if (!moved && state.items.any((e) => e.beaconId == id)) {
+      emit(
+        state.copyWith(
+          items: [for (final e in state.items) e.beaconId == id ? item : e],
+        ),
+      );
+      return;
+    }
     final without = [
       for (final existing in state.items)
         if (existing.beaconId != id) existing,
@@ -627,6 +658,9 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
       beaconIds: ids,
     );
     final byId = {for (final item in hydrated) item.beaconId: item};
+    for (final row in rows) {
+      _listPositions[row.beaconId] = row.listPositionAt;
+    }
     return [
       for (final id in ids)
         if (byId.containsKey(id)) byId[id]!,

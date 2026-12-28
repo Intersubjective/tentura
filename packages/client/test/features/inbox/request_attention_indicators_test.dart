@@ -46,6 +46,23 @@ RequestAttentionFacts _facts({int optional = 0, int obligations = 0}) =>
 final _dot = find.byKey(RequestAttentionIndicators.dotKey);
 final _count = find.byKey(RequestAttentionIndicators.countKey);
 
+/// The two places of a card: after its title, and beside its menu.
+Widget _indicators(RequestAttentionFacts facts) => Builder(
+  builder: (context) => Row(
+    children: [
+      Expanded(
+        child: TenturaUnreadTitle(
+          title: const Text('Request'),
+          unread: requestHasDot(facts),
+          dotKey: RequestAttentionIndicators.dotKey,
+          dotLabel: L10n.of(context)!.activityNavBadgeNewActivity,
+        ),
+      ),
+      RequestAttentionIndicators(facts: facts),
+    ],
+  ),
+);
+
 void main() {
   testWidgets('new Request activity has a labelled shared unread dot', (
     tester,
@@ -53,7 +70,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     try {
       await tester.pumpWidget(
-        _host(RequestAttentionIndicators(facts: _facts(optional: 1))),
+        _host(_indicators(_facts(optional: 1))),
       );
 
       final label = lookupL10n(const Locale('en')).activityNavBadgeNewActivity;
@@ -82,7 +99,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        _host(RequestAttentionIndicators(facts: _facts(optional: 1))),
+        _host(_indicators(_facts(optional: 1))),
       );
       expect(_dot, findsOneWidget);
       expect(_count, findsNothing);
@@ -90,7 +107,7 @@ void main() {
 
     testWidgets('live obligations alone show the count only', (tester) async {
       await tester.pumpWidget(
-        _host(RequestAttentionIndicators(facts: _facts(obligations: 2))),
+        _host(_indicators(_facts(obligations: 2))),
       );
       expect(_dot, findsNothing);
       expect(_count, findsOneWidget);
@@ -102,7 +119,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         _host(
-          RequestAttentionIndicators(facts: _facts(optional: 3, obligations: 4)),
+          _indicators(_facts(optional: 3, obligations: 4)),
         ),
       );
       expect(_dot, findsOneWidget, reason: 'the count must not hide the dot');
@@ -118,7 +135,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        _host(const RequestAttentionIndicators(facts: RequestAttentionFacts(requestId: 'R1'))),
+        _host(_indicators(const RequestAttentionFacts(requestId: 'R1'))),
       );
       expect(_dot, findsNothing);
       expect(_count, findsNothing);
@@ -128,8 +145,8 @@ void main() {
     testWidgets('an uncleared outcome alone is a dot', (tester) async {
       await tester.pumpWidget(
         _host(
-          const RequestAttentionIndicators(
-            facts: RequestAttentionFacts(
+          _indicators(
+            const RequestAttentionFacts(
               requestId: 'R1',
               unclearedOutcomes: 1,
             ),
@@ -144,7 +161,7 @@ void main() {
       tester,
     ) async {
       final facts = _facts(optional: 1, obligations: 5);
-      await tester.pumpWidget(_host(RequestAttentionIndicators(facts: facts)));
+      await tester.pumpWidget(_host(_indicators(facts)));
       expect(_dot.evaluate().isNotEmpty, requestHasDot(facts));
       expect(
         _count.evaluate().isNotEmpty,
@@ -157,7 +174,7 @@ void main() {
     testWidgets('both survive 1.3x text at 360 dp', (tester) async {
       await tester.pumpWidget(
         _host(
-          RequestAttentionIndicators(facts: _facts(optional: 1, obligations: 7)),
+          _indicators(_facts(optional: 1, obligations: 7)),
           textScaler: 1.3,
         ),
       );
@@ -171,7 +188,7 @@ void main() {
     ) async {
       final l10n = lookupL10n(const Locale('en'));
       await tester.pumpWidget(
-        _host(RequestAttentionIndicators(facts: _facts(optional: 1, obligations: 3))),
+        _host(_indicators(_facts(optional: 1, obligations: 3))),
       );
       expect(
         find.bySemanticsLabel(l10n.activityNavBadgeNewActivity),

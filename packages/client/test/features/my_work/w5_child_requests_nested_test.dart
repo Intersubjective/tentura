@@ -89,6 +89,30 @@ void main() {
         expect({parentStart.dy, childStart.dy, siblingStart.dy}, hasLength(3));
         expect(childStart.dy, greaterThan(parentStart.dy));
         expect(childStart.dx - parentStart.dx, closeTo(indent, 0.01));
+        // It hangs on its parent, and nothing hangs on the sibling after it.
+        TenturaTreePosition position(Finder card) => tester
+            .widget<TenturaTreeItem>(
+              find.ancestor(of: card, matching: find.byType(TenturaTreeItem)),
+            )
+            .position;
+        expect(position(parentCard).depth, 0);
+        expect(position(childCard).levelContinues, [false]);
+        expect(position(childCard).firstChild, isTrue);
+        expect(position(siblingCard).depth, 0);
+        // The branch meets the middle of the child's category tile.
+        final childItem = find.ancestor(
+          of: childCard,
+          matching: find.byType(TenturaTreeItem),
+        );
+        final tile = find.descendant(
+          of: childCard,
+          matching: find.byType(TenturaIdentityTileFrame),
+        );
+        final item = tester.widget<TenturaTreeItem>(childItem);
+        expect(
+          childStart.dy + item.elbow,
+          closeTo(tester.getCenter(tile.first).dy, 0.5),
+        );
 
         // The flat desk is a separate initial load at the same width, to
         // distinguish the family fallback from an always-single-column desk.

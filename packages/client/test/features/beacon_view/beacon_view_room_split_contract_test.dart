@@ -109,53 +109,32 @@ void main() {
       );
     });
 
-    final expanded = TenturaTokens.light.applyWindowClass(WindowClass.expanded);
+    test('a wide Post and Request share one 1008 px frame', () {
+      final expanded = TenturaTokens.light.applyWindowClass(
+        WindowClass.expanded,
+      );
+      expect(expanded.chatPanesMaxWidth, 1008);
+    });
 
     for (final (body, discussion) in [
       (932.0, 480.0),
-      (1000.0, 548.0),
-      (1200.0, 684.0),
-      (1500.0, 855.0),
-      (1831.0, 1043.67),
-      (2000.0, 1140.0),
+      (935.0, 483.0),
+      (1008.0, 556.0),
     ]) {
-      test('a $body px body opens Discussion at $discussion px', () {
-        final width = beaconViewDiscussionSplitPaneWidth(
-          expanded,
-          bodyWidth: body,
-        );
-        expect(width, closeTo(discussion, 0.001));
-        if (body == 932) expect(body - 12 - width, 440);
+      test('$body px of panes open Discussion at $discussion px', () {
+        final width = beaconViewDiscussionSplitPaneWidth(bodyWidth: body);
+        expect(width, discussion);
+        expect(body - 12 - width, 440, reason: 'The rest is the detail');
       });
     }
 
-    test('the default Discussion width leaves space for both panes', () {
-      for (final body in [932.0, 1000.0, 1200.0, 1500.0, 1831.0]) {
-        final width = beaconViewDiscussionSplitPaneWidth(
-          expanded,
-          bodyWidth: body,
-        );
-        expect(
-          width,
-          greaterThan(body - 12 - width),
-          reason: 'Discussion is the wider pane in a $body px body',
-        );
-        expect(
-          body - 12 - width,
-          greaterThanOrEqualTo(440),
-          reason: 'Detail in a $body px body',
-        );
-      }
-    });
-
     test('a preferred Discussion width leaves at least 440 px for detail', () {
       double width(double preferred) => beaconViewDiscussionSplitPaneWidth(
-        expanded,
-        bodyWidth: 1200,
+        bodyWidth: 1008,
         preferredWidth: preferred,
       );
-      expect(width(600), 600);
-      expect(width(1000), 748);
+      expect(width(500), 500);
+      expect(width(1000), 556);
       expect(width(100), 360);
     });
   });

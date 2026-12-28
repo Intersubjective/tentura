@@ -28,6 +28,7 @@ import 'package:tentura/features/notification/fcm_debug_log.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/features/settings/ui/widget/chat_background_tile.dart';
 
 import 'package:tentura/ui/widget/tab_attention_scope.dart';
 
@@ -277,12 +278,17 @@ class App extends StatelessWidget {
                   child: UiEffectHandler(
                     effects: GetIt.I<UiEffectPort>(),
                     child: TenturaResponsiveScope(
-                      child: RealtimeStatusPresenter(
-                        child: TabAttentionBaseTitleReporter(
-                          child: AuthRecoveryListener(
-                            child: kPhantomsEnabled
-                                ? JoinerReviewHost(router: router, child: child)
-                                : child,
+                      child: ChosenChatBackground(
+                        child: RealtimeStatusPresenter(
+                          child: TabAttentionBaseTitleReporter(
+                            child: AuthRecoveryListener(
+                              child: kPhantomsEnabled
+                                  ? JoinerReviewHost(
+                                      router: router,
+                                      child: child,
+                                    )
+                                  : child,
+                            ),
                           ),
                         ),
                       ),

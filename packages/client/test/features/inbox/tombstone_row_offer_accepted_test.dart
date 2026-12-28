@@ -7,6 +7,8 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/activity_row_finders.dart';
+
 /// #367: the helper's Activity row for a Request whose author accepted their
 /// offer said "You offered help" forever, and nothing said the Request had
 /// entered its final check. The row stays `helping` on the wire (old apps
@@ -84,16 +86,16 @@ void main() {
       );
 
       expect(
-        find.text('Tab QA accepted your offer · role: Driver'),
+        activityRowDetail('Tab QA accepted your offer · role: Driver'),
         findsOneWidget,
       );
-      expect(find.text('You offered help'), findsNothing);
+      expect(activityRowDetail('You offered help'), findsNothing);
     });
 
     testWidgets('accepted without a role drops the role part', (tester) async {
       await _pump(tester, _row(payload: '{"helperStage":"accepted"}'));
 
-      expect(find.text('Tab QA accepted your offer'), findsOneWidget);
+      expect(activityRowDetail('Tab QA accepted your offer'), findsOneWidget);
       expect(find.textContaining('role:'), findsNothing);
     });
 
@@ -103,7 +105,7 @@ void main() {
         _row(payload: '{"helperStage":"accepted","roleLabel":""}'),
       );
 
-      expect(find.text('Tab QA accepted your offer'), findsOneWidget);
+      expect(activityRowDetail('Tab QA accepted your offer'), findsOneWidget);
       expect(find.textContaining('role:'), findsNothing);
     });
 
@@ -115,7 +117,7 @@ void main() {
         _row(payload: '{"helperStage":"accepted"}', authorName: null),
       );
 
-      expect(find.text('Your offer was accepted'), findsOneWidget);
+      expect(activityRowDetail('Your offer was accepted'), findsOneWidget);
     });
 
     testWidgets('wrappingUp asks the helper to review', (tester) async {
@@ -125,10 +127,12 @@ void main() {
       );
 
       expect(
-        find.text('Request is in final check — review your collaboration'),
+        activityRowDetail(
+          'Request is in final check — review your collaboration',
+        ),
         findsOneWidget,
       );
-      expect(find.text('You offered help'), findsNothing);
+      expect(activityRowDetail('You offered help'), findsNothing);
     });
 
     // Guards: no stage, an unknown stage or a broken payload keep today's
@@ -145,7 +149,7 @@ void main() {
       ) async {
         await _pump(tester, _row(payload: payload));
 
-        expect(find.text('You offered help'), findsOneWidget);
+        expect(activityRowDetail('You offered help'), findsOneWidget);
         expect(find.textContaining('accepted'), findsNothing);
         expect(find.textContaining('final check'), findsNothing);
       });
@@ -167,7 +171,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('accepted your offer'), findsNothing);
-      expect(find.text('Вы предложили помощь'), findsNothing);
+      expect(activityRowDetail('Вы предложили помощь'), findsNothing);
     });
 
     testWidgets('wrappingUp is translated in the final-check words', (
@@ -184,7 +188,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('final check'), findsNothing);
-      expect(find.text('Вы предложили помощь'), findsNothing);
+      expect(activityRowDetail('Вы предложили помощь'), findsNothing);
     });
   });
 }

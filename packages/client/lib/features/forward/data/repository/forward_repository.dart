@@ -87,7 +87,11 @@ class ForwardRepository {
     this._beaconRepository,
     RealtimeSyncPort realtimeSync,
   ) : relationshipChanges = realtimeSync.entityChanges
-          .where((change) => change.kind == RealtimeEntityKind.relationship)
+          .where(
+            (change) =>
+                change.kind == RealtimeEntityKind.relationship ||
+                change.kind == RealtimeEntityKind.profile,
+          )
           .map((_) {}) {
     _helpOfferInvalidationSub = realtimeSync.entityChanges
         .where((change) => change.kind == RealtimeEntityKind.helpOffer)
@@ -102,6 +106,7 @@ class ForwardRepository {
   }
 
   /// Emits when who the viewer can see, or what about them, may have changed.
+  /// A `profile` hint also says that a published statement was taken down.
   final Stream<void> relationshipChanges;
 
   final RemoteRequestClient _remoteApiService;

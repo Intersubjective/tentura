@@ -33,8 +33,8 @@ final class ConstellationActivityCase extends UseCaseBase {
   );
 
   /// The activity of [window] on [beaconIds] for [viewerId], and the server
-  /// time of the read. No ids answer no events without a port call or a
-  /// rate-limit charge; past the viewer's limit for [window] throws
+  /// time of the read. No ids, or `FIELD_ACTIVITY_ENABLED` off, answer no
+  /// events without a port call or a rate-limit charge; past the viewer's limit for [window] throws
   /// [RateLimitedException].
   Future<({DateTime asOf, List<ConstellationActivityEvent> events})>
   activityOn({
@@ -43,7 +43,7 @@ final class ConstellationActivityCase extends UseCaseBase {
     required ConstellationActivityWindow window,
   }) async {
     final asOf = clock.now().toUtc();
-    if (beaconIds.isEmpty) {
+    if (beaconIds.isEmpty || !env.fieldActivityEnabled) {
       return (asOf: asOf, events: const <ConstellationActivityEvent>[]);
     }
     final reads = switch (window) {

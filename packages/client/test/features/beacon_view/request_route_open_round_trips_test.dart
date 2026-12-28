@@ -47,22 +47,29 @@ import 'package:tentura/domain/use_case/beacon_hierarchy_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/author_invite_repository.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_hierarchy_repository.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_plan/data/repository/beacon_plan_repository.dart';
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
 import 'package:tentura/features/beacon_view/domain/use_case/beacon_view_case.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_author_act_block.dart';
+import 'package:tentura/features/closure/data/repository/closure_repository.dart';
+import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
+import 'package:tentura/features/closure/ui/screen/closure_review_page.dart';
 import 'package:tentura/features/post_view/data/repository/beacon_kind_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart'
     show InMemoryBeaconChildCommandStore;
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/graphql_round_trip_server.dart';
+import '../../support/people_tags_widget_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'request_open_round_trips_support.dart';
@@ -107,13 +114,21 @@ typedef _OpenedRoute = ({
 
 /// Navigates straight to the Request (a cold deep link: nothing cached) as
 /// [viewerId] and answers every read until the route stops sending any.
+/// [whileOpen] then acts on the open screen before it is torn down.
 Future<_OpenedRoute> _openRoute(
   WidgetTester tester, {
   required String viewerId,
   required BeaconStatus status,
   Size size = const Size(1280, 900),
+  Locale locale = const Locale('en'),
+  bool? canCloseNow,
+  Future<void> Function(GraphqlRoundTripServer server)? whileOpen,
 }) async {
-  final server = openRoundsServer(viewerId: viewerId, status: status);
+  final server = openRoundsServer(
+    viewerId: viewerId,
+    status: status,
+    canCloseNow: canCloseNow,
+  );
   final effects = FakeUiEffectPort();
   late _OpenedRoute opened;
   await tester.binding.setSurfaceSize(size);
@@ -164,6 +179,8 @@ Future<_OpenedRoute> _openRoute(
             logger: Logger('request-route-rounds'),
           ),
         )
+        ..registerSingleton<BeaconRepository>(wired.beacons)
+        ..registerSingleton<ClosureCase>(ClosureCase(ClosureRepository(remote)))
         ..registerSingleton<AuthorInviteCase>(
           AuthorInviteCase(
             AuthorInviteRepository(remote),
@@ -174,7 +191,7 @@ Future<_OpenedRoute> _openRoute(
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          locale: const Locale('en'),
+          locale: locale,
           // The app root's providers (App.builder) that the route reads.
           builder: (context, child) => MultiBlocProvider(
             providers: [
@@ -203,6 +220,7 @@ Future<_OpenedRoute> _openRoute(
         effects: effects,
         titleShown: find.textContaining(kOpenRoundsTitle).evaluate().isNotEmpty,
       );
+      await whileOpen?.call(server);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
@@ -321,5 +339,134 @@ void main() {
         );
       },
     );
+  });
+
+  // Owner decision 2026-12-27: ending the Request is rare, so both author
+  // actions of a wrapping-up Request live in its ⋮ menu, not in the page body.
+  group('Wrapping up is ended from the ⋮ menu', () {
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    final sumUp = find.byKey(TestIds.key(TestIds.beaconOverflowSumUp));
+    final closeNow = find.byKey(TestIds.key(TestIds.beaconOverflowCloseNow));
+
+    Future<void> settle(
+      WidgetTester tester,
+      GraphqlRoundTripServer server,
+    ) async {
+      // The drain alone may end mid-transition: let sheets and routes land.
+      const transition = Duration(milliseconds: 500);
+      await tester.pump();
+      await tester.pump(transition);
+      await server.drain(
+        wait: () => tester.pump(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(transition);
+    }
+
+    Future<void> openMenu(
+      WidgetTester tester,
+      GraphqlRoundTripServer server,
+    ) async {
+      await tester.tap(find.byKey(TestIds.key(TestIds.beaconOverflowMenu)));
+      await settle(tester, server);
+      expect(
+        find.byKey(TestIds.key(TestIds.beaconOverflowActivity)),
+        findsOneWidget,
+        reason: 'the menu is open',
+      );
+    }
+
+    for (final (label, size) in [
+      ('phone', const Size(375, 667)),
+      ('desktop', const Size(1440, 900)),
+    ]) {
+      for (final canCloseNow in [false, true]) {
+        final action = canCloseNow ? 'Close now' : 'Close & sum up';
+        testWidgets('the author gets $action there only ($label)', (
+          tester,
+        ) async {
+          final opened = await _openRoute(
+            tester,
+            viewerId: kOpenRoundsAuthorId,
+            status: BeaconStatus.reviewOpen,
+            size: size,
+            locale: locale,
+            canCloseNow: canCloseNow,
+            whileOpen: (server) async {
+              registerEmptyPeopleTags(); // the review page's tag rows
+              final title = canCloseNow
+                  ? l10n.beaconReviewCloseNowAction
+                  : l10n.closureAuthorTitle;
+              expect(find.byType(BeaconHudAuthorActBlock), findsNothing);
+              expect(find.text(title), findsNothing);
+              expect(
+                find.textContaining(l10n.beaconHudFinalCheckEndsLabel),
+                findsOneWidget,
+                reason: 'the status itself stays on the page',
+              );
+
+              await openMenu(tester, server);
+              final entry = canCloseNow ? closeNow : sumUp;
+              expect(entry, findsOneWidget);
+              expect(canCloseNow ? sumUp : closeNow, findsNothing);
+              expect(
+                find.descendant(of: entry, matching: find.text(title)),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: entry,
+                  matching: find.text(
+                    canCloseNow
+                        ? l10n.beaconHudActEffectCloseNow
+                        : l10n.beaconHudActEffectSumUp,
+                  ),
+                ),
+                findsOneWidget,
+              );
+
+              await tester.ensureVisible(entry);
+              await tester.tap(entry);
+              await settle(tester, server);
+              bool closeSent() => server.calls.any(
+                (call) => call.operationNames.contains('BeaconCloseNow'),
+              );
+              expect(closeSent(), isFalse);
+              if (canCloseNow) {
+                await tester.tap(
+                  find.byKey(TestIds.key(TestIds.beaconCloseNowConfirm)),
+                );
+                await settle(tester, server);
+                expect(closeSent(), isTrue, reason: server.describe());
+              } else {
+                expect(find.byType(ClosureReviewPage), findsOneWidget);
+              }
+            },
+          );
+          expect(tester.takeException(), isNull);
+          expect(opened.state.closureState?.canCloseNow, canCloseNow);
+        });
+      }
+    }
+
+    for (final (who, viewerId, status) in [
+      ('a helper', kOpenRoundsHelperId, BeaconStatus.reviewOpen),
+      ('the author of a live Request', kOpenRoundsAuthorId, BeaconStatus.open),
+    ]) {
+      testWidgets('$who gets neither action', (tester) async {
+        await _openRoute(
+          tester,
+          viewerId: viewerId,
+          status: status,
+          locale: locale,
+          whileOpen: (server) async {
+            await openMenu(tester, server);
+            expect(sumUp, findsNothing);
+            expect(closeNow, findsNothing);
+          },
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

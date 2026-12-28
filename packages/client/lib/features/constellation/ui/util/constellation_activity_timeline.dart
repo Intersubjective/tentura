@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/activity/constellation_activity_pacing.dart';
+import '../../domain/activity/constellation_activity_session.dart';
 import '../../domain/entity/constellation_activity.dart';
 import 'constellation_activity_geometry.dart';
 
@@ -62,7 +63,8 @@ typedef ConstellationActivityRouteResolver =
 /// It has no clock: whoever owns the ticker passes the elapsed time to [tick].
 /// [repaint] fires when something visible changed, [nextDeadline] when the
 /// next planned start is another one.
-final class ConstellationActivityTimeline extends ChangeNotifier {
+final class ConstellationActivityTimeline extends ChangeNotifier
+    implements ConstellationActivityOutput {
   ConstellationActivityTimeline({
     required this._resolve,
   });
@@ -104,6 +106,7 @@ final class ConstellationActivityTimeline extends ChangeNotifier {
     ];
   }
 
+  @override
   void add(ConstellationActivityStart start) {
     _starts
       ..add(start)
@@ -112,6 +115,7 @@ final class ConstellationActivityTimeline extends ChangeNotifier {
   }
 
   /// Takes the impulses of [pairs] away at once, planned and active.
+  @override
   void removePairs(Set<ConstellationActivityPair> pairs) {
     bool isRemoved(ConstellationActivityEvent event) => pairs.contains(
       (personId: event.personId, beaconId: event.beaconId),

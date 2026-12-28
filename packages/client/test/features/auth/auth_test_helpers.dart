@@ -118,11 +118,33 @@ class TestSettingsRepository implements SettingsRepositoryPort {
   @override
   Future<void> setIsIntroEnabled(bool value) async {}
 
+  bool? _fieldActivityEnabled;
+
+  @override
+  Future<bool?> getFieldActivityEnabled() async => _fieldActivityEnabled;
+
+  @override
+  Future<void> setFieldActivityEnabled(bool value) async {
+    _fieldActivityEnabled = value;
+  }
+
   @override
   Future<String?> getThemeModeName() async => 'system';
 
   @override
   Future<void> setThemeMode(String value) async {}
+
+  @override
+  Future<String?> getChatTintName() async => null;
+
+  @override
+  Future<void> setChatTint(String value) async {}
+
+  @override
+  Future<String?> getChatPatternName() async => null;
+
+  @override
+  Future<void> setChatPattern(String value) async {}
 
   @override
   Future<String?> getLocalePreference() async => null;

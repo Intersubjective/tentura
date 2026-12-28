@@ -96,27 +96,25 @@ class BeaconLobbyChat extends StatelessWidget {
           ),
           // Right-click on a message opens its actions (#456, #623).
           child: BrowserContextMenuHold(
-            child: TenturaChatColumn(
-              child: BeaconRoomBody(
-                capabilities: const RoomCapabilities.questions(),
-                beaconAuthorId: info.authorId,
-                header: _QuestionsHeader(state: state),
-                // Nobody can offer again once the Request stops taking
-                // offers: closed wins over the reader's own act (#657).
-                readOnlyHint: beaconLobbyReadOnlyText(
-                  l10n,
-                  state.closedToOffers
-                      ? BeaconLobbyLimitReason.closed
-                      : state.readOnlyReason,
-                ),
-                // Nobody asks on a closed Request, so there is no one to
-                // remove (#657).
-                onRemoveAuthor:
-                    state.isAuthor &&
-                        state.readOnlyReason != BeaconLobbyLimitReason.closed
-                    ? (message) => unawaited(_confirmBan(context, message))
-                    : null,
+            child: BeaconRoomBody(
+              capabilities: const RoomCapabilities.questions(),
+              beaconAuthorId: info.authorId,
+              header: _QuestionsHeader(state: state),
+              // Nobody can offer again once the Request stops taking
+              // offers: closed wins over the reader's own act (#657).
+              readOnlyHint: beaconLobbyReadOnlyText(
+                l10n,
+                state.closedToOffers
+                    ? BeaconLobbyLimitReason.closed
+                    : state.readOnlyReason,
               ),
+              // Nobody asks on a closed Request, so there is no one to
+              // remove (#657).
+              onRemoveAuthor:
+                  state.isAuthor &&
+                      state.readOnlyReason != BeaconLobbyLimitReason.closed
+                  ? (message) => unawaited(_confirmBan(context, message))
+                  : null,
             ),
           ),
         );
