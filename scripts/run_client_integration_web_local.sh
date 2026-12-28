@@ -237,13 +237,17 @@ if [[ ! -x "$CHROMEDRIVER_BIN" ]] || ! capture_step "$CHROMEDRIVER_BIN" --versio
   ! grep -q " $CHROME_MAJOR\." <<<"$STEP_OUTPUT"; then
   log "fetching chromedriver for Chrome $CHROME_MAJOR"
   CHROME_BUILD="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$CHROME_VERSION")"
+  case "$(uname -m)" in
+    aarch64 | arm64) CHROMEDRIVER_PLATFORM=linux-arm64 ;;
+    *) CHROMEDRIVER_PLATFORM=linux64 ;;
+  esac
   capture_step curl -sf https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json
-  URL="$(jq -r --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform=="linux64") | .url' <<<"$STEP_OUTPUT")"
+  URL="$(jq -r --arg p "$CHROMEDRIVER_PLATFORM" --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform==$p) | .url' <<<"$STEP_OUTPUT")"
   [[ -n "$URL" && "$URL" != null ]] || die "no chromedriver download for Chrome build $CHROME_BUILD"
   mkdir -p "$CHROMEDRIVER_DIR"
   TMPZIP="$(mktemp --suffix=.zip)"
   run_step curl -sf -o "$TMPZIP" "$URL"
-  run_step unzip -o -q -j "$TMPZIP" 'chromedriver-linux64/chromedriver' -d "$CHROMEDRIVER_DIR"
+  run_step unzip -o -q -j "$TMPZIP" "chromedriver-$CHROMEDRIVER_PLATFORM/chromedriver" -d "$CHROMEDRIVER_DIR"
   rm -f "$TMPZIP"
   capture_step "$CHROMEDRIVER_BIN" --version
 fi
