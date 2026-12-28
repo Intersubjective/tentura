@@ -9,8 +9,7 @@ import '../gql_nodel_base.dart';
 import '../input/_input_types.dart';
 
 final class MutationPost extends GqlNodeBase {
-  MutationPost({PostCase? postCase})
-    : _injectedPostCase = postCase;
+  MutationPost({PostCase? postCase}) : _injectedPostCase = postCase;
 
   final PostCase? _injectedPostCase;
 
@@ -222,13 +221,20 @@ final class MutationPost extends GqlNodeBase {
         'postUpdateDraft',
         gqlTypeBeacon.nonNullable(),
         arguments: [
+          ...InputBeaconHero.fields,
           _beaconId.field,
           _body.field,
           _forwardPolicy.fieldNonNullable,
           _lifetimeHours.fieldNullable,
         ],
         resolve: (_, args) async {
+          final response = <String, Object?>{};
           final id = await _postCase.updatePostDraft(
+            hero: InputBeaconHero.fromArgs(args),
+            onHeroSaved: (icon, color) {
+              response['heroIconId'] = icon;
+              response['heroColorId'] = color;
+            },
             authorId: getCredentials(args).sub,
             beaconId: _beaconId.fromArgsNonNullable(args),
             body: _body.fromArgsNonNullable(args),
@@ -237,7 +243,7 @@ final class MutationPost extends GqlNodeBase {
             ),
             lifetimeHours: _lifetimeHours.fromArgs(args),
           );
-          return {'id': id};
+          return {'id': id, ...response};
         },
       );
 }

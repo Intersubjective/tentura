@@ -3,6 +3,7 @@ import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_media_state.dart';
@@ -106,6 +107,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     Set<String>? needs,
     int ticker = 0,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? coverImageId,
     BeaconCoverSource coverSource = BeaconCoverSource.photo,
     BeaconStatus? status,
@@ -171,6 +173,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -221,6 +224,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -357,6 +361,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     required String userId,
     required String description,
     required BeaconForwardPolicyValue forwardPolicy,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     int? lifetimeHours,
   }) async {}
 
@@ -491,6 +496,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     required String parentBeaconId,
     required String title,
     required String description,
+    required bool draft,
     String? context,
     double? latitude,
     double? longitude,
@@ -499,9 +505,9 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     Set<String>? tags,
     Set<String>? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool isDiscoverable = true,
-    required bool draft,
   }) async {
     final author = UserEntity(id: authorId, displayName: authorId);
     final now = DateTime.timestamp();

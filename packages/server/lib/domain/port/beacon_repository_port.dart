@@ -1,6 +1,7 @@
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/post_summary.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
@@ -39,6 +40,7 @@ abstract class BeaconRepositoryPort {
     Set<String>? needs,
     int ticker = 0,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? coverImageId,
     BeaconCoverSource coverSource = BeaconCoverSource.photo,
     BeaconStatus? status,
@@ -59,6 +61,7 @@ abstract class BeaconRepositoryPort {
     required String parentBeaconId,
     required String title,
     required String description,
+    required bool draft,
     String? context,
     double? latitude,
     double? longitude,
@@ -67,9 +70,9 @@ abstract class BeaconRepositoryPort {
     Set<String>? tags,
     Set<String>? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool isDiscoverable = true,
-    required bool draft,
   });
 
   Future<BeaconEntity> getBeaconById({
@@ -91,6 +94,7 @@ abstract class BeaconRepositoryPort {
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -111,6 +115,7 @@ abstract class BeaconRepositoryPort {
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -176,6 +181,7 @@ abstract class BeaconRepositoryPort {
     required String userId,
     required String description,
     required BeaconForwardPolicyValue forwardPolicy,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     int? lifetimeHours,
   });
 

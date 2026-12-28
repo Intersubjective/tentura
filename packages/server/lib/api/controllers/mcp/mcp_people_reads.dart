@@ -642,7 +642,14 @@ final class McpPeopleReads {
         'post_id': {'type': 'string'},
       },
       requiredFields: const ['post_id'],
-      outputFields: const ['post_id', 'authorId', 'rootExcerpt', 'expiresAt'],
+      outputFields: const [
+        'post_id',
+        'authorId',
+        'rootExcerpt',
+        'expiresAt',
+        'heroIconId',
+        'heroColorId',
+      ],
       outputProperties: const {'pinnedAt': _activityNullableString},
     ),
     'tentura_post_list': _readTool(
@@ -789,6 +796,8 @@ final class McpPeopleReads {
         final text? => _authored(text, post.authorId, post.authorName),
         null => null,
       },
+      'heroIconId': post.heroIconId,
+      'heroColorId': post.heroColorId,
       'rootImageUrl': post.rootImageUrl,
       'rootImageUrls': post.rootImageUrls,
       'rootImageCount': post.rootImageCount,
@@ -1089,6 +1098,8 @@ final class McpPeopleReads {
           ),
           _RequestStateSection.media => {
             ...await _requestMedia(beaconId, viewerId, media),
+            'heroIconId': state.heroIconId,
+            'heroColorId': state.heroColorId,
             if (state.coverImageId case final cover?) ...{
               'coverImageId': cover,
               'coverSource': state.coverSource.name,

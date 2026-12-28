@@ -8,6 +8,7 @@ import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/beacon_lifecycle_effects_test_support.dart';
 
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
@@ -55,6 +56,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     Set<String>? needs,
     int ticker = 0,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? coverImageId,
     BeaconCoverSource coverSource = BeaconCoverSource.photo,
     BeaconStatus? status,
@@ -113,6 +115,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -144,6 +147,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,

@@ -12,6 +12,7 @@ import '../../support/beacon_lifecycle_effects_test_support.dart';
 
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/task_entity.dart';
@@ -53,6 +54,7 @@ class _FailingCreateBeaconRepo extends Fake implements BeaconRepositoryPort {
     Set<String>? needs,
     int ticker = 0,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? coverImageId,
     BeaconCoverSource coverSource = BeaconCoverSource.photo,
     BeaconStatus? status,

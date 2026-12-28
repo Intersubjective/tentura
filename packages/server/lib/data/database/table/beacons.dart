@@ -46,6 +46,9 @@ class Beacons extends Table
   /// Canonical primary capability slug; null iff [needs] is empty.
   late final primaryNeedSlug = text().nullable()();
 
+  late final heroIconId = text().nullable()();
+  late final heroColorId = text().nullable()();
+
   /// Selected cover image id (may remain set while cover_source is symbol).
   late final coverImageId = customType(PgTypes.uuid).nullable()();
 

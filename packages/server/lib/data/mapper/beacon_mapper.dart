@@ -40,6 +40,8 @@ BeaconEntity beaconModelToEntity(
       ? const <String>{}
       : model.needs.split(',').toSet(),
   primaryNeedSlug: model.primaryNeedSlug,
+  heroIconId: model.heroIconId,
+  heroColorId: model.heroColorId,
   coverImageId: model.coverImageId?.uuid,
   coverSource: BeaconCoverSource.fromWireOrPhoto(model.coverSource),
   coverThumbImageId: model.coverThumbImageId?.uuid,

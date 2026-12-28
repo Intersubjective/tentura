@@ -1,5 +1,6 @@
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/post_parent_stage.dart';
 import 'package:tentura_server/domain/port/beacon_child_create_port.dart';
@@ -13,20 +14,21 @@ class FakeBeaconChildCreatePort implements BeaconChildCreatePort {
   Future<BeaconChildCreateResult> createChild({
     required String actorUserId,
     required String parentBeaconId,
-    String? sourceMessageId,
     required String clientCommandId,
     required String title,
+    required bool draft,
+    String? sourceMessageId,
     String? description,
     String? context,
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? startAt,
     Coordinates? coordinates,
     String? addressLabel,
-    required bool draft,
     List<String> factIds = const [],
   }) => throw UnimplementedError();
 
@@ -34,14 +36,15 @@ class FakeBeaconChildCreatePort implements BeaconChildCreatePort {
   Future<BeaconChildCreateResult> createChildUnderPost({
     required String actorUserId,
     required String postId,
-    String? sourceMessageId,
     required String clientCommandId,
     required String title,
+    String? sourceMessageId,
     String? description,
     String? context,
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? startAt,

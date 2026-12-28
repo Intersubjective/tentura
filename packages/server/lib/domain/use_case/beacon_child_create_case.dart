@@ -7,6 +7,7 @@ import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/prepared_fact_copy.dart';
@@ -84,20 +85,21 @@ final class BeaconChildCreateCase extends UseCaseBase
   Future<BeaconChildCreateResult> createChild({
     required String actorUserId,
     required String parentBeaconId,
-    String? sourceMessageId,
     required String clientCommandId,
     required String title,
+    required bool draft,
+    String? sourceMessageId,
     String? description,
     String? context,
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? startAt,
     Coordinates? coordinates,
     String? addressLabel,
-    required bool draft,
     List<String> factIds = const [],
   }) async {
     final trimmedCommandId = clientCommandId.trim();
@@ -140,6 +142,7 @@ final class BeaconChildCreateCase extends UseCaseBase
       tags: BeaconCreationPolicy.trimOrNull(tags),
       needs: normalizedNeeds?.join(','),
       primaryNeedSlug: resolvedPrimary,
+      hero: hero,
       latitude: coordinates?.lat,
       longitude: coordinates?.long,
       startAt: startAt?.toUtc().toIso8601String(),
@@ -246,6 +249,7 @@ final class BeaconChildCreateCase extends UseCaseBase
               tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
               needs: normalizedNeeds,
               primaryNeedSlug: resolvedPrimary,
+              hero: hero,
               addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
               draft: draft,
             );
@@ -397,14 +401,15 @@ final class BeaconChildCreateCase extends UseCaseBase
   Future<BeaconChildCreateResult> createChildUnderPost({
     required String actorUserId,
     required String postId,
-    String? sourceMessageId,
     required String clientCommandId,
     required String title,
+    String? sourceMessageId,
     String? description,
     String? context,
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? startAt,
@@ -456,6 +461,7 @@ final class BeaconChildCreateCase extends UseCaseBase
           tags: BeaconCreationPolicy.trimOrNull(tags),
           needs: normalizedNeeds?.join(','),
           primaryNeedSlug: resolvedPrimary,
+          hero: hero,
           latitude: coordinates?.lat,
           longitude: coordinates?.long,
           startAt: startAt?.toUtc().toIso8601String(),
@@ -526,6 +532,7 @@ final class BeaconChildCreateCase extends UseCaseBase
               tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
               needs: normalizedNeeds,
               primaryNeedSlug: resolvedPrimary,
+              hero: hero,
               addressLabel: normalizedAddressLabel,
               isDiscoverable: isDiscoverable,
               draft: false,
@@ -1031,6 +1038,7 @@ final class BeaconChildCreateCase extends UseCaseBase
     required String? tags,
     required String? needs,
     required String? primaryNeedSlug,
+    required BeaconHeroPatch hero,
     required double? latitude,
     required double? longitude,
     required String? startAt,
@@ -1050,6 +1058,8 @@ final class BeaconChildCreateCase extends UseCaseBase
       'needs': needs,
       'parentBeaconId': parentBeaconId,
       'primaryNeedSlug': primaryNeedSlug,
+      if (hero.icon?.value case final icon?) 'heroIconId': icon,
+      if (hero.color?.value case final color?) 'heroColorId': color,
       'sourceMessageId': sourceMessageId,
       'startAt': startAt,
       'tags': tags,
