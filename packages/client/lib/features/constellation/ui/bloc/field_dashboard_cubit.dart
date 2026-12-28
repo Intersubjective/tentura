@@ -141,6 +141,8 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
             apply(marks, change.ids, read: change.read);
           }
           _read = marks;
+          // A failed Undo is retryable unless another dismissal took its place.
+          if (!read && _undo.isEmpty) _undo = ids;
           _undo = _undo.intersection(marks);
           _refresh();
         }
