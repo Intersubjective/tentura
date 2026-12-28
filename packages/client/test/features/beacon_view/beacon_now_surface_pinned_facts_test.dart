@@ -107,8 +107,7 @@ void main() {
               fact(id: 'new', createdAt: t1),
             ],
           ),
-        );
-        case_.baselinePinnedFactsIfNeeded(
+        )..baselinePinnedFactsIfNeeded(
           beaconId: beaconId,
           userId: myProfile.id,
           facts: [fact(id: 'old', createdAt: t0)],
@@ -136,9 +135,7 @@ void main() {
                   value: _MockProfileCubit(myProfile),
                 ),
                 BlocProvider<ThreadsCubit>.value(
-                  value: _MockThreadsCubit(
-                    const ThreadsState(status: StateIsSuccess()),
-                  ),
+                  value: _MockThreadsCubit(const ThreadsState()),
                 ),
                 BlocProvider<BeaconHierarchyCubit>.value(
                   value: BeaconHierarchyCubit(
