@@ -405,7 +405,7 @@ void main() {
     );
     final navigator = registerFakeAppNavigator();
     final reach = find.ancestor(
-      of: find.text('Reach'),
+      of: find.byIcon(Icons.send_outlined),
       matching: find.byType(TenturaListRow),
     );
     final control = find.descendant(of: reach, matching: find.text('Forward'));

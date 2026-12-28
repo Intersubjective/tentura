@@ -264,10 +264,9 @@ void main() {
           final locale = Locale(language);
           await _pumpRequest(tester, locale: locale);
           await _revealAbout(tester);
-          final header = _in(_about, find.byType(TenturaSectionHeader));
           expect(
-            tester.widget<TenturaSectionHeader>(header).label,
-            lookupL10n(locale).beaconHudEssenceLabel,
+            _in(_about, find.text(lookupL10n(locale).beaconHudEssenceLabel)),
+            findsNothing,
           );
           final description = _in(_about, find.text(_longDescription));
           expect(tester.widget<Text>(description).maxLines, 6);

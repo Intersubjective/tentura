@@ -198,7 +198,8 @@ class BeaconHudPinnedBlock extends StatelessWidget {
       if (status.isOpenFamily)
         beaconHudStatusRow(
           label: l10n.requestHelpersLabel,
-          semanticsLabel: helperSummary,
+          showVisibleLabel: false,
+          semanticsLabel: '${l10n.requestHelpersLabel}. $helperSummary',
           leading: icon(BeaconHudRowIcons.people),
           head: helpers == 0
               ? TenturaMetaText(l10n.beaconHudCounterHelpersShort(0))
@@ -216,6 +217,15 @@ class BeaconHudPinnedBlock extends StatelessWidget {
       if (status.isOpenFamily || reach.isNotEmpty || onForward != null)
         beaconHudStatusRow(
           label: l10n.requestReachLabel,
+          showVisibleLabel: false,
+          semanticsLabel: [
+            l10n.requestReachLabel,
+            if (forwards != null && forwards > 0)
+              l10n.requestReachForwardedTo(forwards)
+            else if (forwards == 0 && state.isBeaconMine && status.isOpenFamily)
+              l10n.requestReachNotSent,
+            if (liveInField) l10n.requestReachLiveInField,
+          ].join('. '),
           leading: icon(Icons.send_outlined),
           head: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,6 +343,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
         : null;
     Widget stepRow(DateTime at) => beaconHudStatusRow(
       label: l10n.beaconHudEditCurrentLineTitle,
+      showVisibleLabel: false,
+      semanticsLabel:
+          '${l10n.beaconHudEditCurrentLineTitle}. '
+          '${step.isNotEmpty ? step : l10n.requestStepNotSet}',
       head: Text(
         step.isNotEmpty ? step : l10n.requestStepNotSet,
         style: TenturaText.bodyMedium(step.isNotEmpty ? tt.text : tt.textMuted),

@@ -280,14 +280,16 @@ void main() {
         expectTopToBottom(tester, [
           (
             'the next step',
-            inOverviewBody(find.text(_l10nEn.beaconHudEditCurrentLineTitle)),
+            inOverviewBody(find.text(_l10nEn.requestStepNotSet)),
           ),
           ('the description', overviewDescription),
           (
             'the helpers',
-            inOverviewBody(find.text(_l10nEn.requestHelpersLabel)),
+            inOverviewBody(
+              find.text(_l10nEn.beaconHudCounterHelpersShort(0)),
+            ),
           ),
-          ('the reach', inOverviewBody(find.text(_l10nEn.requestReachLabel))),
+          ('the reach', inOverviewBody(find.byIcon(Icons.send_outlined))),
         ]);
       },
     );
@@ -320,7 +322,10 @@ void main() {
             inOverviewBody(find.byType(BeaconHudOutcomeSection)),
           ),
           ('the description', overviewDescription),
-          ('the reach', inOverviewBody(find.text(_l10nEn.requestReachLabel))),
+          (
+            'the reach',
+            inOverviewBody(find.text(_l10nEn.requestReachForwardedTo(1))),
+          ),
         ]);
       },
     );

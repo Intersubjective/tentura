@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/filled_button_emphasis.dart';
 import 'beacon_view_screen_harness.dart';
@@ -17,6 +18,11 @@ Finder _inside(Finder parent, Finder child) =>
 
 Finder _row(Finder label) =>
     find.ancestor(of: label, matching: find.byType(TenturaListRow));
+
+Finder get _reachRow => find.ancestor(
+  of: find.byIcon(Icons.send_outlined),
+  matching: find.byType(TenturaListRow),
+);
 
 Future<void> _openOverview(
   WidgetTester tester, {
@@ -106,15 +112,20 @@ void main() {
                 facts: facts,
               );
               expect(tester.takeException(), isNull);
-              final labels = ['Next step', 'Helpers', 'Reach'];
+              final l10n = lookupL10n(const Locale('en'));
               final cards = find.ancestor(
-                of: find.text(labels.first),
+                of: find.text(l10n.requestStepNotSet),
                 matching: find.byType(TenturaTechCard),
               );
               expect(cards, findsOneWidget, reason: 'One status card');
-              final rows = labels.map(
-                (label) => _inside(cards, find.text(label)),
-              );
+              final rows = [
+                _inside(cards, find.text(l10n.requestStepNotSet)),
+                _inside(
+                  cards,
+                  find.text(l10n.beaconHudCounterHelpersShort(0)),
+                ),
+                _inside(cards, find.byIcon(Icons.send_outlined)),
+              ];
               for (final row in rows) {
                 expect(row, findsOneWidget);
                 expect(_row(row), findsOneWidget);
@@ -152,7 +163,7 @@ void main() {
           );
           final forward = find.text('Forward');
           expect(forward, findsOneWidget);
-          final reach = _row(find.text('Reach'));
+          final reach = _reachRow;
           final railForward = _inside(
             find.byType(BeaconOperationalHeaderCard),
             forward,
@@ -185,16 +196,14 @@ void main() {
       );
     }
 
-    for (final (locale, title, step, helpers) in [
+    for (final (locale, step, helpers) in [
       (
         const Locale('en'),
-        'Next step',
         'Not set yet',
         'None yet — accept an offer to add one',
       ),
       (
         const Locale('ru'),
-        'Следующий шаг',
         'Не задан',
         'Пока нет — примите отклик',
       ),
@@ -218,8 +227,11 @@ void main() {
             isNull,
             reason: 'Overview fits at the configured phone size and scale',
           );
-          final stepRow = _row(find.text(title));
-          final helpersRow = _row(find.text(helpers));
+          final l10n = lookupL10n(locale);
+          final stepRow = _row(find.text(step));
+          final helpersRow = _row(
+            find.text(l10n.beaconHudCounterHelpersShort(0)),
+          );
           final leading = tester
               .widgetList<TenturaListRow>(helpersRow)
               .singleOrNull

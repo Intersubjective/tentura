@@ -138,16 +138,16 @@ class _BeaconHudEssenceSectionState extends State<BeaconHudEssenceSection> {
     final tt = context.tt;
     final description = widget.beacon.description.trim();
     final style = TenturaText.bodyLarge(tt.text);
-    return TenturaTechCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TenturaSectionHeader(
-            label: l10n.beaconHudEssenceLabel,
-            flushTop: true,
-          ),
-          widget.descriptionBody ??
+    return Semantics(
+      container: true,
+      label: l10n.beaconHudEssenceLabel,
+      explicitChildNodes: true,
+      child: TenturaTechCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            widget.descriptionBody ??
               LayoutBuilder(
                 builder: (context, constraints) {
                   final painter = TextPainter(
@@ -188,7 +188,8 @@ class _BeaconHudEssenceSectionState extends State<BeaconHudEssenceSection> {
                   );
                 },
               ),
-        ],
+          ],
+        ),
       ),
     );
   }

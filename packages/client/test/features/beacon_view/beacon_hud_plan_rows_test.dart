@@ -361,7 +361,6 @@ void main() {
     expect(find.textContaining('Stuck in traffic'), findsOneWidget);
     // The line people write has one name everywhere, plan or not; Now is the
     // step the plan itself runs.
-    expect(find.text('Next step'), findsOneWidget);
     expect(find.text('Now'), findsNothing);
     expect(find.text('by plan · step 2/4'), findsNothing);
   });
@@ -532,7 +531,7 @@ void main() {
 
   group('Manual next step on Overview', () {
     tearDown(unregisterBeaconViewHarnessGetIt);
-    testWidgets('without a plan the status card labels the manual next step', (
+    testWidgets('without a plan the status card shows the manual next step', (
       tester,
     ) async {
       final author = beaconViewHarnessAuthorState();
@@ -551,17 +550,15 @@ void main() {
       addTearDown(harness.beaconViewCubit.close);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      final row = find.ancestor(
+        of: find.text('Frame on Saturday'),
+        matching: find.byType(TenturaListRow),
+      );
       final card = find.ancestor(
-        of: find.text('Reach'),
+        of: row,
         matching: find.byType(TenturaTechCard),
       );
       expect(card, findsOneWidget);
-      final label = find.descendant(of: card, matching: find.text('Next step'));
-      expect(label, findsOneWidget);
-      final row = find.ancestor(
-        of: label,
-        matching: find.byType(TenturaListRow),
-      );
       expect(
         find.descendant(of: row, matching: find.text('Frame on Saturday')),
         findsOneWidget,

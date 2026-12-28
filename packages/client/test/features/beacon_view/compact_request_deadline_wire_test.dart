@@ -185,7 +185,7 @@ void main() {
             now: now,
           );
           final statusCard = find.ancestor(
-            of: find.text('Reach'),
+            of: find.byIcon(Icons.send_outlined),
             matching: find.byType(TenturaTechCard),
           );
           expect(
