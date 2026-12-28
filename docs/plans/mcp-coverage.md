@@ -55,9 +55,9 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 329 |
-| partial | 59 |
+| partial | 60 |
 | missing | 0 |
-| excluded | 146 |
+| excluded | 145 |
 
 Total rows: 534.
 
@@ -65,7 +65,7 @@ By surface:
 
 - GraphQL: full 297, partial 40, missing 0, excluded 32
 - REST/media: full 10, partial 0, missing 0, excluded 52
-- non-GQL: full 17, partial 19, missing 0, excluded 52
+- non-GQL: full 17, partial 20, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -95,7 +95,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - credentials: 28 rows
 - device-only: 45 rows
 - dormant feature: 10 rows
-- grant management: 14 rows
+- grant management: 13 rows
 - internal/dev: 34 rows
 - sessions: 12 rows
 
@@ -772,6 +772,7 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.EmailDiscoverabilityExplainerDismiss` partial: `tentura_profile_update` (`profile.write`). Hiding the one-time explainer card without choosing is app chrome. Choosing discoverability through tentura_profile_update also answers the card.
 - `gql.EmailDiscoverabilityExplainerDismissed` partial: `tentura_personal_settings` (`tentura.read`). Whether the one-time explainer card was hidden is app chrome. tentura_personal_settings returns the setting the card explains.
 - `gql.ProfileUpdate` partial: `tentura_profile_update` (`profile.write`). tentura_profile_update changes the name, bio, handle and discoverability; uploading or removing the public profile picture stays in the app.
+- `screen.ChatBackgroundScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP reads the account's settings. The colour and pattern behind a chat are kept on this device only, never on the server, so choosing them stays in the app.
 - `screen.NotificationSettingsScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP reads and changes every stored notification preference; the push permission of this device stays in the app.
 - `screen.ProfileEditScreen` partial: `tentura_profile_update` (`profile.write`). MCP edits the same text fields; choosing, cropping or removing the public profile picture stays in the app.
 - `screen.ProfileScreen` partial: `tentura_overview`, `tentura_personal_settings` (`tentura.read`). MCP reads the profile and availability this screen shows; the public profile picture, the joiner review entry and the menu links stay in the app.

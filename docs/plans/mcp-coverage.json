@@ -14631,22 +14631,30 @@
       }
     },
     {
-      "id": "screen.AssistantOnboardingScreen",
-      "action": "Open Assistant Onboarding Screen (navigation)",
+      "id": "screen.ChatBackgroundScreen",
+      "action": "Open Chat Background Screen (navigation)",
       "surface": "non-GQL",
-      "screen": "AssistantOnboardingScreen",
-      "uiEntry": "packages/client/lib/features/settings/ui/screen/assistant_onboarding_screen.dart#AssistantOnboardingScreen",
+      "screen": "ChatBackgroundScreen",
+      "uiEntry": "packages/client/lib/features/settings/ui/screen/chat_background_screen.dart#ChatBackgroundScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/settings/ui/screen/assistant_onboarding_screen.dart#AssistantOnboardingScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "excluded",
-      "exclusion": "grant management",
-      "exclusionReason": "Open Assistant Onboarding Screen shows a person how to connect an assistant and gives them the prompt to copy. The person decides to connect; an assistant that could call a tool is already connected.",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/chat_background_screen.dart#ChatBackgroundScreen; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
+      "owner": "N05",
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "MCP reads the account's settings. The colour and pattern behind a chat are kept on this device only, never on the server, so choosing them stays in the app."
     },
     {
       "id": "screen.AcceptInviteScreen",
@@ -15813,12 +15821,12 @@
     },
     {
       "id": "device.settings_screen.launchUserLink.1",
-      "action": "Open a user link outside the app in _SettingsListPaneState (call 1 of 2)",
+      "action": "Open a user link outside the app in _SettingsScreenState (call 1 of 2)",
       "surface": "non-GQL",
       "deviceCall": "launchUserLink",
       "uiEntry": "packages/client/lib/features/settings/ui/screen/settings_screen.dart",
       "transport": "device platform API, no server call",
-      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsListPaneState",
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsScreenState",
       "authorization": "local device user",
       "inputSchema": "arguments of launchUserLink",
       "outputSchema": "device side effect only",
@@ -15831,12 +15839,12 @@
     },
     {
       "id": "device.settings_screen.launchUserLink.2",
-      "action": "Open a user link outside the app in _SettingsListPaneState (call 2 of 2)",
+      "action": "Open a user link outside the app in _SettingsScreenState (call 2 of 2)",
       "surface": "non-GQL",
       "deviceCall": "launchUserLink",
       "uiEntry": "packages/client/lib/features/settings/ui/screen/settings_screen.dart",
       "transport": "device platform API, no server call",
-      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsListPaneState",
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsScreenState",
       "authorization": "local device user",
       "inputSchema": "arguments of launchUserLink",
       "outputSchema": "device side effect only",
