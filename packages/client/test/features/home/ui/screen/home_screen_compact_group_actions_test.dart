@@ -820,10 +820,8 @@ void main() {
           await _toolbar(tester, size);
           await openFieldSearch(tester);
           await typeFieldQuery(tester);
-          final clear = MaterialLocalizations.of(
-            tester.element(fieldSearchInput),
-          ).clearButtonTooltip;
-          await _tap(tester, find.byTooltip(clear));
+          final l10n = L10n.of(tester.element(fieldSearchInput))!;
+          await _tap(tester, find.byTooltip(l10n.capabilitySearchClear));
           expect(
             tester.widget<EditableText>(fieldSearchInput).controller.text,
             isEmpty,
