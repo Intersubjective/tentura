@@ -501,6 +501,7 @@ Future<void> withCopyEditor(
   Locale locale = const Locale('en'),
   BeaconWritePort? writePort,
   void Function()? registerMode,
+  void Function(WireSent, String)? onOperation,
 }) async {
   if (locale.languageCode == 'ru') {
     await usePhoneSurface(tester);
@@ -607,6 +608,7 @@ Future<void> withCopyEditor(
               await GetIt.I.reset();
             }
           },
+          onOperation: onOperation,
           responseFor: wire.respond,
           selectResponse: wire.selectResponse,
         );

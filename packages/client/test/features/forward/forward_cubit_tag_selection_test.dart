@@ -136,7 +136,31 @@ void main() {
       expect(hint.map((c) => c.id), isNot(contains('o5')));
     });
 
-    test('hint ranks by the Request capability labels before score', () {
+    test(
+      'outside-tag suggestions follow score even when needs match lower ranks',
+      () {
+        for (final needs in [
+          <String>{},
+          {'ride'},
+          {'ride', 'tools'},
+        ]) {
+          final cubit = _cubit([
+            _candidate('member', score: 100),
+            _candidate('fourth', score: 1, topCapabilities: ['ride', 'tools']),
+            _candidate('second', score: 6),
+            _candidate('third', score: 4, topCapabilities: ['ride']),
+            _candidate('first', score: 9),
+          ], needs: needs);
+          expect(
+            cubit.state.outsideTagSuggestions(['member']).map((c) => c.id),
+            ['first', 'second', 'third'],
+            reason: 'needs: $needs',
+          );
+        }
+      },
+    );
+
+    test('hint keeps the top three by score despite two matching labels', () {
       final cubit = _cubit(
         [
           _candidate('m1'),
@@ -154,7 +178,7 @@ void main() {
 
       expect(
         cubit.state.outsideTagSuggestions(['m1']).map((c) => c.id),
-        ['lowestScoreBothMatch', 'lowScoreMatch', 'highScoreNoMatch'],
+        ['highScoreNoMatch', 'midScoreNoMatch', 'lowScoreMatch'],
       );
     });
 

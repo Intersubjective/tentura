@@ -13108,12 +13108,12 @@
       "action": "Forward Suggestions (query, statements)",
       "surface": "GraphQL",
       "operation": "ForwardSuggestions",
-      "uiEntry": "none yet: the client forward screen does not show suggestions from statements",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_suggestions.dart#QueryForwardSuggestions.all; MCP tentura_request_forward_candidates (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
-      "inputSchema": "arguments of query forwardSuggestions in the V2 schema; tools/list inputSchema of tentura_request_forward_candidates",
-      "outputSchema": "result type of forwardSuggestions in the V2 schema; suggestions in the tools/list outputSchema of tentura_request_forward_candidates",
+      "inputSchema": "variables of query ForwardSuggestions in packages/client/lib/features/forward/data/gql/forward_suggestions.graphql; tools/list inputSchema of tentura_request_forward_candidates",
+      "outputSchema": "selection set of ForwardSuggestions (forwardSuggestions) in packages/client/lib/features/forward/data/gql/forward_suggestions.graphql; suggestions in the tools/list outputSchema of tentura_request_forward_candidates",
       "tools": [
         "tentura_request_forward_candidates"
       ],

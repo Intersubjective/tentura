@@ -1,0 +1,11 @@
+query ForwardSuggestions($beaconId: String!, $context: String, $query: String) {
+  forwardSuggestions(beaconId: $beaconId, context: $context, query: $query) {
+    people {
+      id
+      quote {
+        authorId
+        text
+      }
+    }
+  }
+}

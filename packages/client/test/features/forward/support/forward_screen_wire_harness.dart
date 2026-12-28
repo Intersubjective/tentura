@@ -7,20 +7,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon/data/repository/post_bud_repository.dart';
+import 'package:tentura/features/capability/data/repository/capability_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
+import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward_candidate_context/data/repository/forward_candidate_context_repository.dart';
 import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
-import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../../support/constellation_field_wire_fixture.dart';
@@ -160,6 +165,8 @@ class ForwardScreenWire {
   /// Every request the page sent.
   final sent = <WireSent>[];
 
+  void Function(WireSent request, String document)? onOperation;
+
   /// Operation name → GraphQL error.
   final errors = <String, Map<String, dynamic>>{};
 
@@ -170,6 +177,7 @@ class ForwardScreenWire {
   final responses = <String, Map<String, dynamic>>{};
 
   late final ForwardCubit cubit;
+  late final ForwardCase forwardCase;
   final effects = FakeUiEffectPort();
   late final TestRealtimeSyncPort realtime;
   late final FakeAppNavigator navigator;
@@ -225,7 +233,7 @@ class ForwardScreenWire {
     };
   }
 
-  Map<String, dynamic> _respond(WireSent request) {
+  Future<Map<String, dynamic>> respond(WireSent request) async {
     final name = request.operationName;
     if (responses[name] case final response?) return response;
     return switch (name) {
@@ -389,6 +397,8 @@ class ForwardScreenWire {
     Locale locale = const Locale('ru'),
     double textScale = 1,
     Set<String> initialTagIds = const {},
+    bool preselectLineage = false,
+    bool withCandidateDetails = false,
   }) async {
     // The view, not the surface: MediaQuery must see the phone too.
     tester.view
@@ -437,12 +447,27 @@ class ForwardScreenWire {
           await beacons.dispose();
           await realtime.dispose();
         });
+        ProfileRepository? profiles;
+        if (withCandidateDetails) {
+          final capabilities = CapabilityRepository(remote, realtime);
+          GetIt.I.registerSingleton<CapabilityRepositoryPort>(capabilities);
+          profiles = ProfileRepository(remote);
+          addTearDown(profiles.dispose);
+          addTearDown(() async {
+            await GetIt.I.unregister<CapabilityRepositoryPort>();
+            await capabilities.dispose();
+          });
+        }
+        forwardCase = buildTestForwardCase(
+          forwards,
+          accountId: forwardViewer.id,
+          profiles: profiles,
+          postBudPort: withCandidateDetails ? PostBudRepository(remote) : null,
+        );
         cubit = ForwardCubit(
+          preselectLineageSuggestions: preselectLineage,
           beaconId: forwardRequestId,
-          forwardCase: buildTestForwardCase(
-            forwards,
-            accountId: forwardViewer.id,
-          ),
+          forwardCase: forwardCase,
           effects: effects,
           checkForwardPermission: true,
           initialTagIds: initialTagIds,
@@ -455,13 +480,14 @@ class ForwardScreenWire {
         );
         await body();
       },
+      onOperation: onOperation,
       errorFor: (request) =>
           failingPhantoms.contains(request.variables['phantomId'])
           ? const {'message': 'phantom'}
           : errors[request.operationName],
       responseFor: (request) async {
         await holds[request.operationName];
-        return _respond(request);
+        return respond(request);
       },
       sessionSubject: forwardViewer.id,
       deferClose: addTearDown,

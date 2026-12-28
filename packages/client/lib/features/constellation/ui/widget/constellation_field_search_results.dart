@@ -16,6 +16,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/constellation_people.dart';
 import '../../domain/entity/constellation_field_search_result.dart';
 import '../bloc/constellation_cubit.dart';
+import 'person_search_quote.dart';
 
 /// Most people a name search lists at once; typing narrows it further.
 const kConstellationPersonSearchLimit = 200;
@@ -183,44 +184,6 @@ class _ConstellationFieldSearchResultsState
     label: label,
     child: TenturaSectionHeader(label: label),
   );
-
-  /// The words that explain a person hit, and who wrote them.
-  Widget _quote(
-    BuildContext context,
-    ConstellationFieldSearchPersonHit hit,
-    ConstellationFieldSearchQuote quote, {
-    required String name,
-  }) {
-    final tt = context.tt;
-    final style = TenturaText.body(tt.text);
-    final matched = style.copyWith(fontWeight: FontWeight.w700);
-    final spans = <TextSpan>[];
-    var end = 0;
-    for (final range in quote.highlights) {
-      spans
-        ..add(TextSpan(text: quote.text.substring(end, range.start)))
-        ..add(
-          TextSpan(
-            text: quote.text.substring(range.start, range.end),
-            style: matched,
-          ),
-        );
-      end = range.end;
-    }
-    spans.add(TextSpan(text: quote.text.substring(end)));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text.rich(TextSpan(children: spans), style: style),
-        Text(
-          hit.isSelfDescription
-              ? L10n.of(context)!.profileStatementSelfDescription(name)
-              : quote.authorName,
-          style: TenturaText.meta(tt.textMuted),
-        ),
-      ],
-    );
-  }
 
   Widget _emptyResult(
     BuildContext context, {
@@ -468,7 +431,11 @@ class _ConstellationFieldSearchResultsState
             title: Text(name, overflow: TextOverflow.ellipsis),
             subtitle: switch (hit.quote) {
               null => null,
-              final quote => _quote(context, hit, quote, name: name),
+              final quote => PersonSearchQuote(
+                quote: quote,
+                isSelfDescription: hit.isSelfDescription,
+                name: name,
+              ),
             },
             onTap: () => _pickPerson(context, cubit, row, hit.id),
           ),

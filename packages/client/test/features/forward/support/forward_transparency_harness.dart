@@ -93,6 +93,7 @@ Future<void> pumpForwardTransparencyPage(
   Locale locale = const Locale('en'),
   NavigatorObserver? observer,
   ForwardCubit? cubit,
+  Widget? picker,
 }) async {
   final forward =
       cubit ??
@@ -112,7 +113,7 @@ Future<void> pumpForwardTransparencyPage(
     tester,
     BlocProvider<ForwardCubit>.value(
       value: forward,
-      child: const ForwardBeaconScreen(beaconId: forwardRequestId),
+      child: picker ?? const ForwardBeaconScreen(beaconId: forwardRequestId),
     ),
     locale: locale,
     observer: observer,

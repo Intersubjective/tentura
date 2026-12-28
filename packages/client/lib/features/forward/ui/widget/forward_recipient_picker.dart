@@ -210,7 +210,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     super.initState();
     unawaited(_avatarHint.load());
     _scrollController.addListener(_updateInviteRowHidden);
-    _syncRecipientNoteControllers(context.read<ForwardCubit>().state);
+    final cubit = context.read<ForwardCubit>()..startSearch();
+    _syncRecipientNoteControllers(cubit.state);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _hitTestReady = true);
     });
@@ -267,7 +268,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
           child: TenturaSearchField(
             hintText: l10n.forwardOverlaySearchHint,
             controller: _searchController,
-            onChanged: (query) => setState(() => _searchQuery = query),
+            onChanged: (query) {
+              setState(() => _searchQuery = query);
+              cubit.search(query);
+            },
           ),
         ),
         if (tags.isNotEmpty && tagsAsButton) ...[
@@ -983,6 +987,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
               prev.candidatesLoad != next.candidatesLoad ||
               prev.candidates != next.candidates ||
               prev.lineageSuggestions != next.lineageSuggestions ||
+              prev.suggestions != next.suggestions ||
               prev.showsChain != next.showsChain ||
               prev.beacon != next.beacon ||
               prev.status != next.status ||
@@ -1619,7 +1624,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
 
     final visible = state.visibleRecipients;
     final suggested = profile.showsLineage
-        ? state.lineageSuggestions
+        ? state.suggestedRecipients
         : const <ForwardCandidate>[];
 
     if (query.isNotEmpty) {
@@ -1632,6 +1637,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         addRows(_filterInPlace(visible, query));
         return slots;
       }
+      final found = {for (final hit in state.suggestions) hit.id};
       addSection(
         ForwardRecipientPicker.byNameSectionKey,
         l10n.forwardSectionByName,
@@ -1644,8 +1650,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         ForwardRecipientPicker.canHelpSectionKey,
         l10n.forwardSectionCanHelp,
         [
+          for (final c in suggested)
+            if (found.contains(c.id) && !ForwardState.matchesName(c, query)) c,
           for (final c in matches)
-            if (!ForwardState.matchesName(c, query)) c,
+            if (!found.contains(c.id) && !ForwardState.matchesName(c, query)) c,
         ],
       );
       return slots;
@@ -1657,7 +1665,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
           ForwardRecipientPicker.canHelpSectionKey,
           l10n.forwardSectionCanHelp,
           suggested,
-          canBeCleared: true,
+          canBeCleared: state.lineageSuggestions.isNotEmpty,
         ),
       );
       addRows(suggested, host: ForwardRecipientRowHost.pickerLineage);
@@ -1719,11 +1727,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     );
 
     final wider = reached({ForwardReachKind.wider});
+    final onlyWider = newMutual.isEmpty && direct.isEmpty && through.isEmpty;
     if (wider.isEmpty) {
       // No wider network, no row for it.
-    } else if (newMutual.isEmpty && direct.isEmpty && through.isEmpty) {
+    } else if (onlyWider && suggested.isEmpty) {
       addRows(wider);
-    } else if (_widerNetworkExpanded) {
+    } else if (onlyWider || _widerNetworkExpanded) {
+      // Named below «Can help», which would seem to hold them too.
       addSection(
         ForwardRecipientPicker.widerSectionKey,
         l10n.forwardSectionWiderNetwork,
