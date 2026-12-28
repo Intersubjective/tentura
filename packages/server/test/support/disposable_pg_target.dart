@@ -201,6 +201,7 @@ final class DisposablePgTarget {
     String? databaseNameOverride,
     bool useDevBindings = false,
     Duration? semanticSearchTimeout,
+    bool? fieldActivityEnabled,
   }) {
     final host = Platform.environment['POSTGRES_HOST'] ?? '127.0.0.1';
     final port =
@@ -234,6 +235,7 @@ final class DisposablePgTarget {
       maxConnectionCount: poolSize,
       constellationDbMaxConcurrent: poolSize,
       semanticSearchTimeout: semanticSearchTimeout,
+      fieldActivityEnabled: fieldActivityEnabled,
     );
 
     return DisposablePgTarget(

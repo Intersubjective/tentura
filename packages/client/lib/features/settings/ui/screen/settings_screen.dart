@@ -34,12 +34,16 @@ class SettingsScreen extends StatefulWidget implements AutoRouteWrapper {
   const SettingsScreen({
     super.key,
     this.peopleTagsEnabled,
+    this.fieldActivityEnabled,
     this.showIgnoredForwards = false,
   });
 
   /// Defaults to [kPeopleTagsEnabled]; null because the generated route
   /// cannot reference that constant.
   final bool? peopleTagsEnabled;
+
+  /// Defaults to [kFieldActivityEnabled], as [peopleTagsEnabled] does.
+  final bool? fieldActivityEnabled;
 
   /// Starts at the setting about ignored forwards instead of the top.
   final bool showIgnoredForwards;
@@ -345,25 +349,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             serverAbsoluteUri(kPathAiAssistantTerms),
           ),
         ),
-        BlocSelector<SettingsCubit, SettingsState, bool>(
-          bloc: settingsCubit,
-          selector: (state) => state.fieldActivityEnabled,
-          builder: (context, enabled) {
-            void change(bool value) =>
-                unawaited(settingsCubit.setFieldActivityEnabled(value));
-            return MergeSemantics(
-              child: TenturaMenuTile(
-                icon: Icons.bolt_outlined,
-                title: l10n.settingsFieldActivity,
-                subtitle: l10n.settingsFieldActivityHint,
-                opensPage: false,
-                canRequestFocus: false,
-                onTap: () => change(!enabled),
-                trailing: TenturaMenuSwitch(value: enabled, onChanged: change),
-              ),
-            );
-          },
-        ),
+        if (widget.fieldActivityEnabled ?? kFieldActivityEnabled)
+          BlocSelector<SettingsCubit, SettingsState, bool>(
+            bloc: settingsCubit,
+            selector: (state) => state.fieldActivityEnabled,
+            builder: (context, enabled) {
+              void change(bool value) =>
+                  unawaited(settingsCubit.setFieldActivityEnabled(value));
+              return MergeSemantics(
+                child: TenturaMenuTile(
+                  icon: Icons.bolt_outlined,
+                  title: l10n.settingsFieldActivity,
+                  subtitle: l10n.settingsFieldActivityHint,
+                  opensPage: false,
+                  canRequestFocus: false,
+                  onTap: () => change(!enabled),
+                  trailing: TenturaMenuSwitch(value: enabled, onChanged: change),
+                ),
+              );
+            },
+          ),
         const ResetCountersButton(),
         if (_isDebugRevealed)
           TenturaMenuTile(

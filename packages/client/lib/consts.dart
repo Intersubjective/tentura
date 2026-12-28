@@ -323,6 +323,10 @@ const kBatonTogetherEnabled = true;
 /// Enables every client entry point of private people tags (#699, phase 1).
 const kPeopleTagsEnabled = true;
 
+/// Shows the setting for activity on the Field. Off until the Field draws
+/// activity: the server read is behind `FIELD_ACTIVITY_ENABLED`.
+const kFieldActivityEnabled = false;
+
 /// Enables private Field entries for people who are not on Tentura yet.
 const kPhantomsEnabled = true;
 

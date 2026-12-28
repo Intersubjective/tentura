@@ -141,6 +141,8 @@ result       DISTINCT (person, beacon, slot) ORDER BY slot DESC LIMIT 1000
 
 **Checkpoint P (manager, between AE05 and AE06, not a bead).** Run the read on the local performance databases with 400 ids, hot and cold, live and replay, `EXPLAIN (ANALYZE, BUFFERS)`. Limits at the 95th percentile, hot: quiet live read 10 ms, busy live read 50 ms, replay 150 ms; no sequential scan of messages, reactions or activity events. If only reactions break the limit, insert one bead before AE06 that adds `beacon_id` to the reaction table with an index on (`beacon_id`, `created_at`). AE06 does not start before the result is recorded in this file.
 
+**Result of checkpoint P, 2026-12-28: the limits are broken.** Copy of a performance database at migration 0435 with a deliberately heavy synthetic load: 400 ids of 500 messages each, 424 000 messages, 300 000 reactions, 108 000 activity events, about 1000 visible people from the stored visible set, so without MeritRank time. p95 in ms, hot: quiet live read 518 (limit 10), busy live read 583 (50), replay 1041 (150). First read of a session: 444, 516 and 960; the disk cache was not dropped. No sequential scan of messages, reactions or activity events, but the reactions source walks every message of the 400 objects and does not use the index on `created_at`. The read is therefore off by default (`FIELD_ACTIVITY_ENABLED`) and its Settings row is hidden (`kFieldActivityEnabled`) until `tentura-b35w4.24` is done.
+
 ### 3.6 What the answer still tells
 
 Leaving out the type does not prevent inference. A viewer who reads the endpoint repeatedly can notice that a row appeared or vanished, and an impulse to a silent Request narrows down what happened. The plan accepts this for the following reasons and limits:

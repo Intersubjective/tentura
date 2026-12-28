@@ -58,6 +58,13 @@ void main() {
       File('${directory.path}/$name.sqlite');
   _Device openDevice() => _Device(storage());
 
+  testWidgets('Settings do not offer Field activity while nothing draws it', (
+    tester,
+  ) async {
+    await _openSettings(tester, openDevice(), available: null);
+    expect(find.text(_en.title, skipOffstage: false), findsNothing);
+  });
+
   testWidgets('a fresh SettingsState has Field activity on', (tester) async {
     await _openSettings(tester, openDevice(), hydrate: false);
     _expectSwitch(tester, await _revealRow(tester, _en.title), enabled: true);
@@ -429,6 +436,7 @@ Future<SettingsCubit> _openSettings(
   Locale locale = const Locale('en'),
   double textScale = 1,
   bool reducedMotion = false,
+  bool? available = true,
 }) async {
   final cubit = (await tester.runAsync(
     () => device.settingsCubit(repository: repository, hydrate: hydrate),
@@ -450,7 +458,7 @@ Future<SettingsCubit> _openSettings(
       NamedRouteDef(
         name: 'Settings',
         path: '/',
-        builder: (_, _) => const SettingsScreen(),
+        builder: (_, _) => SettingsScreen(fieldActivityEnabled: available),
       ),
     ],
   );
@@ -585,6 +593,12 @@ class _ProfileRepository extends Fake implements ProfileRepositoryPort {}
 
 // Leave the Field activity getter inherited and completely unstubbed.
 class _MockForHydration extends SettingsRepositoryMock {
+  @override
+  Future<String?> getChatTintName() async => null;
+
+  @override
+  Future<String?> getChatPatternName() async => null;
+
   @override
   Future<bool?> getIsIntroEnabled() async => null;
 

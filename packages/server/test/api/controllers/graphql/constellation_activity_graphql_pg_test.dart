@@ -43,6 +43,7 @@ Future<void> main() async {
     envVarName: 'TENTURA_CONSTELLATION_ACTIVITY_GQL_TEST_DB',
     defaultNamePrefix: 'tentura_test_activity_gql',
     useDevBindings: true,
+    fieldActivityEnabled: true,
   );
   final pgSkip = await pgSkipReason(target);
   if (pgSkip != null) {

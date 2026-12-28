@@ -121,6 +121,7 @@ class Env {
     bool? printEnv,
 
     // Search by meaning
+    bool? fieldActivityEnabled,
     bool? semanticSearchEnabled,
     Duration? semanticSearchTimeout,
     String? semanticHealthToken,
@@ -260,6 +261,9 @@ class Env {
            workersCount ??
            _envInt('WORKERS_COUNT') ??
            Platform.numberOfProcessors,
+
+       fieldActivityEnabled =
+           fieldActivityEnabled ?? _envIsTrue('FIELD_ACTIVITY_ENABLED'),
 
        // Search by meaning
        semanticSearchEnabled =
@@ -643,6 +647,9 @@ class Env {
   final int workersCount;
 
   late final isolatesCount = isDebugModeOn ? 1 : workersCount;
+
+  /// While false `constellationActivity` answers no events and reads nothing.
+  final bool fieldActivityEnabled;
 
   // Search by meaning
   /// While false nothing of the native encoder is loaded or started.

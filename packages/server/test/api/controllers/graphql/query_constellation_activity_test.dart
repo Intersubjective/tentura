@@ -109,7 +109,7 @@ void main() {
     port = _Port();
     activityCase = await bindActivityCase(
       port: port,
-      env: Env(environment: Environment.test),
+      env: Env(environment: Environment.test, fieldActivityEnabled: true),
       logger: Logger('QueryConstellationActivityTest'),
     );
     field = await bindActivityQueryField(activityCase);
@@ -209,6 +209,30 @@ void main() {
       expect(port.calls, isEmpty);
     });
   });
+
+  test(
+    'switched off answers no events, reads nothing and counts no read',
+    () async {
+      final off = await bindActivityQueryField(
+        await bindActivityCase(
+          port: port,
+          env: Env(environment: Environment.test),
+          logger: Logger('QueryConstellationActivityTest'),
+        ),
+      );
+      field = off;
+      schema = TenturaGraphQL(
+        GraphQLSchema(
+          queryType: GraphQLObjectType('Query', 'Query root')..fields.add(off),
+        ),
+        customTypes: customTypes,
+      );
+      for (var i = 0; i <= kConstellationActivityLiveReads; i++) {
+        expect((await read())['events'], isEmpty);
+      }
+      expect(port.calls, isEmpty);
+    },
+  );
 
   group('the read', () {
     test('without credentials is rejected before the port is read', () async {
@@ -461,7 +485,7 @@ void main() {
       final savedFacts = SavedFactCase(
         _FakeFacts(),
         _FakeSaved(),
-        env: Env(environment: Environment.test),
+        env: Env(environment: Environment.test, fieldActivityEnabled: true),
         logger: Logger('QueryConstellationActivityTest'),
       );
       // Use both, so that a limiter created on first use exists.

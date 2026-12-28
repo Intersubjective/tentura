@@ -4,6 +4,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_search_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_person_search.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/date_format.dart';
@@ -93,8 +94,8 @@ void main() {
                 home: TenturaResponsiveScope(
                   child: BlocProvider<ConstellationCubit>.value(
                     value: cubit,
-                    child: const Scaffold(
-                      body: ConstellationPersonSearchButton(),
+                    child: const ConstellationFieldSearchLayout(
+                      child: Scaffold(body: ConstellationPersonSearchButton()),
                     ),
                   ),
                 ),
