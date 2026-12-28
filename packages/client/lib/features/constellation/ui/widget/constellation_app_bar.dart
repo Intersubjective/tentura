@@ -27,7 +27,7 @@ import 'constellation_suggested_tie.dart';
 const double _kTitleShrinkMaxTextScale = 1.05;
 
 /// App-bar row for the constellation field: title, optional legend, filters,
-/// and map/text mode switch.
+/// and Field/Overview mode switch.
 class ConstellationAppBarRow extends StatelessWidget {
   const ConstellationAppBarRow({
     required this.legendExpanded,
@@ -161,13 +161,7 @@ class ConstellationAppBarRow extends StatelessWidget {
                 ),
         );
       }
-      return Visibility(
-        visible: showLegend,
-        maintainSize: true,
-        maintainAnimation: true,
-        maintainState: true,
-        child: const ConstellationPersonSearchButton(),
-      );
+      return const ConstellationPersonSearchButton();
     }
 
     Widget more({bool showCreate = false}) => _ConstellationOverflowMenu(
@@ -205,6 +199,31 @@ class ConstellationAppBarRow extends StatelessWidget {
               ),
             ),
           );
+    if (!showLegend && !arranging) {
+      return Row(
+        children: [
+          Flexible(
+            child: Text(
+              title,
+              style: theme.textTheme.titleLarge,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          SizedBox(
+            width: (constraints.maxWidth - 2.5 * kMinInteractiveDimension)
+                .clamp(
+                  2 * kMinInteractiveDimension,
+                  7 * kMinInteractiveDimension,
+                ),
+            child: _ConstellationViewModeToggle(
+              viewMode: state.viewMode,
+              onChanged: cubit.setViewMode,
+            ),
+          ),
+          launcher(),
+        ],
+      );
+    }
     if (compact) {
       final textScaler = MediaQuery.textScalerOf(context);
       final titleStyle = theme.textTheme.titleLarge;
@@ -291,7 +310,7 @@ class ConstellationAppBarRow extends StatelessWidget {
           ),
         ),
         // Keep a fixed slot so the view-mode toggle does not shift when
-        // map→text hides the legend control (RenderFlex / Flexible reflow).
+        // Field→Overview hides the legend control (RenderFlex / Flexible reflow).
         Visibility(
           visible: showLegend,
           maintainSize: true,
@@ -352,6 +371,7 @@ class ConstellationAppBarRow extends StatelessWidget {
           ),
         ),
         Flexible(
+          flex: 3,
           child: _ConstellationViewModeToggle(
             viewMode: state.viewMode,
             onChanged: cubit.setViewMode,
@@ -377,22 +397,29 @@ class _ConstellationViewModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final mapLabel = l10n.constellationViewModeMap;
-    final textLabel = l10n.constellationViewModeList;
+    final overviewLabel = l10n.constellationViewModeOverview;
 
     if (singleSwitch) {
-      final toList = viewMode == ConstellationViewMode.map;
-      final label = toList ? textLabel : mapLabel;
+      final toOverview = viewMode == ConstellationViewMode.map;
+      final label = toOverview ? overviewLabel : mapLabel;
       return SemanticsFreeTooltip(
         message: label,
         child: IconButton(
           key: const Key('constellation.app_bar.view_mode'),
           icon: Icon(
-            toList ? Icons.view_list_outlined : TenturaIcons.graph,
+            key: TestIds.key(
+              toOverview
+                  ? TestIds.constellationAppBarViewModeOverview
+                  : TestIds.constellationAppBarViewModeMap,
+            ),
+            toOverview ? Icons.grid_view_outlined : TenturaIcons.graph,
             color: context.tt.icon,
             semanticLabel: label,
           ),
           onPressed: () => onChanged(
-            toList ? ConstellationViewMode.text : ConstellationViewMode.map,
+            toOverview
+                ? ConstellationViewMode.overview
+                : ConstellationViewMode.map,
           ),
         ),
       );
@@ -403,7 +430,7 @@ class _ConstellationViewModeToggle extends StatelessWidget {
           context,
           constraints.maxWidth,
           mapLabel: mapLabel,
-          textLabel: textLabel,
+          overviewLabel: overviewLabel,
         );
         // Each segment is named once, by its own label (#678). The tooltip
         // is for the pointer only and sits on the icon: a segment tooltip
@@ -419,10 +446,26 @@ class _ConstellationViewModeToggle extends StatelessWidget {
           ),
           segments: [
             ButtonSegment(
+              value: ConstellationViewMode.overview,
+              icon: SemanticsFreeTooltip(
+                message: overviewLabel,
+                child: Semantics(
+                  key: TestIds.key(TestIds.constellationAppBarViewModeOverview),
+                  identifier: TestIds.constellationAppBarViewModeOverview,
+                  label: overviewLabel,
+                  child: const Icon(Icons.grid_view_outlined),
+                ),
+              ),
+              label: showLabels
+                  ? ExcludeSemantics(child: Text(overviewLabel))
+                  : null,
+            ),
+            ButtonSegment(
               value: ConstellationViewMode.map,
               icon: SemanticsFreeTooltip(
                 message: mapLabel,
                 child: Semantics(
+                  key: TestIds.key(TestIds.constellationAppBarViewModeMap),
                   identifier: TestIds.constellationAppBarViewModeMap,
                   label: mapLabel,
                   child: const Icon(TenturaIcons.graph),
@@ -430,20 +473,6 @@ class _ConstellationViewModeToggle extends StatelessWidget {
               ),
               label: showLabels
                   ? ExcludeSemantics(child: Text(mapLabel))
-                  : null,
-            ),
-            ButtonSegment(
-              value: ConstellationViewMode.text,
-              icon: SemanticsFreeTooltip(
-                message: textLabel,
-                child: Semantics(
-                  identifier: TestIds.constellationAppBarViewModeText,
-                  label: textLabel,
-                  child: const Icon(Icons.view_list_outlined),
-                ),
-              ),
-              label: showLabels
-                  ? ExcludeSemantics(child: Text(textLabel))
                   : null,
             ),
           ],
@@ -460,7 +489,7 @@ class _ConstellationViewModeToggle extends StatelessWidget {
     BuildContext context,
     double maxWidth, {
     required String mapLabel,
-    required String textLabel,
+    required String overviewLabel,
   }) {
     if (!maxWidth.isFinite || maxWidth <= 0) {
       return false;
@@ -479,7 +508,7 @@ class _ConstellationViewModeToggle extends StatelessWidget {
         iconSize +
         gap;
     final textW =
-        _measureTextWidth(textLabel, style, textScaler, textDirection) +
+        _measureTextWidth(overviewLabel, style, textScaler, textDirection) +
         iconSize +
         gap;
     return mapW + textW + chrome <= maxWidth;
@@ -703,7 +732,7 @@ class _ConstellationOverflowMenuState
               ),
           ],
         ],
-        // Both bars, in Map and List.
+        // Both graph toolbar layouts.
         if (widget.peopleTagsEnabled)
           item(
             context,

@@ -9,13 +9,12 @@ import 'package:tentura/features/constellation/domain/entity/constellation_field
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
-import 'fixtures/constellation_list_surface_fixture.dart';
+import 'fixtures/field_surface_fixture.dart';
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 
@@ -134,41 +133,6 @@ void main() {
     await _pump(tester, cubit, const ConstellationNoContactsBanner());
 
     expect(find.byKey(ConstellationNoContactsBanner.bannerKey), findsNothing);
-  });
-
-  testWidgets('the empty Field list explains trust and offers Add person', (
-    tester,
-  ) async {
-    final cubit = await _loadCubit(_field());
-    addTearDown(cubit.close);
-    await _pump(tester, cubit, const ConstellationTextView());
-
-    expect(
-      find.byKey(ConstellationNoContactsEmptyState.emptyKey),
-      findsOneWidget,
-    );
-    expect(find.text(_trustSentence), findsOneWidget);
-    final l10n = lookupL10n(const Locale('en'));
-    expect(find.text(l10n.personCreateEntry), findsOneWidget);
-  });
-
-  testWidgets('list view: visible people without requests remain listed', (
-    tester,
-  ) async {
-    final cubit = await _loadCubit(
-      _field(
-        peers: const [ConstellationPerson(id: 'a', displayName: 'Ann')],
-      ),
-    );
-    addTearDown(cubit.close);
-    await _pump(tester, cubit, const ConstellationTextView());
-
-    expect(
-      find.byKey(ConstellationNoContactsEmptyState.emptyKey),
-      findsNothing,
-    );
-    expect(find.byKey(const Key('constellation.text.empty')), findsNothing);
-    expect(find.text('Ann'), findsOneWidget);
   });
 }
 

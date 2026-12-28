@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dashboard/dashboard_fixture.dart';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -297,6 +298,9 @@ Future<ConstellationCubit> _pumpFieldMapScreen(
           child: MultiBlocProvider(
             providers: [
               BlocProvider<ConstellationCubit>.value(value: cubit),
+              BlocProvider(
+                create: (_) => dashboardCubit(field: cubit.state.field),
+              ),
               BlocProvider(create: (_) => HomeTabReselectCubit()),
               BlocProvider<GraphPersonContextCubit>(
                 create: (_) => FieldBodyTestGraphPersonContextCubit(),
@@ -1358,7 +1362,7 @@ void main() {
         );
         expect(cubit.isSearchTemporaryOutlineBeacon(requestId), isFalse);
 
-        cubit.setViewMode(ConstellationViewMode.text);
+        cubit.setViewMode(ConstellationViewMode.overview);
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('constellation.selection_unavailable')),

@@ -26,6 +26,7 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/contacts/data/service/contact_file_parser.dart';
 import 'package:tentura/features/contacts/domain/use_case/contact_import_case.dart';
@@ -2816,17 +2817,12 @@ END:VCARD
                     ),
                     reason: 'Import must refetch the Field from the server',
                   );
-                  await _tap(
-                    tester,
-                    find.byKey(
-                      const Key('constellation.app_bar.view_mode'),
-                    ),
-                  );
-                  final personRow = find.byKey(
-                    const Key('constellation.text.phantom.$_createdId'),
-                  );
-                  await tester.ensureVisible(personRow);
-                  await _tap(tester, personRow);
+                  // The newly imported node can be outside the phone camera.
+                  tester
+                      .element(find.byType(ConstellationAppBarRow))
+                      .read<ConstellationCubit>()
+                      .selectPhantom(_createdId);
+                  await _settle(tester);
                   final panel = find.byType(PhantomContextPanel);
                   expect(
                     find.descendant(of: panel, matching: find.text(name)),

@@ -89,7 +89,7 @@ import 'constellation_field_preview_people_rows.dart';
 import 'constellation_post_preview_sheet.dart';
 import 'constellation_presence_line.dart';
 import 'constellation_temporary_outline.dart';
-import 'constellation_text_view.dart';
+import '../dashboard/field_overview.dart';
 import 'constellation_trust_chain_line.dart';
 import 'constellation_visibility_bar.dart';
 import 'constellation_placement_marker_layer.dart';
@@ -2018,7 +2018,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
                             builder: (context, bodyConstraints) => Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (fieldReady)
+                                if (fieldReady &&
+                                    state.viewMode == ConstellationViewMode.map)
                                   _buildCappedFieldTopChrome(
                                     context,
                                     bodyConstraints,
@@ -2026,7 +2027,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                     cubit,
                                     hideMapChrome: compactPanel,
                                   ),
-                                if (cubit.phantomsEnabled)
+                                if (state.viewMode ==
+                                        ConstellationViewMode.map &&
+                                    cubit.phantomsEnabled)
                                   if (state.field
                                       case final ConstellationField field)
                                     ConstellationLinkNotices(
@@ -2136,20 +2139,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                           );
                                         },
                                       ),
-                                      // The map stack hosts the preview overlay; the
-                                      // text view needs its own or a tapped card shows
-                                      // nothing (#354).
+                                      // A full-search pick previews over either surface.
                                       Stack(
                                         fit: StackFit.expand,
                                         children: [
-                                          // Not mounted while hidden: its Pin
-                                          // buttons would keep running pin layouts
-                                          // on every map recompose.
                                           if (state.viewMode ==
-                                              ConstellationViewMode.text) ...[
-                                            ConstellationTextView(
-                                              key: ValueKey(cubit.viewerId),
-                                            ),
+                                              ConstellationViewMode
+                                                  .overview) ...[
+                                            const FieldOverview(),
                                             if (panelVisible)
                                               _buildContextOverlay(
                                                 context,

@@ -172,13 +172,13 @@ Future<void> _journeyLivePinConvergence({
   required Map<String, int> timings,
   required Map<String, String> journeys,
 }) async {
-  final requestRowId = 'constellation.text.request.$requestId';
+  final requestRowId = 'constellation.mapNode:fr:$requestId';
   await Future.wait([
     actor.open('/home/constellation'),
     actorPeer.open('/home/constellation'),
   ]);
-  await actor.waitForTestId('constellation.app_bar.view_mode.text');
-  await actor.clickTestId('constellation.app_bar.view_mode.text');
+  await actor.waitForTestId('constellation.app_bar.view_mode.map');
+  await actor.clickTestId('constellation.app_bar.view_mode.map');
   final overflowId = 'constellation.overflow.${fixture.authorUserId}';
   if (await actor.hasTestId(overflowId)) {
     await actor.clickTestId(overflowId);
@@ -222,7 +222,7 @@ Future<void> _journeyLivePinConvergence({
     (anchor!['xUnits'] as num).toDouble().abs() > 0,
     'anchor coordinates must be normalized units',
   );
-  journeys['first_load_text_pin'] = 'PASS';
+  journeys['first_load_graph_pin'] = 'PASS';
 }
 
 Future<void> _journeyReconnectCatchUp({
@@ -350,12 +350,12 @@ Future<void> _journeyFailedMutationRollback({
       'BLOCKED'; // CanvasKit map nodes are not exposed to WebDriver DOM.
 }
 
-Future<void> _preparePeerTextView(
+Future<void> _preparePeerGraph(
   BrowserSession peer,
   String authorId,
 ) async {
-  await peer.waitForTestId('constellation.app_bar.view_mode.text');
-  await peer.clickTestId('constellation.app_bar.view_mode.text');
+  await peer.waitForTestId('constellation.app_bar.view_mode.map');
+  await peer.clickTestId('constellation.app_bar.view_mode.map');
   final overflowId = 'constellation.overflow.$authorId';
   if (await peer.hasTestId(overflowId)) {
     await peer.clickTestId(overflowId);
@@ -367,13 +367,10 @@ Future<bool> _peerShowsPinnedBeacon(
   String requestId, {
   required String authorId,
 }) async {
-  await _preparePeerTextView(peer, authorId);
-  final rowId = 'constellation.text.request.$requestId';
+  await _preparePeerGraph(peer, authorId);
+  final rowId = 'constellation.mapNode:fr:$requestId';
   if (!await peer.hasTestId(rowId)) {
     return false;
   }
-  return await peer.hasTestIdWithin(
-    rootTestId: rowId,
-    childTestId: 'constellation.unpin_target',
-  );
+  return peer.testIdTextContains(rowId, 'Pinned');
 }

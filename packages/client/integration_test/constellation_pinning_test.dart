@@ -104,14 +104,15 @@ void main() {
     final requestTitle = uniqueRequestTitle('Constellation pin');
     late String requestId;
 
-    await journey('first-load Text pin', () async {
+    await journey('first-load preview pin', () async {
       requestId = await createPublishedBeacon(title: requestTitle);
       await forwardBeaconTo(
         beaconId: requestId,
         recipientId: fixture.helperUserId,
       );
       await reloadConstellation(tester);
-      await pinConstellationRequestFromText(tester, requestId);
+      await pinConstellationRequestFromPreview(tester, requestId);
+      await dismissConstellationRequestPreviewSheetIfPresent(tester);
       final anchors = await fetchConstellationAnchors();
       expect(
         constellationAnchorByTarget(
@@ -125,18 +126,22 @@ void main() {
 
     await journey('independent person and Request anchor moves', () async {
       final before = await fetchConstellationAnchors();
-      final beforePersonX = (constellationAnchorByTarget(
-        before,
-        targetKind: 'PERSON',
-        targetId: fixture.helperUserId,
-      )?['xUnits'] as num?)
-          ?.toDouble();
-      final beforeRequestX = (constellationAnchorByTarget(
-        before,
-        targetKind: 'BEACON',
-        targetId: requestId,
-      )?['xUnits'] as num?)
-          ?.toDouble();
+      final beforePersonX =
+          (constellationAnchorByTarget(
+                    before,
+                    targetKind: 'PERSON',
+                    targetId: fixture.helperUserId,
+                  )?['xUnits']
+                  as num?)
+              ?.toDouble();
+      final beforeRequestX =
+          (constellationAnchorByTarget(
+                    before,
+                    targetKind: 'BEACON',
+                    targetId: requestId,
+                  )?['xUnits']
+                  as num?)
+              ?.toDouble();
       await dragConstellationAnchorViaGraph(
         tester: tester,
         target: helperTarget,
@@ -212,18 +217,18 @@ void main() {
         find.byKey(TestIds.key(TestIds.constellationFitAll)),
       );
       final cubitBeforeTap = readConstellationCubit(tester);
-      final personScene =
-          cubitBeforeTap.graphController.renderSnapshot.resolvePosition(
-        constellationGraphNodeIdForTarget(
-          ConstellationAnchorTarget.person(fixture.helperUserId),
-        ),
-      );
-      final requestScene =
-          cubitBeforeTap.graphController.renderSnapshot.resolvePosition(
-        constellationGraphNodeIdForTarget(
-          ConstellationAnchorTarget.beacon(requestId),
-        ),
-      );
+      final personScene = cubitBeforeTap.graphController.renderSnapshot
+          .resolvePosition(
+            constellationGraphNodeIdForTarget(
+              ConstellationAnchorTarget.person(fixture.helperUserId),
+            ),
+          );
+      final requestScene = cubitBeforeTap.graphController.renderSnapshot
+          .resolvePosition(
+            constellationGraphNodeIdForTarget(
+              ConstellationAnchorTarget.beacon(requestId),
+            ),
+          );
       expect(personScene, isNotNull);
       expect(requestScene, isNotNull);
       expect(personScene!.x, closeTo(requestScene!.x, 1));
@@ -256,32 +261,31 @@ void main() {
       );
     });
 
-    await journey('close hides Request until Show closed restores anchor', () async {
-      await upsertConstellationAnchor(
-        targetKind: 'BEACON',
-        targetId: requestId,
-        xUnits: -1.25,
-        yUnits: 0.75,
-      );
-      await reloadConstellation(tester);
-      await closeBeaconForReview(requestId);
-      await reloadConstellation(tester);
-      expect(
-        find.byKey(Key('constellation.text.request.$requestId')),
-        findsNothing,
-      );
-      await openConstellationFilters(tester);
-      await toggleConstellationShowClosed(tester);
-      await pumpBounded(tester, frames: 12);
-      final anchors = await fetchConstellationAnchors(showClosed: true);
-      final closedAnchor = constellationAnchorByTarget(
-        anchors,
-        targetKind: 'BEACON',
-        targetId: requestId,
-      );
-      expect(closedAnchor!['xUnits'], -1.25);
-      expect(closedAnchor['yUnits'], 0.75);
-    });
+    await journey(
+      'close hides Request until Show closed restores anchor',
+      () async {
+        await upsertConstellationAnchor(
+          targetKind: 'BEACON',
+          targetId: requestId,
+          xUnits: -1.25,
+          yUnits: 0.75,
+        );
+        await reloadConstellation(tester);
+        await closeBeaconForReview(requestId);
+        await reloadConstellation(tester);
+        await openConstellationFilters(tester);
+        await toggleConstellationShowClosed(tester);
+        await pumpBounded(tester, frames: 12);
+        final anchors = await fetchConstellationAnchors(showClosed: true);
+        final closedAnchor = constellationAnchorByTarget(
+          anchors,
+          targetKind: 'BEACON',
+          targetId: requestId,
+        );
+        expect(closedAnchor!['xUnits'], -1.25);
+        expect(closedAnchor['yUnits'], 0.75);
+      },
+    );
 
     await journey(
       'a deleted Request keeps only its pin with Show closed',
@@ -299,10 +303,6 @@ void main() {
         expect(
           readConstellationCubit(tester).state.membershipFilters.showClosed,
           isTrue,
-        );
-        expect(
-          find.byKey(Key('constellation.text.request.$cancelledId')),
-          findsNothing,
         );
         await expectDeletedPin(
           cancelledId,

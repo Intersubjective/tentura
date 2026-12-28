@@ -1,7 +1,7 @@
 // «Показать всё поле» / «Show whole field» (fit-all) frames every node drawn
 // on the Field, even when one person sits far from everyone else, as
 // Rearrange everyone and Move area leave people, and that takes a zoom below
-// the district-detail scale. The first switch from text view to map frames
+// the district-detail scale. The first switch from overview to map frames
 // the same way. Centre on me is unchanged.
 //
 // Every Field here comes from a real server response mapped by the real
@@ -703,14 +703,14 @@ void main() {
     );
   });
 
-  group('A Field visit that starts in text view, with a far-away person', () {
+  group('A Field visit that starts in overview, with a far-away person', () {
     _fieldTest(
       'the first switch to map frames every visible node',
       (tester) async {
         final visit = await _load(tester, _fieldResponse());
-        visit.cubit.setViewMode(ConstellationViewMode.text);
+        visit.cubit.setViewMode(ConstellationViewMode.overview);
         await _mount(tester, visit.cubit, surface: _phone, locale: _ru);
-        expect(visit.cubit.state.viewMode, ConstellationViewMode.text);
+        expect(visit.cubit.state.viewMode, ConstellationViewMode.overview);
 
         visit.cubit.setViewMode(ConstellationViewMode.map);
         await _pumpFrames(tester, 60);
@@ -728,7 +728,7 @@ void main() {
       'camera',
       (tester) async {
         final visit = await _load(tester, _fieldResponse());
-        visit.cubit.setViewMode(ConstellationViewMode.text);
+        visit.cubit.setViewMode(ConstellationViewMode.overview);
         await _mount(tester, visit.cubit, surface: _phone, locale: _ru);
         visit.cubit.setViewMode(ConstellationViewMode.map);
         await _pumpFrames(tester, 60);
@@ -741,7 +741,7 @@ void main() {
           reason: 'the user moved the camera',
         );
 
-        visit.cubit.setViewMode(ConstellationViewMode.text);
+        visit.cubit.setViewMode(ConstellationViewMode.overview);
         await _pumpFrames(tester, 20);
         visit.cubit.setViewMode(ConstellationViewMode.map);
         await _pumpFrames(tester, 60);
@@ -779,11 +779,11 @@ void main() {
       );
 
       _fieldTest(
-        'a visit that starts in text view frames every visible node on its '
+        'a visit that starts in overview frames every visible node on its '
         'first switch to map',
         (tester) async {
           final visit = await _load(tester, _fieldResponse());
-          visit.cubit.setViewMode(ConstellationViewMode.text);
+          visit.cubit.setViewMode(ConstellationViewMode.overview);
           await _mount(tester, visit.cubit, surface: surface, locale: locale);
 
           visit.cubit.setViewMode(ConstellationViewMode.map);

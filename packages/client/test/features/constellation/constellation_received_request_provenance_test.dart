@@ -22,9 +22,9 @@ import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 
-// Coverage: map placement, map-label and list provenance, counts, EN desktop,
+// Coverage: map placement, map-label provenance, counts, EN desktop,
 // and RU 375x667. Each surface/locale has an independent red test, so a
-// list-only fix cannot hide the map failure.
+// each locale checks the actual mounted label.
 // Input n/a: static rendering, no gesture/focus/semantics claim. Role: recipient
 // of an open Request; author/helper permissions, Posts and terminal states
 // use different policies. Freshness: cold read; realtime/reload out of scope.
@@ -174,142 +174,110 @@ void main() {
 
   group('A Request received through a contact', () {
     for (final locale in ['en', 'ru']) {
-      for (final surface in ['map', 'list']) {
-        testWidgets(
-          'names the forwarder on the $surface in $locale while keeping the '
-          'Request on both surfaces',
-          (tester) async {
-            final size = locale == 'ru' ? kPhoneSurface : const Size(1280, 900);
-            if (locale == 'ru') await usePhoneSurface(tester);
-            final sent = <WireSent>[];
-            late ConstellationCubit cubit;
-            await tester.runAsync(
-              () => withRemoteWire(
-                {'ConstellationFieldFetch': _response()},
-                sent,
-                (remote) async {
-                  final store = ConstellationStoreFixture(
-                    ConstellationRepository(remote),
-                    accountId: _viewer.id,
-                  );
-                  cubit = store.createCubit(viewer: _viewer);
-                  await store.ready();
-                  await cubit.load().timeout(const Duration(seconds: 15));
-                },
-              ),
-            );
-            expect(
-              sent.map((request) => request.operationName),
-              contains('ConstellationFieldFetch'),
-            );
-            final field = cubit.state.field!;
-            expect(field.directContactIds, [_bob]);
-            expect(
-              field.edges.map((edge) => (edge.src, edge.dst)),
-              unorderedEquals([(_viewer.id, _bob), (_bob, _viewer.id)]),
-            );
-            final author = field.peers.singleWhere((peer) => peer.id == _alice);
-            expect(
-              author.fieldMembership,
-              ConstellationFieldMembership.temporary,
-            );
-            expect(author.temporaryBeaconId, _request);
-            // Alice is NOT an ordinary visible/direct peer. The PG companion
-            // proves that the reader recognizes the explicit Zed-Bob-Alice trust path.
-            final request = field.requests.singleWhere((r) => r.id == _request);
-            expect(request.authorId, _alice);
-            expect(request.viewerHasForwardEdge, isTrue);
-            expect(request.isMine, isFalse);
-            expect(cubit.visibilityCounts!.requests, 1);
+      testWidgets(
+        'names the forwarder on the map in $locale while keeping the '
+        'Request visible',
+        (tester) async {
+          final size = locale == 'ru' ? kPhoneSurface : const Size(1280, 900);
+          if (locale == 'ru') await usePhoneSurface(tester);
+          final sent = <WireSent>[];
+          late ConstellationCubit cubit;
+          await tester.runAsync(
+            () => withRemoteWire(
+              {'ConstellationFieldFetch': _response()},
+              sent,
+              (remote) async {
+                final store = ConstellationStoreFixture(
+                  ConstellationRepository(remote),
+                  accountId: _viewer.id,
+                );
+                cubit = store.createCubit(viewer: _viewer);
+                await store.ready();
+                await cubit.load().timeout(const Duration(seconds: 15));
+              },
+            ),
+          );
+          expect(
+            sent.map((request) => request.operationName),
+            contains('ConstellationFieldFetch'),
+          );
+          final field = cubit.state.field!;
+          expect(field.directContactIds, [_bob]);
+          expect(
+            field.edges.map((edge) => (edge.src, edge.dst)),
+            unorderedEquals([(_viewer.id, _bob), (_bob, _viewer.id)]),
+          );
+          final author = field.peers.singleWhere((peer) => peer.id == _alice);
+          expect(
+            author.fieldMembership,
+            ConstellationFieldMembership.temporary,
+          );
+          expect(author.temporaryBeaconId, _request);
+          // Alice is NOT an ordinary visible/direct peer. The PG companion
+          // proves that the reader recognizes the explicit Zed-Bob-Alice trust path.
+          final request = field.requests.singleWhere((r) => r.id == _request);
+          expect(request.authorId, _alice);
+          expect(request.viewerHasForwardEdge, isTrue);
+          expect(request.isMine, isFalse);
+          expect(cubit.visibilityCounts!.requests, 1);
 
-            await pumpConstellationBody(
-              tester,
-              cubit,
-              size: size,
-              locale: Locale(locale),
-              disableAnimations: true,
-            );
-            await tester.pumpAndSettle();
-            await frameConstellationFieldAtDistrictDetailForTests(
-              tester,
-              cubit,
-            );
-            expect(
-              tester.takeException(),
-              isNull,
-              reason: 'The map must render without overflow at this viewport.',
-            );
-            final positions =
-                cubit.graphController.renderSnapshot.layout!.positions;
-            for (final id in ['fp:$_alice', 'fr:$_request']) {
-              expect(positions.keys, contains(id));
-              final position = positions[id]!;
-              expect(position.x.isFinite && position.y.isFinite, isTrue);
-            }
-            expect(cubit.displayedRequestIds, contains(_request));
-            final mapLabel = find.byKey(
-              const ValueKey('constellation.label.fr:$_request'),
-            );
-            expect(mapLabel, findsOneWidget);
-            // Capture what the mounted map label actually renders before
-            // switching surfaces; no standalone substitute label is mounted.
-            final mapText = tester
-                .widgetList<Text>(
-                  find.descendant(
-                    of: mapLabel,
-                    matching: find.byType(Text),
-                  ),
-                )
-                .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
-                .join('\n');
-            expect(mapText.split('\n'), contains('Move the piano'));
+          await pumpConstellationBody(
+            tester,
+            cubit,
+            size: size,
+            locale: Locale(locale),
+            disableAnimations: true,
+          );
+          await tester.pumpAndSettle();
+          await frameConstellationFieldAtDistrictDetailForTests(
+            tester,
+            cubit,
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'The map must render without overflow at this viewport.',
+          );
+          final positions =
+              cubit.graphController.renderSnapshot.layout!.positions;
+          for (final id in ['fp:$_alice', 'fr:$_request']) {
+            expect(positions.keys, contains(id));
+            final position = positions[id]!;
+            expect(position.x.isFinite && position.y.isFinite, isTrue);
+          }
+          expect(cubit.displayedRequestIds, contains(_request));
+          final mapLabel = find.byKey(
+            const ValueKey('constellation.label.fr:$_request'),
+          );
+          expect(mapLabel, findsOneWidget);
+          final mapText = tester
+              .widgetList<Text>(
+                find.descendant(
+                  of: mapLabel,
+                  matching: find.byType(Text),
+                ),
+              )
+              .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
+              .join('\n');
+          expect(mapText.split('\n'), contains('Move the piano'));
 
-            cubit.setViewMode(ConstellationViewMode.text);
-            await tester.pumpAndSettle();
-            expect(
-              tester.takeException(),
-              isNull,
-              reason:
-                  'The Field list must render without overflow, including RU phone.',
-            );
-            final card = find.byKey(
-              const Key('constellation.text.request.$_request'),
-            );
-            expect(card, findsOneWidget);
-            expect(
-              find.descendant(of: card, matching: find.text('Move the piano')),
-              findsOneWidget,
-            );
-
-            if (surface == 'map') {
-              cubit.setViewMode(ConstellationViewMode.map);
-              await tester.pumpAndSettle();
-              // Map layout includes offscreen nodes and preserves camera pan.
-              // Bring this Request into view before checking viewport bounds.
-              await cubit.graphController.jumpToNodeId('fr:$_request');
-              await tester.pumpAndSettle();
-              expect(
-                tester.takeException(),
-                isNull,
-                reason: 'Returning to map mode must not overflow.',
-              );
-              _expectFullProvenance(
-                tester,
-                mapLabel,
-                locale: locale,
-                viewport: size,
-              );
-            } else {
-              _expectFullProvenance(
-                tester,
-                card,
-                locale: locale,
-                viewport: size,
-              );
-            }
-          },
-        );
-      }
+          // Map layout includes offscreen nodes and preserves camera pan.
+          // Bring this Request into view before checking viewport bounds.
+          await cubit.graphController.jumpToNodeId('fr:$_request');
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Returning to map mode must not overflow.',
+          );
+          _expectFullProvenance(
+            tester,
+            mapLabel,
+            locale: locale,
+            viewport: size,
+          );
+        },
+      );
     }
   });
 }

@@ -21,7 +21,7 @@ import 'person_search_quote.dart';
 /// Most people a name search lists at once; typing narrows it further.
 const kConstellationPersonSearchLimit = 200;
 
-/// The answer of the Field search (#255), the same on the map and in the list:
+/// The answer of the Field search (#255), shared by Field and Overview:
 /// people, Requests and Posts via `fieldSearch`, with local people matching as
 /// an offline fallback (#253).
 class ConstellationFieldSearchResults extends StatefulWidget {

@@ -174,7 +174,7 @@ Map<String, dynamic> _fieldWithOneRequest() {
   return response;
 }
 
-/// The pointer tooltips on the Map/List toggle's segments (#678: kept off
+/// The pointer tooltips on the Overview/Field toggle's segments (#678: kept off
 /// the segments themselves so they add no second name).
 List<String> _segmentTooltips(WidgetTester tester) => tester
     .widgetList<SemanticsFreeTooltip>(
@@ -282,7 +282,7 @@ void main() {
         });
       }
 
-      testWidgets('$mode Map and List use the theme when selected', (
+      testWidgets('$mode Overview and Field use the theme when selected', (
         tester,
       ) async {
         final cubit = await _loadCubit();
@@ -297,8 +297,8 @@ void main() {
         final tt = tester.element(toggle).tt;
         final resolved = <String, (Color?, Color?, Color?)>{};
         for (final (title, glyph) in [
-          ('Map', TenturaIcons.graph),
-          ('List', Icons.view_list_outlined),
+          ('Field', TenturaIcons.graph),
+          ('Overview', Icons.grid_view_outlined),
         ]) {
           final label = find.descendant(of: toggle, matching: find.text(title));
           await tester.tap(label);
@@ -327,7 +327,7 @@ void main() {
             .style;
         expect(tester.takeException(), isNull);
         expect(resolved, {
-          for (final title in ['Map', 'List'])
+          for (final title in ['Overview', 'Field'])
             title: (tt.selection, tt.onSelection, tt.onSelection),
         });
         expect(
@@ -432,75 +432,35 @@ void main() {
       await cubit.close();
     });
 
-    testWidgets('legend stays slotted so view-mode toggle does not shift', (
-      tester,
-    ) async {
-      final cubit = await _loadCubit();
-      await _pumpAppBar(tester, cubit: cubit, size: const Size(900, 800));
-
-      final legend = find.byKey(const Key('constellation.app_bar.legend'));
-      final toggle = find.byKey(const Key('constellation.app_bar.view_mode'));
-      expect(legend, findsOneWidget);
-      expect(
-        tester
-            .widget<Visibility>(
-              find.ancestor(of: legend, matching: find.byType(Visibility)),
-            )
-            .visible,
-        isTrue,
-      );
-      final mapToggleOrigin = tester.getTopLeft(toggle);
-
-      cubit.setViewMode(ConstellationViewMode.text);
-      await tester.pumpAndSettle();
-      expect(legend, findsOneWidget);
-      expect(
-        tester
-            .widget<Visibility>(
-              find.ancestor(of: legend, matching: find.byType(Visibility)),
-            )
-            .visible,
-        isFalse,
-      );
-      expect(tester.getTopLeft(toggle), mapToggleOrigin);
-
-      cubit.setViewMode(ConstellationViewMode.map);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Visibility>(
-              find.ancestor(of: legend, matching: find.byType(Visibility)),
-            )
-            .visible,
-        isTrue,
-      );
-      expect(tester.getTopLeft(toggle), mapToggleOrigin);
-      await cubit.close();
-    });
-
-    testWidgets('narrow width drops map/text labels but keeps icons', (
+    testWidgets('narrow width drops Overview/Field labels but keeps icons', (
       tester,
     ) async {
       final cubit = await _loadCubit();
       await _pumpAppBar(tester, cubit: cubit, size: const Size(280, 800));
 
-      expect(find.text('Map'), findsNothing);
-      expect(find.text('List'), findsNothing);
+      expect(
+        find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+        findsNothing,
+      );
+      expect(find.text('Overview'), findsNothing);
       expect(find.byIcon(TenturaIcons.graph), findsOneWidget);
-      expect(find.byIcon(Icons.view_list_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.grid_view_outlined), findsOneWidget);
       await cubit.close();
     });
 
-    testWidgets('wide width keeps map/text labels', (tester) async {
+    testWidgets('wide width keeps Overview/Field labels', (tester) async {
       final cubit = await _loadCubit();
       await _pumpAppBar(tester, cubit: cubit, size: const Size(900, 800));
 
-      expect(find.text('Map'), findsOneWidget);
-      expect(find.text('List'), findsOneWidget);
+      expect(
+        find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+        findsOneWidget,
+      );
+      expect(find.text('Overview'), findsOneWidget);
       await cubit.close();
     });
 
-    testWidgets('text scale 1.3 at wide width keeps map/text labels', (
+    testWidgets('text scale 1.3 at wide width keeps Overview/Field labels', (
       tester,
     ) async {
       final cubit = await _loadCubit();
@@ -511,8 +471,11 @@ void main() {
         textScaler: const TextScaler.linear(1.3),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('Map'), findsOneWidget);
-      expect(find.text('List'), findsOneWidget);
+      expect(
+        find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+        findsOneWidget,
+      );
+      expect(find.text('Overview'), findsOneWidget);
       await cubit.close();
     });
 
@@ -586,12 +549,12 @@ void main() {
         find.byKey(const Key('constellation.app_bar.view_mode')),
       );
       expect(toggle.segments.length, 2);
-      expect(_segmentTooltips(tester), ['Map', 'List']);
+      expect(_segmentTooltips(tester), ['Overview', 'Field']);
       await cubit.close();
     });
   });
   // #659: on a 390 px phone the bar used to squeeze the title to "F…" and
-  // the Map/List toggle to two 18x32 slivers.
+  // the Overview/Field toggle to two 18x32 slivers.
   group('on a phone', () {
     const phone = Size(390, 844);
     final more = find.byKey(const Key('constellation.app_bar.more'));
@@ -657,7 +620,7 @@ void main() {
       );
     });
 
-    testWidgets('both Map/List segments are full 48 dp targets', (
+    testWidgets('both Overview/Field segments are full 48 dp targets', (
       tester,
     ) async {
       await pumpPhone(tester);
@@ -672,7 +635,7 @@ void main() {
         expect(size.height, greaterThanOrEqualTo(48));
       }
       expect(find.byIcon(TenturaIcons.graph), findsOneWidget);
-      expect(find.byIcon(Icons.view_list_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.grid_view_outlined), findsOneWidget);
     });
 
     testWidgets('legend, select, create and filters move into a menu', (
@@ -732,27 +695,6 @@ void main() {
       expect(find.byKey(const Key('constellation.filter_bar')), findsOneWidget);
     });
 
-    testWidgets('the list view menu holds no map-only items', (tester) async {
-      final (cubit, _) = await pumpPhone(tester);
-      cubit.setViewMode(ConstellationViewMode.text);
-      await tester.pumpAndSettle();
-
-      await tester.tap(more);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('constellation.app_bar.more.legend')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('constellation.app_bar.more.select')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('constellation.app_bar.more.filters')),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('a wide window keeps inline buttons alongside More', (
       tester,
     ) async {
@@ -771,18 +713,24 @@ void main() {
     final cubit = await _loadCubit();
     addTearDown(cubit.close);
     await _pumpAppBar(tester, cubit: cubit, size: const Size(900, 800));
-    expect(find.text('Map'), findsOneWidget);
+    expect(
+      find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+      findsOneWidget,
+    );
 
     final data = tester
         .getSemantics(
           find.ancestor(
-            of: find.text('Map'),
+            of: find.descendant(
+              of: _tool('view_mode'),
+              matching: find.text('Field'),
+            ),
             matching: find.byType(TextButton),
           ),
         )
         .getSemanticsData();
     final spoken = '${data.label}\n${data.tooltip}';
-    expect(RegExp('Map').allMatches(spoken), hasLength(1));
+    expect(RegExp('Field').allMatches(spoken), hasLength(1));
     semantics.dispose();
   });
 
@@ -795,6 +743,10 @@ void main() {
         // A node merged into its button is read as part of the button.
         if (node.isMergedIntoParent) return true;
         final data = node.getSemanticsData();
+        if (!data.flagsCollection.isButton) {
+          node.visitChildren(visit);
+          return true;
+        }
         if (data.label.contains(name) ||
             data.tooltip.contains(name) ||
             data.value.contains(name) ||
@@ -819,7 +771,7 @@ void main() {
 
     for (final (mode, size) in [
       (ConstellationViewMode.map, const Size(900, 800)),
-      (ConstellationViewMode.text, const Size(900, 800)),
+      (ConstellationViewMode.overview, const Size(900, 800)),
       (ConstellationViewMode.map, const Size(400, 800)),
     ]) {
       testWidgets('in ${mode.name} view at ${size.width.toInt()} wide', (
@@ -831,7 +783,7 @@ void main() {
         cubit.setViewMode(mode);
         await _pumpAppBar(tester, cubit: cubit, size: size);
 
-        for (final name in ['Map', 'List']) {
+        for (final name in ['Overview', 'Field']) {
           final nodes = namedNodes(tester, name);
           expect(nodes, hasLength(1), reason: '$name is one node');
           expect(nodes.single.label, name, reason: '$name is its label');
@@ -845,9 +797,9 @@ void main() {
     // the tree beside it, and the web read the button as "Map Map", "List
     // List" or "Show legend Show legend" while (and after) it showed.
     for (final (mode, name) in [
-      (ConstellationViewMode.map, 'Map'),
-      (ConstellationViewMode.map, 'List'),
-      (ConstellationViewMode.text, 'List'),
+      (ConstellationViewMode.map, 'Field'),
+      (ConstellationViewMode.map, 'Overview'),
+      (ConstellationViewMode.overview, 'Overview'),
       (ConstellationViewMode.map, 'Show legend'),
       (ConstellationViewMode.map, 'Filters'),
     ]) {
@@ -860,8 +812,8 @@ void main() {
         final shownBefore = find.text(name).evaluate().length;
 
         final button = switch (name) {
-          'Map' => find.byIcon(TenturaIcons.graph),
-          'List' => find.byIcon(Icons.view_list_outlined),
+          'Field' => find.byIcon(TenturaIcons.graph),
+          'Overview' => find.byIcon(Icons.grid_view_outlined),
           'Show legend' => find.byKey(
             const Key('constellation.app_bar.legend'),
           ),
@@ -899,7 +851,7 @@ void main() {
         locale: const Locale('ru'),
       );
 
-      for (final name in ['Карта', 'Список']) {
+      for (final name in ['Обзор', 'Поле']) {
         final nodes = namedNodes(tester, name);
         expect(nodes, hasLength(1), reason: '$name is one node');
         expect(nodes.single.label, name);

@@ -157,7 +157,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('it is hidden in the list view', (tester) async {
+  testWidgets('it is hidden in the overview', (tester) async {
     await load(tester);
     await _pump(
       tester,
@@ -165,13 +165,10 @@ void main() {
       selection: selection,
       size: const Size(900, 800),
     );
-    cubit.setViewMode(ConstellationViewMode.text);
+    cubit.setViewMode(ConstellationViewMode.overview);
     await tester.pumpAndSettle();
 
-    final visibility = tester.widget<Visibility>(
-      find.ancestor(of: _toggle, matching: find.byType(Visibility)).first,
-    );
-    expect(visibility.visible, isFalse);
+    expect(_toggle, findsNothing);
   });
 
   for (final (locale, width) in [

@@ -762,7 +762,7 @@ void main() {
       final cubit = await _mountField(tester, size: kPhoneSurface);
       expect(_semanticIds(cubit), isEmpty);
 
-      cubit.setViewMode(ConstellationViewMode.text);
+      cubit.setViewMode(ConstellationViewMode.overview);
       await tester.pumpAndSettle();
       cubit.setViewMode(ConstellationViewMode.map);
       await tester.pumpAndSettle();

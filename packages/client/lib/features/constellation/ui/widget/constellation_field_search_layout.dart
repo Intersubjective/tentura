@@ -47,10 +47,7 @@ class ConstellationFieldSearchLayout extends StatelessWidget {
             return ListenableBuilder(
               listenable: search,
               builder: (context, _) {
-                final shown =
-                    search.isOpen &&
-                    state.viewMode == ConstellationViewMode.map &&
-                    (wide || !_isCovered(state));
+                final shown = search.isOpen && (wide || !_isCovered(state));
                 final hidesField = shown && !wide;
                 return Stack(
                   children: [

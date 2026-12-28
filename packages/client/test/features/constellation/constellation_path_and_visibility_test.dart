@@ -16,7 +16,6 @@ import 'package:tentura/features/constellation/domain/port/constellation_visibil
 import 'package:tentura/features/constellation/domain/use_case/constellation_visibility_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_visibility_bar.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -38,7 +37,7 @@ import 'fixtures/constellation_reference_fixture.dart'
 /// #641: selecting someone who is not a direct contact highlights the
 /// shortest chain of visible trust and names it in the person panel.
 /// #645: global show/hide switches for Requests, Posts and people by trust
-/// degree, kept per viewer, applied to the map and the list alike.
+/// degree, kept per viewer, applied to the map.
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 final _loadedAt = DateTime.utc(2026, 10, 22, 12);
@@ -760,7 +759,7 @@ void main() {
       expect(other.state.visibility, ConstellationVisibility.all);
     });
 
-    testWidgets('the chip row toggles the map and the list alike', (
+    testWidgets('the chip row toggles the map', (
       tester,
     ) async {
       final cubit = await _loadCubit();
@@ -782,27 +781,10 @@ void main() {
       expect(cubit.state.visibility.requests, isFalse);
       expect(_mapNodeIds(cubit), isNot(contains('req-ann')));
 
-      cubit.setViewMode(ConstellationViewMode.text);
-      await tester.pumpAndSettle();
-      expect(find.byType(ConstellationTextView), findsOneWidget);
-      expect(find.byType(ConstellationVisibilityBar), findsOneWidget);
-      expect(
-        find.byKey(const Key('constellation.text.request.req-ann')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('constellation.text.post.post-ann')),
-        findsOneWidget,
-      );
-
       await tester.tap(
         find.byKey(const Key('constellation.show.degree.first')),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('constellation.text.person.ann')),
-        findsNothing,
-      );
       expect(_mapNodeIds(cubit), isNot(contains('ann')));
     });
   });

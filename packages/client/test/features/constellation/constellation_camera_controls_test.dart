@@ -510,7 +510,7 @@ void main() {
       await tester.pumpAndSettle();
       expectUnchanged();
 
-      cubit.setViewMode(ConstellationViewMode.text);
+      cubit.setViewMode(ConstellationViewMode.overview);
       await tester.pumpAndSettle();
       cubit.setViewMode(ConstellationViewMode.map);
       await tester.pumpAndSettle(const Duration(milliseconds: 400));

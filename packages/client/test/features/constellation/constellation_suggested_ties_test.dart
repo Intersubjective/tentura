@@ -460,7 +460,7 @@ void main() {
         id: otherId,
       );
 
-      for (final mode in ConstellationViewMode.values) {
+      for (final mode in [map]) {
         final surface = '$locale ${mode.name}';
         testWidgets(
           '$surface: Ties lists only this person’s ties by name, kind and direction',
@@ -612,13 +612,9 @@ void main() {
             await _tap(tester, find.text(_peerName).hitTestable());
             expect(_node(_secondId), findsNothing);
             _expectDottedEdge(tester, cubit, _peerId, _firstId);
-            cubit.setViewMode(ConstellationViewMode.text);
-            await _settle(tester);
-            final panel = await _openPanel(
-              tester,
-              _firstId,
-              ConstellationViewMode.text,
-            );
+            cubit.selectPhantom(_firstId);
+            await tester.pumpAndSettle();
+            final panel = find.byType(PhantomContextPanel);
             expect(
               _inside(
                 panel,
@@ -886,10 +882,8 @@ Future<void> _withField(
     );
     try {
       await _settle(tester);
-      if (viewMode != ConstellationViewMode.text) {
-        for (final id in [_viewer.id, _peerId, _firstId, _secondId]) {
-          expect(_node(id), findsOneWidget, reason: 'The Field shows $id');
-        }
+      for (final id in [_viewer.id, _peerId, _firstId, _secondId]) {
+        expect(_node(id), findsOneWidget, reason: 'The Field shows $id');
       }
       await scenario(cubit);
     } finally {
@@ -1091,9 +1085,7 @@ Future<Finder> _openPanel(
 }) async {
   await _tap(
     tester,
-    mode == ConstellationViewMode.text
-        ? find.byKey(Key('constellation.text.phantom.$id'))
-        : _node(id),
+    _node(id),
   );
   final panel = find.byType(
     shared ? SharedPhantomContextPanel : PhantomContextPanel,

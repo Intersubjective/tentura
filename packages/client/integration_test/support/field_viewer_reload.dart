@@ -14,7 +14,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_body.dart
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_panel.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_view_header.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -47,8 +46,10 @@ Future<void> launchFieldInspection() async {
   final String result;
   try {
     await app.main();
-    result = await _captureFieldSnapshot(magnets: magnets, probe: probe)
-        .timeout(const Duration(seconds: 55));
+    result = await _captureFieldSnapshot(
+      magnets: magnets,
+      probe: probe,
+    ).timeout(const Duration(seconds: 55));
   } on Object catch (error, stack) {
     web.window.setProperty(
       _snapshot.toJS,
@@ -207,30 +208,7 @@ Future<String> _captureFieldSnapshot({
       return snapshot;
     }
     final overlay = find.byType(PhantomContextPanel).evaluate().isNotEmpty;
-    field.setViewMode(ConstellationViewMode.text);
-    await WidgetsBinding.instance.endOfFrame;
-    final list = find.descendant(
-      of: find.byType(ConstellationTextView),
-      matching: find.byType(ListView),
-    );
-    final scroll = find
-        .descendant(of: list, matching: find.byType(Scrollable))
-        .evaluate()
-        .firstOrNull;
-    if (scroll == null) continue;
-    // Wait for the list rows to rebuild after the graph-to-List change.
-    await WidgetsBinding.instance.endOfFrame;
-    await WidgetsBinding.instance.endOfFrame;
-    if (!context.mounted || !scroll.mounted) continue;
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (!context.mounted || !scroll.mounted) continue;
-    final search =
-        find
-                .byKey(const Key('constellation.text.search'))
-                .evaluate()
-                .single
-                .widget
-            as SearchBar;
+    if (!context.mounted) continue;
     final viewport = MediaQuery.sizeOf(context);
     final snapshot = jsonEncode({
       'width': viewport.width,
@@ -239,18 +217,13 @@ Future<String> _captureFieldSnapshot({
       'viewer': field.viewerId,
       'ids': field.shownField!.mapPlaceholders.map((p) => p.id).toList(),
       'selected': field.state.selectedPhantomId,
-      'overlay':
-          overlay || find.byType(PhantomContextPanel).evaluate().isNotEmpty,
+      'overlay': overlay,
       'text': find
           .byType(Text, skipOffstage: false)
           .evaluate()
           .map((e) => (e.widget as Text).data)
           .whereType<String>()
           .toList(),
-      'query': search.controller!.text,
-      'pixels': ((scroll as StatefulElement).state as ScrollableState)
-          .position
-          .pixels,
       'canUndo': field.canUndoArrangement,
     });
     // Close the connection to the shared worker before removing the frame.
@@ -389,8 +362,6 @@ class FieldViewerReload {
     expect(data['overlay'], isFalse);
     expect(data['text'], isNot(contains(note)));
     expect(data['text'], isNot(contains(startsWith('Private contact'))));
-    expect(data['query'], isEmpty);
-    expect(data['pixels'], 0);
     expect(data['canUndo'], isFalse);
   }
 }

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -95,6 +96,12 @@ class FieldJourney {
     await app.until('the Field is on screen', () => bar.evaluate().isNotEmpty);
     cubit = tester.element(bar).read<ConstellationCubit>();
     tags = tester.element(bar).read<ConstellationTagLensCubit>();
+    if (!isMap) {
+      await tester.tap(
+        find.descendant(of: bar, matching: find.byIcon(TenturaIcons.graph)),
+      );
+      await app.settle();
+    }
     await app.until(
       'the Field is loaded',
       () =>
@@ -110,11 +117,11 @@ class FieldJourney {
 
   bool get isMap => cubit.state.viewMode == ConstellationViewMode.map;
 
-  Future<void> showList() async {
+  Future<void> showOverview() async {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('constellation.app_bar.view_mode')),
-        matching: find.byIcon(Icons.view_list_outlined),
+        matching: find.byIcon(Icons.grid_view_outlined),
       ),
     );
     await app.settle();
@@ -220,21 +227,6 @@ class FieldJourney {
 
   Future<void> tapNode(FieldItem kind, String id) async {
     await tester.tap(mapNode(id).hitTestable());
-    await _previewOpens(kind);
-  }
-
-  Future<void> tapListRow(FieldItem kind, String id) async {
-    final row = find.byKey(
-      Key(switch (kind) {
-        FieldItem.person => 'constellation.text.person_row.$id',
-        _ => 'constellation.text.${kind.name}.$id',
-      }),
-    );
-    await tester.ensureVisible(row);
-    await app.settle(rounds: 1);
-    await tester.tap(
-      find.descendant(of: row, matching: find.byType(RichText)).first,
-    );
     await _previewOpens(kind);
   }
 

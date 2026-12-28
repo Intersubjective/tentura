@@ -16,7 +16,6 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_item_actions.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_preview_sheet.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -165,26 +164,6 @@ Widget _themedApp({
   );
 }
 
-Future<void> _pumpList(WidgetTester tester, ConstellationCubit cubit) async {
-  await tester.binding.setSurfaceSize(const Size(1200, 1400));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
-  cubit.updateLabelBudgetContext(
-    viewport: const Size(1200, 900),
-    textScaleFactor: 1,
-  );
-  await tester.pumpPeopleTagsWidget(
-    _themedApp(
-      child: BlocProvider.value(
-        value: cubit,
-        child: const ConstellationTextView(),
-      ),
-    ),
-  );
-  cubit.setViewMode(ConstellationViewMode.text);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 100));
-}
-
 const _mapNodeKey = Key('field_hide.map_node');
 
 Future<void> _secondaryTapAt(WidgetTester tester, Finder target) async {
@@ -297,7 +276,7 @@ void main() {
   });
 
   group('Hide from Field (#255)', () {
-    testWidgets('preview Hide removes map/list node and sends fieldHide; Undo '
+    testWidgets('preview Hide removes map node and sends fieldHide; Undo '
         'restores and sends fieldUnhide', (tester) async {
       await usePhoneSurface(tester);
 
@@ -482,42 +461,6 @@ void main() {
       ]);
       expect(hide, findsNothing);
       expectPopupAtPointer(menu, pointer);
-    });
-
-    testWidgets('list row overflow menu includes Hide', (tester) async {
-      final port = _RecordingHidePort();
-      final cubit = await _cubitWithHide(
-        field: _singleRequestField(requestId: 'req-list-1'),
-        port: port,
-      );
-      addTearDown(cubit.close);
-
-      await _pumpList(tester, cubit);
-
-      await tester.tap(find.byIcon(Icons.more_vert));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Hide from Field'), findsOneWidget);
-    });
-
-    testWidgets('list row ⋯ opens menu without selecting the Request', (
-      tester,
-    ) async {
-      final port = _RecordingHidePort();
-      final cubit = await _cubitWithHide(
-        field: _singleRequestField(requestId: 'req-list-menu-1'),
-        port: port,
-      );
-      addTearDown(cubit.close);
-
-      await _pumpList(tester, cubit);
-      expect(cubit.state.selectedRequestId, isNull);
-
-      await tester.tap(find.byIcon(Icons.more_vert));
-      await tester.pumpAndSettle();
-
-      expect(cubit.state.selectedRequestId, isNull);
-      expect(find.text('Hide from Field'), findsOneWidget);
     });
 
     testWidgets('Undo snackbar stays visible after the preview unmounts', (

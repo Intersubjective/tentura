@@ -182,6 +182,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     Set<String> Function(String tagId)? peopleInTag,
     ForwardCase? forwardCase,
     bool loadOnCreate = true,
+    ConstellationViewMode initialViewMode = ConstellationViewMode.map,
     this.fieldMembershipV2Enabled = kFieldMembershipV2Enabled,
     this.semanticZoomEnabled = kFieldSemanticZoomEnabled,
     ConstellationPresentationComposer? composePresentation,
@@ -200,7 +201,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
        _ownTagIdsOfInjected = ownTagIdsOf,
        _fieldOwnTagIdsOf = ownTagIdsOf ?? _noTagViewOwnTags,
        _peopleInTagForLayout = peopleInTag,
-       super(const ConstellationState()) {
+       super(ConstellationState(viewMode: initialViewMode)) {
     ConstellationViewerRequest.bindStore(_case);
     _detachHistoryEffects = _placementCase?.attachHistoryEffects(
       applyTidyOffsets: (offsets) async {
@@ -1010,14 +1011,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// shared by every Pin button).
   int get pinLayoutInputBuildCount => _pinLayoutInputBuildCount;
 
-  /// How many times the Text view builder ran (a view hidden behind the map
-  /// must not rebuild).
-  int get textViewBuildCount => _textViewBuildCount;
-
-  void noteTextViewBuild() => _textViewBuildCount++;
-
   int _pinLayoutInputBuildCount = 0;
-  int _textViewBuildCount = 0;
   Object? _pinLayoutInputComposition;
   ConstellationPlacedLayoutInput? _pinLayoutInput;
   ConstellationLayout? _pinBaseLayout;
@@ -3902,7 +3896,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     _cancelUnsentPlacement(write: false);
     emit(state.copyWith(viewMode: viewMode));
-    // A visit that started in text view is framed on its first switch to map.
+    // A visit that started in Overview is framed on its first switch to map.
     if (viewMode == ConstellationViewMode.map) {
       _scheduleAutomaticFieldFraming();
     }

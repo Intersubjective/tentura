@@ -1,0 +1,159 @@
+import 'dart:async';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../domain/entity/constellation_field.dart';
+import '../../domain/entity/field_dashboard.dart';
+import '../../domain/use_case/field_dashboard_case.dart';
+
+export '../../domain/entity/field_dashboard.dart';
+
+/// One per Field session, shared by Overview and all its pushed pages.
+final class FieldDashboardCubit extends Cubit<FieldDashboard> {
+  FieldDashboardCubit({
+    required FieldDashboardCase dashboardCase,
+    required this.viewerId,
+    required ConstellationField? initial,
+    required DateTime Function() now,
+  }) : _case = dashboardCase,
+       _field = initial,
+       _now = now,
+       super(
+         dashboardCase.project(
+           field: initial,
+           readIds: null,
+           today: now(),
+           selectedDay: now(),
+         ),
+       ) {
+    ready = _load();
+    _scheduleMidnight();
+  }
+  final FieldDashboardCase _case;
+  final String viewerId;
+  final DateTime Function() _now;
+  ConstellationField? _field;
+  late final Future<void> ready;
+  Timer? _midnight;
+  Set<String>? _read;
+  final _saved = <String>{};
+  final _pending = <({Set<String> ids, bool read})>[];
+  Set<String> _undo = const {};
+  Future<void> _writes = Future.value();
+
+  Future<void> _load() async {
+    try {
+      _saved.addAll(await _case.read(viewerId));
+    } on Object {
+      // Storage unavailable: keep discovery usable and retry on writes.
+    }
+    _read = {..._saved};
+    if (!isClosed) _refresh();
+  }
+
+  void _scheduleMidnight() {
+    final now = _now();
+    _midnight = Timer(dashboardDay(now, 1).difference(now), () {
+      final today = dashboardDay(_now());
+      _refresh(
+        today: today,
+        day: state.selectedDay == state.today ? today : null,
+      );
+      _scheduleMidnight();
+    });
+  }
+
+  void replaceField(ConstellationField? field) {
+    _field = field;
+    _undo = _undo.intersection({
+      for (final r in field?.requests ?? const <ConstellationRequest>[])
+        if (!r.isPlaceholder) r.id,
+    });
+    _refresh();
+  }
+
+  void selectDay(DateTime day) => _refresh(day: day);
+  void shiftWeek(int delta) =>
+      selectDay(dashboardDay(state.selectedDay, 7 * delta));
+  void setFilter(DashboardFilter filter) => _refresh(filter: filter);
+  void selectCard(int index) => _refresh(index: index);
+  void _refresh({
+    DateTime? today,
+    DateTime? day,
+    DashboardFilter? filter,
+    int? index,
+  }) {
+    emit(
+      _case.project(
+        field: _field,
+        readIds: _read,
+        today: today ?? state.today,
+        selectedDay: day ?? state.selectedDay,
+        filter: filter ?? state.filter,
+        cardIndex: index ?? state.cardIndex,
+        canUndo: _undo.isNotEmpty,
+      ),
+    );
+  }
+
+  Future<bool> markRead(String id, {bool undoable = true}) => _change(
+    {
+      for (final e in state.news)
+        if (e.id == id) id,
+    },
+    read: true,
+    undoable: undoable,
+  );
+  Future<bool> markAll() =>
+      _change({for (final e in state.news) e.id}, read: true);
+  Future<bool> undo() => _change(_undo, read: false);
+
+  /// Freeze IDs at tap time. Serialize persistence, not gestures, and reverse
+  /// only a failed delta (not the whole Field or a subsequent user action).
+  Future<bool> _change(
+    Set<String> ids, {
+    required bool read,
+    bool undoable = true,
+  }) {
+    if (ids.isEmpty || isClosed) return Future.value(true);
+    void apply(Set<String> marks, Set<String> ids, {required bool read}) {
+      if (read) {
+        marks.addAll(ids);
+      } else {
+        marks.removeAll(ids);
+      }
+    }
+
+    _pending.add((ids: ids, read: read));
+    apply(_read!, ids, read: read);
+    if (undoable) _undo = read ? ids : const {};
+    _refresh();
+    final result = _writes.then((_) async {
+      _pending.removeAt(0);
+      try {
+        await _case.update(viewerId, ids, read: read);
+        apply(_saved, ids, read: read);
+        return true;
+      } on Object {
+        if (!isClosed) {
+          // A later gesture may have touched the same ID (e.g. immediate
+          // Undo). Replay remaining optimistic changes over committed marks.
+          final marks = {..._saved};
+          for (final change in _pending) {
+            apply(marks, change.ids, read: change.read);
+          }
+          _read = marks;
+          _undo = _undo.intersection(marks);
+          _refresh();
+        }
+        return false;
+      }
+    });
+    _writes = result.then((_) {});
+    return result;
+  }
+
+  @override
+  Future<void> close() {
+    _midnight?.cancel();
+    return super.close();
+  }
+}

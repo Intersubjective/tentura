@@ -22,6 +22,7 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/app/platform/landing_redirect.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back.dart';
 import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
@@ -183,10 +184,17 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         ),
         // Constellation (discoverable request field map)
         AutoRoute(
-          page: constellationTabShell.page,
+          page: PageInfo(
+            constellationTabShell.name,
+            builder: (_) => ConstellationScreen.session(const AutoRouter()),
+          ),
           path: kPathConstellation.split('/').last,
           children: [
             AutoRoute(initial: true, page: ConstellationRoute.page, path: ''),
+            AutoRoute(
+              page: FieldDashboardRoute.page,
+              path: 'overview/:section',
+            ),
           ],
         ),
         // Network (Friends)
@@ -1195,6 +1203,17 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   Future<void> openPath(String path) async {
     // Pushing the absolute Field path builds a second Home. Switch the
     // existing branch instead so the caller's selection and camera survive.
+    if (path.startsWith('$kPathConstellation/overview/')) {
+      final branch = innerRouterOf<TabsRouter>(
+        HomeRoute.name,
+      )?.innerRouterOf<StackRouter>(constellationTabShell.name);
+      if (branch != null) {
+        await branch.push(
+          FieldDashboardRoute(section: Uri.parse(path).pathSegments.last),
+        );
+        return;
+      }
+    }
     if (path == kPathConstellation) {
       final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
       if (tabs != null) {

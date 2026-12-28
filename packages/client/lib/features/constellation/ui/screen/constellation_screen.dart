@@ -45,6 +45,8 @@ import '../util/layout_geometry_adapters.dart';
 import '../../domain/constellation_presence.dart';
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
+import '../bloc/field_dashboard_cubit.dart';
+import '../../domain/use_case/field_dashboard_case.dart';
 import '../bloc/constellation_presence_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
@@ -66,7 +68,11 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
   const ConstellationScreen({super.key});
 
   @override
-  Widget wrappedRoute(BuildContext context) => localScreenCubitScope(
+  Widget wrappedRoute(BuildContext context) =>
+      context.read<ConstellationCubit?>() == null ? session(this) : this;
+
+  /// The tab owns the session, not a particular page on its stack.
+  static Widget session(Widget child) => localScreenCubitScope(
     // `ConstellationCubit`/`GraphPersonContextCubit` capture `viewer` once,
     // at construction time, not reactively — so if this screen is the very
     // first thing built after a cold load (e.g. a deep link straight into
@@ -85,8 +91,7 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
           return const Center(child: TenturaCircularProgress());
         }
         return BlocProvider(
-          // Recreate the whole Field session, including the screen state, and
-          // namespace the List’s PageStorage entry by viewer.
+          // Recreate the entire session on account change.
           key: PageStorageKey(viewer.id),
           create: (_) {
             final layoutSlicer = FrameSliceScheduler(
@@ -106,6 +111,7 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
               ),
             );
             return ConstellationCubit(
+              initialViewMode: ConstellationViewMode.overview,
               case_: GetIt.I<ConstellationFieldStoreCase>(),
               anchorCase: GetIt.I<ConstellationAnchorCase>(),
               placementCase: GetIt.I<ConstellationPlacementCase>(),
@@ -134,6 +140,17 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
           },
           child: MultiBlocProvider(
             providers: [
+              BlocProvider(
+                create: (context) {
+                  final field = context.read<ConstellationCubit>();
+                  return FieldDashboardCubit(
+                    dashboardCase: GetIt.I<FieldDashboardCase>(),
+                    viewerId: viewer.id,
+                    initial: field.state.field,
+                    now: GetIt.I<ClockPort>().now,
+                  );
+                },
+              ),
               BlocProvider(create: (_) => ConstellationSelectionCubit()),
               BlocProvider(
                 create: (_) => GetIt.I.isRegistered<PeopleTagsCase>()
@@ -188,7 +205,12 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
                 },
               ),
             ],
-            child: this,
+            child: BlocListener<ConstellationCubit, ConstellationState>(
+              listenWhen: (a, b) => !identical(a.field, b.field),
+              listener: (context, state) =>
+                  context.read<FieldDashboardCubit>().replaceField(state.field),
+              child: child,
+            ),
           ),
         );
       },
@@ -530,6 +552,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     }
     final beaconId = _focusRequest.take();
     if (beaconId == null) return;
+    cubit.setViewMode(ConstellationViewMode.map);
     // A frame later, so a field that has just loaded is laid out.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -625,7 +648,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
           BlocListener<ConstellationCubit, ConstellationState>(
             listenWhen: (previous, current) =>
                 previous.viewMode != current.viewMode &&
-                current.viewMode == ConstellationViewMode.text,
+                current.viewMode == ConstellationViewMode.overview,
             listener: (context, _) {
               if (context.windowClass == WindowClass.compact) {
                 selection.clear();

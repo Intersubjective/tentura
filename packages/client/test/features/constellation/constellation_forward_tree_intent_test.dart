@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
@@ -159,16 +159,16 @@ void main() {
       expect(closeTree, findsNothing);
     });
 
-    testWidgets('opening from the list borrows the map until close', (
+    testWidgets('opening from Overview borrows the map until close', (
       tester,
     ) async {
       final reads = TreeReads();
       final cubit = treeField(reads);
       await cubit.load();
       await mountTreeField(tester, cubit);
-      cubit.setViewMode(ConstellationViewMode.text);
+      cubit.setViewMode(ConstellationViewMode.overview);
       await tester.pumpAndSettle();
-      expect(find.byType(ConstellationTextView), findsOneWidget);
+      expect(find.byType(FieldOverview), findsOneWidget);
       requestTree(tester);
       await tester.pumpAndSettle();
       expect(reads.ids, [treeRequest]);
@@ -176,8 +176,8 @@ void main() {
       expect(closeTree, findsOneWidget);
       await tester.tap(closeTree);
       await tester.pumpAndSettle();
-      expect(cubit.state.viewMode, ConstellationViewMode.text);
-      expect(find.byType(ConstellationTextView), findsOneWidget);
+      expect(cubit.state.viewMode, ConstellationViewMode.overview);
+      expect(find.byType(FieldOverview), findsOneWidget);
       expect(cubit.state.selectedRequestId, isNull);
     });
 

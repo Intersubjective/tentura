@@ -135,16 +135,12 @@ class ConstellationOverflowGroup extends StatefulWidget {
     required this.authorId,
     required this.authorName,
     required this.hiddenCount,
-    this.textOnly = false,
     super.key,
   });
 
   final String authorId;
   final String authorName;
   final int hiddenCount;
-
-  /// List rows use a text action; map overlays use the floating chip surface.
-  final bool textOnly;
 
   @override
   State<ConstellationOverflowGroup> createState() =>
@@ -249,9 +245,7 @@ class _ConstellationOverflowGroupState
         key: Key('constellation.overflow.$authorId'),
         width: chipSize.width,
         height: chipSize.height,
-        child: widget.textOnly
-            ? Material(type: MaterialType.transparency, child: action)
-            : _overflowSurface(context, action),
+        child: _overflowSurface(context, action),
       ),
     );
   }

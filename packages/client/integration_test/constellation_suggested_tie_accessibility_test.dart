@@ -17,7 +17,6 @@ import 'package:tentura/features/phantoms/data/gql/_g/phantom_link.req.gql.dart'
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/data/gql/_g/profile_update.req.gql.dart';
 import 'package:tentura/main.dart' as app;
-import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/features/graph/ui/widget/adaptive_context_overlay.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:web/web.dart' as web;
@@ -553,17 +552,8 @@ Future<void> _checkSameNameActionsAndUndo(
       reason: 'The Field was read from the server after Undo',
     );
 
-    await tapConstellationControl(
-      tester,
-      find.bySemanticsIdentifier(TestIds.constellationAppBarViewModeText),
-    );
-    final row = find.byKey(Key('constellation.text.phantom.$anna'));
-    await pumpUntilVisible(tester, row);
-    expect(
-      find.descendant(of: row, matching: find.text('Not on Tentura yet')),
-      findsOneWidget,
-    );
-    await tapConstellationControl(tester, row);
+    readConstellationCubit(tester).selectPhantom(anna);
+    await pumpUntilVisible(tester, find.byType(PhantomContextPanel));
     final panel = find.byType(PhantomContextPanel);
     expect(
       find.descendant(of: panel, matching: find.text('Anna')),

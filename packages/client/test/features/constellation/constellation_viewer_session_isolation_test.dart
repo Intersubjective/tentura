@@ -18,7 +18,6 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cu
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_layout_history_sheet.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/constellation/ui/widget/field_collapsing_app_bar.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
@@ -309,7 +308,7 @@ void main() {
   });
 
   testWidgets(
-    'A late Field response cannot replace the next viewer’s map, recipients or List',
+    'A late Field response cannot replace the next viewer’s map, or recipients',
     (tester) async {
       final h = FieldViewerSession(tester);
       await h.run(() async {
@@ -346,8 +345,6 @@ void main() {
         );
         expect(nodes, contains('fp:b-0'));
         expect(nodes, isNot(contains(contains(':a-'))));
-        await _list(h);
-        expect(find.text('Bob contact 00'), findsOneWidget);
         expect(find.textContaining('Alice'), findsNothing);
       });
     },
@@ -389,8 +386,6 @@ void main() {
         );
         expect(_node('fp:a-late'), findsNothing);
         expect(_node('fp:a-0'), findsNothing);
-        await _list(h);
-        expect(find.text('Bob contact 00'), findsOneWidget);
         expect(find.textContaining('Alice'), findsNothing);
       });
     },
@@ -427,7 +422,7 @@ void main() {
   );
 
   testWidgets(
-    'Renaming preserves graph, selection, load count and List position but switching starts at the top',
+    'Renaming preserves graph, selection, load count across identity updates',
     (tester) async {
       final h = FieldViewerSession(tester);
       await h.run(() async {
@@ -435,13 +430,8 @@ void main() {
         final controller = field.graphController;
         final selection = h.context.read<ConstellationSelectionCubit>()
           ..toggle(ConstellationAnchorTarget.person('a-0'));
-        await _list(h);
         final selected = selection.state.targets;
         expect(selected, isNotEmpty);
-        await tester.drag(_rows, const Offset(0, -320));
-        await h.pump();
-        final pixels = _offset(tester);
-        expect(pixels, greaterThan(0));
         final loads = h.count('a', 'ConstellationFieldFetch');
         expect(loads, greaterThan(0));
         await h.rename();
@@ -451,37 +441,9 @@ void main() {
           h.context.read<ConstellationSelectionCubit>().state.targets,
           selected,
         );
-        expect(_offset(tester), pixels);
         expect(h.count('a', 'ConstellationFieldFetch'), loads);
         await h.switchViewer();
         await h.refreshBob();
-        await _list(h);
-        expect(_offset(tester), 0);
-        expect(find.text('Bob contact 00'), findsOneWidget);
-      });
-    },
-  );
-
-  testWidgets(
-    'The new viewer opens an unfiltered List with an empty search box',
-    (tester) async {
-      final h = FieldViewerSession(tester);
-      await h.run(() async {
-        await _list(h);
-        final search = find.byKey(const Key('constellation.text.search'));
-        await tester.enterText(search, 'Alice contact 01');
-        await h.pump();
-        expect(
-          tester.widget<SearchBar>(search).controller!.text,
-          'Alice contact 01',
-        );
-        expect(find.text('Alice contact 00'), findsNothing);
-        await h.switchViewer();
-        await h.refreshBob();
-        await _list(h);
-        expect(tester.widget<SearchBar>(search).controller!.text, isEmpty);
-        expect(find.text('Bob contact 00'), findsOneWidget);
-        expect(find.text('Bob contact 01'), findsOneWidget);
       });
     },
   );
@@ -549,7 +511,6 @@ void main() {
           isEmpty,
         );
         noNotes();
-        await _list(h);
         noNotes();
       }, compact: true);
     },
@@ -625,22 +586,6 @@ void main() {
 }
 
 Finder _node(String id) => find.byKey(TestIds.key(TestIds.graphNode(id)));
-Finder get _rows => find.descendant(
-  of: find.byType(ConstellationTextView),
-  matching: find.byType(ListView),
-);
-double _offset(WidgetTester tester) => tester
-    .state<ScrollableState>(
-      find.descendant(of: _rows, matching: find.byType(Scrollable)).first,
-    )
-    .position
-    .pixels;
-Future<void> _list(FieldViewerSession h) async {
-  h.field.setViewMode(ConstellationViewMode.text);
-  await h.pump();
-  expect(_rows, findsOneWidget);
-}
-
 void _expectBob(FieldViewerSession h) {
   final state = h.field.state;
   expect({

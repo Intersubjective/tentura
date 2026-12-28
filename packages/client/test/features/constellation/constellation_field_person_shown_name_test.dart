@@ -325,7 +325,7 @@ void main() {
     });
 
     test(
-      'fieldPeople list uses contact shownName for search and text view',
+      'fieldPeople list uses contact shownName for search and overview',
       () async {
         final cubit = await _loadedCubit(
           _peerField(wireDisplayName: _displayName),

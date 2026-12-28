@@ -6,7 +6,7 @@ import 'package:tentura/features/constellation/domain/entity/constellation_field
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_filter_bar.dart';
 
-import 'fixtures/constellation_list_surface_fixture.dart';
+import 'fixtures/field_surface_fixture.dart';
 
 ConstellationRequestRef _request({
   required String id,
@@ -54,7 +54,7 @@ void main() {
     testWidgets('empty results offer a neutral notice that clears the filter', (
       tester,
     ) async {
-      await withListSurface(tester, (cubit) async {
+      await withFieldSurface(tester, (cubit) async {
         cubit.setFilterTiming(timingFilterWithinDays(7));
         cubit.setFilterIncludeUnspecified(false);
         await tester.pumpAndSettle();
@@ -74,13 +74,13 @@ void main() {
         );
         expect(notices, hasLength(1));
         expect(notices.single.tone, isNot(TenturaTone.attention));
-      }, list: false);
+      });
     });
 
     testWidgets(
-      'cap notices use non-attention surfaces and offer a way to List view',
+      'cap notices use non-attention surfaces',
       (tester) async {
-        await withListSurface(
+        await withFieldSurface(
           tester,
           (cubit) async {
             // Inject just the local renderer saturation flag. The other caps come
@@ -114,16 +114,6 @@ void main() {
                   .map((n) => n.tone)
                   .toList();
             }
-            final fallback = find.byKey(
-              const Key('constellation.notice.fallback_list'),
-            );
-            await tester.ensureVisible(fallback);
-            await tester.pumpAndSettle();
-            expect(fallback.hitTestable(), findsOneWidget);
-            await tester.tap(fallback);
-            await tester.pumpAndSettle();
-            expect(cubit.state.viewMode, ConstellationViewMode.text);
-            expect(listPerson(listContactId), findsOneWidget);
             expect(
               notices,
               {
@@ -138,7 +128,6 @@ void main() {
             );
           },
           capped: true,
-          list: false,
         );
       },
     );

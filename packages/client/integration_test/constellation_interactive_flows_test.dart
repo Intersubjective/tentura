@@ -36,7 +36,6 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_panel.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
@@ -2045,24 +2044,6 @@ void registerFieldViewerSwitch({bool slowPhoneInspectionOnly = false}) {
         );
       }
 
-      await setConstellationViewMode(tester, ConstellationViewMode.text);
-      final query = find.byKey(const Key('constellation.text.search'));
-      final list = find.descendant(
-        of: find.byType(ConstellationTextView),
-        matching: find.byType(ListView),
-      );
-      double offset() => tester
-          .state<ScrollableState>(
-            find.descendant(of: list, matching: find.byType(Scrollable)).first,
-          )
-          .position
-          .pixels;
-      await tester.enterText(query, 'Private');
-      await pumpBounded(tester, frames: 24);
-      await tester.drag(list, const Offset(0, -240));
-      await pumpBounded(tester, frames: 12);
-      expect(offset(), greaterThan(0));
-      final row = find.byKey(Key('constellation.text.phantom.${ids.last}'));
       first.selectPhantom(ids.last);
       await pumpUntilVisible(tester, find.byType(PhantomContextPanel));
       await pumpUntilVisible(tester, find.text(note));
@@ -2145,7 +2126,6 @@ void registerFieldViewerSwitch({bool slowPhoneInspectionOnly = false}) {
       expect(second.viewerId, bob.helperUserId);
       expect(second.state.selectedPhantomId, isNull);
       expect(find.byType(PhantomContextPanel), findsNothing);
-      expect(second.canUndoArrangement, isFalse);
       expect(find.text(note), findsNothing);
       expect(find.text('Private contact 17'), findsNothing);
       await pumpUntil(
@@ -2161,17 +2141,10 @@ void registerFieldViewerSwitch({bool slowPhoneInspectionOnly = false}) {
         isEmpty,
       );
       expect(await favourites(bob.helperEmail), isEmpty);
-      await setConstellationViewMode(tester, ConstellationViewMode.text);
-      expect(tester.widget<SearchBar>(query).controller!.text, isEmpty);
-      expect(offset(), 0);
-      expect(row, findsNothing);
     });
 
     if (slowPhoneInspectionOnly) continue;
 
-    // The composer lives on the map, whereas search and scroll belong to
-    // the List. Exercise the live map separately so neither mode is reset
-    // by a view-mode change before we inspect the new viewer's shell.
     testWidgets(
       'Switching account closes the map composer and collapses the legend at $window $locale',
       (tester) async {

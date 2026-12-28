@@ -611,48 +611,6 @@ void main() {
 
   for (final locale in [const Locale('en'), const Locale('ru')]) {
     testWidgets(
-      'Field Text view explains an out-of-field direct contact in ${locale.languageCode}',
-      (tester) async {
-        await usePhoneSurface(tester);
-        final cubit = await loadReferenceCubit(
-          field: _contactOnlyField(),
-        );
-        addTearDown(cubit.close);
-        cubit.setViewMode(ConstellationViewMode.text);
-        await pumpConstellationBody(
-          tester,
-          cubit,
-          size: kPhoneSurface,
-          locale: locale,
-          textScale: 1.3,
-        );
-        final row = find.byKey(const Key('constellation.text.person.ada'));
-        expect(row, findsOneWidget);
-        final note = find.descendant(
-          of: row,
-          matching: find.byKey(
-            const Key('constellation.text.contact_only.ada'),
-          ),
-        );
-        final noteText = find.descendant(of: note, matching: find.byType(Text));
-        final text = tester.widget<Text>(noteText);
-        expect(
-          tester.renderObject<RenderParagraph>(noteText).didExceedMaxLines,
-          isFalse,
-        );
-        expect(_visibilityIcons(row), findsNothing);
-        expect(tester.takeException(), isNull);
-        expect(
-          text.data,
-          allOf(
-            _contactOnlyCopy(locale),
-            isNot(contains('once you can see each other')),
-          ),
-        );
-      },
-    );
-
-    testWidgets(
       'Field legend explains an out-of-field direct contact without an eye in ${locale.languageCode}',
       (tester) async {
         await usePhoneSurface(tester);
