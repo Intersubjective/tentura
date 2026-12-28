@@ -326,7 +326,12 @@ class ForwardRepository {
             final profiles = <Profile>[];
             for (final user in rows) {
               final model = user as UserPublicModel;
-              final profile = model.toEntity();
+              final count = user.unanswered_request_count;
+              final profile = model.toEntity(
+                unansweredRequestCount: count != null && count >= 3
+                    ? count
+                    : null,
+              );
               profiles.add(profile);
               reachById[profile.id] = mapForwardReachFromUserPublic(model);
             }

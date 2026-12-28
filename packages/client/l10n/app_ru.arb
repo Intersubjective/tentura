@@ -2800,6 +2800,7 @@
   "@forwardChainFromYouForwardedOn": {
     "context": "ForwardBeaconScreen"
   },
+  "forwardUnansweredRequests": "{count, plural, one{{count} Запрос} few{{count} Запроса} many{{count} Запросов} other{{count} Запроса}} без ответа. Может, выбрать другого?",
   "forwardNotTakingUntil": "Не берёт запросы до {when}",
   "@forwardNotTakingUntil": {
     "context": "ForwardBeaconScreen",

@@ -16,6 +16,7 @@ class ForwardCandidatePeerRow {
     this.voucherIds = const [],
     this.voucherCount = 0,
     this.sharedRequest,
+    this.unansweredRequestCount,
   });
 
   final String peerId;
@@ -37,4 +38,5 @@ class ForwardCandidatePeerRow {
 
   /// Most recently active readable Request shared with the viewer.
   final ForwardSharedRequest? sharedRequest;
+  final int? unansweredRequestCount;
 }

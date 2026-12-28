@@ -42,6 +42,9 @@ class ForwardCandidatesRepository implements ForwardCandidatesRepositoryPort {
           reverseMr: mrScoreAsDouble(row.data['reverse_mr']),
           viewerTrusts: row.read<bool>('viewer_explicitly_trusts_subject'),
           trustsViewer: row.read<bool>('subject_explicitly_trusts_viewer'),
+          unansweredRequestCount: row.readNullable<int>(
+            'unanswered_request_count',
+          ),
           mutualSince: readCustomSelectTimestamptz(row.data['mutual_since']),
           viewerTrustsDirectly: row.read<bool>('viewer_trusts_directly'),
           voucherIds: row.read<List<dynamic>>('via_ids').cast<String>(),

@@ -3146,6 +3146,15 @@
   "@forwardChainFromYouForwardedOn": {
     "context": "ForwardBeaconScreen"
   },
+  "forwardUnansweredRequests": "{count, plural, one{1 Request} other{{count} Requests}} without a response. Maybe choose someone else?",
+  "@forwardUnansweredRequests": {
+    "description": "Neutral recipient picker hint for three or more unanswered Requests.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "forwardNotTakingUntil": "Not taking requests until {when}",
   "@forwardNotTakingUntil": {
     "context": "ForwardBeaconScreen",

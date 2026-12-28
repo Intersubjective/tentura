@@ -110,6 +110,7 @@ final class ForwardCandidatesCase extends UseCaseBase {
             profile,
             sharesActiveContext: bondPeerIds.contains(peer.peerId),
             mutualSince: peer.mutualSince,
+            unansweredRequestCount: peer.unansweredRequestCount,
             forwardReach: _reachOf(
               peer,
               isBondPeer: bondPeerIds.contains(peer.peerId),
@@ -156,6 +157,7 @@ final class ForwardCandidatesCase extends UseCaseBase {
     UserPublicRecord u, {
     required bool sharesActiveContext,
     required DateTime? mutualSince,
+    required int? unansweredRequestCount,
     required ForwardReachRecord forwardReach,
   }) => UserPublicRecord(
     id: u.id,
@@ -167,6 +169,7 @@ final class ForwardCandidatesCase extends UseCaseBase {
     subjectExplicitlyTrustsViewer: u.subjectExplicitlyTrustsViewer,
     sharesActiveContext: sharesActiveContext,
     mutualSince: mutualSince,
+    unansweredRequestCount: unansweredRequestCount,
     forwardReach: forwardReach,
     image: u.image,
     scores: u.scores,

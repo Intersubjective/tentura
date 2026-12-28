@@ -9,7 +9,7 @@ import 'user_model.dart';
 
 extension type const UserPublicModel(GUserPublicModel i)
     implements GUserPublicModel {
-  Profile toEntity({ImageModelV2? image}) {
+  Profile toEntity({ImageModelV2? image, int? unansweredRequestCount}) {
     final p = i.user_presence;
     UserPresenceStatus? presenceStatus;
     DateTime? presenceLastSeenAt;
@@ -29,6 +29,7 @@ extension type const UserPublicModel(GUserPublicModel i)
       sharesActiveContext: i.shares_active_context ?? false,
       isMutualFriend: i.is_mutual_friend,
       mutualSince: i.mutual_since,
+      unansweredRequestCount: unansweredRequestCount,
       image: (i.image as ImageModelV2?)?.asEntity ?? image?.asEntity,
       score: i.scores?.firstOrNull?.dst_score ?? 0,
       rScore: i.scores?.firstOrNull?.src_score ?? 0,
