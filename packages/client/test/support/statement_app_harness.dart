@@ -393,6 +393,11 @@ class StatementApp {
   final WidgetTester _tester;
   final peer = StatementPeer();
   final realtime = TestRealtimeSyncPort();
+
+  /// Puts what an earlier version of the app left on the device into the
+  /// empty documents directory [path] and the preferences, before the app
+  /// starts.
+  Future<void> Function(String path)? restoreDevice;
   bool _started = false;
 
   /// The typed statement operations; see the contract at the top.
@@ -446,6 +451,12 @@ class StatementApp {
     final paths = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _Directories(directory.path);
     addTearDown(() => PathProviderPlatform.instance = paths);
+    if (restoreDevice case final restore?) {
+      await valueOf(() async {
+        await restore(directory.path);
+        return null;
+      });
+    }
     const location = MethodChannel('flutter.baseflow.com/geolocator');
     final messenger = _tester.binding.defaultBinaryMessenger
       ..setMockMethodCallHandler(location, (_) async => false);

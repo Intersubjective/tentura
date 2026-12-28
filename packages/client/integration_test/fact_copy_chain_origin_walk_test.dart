@@ -39,6 +39,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 const _pinnedText = 'Spare keys are with the caretaker in flat 4';
 const _aliceEditText = 'Spare keys are with the caretaker in flat 5';
@@ -49,16 +50,22 @@ late L10n _l10n;
 
 Finder _action(String label) => find.widgetWithText(ListTile, label).last;
 
-Finder _pinnedFactCard(String factId) => find.byWidgetPredicate(
-  (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+Finder _pinnedFactCard(String factId) => inPinnedFactsSheet(
+  _l10n,
+  find.byWidgetPredicate(
+    (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+  ),
 );
 
 Finder _pinnedFactCardWithText(String beaconId, String text) =>
-    find.byWidgetPredicate(
-      (w) =>
-          w is BeaconPinnedFactCard &&
-          w.fact.beaconId == beaconId &&
-          w.fact.factText == text,
+    inPinnedFactsSheet(
+      _l10n,
+      find.byWidgetPredicate(
+        (w) =>
+            w is BeaconPinnedFactCard &&
+            w.fact.beaconId == beaconId &&
+            w.fact.factText == text,
+      ),
     );
 
 Finder _originLineOn(Finder card) => find.descendant(

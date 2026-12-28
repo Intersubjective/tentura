@@ -10922,12 +10922,12 @@
       "action": "Phantom Capability Labels (query, capability)",
       "surface": "GraphQL",
       "operation": "PhantomCapabilityLabels",
-      "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "uiEntry": "none: contacts no longer have private capabilities in the client",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_capability_label_fields.dart#PhantomCapabilityLabelFields.read",
       "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PhantomCapabilityLabels in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
-      "outputSchema": "selection set of PhantomCapabilityLabels (phantomCapabilityLabels) in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
+      "inputSchema": "arguments of query phantomCapabilityLabels in the V2 schema",
+      "outputSchema": "result type of phantomCapabilityLabels in the V2 schema",
       "tools": [
         "tentura_person_private_labels"
       ],
@@ -10947,12 +10947,12 @@
       "action": "Phantom Capability Labels Set (mutation, capability)",
       "surface": "GraphQL",
       "operation": "PhantomCapabilityLabelsSet",
-      "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "uiEntry": "none: contacts no longer have private capabilities in the client",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_capability_label_fields.dart#PhantomCapabilityLabelFields.replace",
       "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql; V2 slugs and tentura_person_update capabilities are optional; omission keeps labels, [] clears them",
-      "outputSchema": "selection set of PhantomCapabilityLabelsSet (phantomCapabilityLabelsSet) in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
+      "inputSchema": "arguments of mutation phantomCapabilityLabelsSet in the V2 schema; V2 slugs and tentura_person_update capabilities are optional; omission keeps labels, [] clears them",
+      "outputSchema": "result type of phantomCapabilityLabelsSet in the V2 schema",
       "tools": [
         "tentura_person_update"
       ],

@@ -3,5 +3,6 @@
 query ForwardCandidatesFetch($context: String = "") {
   forwardCandidates(context: $context) {
     ...UserPublicModel
+    unanswered_request_count
   }
 }

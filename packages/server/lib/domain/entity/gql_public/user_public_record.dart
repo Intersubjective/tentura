@@ -21,6 +21,7 @@ class UserPublicRecord {
     this.sharesActiveContext = false,
     this.mutualSince,
     this.forwardReach,
+    this.unansweredRequestCount,
     this.image,
     this.scores = const [],
     this.userPresence,
@@ -54,6 +55,9 @@ class UserPublicRecord {
 
   /// Why forward candidates suggest this person; null on other producers.
   final ForwardReachRecord? forwardReach;
+
+  /// Only on the sender's forward candidates, and only from three Requests.
+  final int? unansweredRequestCount;
   final ImagePublicRecord? image;
   final List<MutualScoreRecord> scores;
   final UserPresenceRecord? userPresence;

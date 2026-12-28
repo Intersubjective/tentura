@@ -201,7 +201,17 @@ void main() {
     expect(tap.after.queryParameters['focus_fact'], kSourceFactId);
     final l10n = await L10n.delegate.load(const Locale('en'));
     expect(find.text(l10n.beaconFactsSheetTitle), findsOneWidget);
-    expect(find.textContaining(kSourceFactText), findsWidgets);
+    final pinnedFacts = find.ancestor(
+      of: find.text(l10n.beaconFactsSheetTitle),
+      matching: find.byType(TenturaSheetBody),
+    );
+    expect(
+      find.descendant(
+        of: pinnedFacts,
+        matching: find.textContaining(kSourceFactText),
+      ),
+      findsWidgets,
+    );
     await _expectFocusedSheetOpen(tester);
     expect(find.byType(ThreadDetail), findsNothing);
     expect(tester.takeException(), isNull);

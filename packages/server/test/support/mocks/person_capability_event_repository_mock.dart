@@ -10,19 +10,6 @@ import 'package:tentura_server/domain/port/person_capability_event_repository_po
 class PersonCapabilityEventRepositoryMock
     implements PersonCapabilityEventRepositoryPort {
   @override
-  Future<void> upsertPrivateLabels({
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) => Future.value();
-
-  @override
-  Future<List<String>> fetchPrivateLabels({
-    required String observerId,
-    required String subjectId,
-  }) => Future.value(const []);
-
-  @override
   Future<void> insertForwardReasons({
     required String observerId,
     required String subjectId,
@@ -59,20 +46,6 @@ class PersonCapabilityEventRepositoryMock
       closeAckAboutMe: [],
     ),
   );
-
-  @override
-  Future<void> insertTombstone({
-    required String observerId,
-    required String subjectId,
-    required String slug,
-  }) => Future.value();
-
-  @override
-  Future<void> deleteTombstone({
-    required String observerId,
-    required String subjectId,
-    required String slug,
-  }) => Future.value();
 
   @override
   Future<List<ViewerVisibleCapabilityRow>> fetchDeduplicatedCapabilities({

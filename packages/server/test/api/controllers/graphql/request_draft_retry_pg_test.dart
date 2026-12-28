@@ -222,12 +222,12 @@ WHERE datname = current_database()
     // The path the acceptance criteria name, without concurrency: the user
     // saves a draft with title + description, then re-issues the same draft
     // (same persisted clientOpId, the way ensureDraft retries) now carrying a
-    // When range and a Transport requirement. The single saved draft must end
+    // When range and a cover icon and color. The single saved draft must end
     // up with every field. Before the fix the second call short-circuits on
     // the existing client_op_id and returns the draft without the new fields.
     test(
       'a retried draft preparation with the same clientOpId keeps one draft '
-      'and persists the When range and the Transport requirement',
+      'and persists the When range and the cover icon and color',
       () async {
         const clientOpId = '33333333-3333-4333-8333-333333333333';
         // First save: title + description only, as ensureDraft first runs.
@@ -236,17 +236,16 @@ WHERE datname = current_database()
         ))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
         expect(firstId, isNotEmpty);
 
-        // Second save: the same draft, now also carrying When and a Transport
-        // requirement — the retry ensureDraft reissues with the persisted
-        // clientOpId after the user added a date range and a requirement.
+        // Retry with the persisted clientOpId after the user chooses a date
+        // range and sets the cover icon and color.
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
         final secondId = ((await create({
           ...variables(clientOpId: clientOpId),
           'startAt': startAt.toIso8601String(),
           'endAt': endAt.toIso8601String(),
-          'needs': 'transport',
-          'primaryNeedSlug': 'transport',
+          'heroIconId': 'gear',
+          'heroColorId': 'blue',
         }))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
         expect(secondId, firstId);
 
@@ -258,8 +257,8 @@ WHERE datname = current_database()
 
         final draft = await writer.execute(
           Sql.named(
-            'SELECT title, description, status, start_at, end_at, needs, '
-            'primary_need_slug FROM public.beacon WHERE id = @id',
+            'SELECT title, description, status, start_at, end_at, hero_icon_id, '
+            'hero_color_id FROM public.beacon WHERE id = @id',
           ),
           parameters: {'id': firstId},
         );
@@ -269,8 +268,8 @@ WHERE datname = current_database()
           3,
           startAt,
           endAt,
-          'transport',
-          'transport',
+          'gear',
+          'blue',
         ]);
       },
     );
@@ -301,8 +300,8 @@ WHERE datname = current_database()
     );
 
     test(
-      'overlapping preparations retain the full When range and the Transport '
-      'requirement on one saved draft',
+      'overlapping preparations retain the full When range and the cover '
+      'icon and color on one saved draft',
       () async {
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
@@ -310,13 +309,13 @@ WHERE datname = current_database()
           ...variables(clientOpId: '22222222-2222-4222-8222-222222222222'),
           'startAt': startAt.toIso8601String(),
           'endAt': endAt.toIso8601String(),
-          'needs': 'transport',
-          'primaryNeedSlug': 'transport',
+          'heroIconId': 'gear',
+          'heroColorId': 'blue',
         });
         final rows = await writer.execute(
           Sql.named(
             'SELECT user_id, title, description, kind, status, published_at, '
-            'start_at, end_at, needs, primary_need_slug '
+            'start_at, end_at, hero_icon_id, hero_color_id '
             'FROM public.beacon WHERE id = @id',
           ),
           parameters: {'id': id},
@@ -330,8 +329,8 @@ WHERE datname = current_database()
           null,
           startAt,
           endAt,
-          'transport',
-          'transport',
+          'gear',
+          'blue',
         ]);
       },
     );

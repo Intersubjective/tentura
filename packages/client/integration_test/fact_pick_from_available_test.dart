@@ -36,11 +36,15 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 late L10n _l10n;
 
-Finder _factCard(String factId) => find.byWidgetPredicate(
-  (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+Finder _factCard(String factId) => inPinnedFactsSheet(
+  _l10n,
+  find.byWidgetPredicate(
+    (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+  ),
 );
 
 Finder get _broughtLineTiles => find.byWidgetPredicate(

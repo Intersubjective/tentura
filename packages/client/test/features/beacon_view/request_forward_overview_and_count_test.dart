@@ -82,7 +82,7 @@ void main() {
               final forward = find.text('Forward');
               expect(forward, findsOneWidget);
               final row = find.ancestor(
-                of: find.text('Reach'),
+                of: find.byIcon(Icons.send_outlined),
                 matching: find.byType(TenturaListRow),
               );
               final button = find.ancestor(

@@ -19,7 +19,7 @@ enum ForwardRecipientRowHost {
   lineagePreview,
 }
 
-/// The one line under a recipient's name: a [status] in its [tone], then a
+/// The caption under a recipient's name: a [status] in its [tone], then a
 /// muted [detail]. Either may be missing, never both.
 @immutable
 class ForwardRecipientCaption {
@@ -27,11 +27,13 @@ class ForwardRecipientCaption {
     this.status,
     this.tone = TenturaTone.neutral,
     this.detail,
+    this.wrap = false,
   });
 
   final String? status;
   final TenturaTone tone;
   final String? detail;
+  final bool wrap;
 
   String get text => [?status, ?detail].join(' · ');
 }
@@ -129,7 +131,7 @@ String? forwardRecipientThroughLabel(L10n l10n, ForwardCandidate candidate) {
 }
 
 /// The first caption that applies: chain status, why the person cannot be
-/// picked, through whom.
+/// picked, unanswered Requests, through whom.
 ForwardRecipientCaption? forwardRecipientCaption({
   required ForwardCandidate candidate,
   required ForwardRecipientRowHost host,
@@ -176,6 +178,14 @@ ForwardRecipientCaption? forwardRecipientCaption({
 
   if (candidate.isPlaceholder) {
     return ForwardRecipientCaption(detail: l10n.constellationPhantomStatus);
+  }
+
+  final count = candidate.profile.unansweredRequestCount;
+  if (count != null) {
+    return ForwardRecipientCaption(
+      detail: l10n.forwardUnansweredRequests(count),
+      wrap: true,
+    );
   }
 
   final through = forwardRecipientThroughLabel(l10n, candidate);

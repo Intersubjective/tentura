@@ -513,6 +513,783 @@
         padding: 10px 12px 18px;
       }
     }
+
+    .slides {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .slides .box {
+      flex: 0 0 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      display: flex;
+      flex-direction: column;
+    }
+    .slides .hero,
+    .slides .pad {
+      width: 100%;
+    }
+    .slides .hero {
+      flex: 1;
+    }
+    .slides .sub {
+      max-width: 65%;
+    }
+    .slides .pad .sub {
+      max-width: none;
+    }
+    .symbol {
+      position: absolute;
+      right: 6%;
+      top: 50%;
+      transform: translateY(-50%) rotate(-12deg);
+      color: #284b5b;
+      opacity: 0.65;
+    }
+    .symbol svg {
+      width: 62px;
+      height: 62px;
+      stroke-width: 1.35;
+    }
+    .controls {
+      gap: 0;
+    }
+    .controls small {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .grid {
+      text-align: center;
+    }
+    .grid small {
+      padding: 8px 0;
+    }
+    .grid button {
+      min-height: 44px;
+    }
+    .agenda > .link {
+      margin: auto;
+    }
+    .device {
+      display: none;
+    }
+    .board > *,
+    .month > * {
+      min-width: 0;
+    }
+    @media (min-width: 771px) {
+      .device {
+        display: flex;
+      }
+      .lab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        justify-content: center;
+        width: 100%;
+        padding: 6px 12px;
+        background: #293e50;
+        color: white;
+        font-size: 14px;
+      }
+      .lab select {
+        width: auto;
+        padding: 6px 12px;
+        background: #ffffff20;
+      }
+      .lab option {
+        background: white;
+        color: #181c20;
+      }
+      .lab button {
+        border-radius: 8px;
+        padding: 6px 12px;
+        color: white;
+      }
+      .lab .on {
+        background: white;
+        color: #004b70;
+      }
+      body {
+        flex-direction: column;
+        gap: 0;
+        justify-content: start;
+      }
+      aside {
+        display: none;
+      }
+      main {
+        height: min(880px, calc(100dvh - 60px));
+        margin-top: 8px;
+      }
+      body:not(.phone) main:not(.legacy) {
+        width: 100%;
+        flex: 1;
+        margin: 0;
+        border-radius: 0;
+        display: grid;
+        grid-template-columns: 104px auto;
+        grid-template-rows: 64px minmax(0, 1fr);
+        box-shadow: none;
+      }
+      main:not(.legacy) .bar {
+        flex: none;
+      }
+      body:not(.phone) main:not(.legacy) header {
+        grid-area: 1/2;
+        padding: 0 4%;
+        gap: 22px;
+      }
+      body:not(.phone) main:not(.legacy) .tabs {
+        max-width: 300px;
+      }
+      body:not(.phone) main:not(.legacy) .bar {
+        border: none;
+        margin-left: auto;
+        gap: 20px;
+        padding: 0;
+      }
+      body:not(.phone) main:not(.legacy) nav {
+        grid-area: 1/1/3/2;
+        flex-direction: column;
+        justify-content: start;
+        gap: 24px;
+        padding-top: 22px;
+        border-right: 1px solid #d5dee8;
+      }
+      body:not(.phone) main:not(.legacy) nav button {
+        width: 100%;
+        font-size: 13px;
+      }
+      body:not(.phone) main:not(.legacy) section {
+        grid-area: 2/2;
+        min-width: 0;
+        padding: 18px 4% 40px;
+      }
+      body:not(.phone) section > * {
+        max-width: 640px;
+        margin-inline: auto;
+      }
+      body:not(.phone) section > .board,
+      body:not(.phone) section > .month {
+        max-width: 1140px;
+      }
+      body:not(.phone) .month {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      body:not(.phone) .grid button {
+        min-height: 60px;
+      }
+    }
+    @media (min-width: 960px) {
+      body:not(.phone) .board {
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+        column-gap: 26px;
+        grid-template-rows: auto auto 1fr auto;
+      }
+      body:not(.phone) .overview {
+        grid-column: 1/-1;
+      }
+      body:not(.phone) .featured {
+        grid-column: 1;
+        grid-row: 2;
+      }
+      body:not(.phone) .recent {
+        grid-column: 1;
+        grid-row: 3;
+      }
+      body:not(.phone) .schedule {
+        grid-column: 2;
+        grid-row: 2/4;
+      }
+      body:not(.phone) .friends {
+        grid-column: 1/-1;
+        grid-row: 4;
+      }
+      body:not(.phone) .people {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      body:not(.phone) .schedule .days {
+        padding: 14px;
+      }
+      body:not(.phone) .schedule .item {
+        padding: 18px 14px;
+      }
+      body:not(.phone) .stats button {
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+      }
+      body:not(.phone) .hero {
+        padding: 18px;
+      }
+      body:not(.phone) .hero .art {
+        width: 150px;
+      }
+      body:not(.phone) .heading {
+        min-height: 48px;
+      }
+    }
+    @media (max-width: 959px) and (min-width: 771px) {
+      body:not(.phone) main:not(.legacy) header .bar small {
+        display: none;
+      }
+    }
+    @media (max-width: 355px) {
+      .controls .sq {
+        min-width: 30px;
+      }
+      .heading h2 {
+        font-size: 16px;
+      }
+      .slides .hero .art {
+        width: 37%;
+      }
+    }
+    nav span.pill {
+      display: flex;
+    }
+    .slides .hero {
+      min-height: 124px;
+    }
+    .agenda {
+      scroll-margin-bottom: 8px;
+    }
+    .slides .box:focus-visible {
+      outline-offset: -3px;
+    }
+    .days .on {
+      font-weight: 600;
+    }
+    @media (min-width: 771px) {
+      body:not(.phone) section > .bar {
+        border-radius: 14px;
+        margin-bottom: 12px;
+      }
+    }
+    .news {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(8px, 2.7vw, 28px);
+      width: 100%;
+      margin-bottom: 6px;
+      border-radius: 12px;
+      background: #dceeff;
+      min-height: 42px;
+      font-size: 13px;
+      color: #004b70;
+    }
+    .news span {
+      white-space: nowrap;
+    }
+    .news svg {
+      width: 16px;
+    }
+    .dot,
+    .days .unseen:after {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0073bc;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .days button {
+      position: relative;
+    }
+    .days .unseen:after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      right: 3px;
+      width: 7px;
+      height: 7px;
+      margin: 0;
+    }
+    .days .on.unseen:after {
+      top: 9px;
+      right: 5px;
+      background: white;
+    }
+    .days i {
+      background: #a6bac9;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      line-height: 20px;
+      font-size: 12px;
+      font-weight: 650;
+      color: #004b70;
+      background: white;
+      padding: 0 8px;
+      border-radius: 14px;
+    }
+    .helper {
+      margin-bottom: 8px;
+    }
+    .slides .hero {
+      min-height: 140px;
+    }
+    .slides .box {
+      justify-content: flex-start;
+    }
+    .news:hover {
+      background: #c9e6ff;
+    }
+    @media (max-width: 355px) {
+      .news {
+        font-size: 12px;
+        gap: 6px;
+      }
+      .days .unseen:after {
+        right: 1px;
+      }
+    }
+    @media (min-width: 960px) {
+      body:not(.phone) .news {
+        font-size: 15px;
+      }
+    }
+    .stats strong {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .stats strong svg {
+      width: 21px;
+      height: 21px;
+      stroke-width: 1.9;
+    }
+    .weeks {
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: x mandatory;
+      overscroll-behavior-x: contain;
+    }
+    .weeks .days {
+      flex: 0 0 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+    .weekTitle {
+      display: flex;
+      align-items: center;
+      margin-left: -9px;
+    }
+    .weekTitle h2 {
+      text-align: center;
+      font-size: 16px;
+    }
+    .weekTitle button {
+      color: var(--blue);
+    }
+    @media (max-width: 355px) {
+      .weekTitle button {
+        min-width: 32px;
+      }
+      .weekTitle h2 {
+        font-size: 14px;
+      }
+    }
+    @media (min-width: 960px) {
+      body:not(.phone) .weekTitle h2 {
+        font-size: 18px;
+      }
+    }
+
+    /* A2 */
+    .lab button {
+      white-space: nowrap;
+    }
+    .simple .heading {
+      min-height: 40px;
+      margin-top: 0;
+    }
+    .simple .overview .heading {
+      margin-top: 0;
+    }
+    .simple .events,
+    .simple .slides .box {
+      margin-bottom: 0;
+    }
+    .simple .overview:empty {
+      display: none;
+    }
+    .events,
+    .event,
+    .personLine,
+    .chips,
+    .chips button {
+      display: flex;
+      align-items: center;
+    }
+    .events {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .event,
+    .personLine {
+      padding: 0 12px;
+      gap: 6px;
+    }
+    .event + .event,
+    .personLine + .personLine {
+      border-top: 1px solid var(--line);
+    }
+    .event button {
+      min-height: 44px;
+    }
+    .event .row {
+      font-size: 14px;
+      line-height: 1.28;
+      padding: 4px 0;
+    }
+    .event svg {
+      color: var(--blue);
+      width: 18px;
+      height: 18px;
+    }
+    .event .lucide-circle-check {
+      color: #047857;
+    }
+    .more {
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      min-height: 42px;
+      padding: 0 2px;
+    }
+    .chips {
+      gap: 5px;
+      margin-bottom: 9px;
+    }
+    .chips button {
+      border: 1px solid #ccd9e5;
+      background: white;
+      justify-content: center;
+      flex: auto;
+      border-radius: 20px;
+      gap: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      min-height: 37px;
+      white-space: nowrap;
+    }
+    .chips button[aria-pressed="true"] {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: white;
+    }
+    .chips svg {
+      width: 16px;
+      height: 16px;
+    }
+    .simple .slides .hero {
+      min-height: 92px;
+      padding: 10px 12px;
+    }
+    .simple .hero .art {
+      width: min(37%, 121px);
+    }
+    .simple .hero h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      width: 68%;
+    }
+    .simple .hero .sub {
+      max-width: 72%;
+    }
+    .simple .slides .pad {
+      padding: 8px 12px;
+    }
+    .simple .slides .face,
+    .personLine .face {
+      width: 34px;
+      height: 34px;
+    }
+    .flag {
+      color: #005d8a;
+      background: #e4f2ff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 10px;
+    }
+    .personLine .row {
+      padding: 10px 0;
+      line-height: 1.3;
+    }
+    .personLine small {
+      display: block;
+      margin-top: 2px;
+    }
+    .a2 .days button {
+      border-radius: 14px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    .a2 .days button:not(.scheduled):not(.on) b {
+      font-weight: 400;
+      color: #586673;
+    }
+    .a2 .days .scheduled:not(.on) {
+      background-color: #e0effb;
+      color: #004b70;
+    }
+    .a2 .days .unseen:after {
+      top: 6px;
+      right: 4px;
+      width: 6px;
+      height: 6px;
+    }
+    .a2 .days .today b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .a2 .schedule .days {
+      padding: 8px 5px;
+    }
+    .simple .item {
+      padding: 11px 12px;
+    }
+    .simple .tile {
+      width: 36px;
+      height: 36px;
+    }
+    .simple .tile svg {
+      width: 18px;
+      height: 18px;
+    }
+    body.phone .simple .controls {
+      display: none;
+    }
+    body.phone .simple .slides:has(.box + .box) .box {
+      flex-basis: 93%;
+    }
+    @media (max-width: 770px) {
+      .lab button {
+        padding-inline: 7px;
+      }
+      .simple .controls {
+        display: none;
+      }
+      .simple .slides:has(.box + .box) .box {
+        flex-basis: 93%;
+      }
+      .a2 section {
+        padding-top: 4px;
+      }
+    }
+    @media (max-width: 365px) {
+      .chips button {
+        font-size: 12px;
+        gap: 2px;
+        padding: 0 3px;
+      }
+      .chips svg {
+        width: 14px;
+        height: 14px;
+      }
+      .simple .hero .art {
+        width: 31%;
+      }
+      .simple .hero .sub {
+        max-width: 77%;
+      }
+      .event .row {
+        font-size: 13px;
+      }
+    }
+    @media (min-width: 771px) {
+      body:not(.phone) main.a2:not(.legacy) header {
+        padding-inline: max(4%, calc((100% - 1140px) / 2));
+      }
+      body:not(.phone) main.a2:not(.legacy) header [data-a="search"] {
+        margin-left: auto;
+      }
+    }
+    @media (min-width: 960px) {
+      body:not(.phone) .board.simple {
+        grid-template-rows: max-content max-content max-content 1fr;
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+        row-gap: 0;
+      }
+      body:not(.phone) .simple .overview {
+        grid-column: 1;
+        grid-row: 1;
+      }
+      body:not(.phone) .simple .calendarColumn {
+        grid-column: 2;
+        grid-row: 1 / -1;
+      }
+      body:not(.phone) .simple .schedule .item {
+        padding: 12px 14px;
+      }
+      body:not(.phone) .simple .schedule .days {
+        padding: 10px;
+      }
+      body:not(.phone) .simple .slides .hero {
+        padding: 15px;
+        min-height: 109px;
+      }
+      body:not(.phone) .simple .slides .hero h2 {
+        font-size: 21px;
+      }
+      body:not(.phone) .simple .slides .hero .art {
+        width: 137px;
+      }
+      body:not(.phone) .simple .slides .pad {
+        padding: 11px 15px;
+      }
+      body:not(.phone) .simple .heading {
+        min-height: 44px;
+      }
+      body:not(.phone) main.a2:not(.legacy) section {
+        padding-top: 6px;
+      }
+    }
+    .newsTotal {
+      background: #dceeff;
+      color: #004b70;
+      border-radius: 12px;
+      min-width: 22px;
+      padding: 2px 6px;
+      margin-right: 5px;
+      text-align: center;
+      font-size: 13px;
+    }
+    .flexible {
+      border-top: 1px solid var(--line);
+    }
+    .flexible > button {
+      width: 100%;
+      padding: 0 14px;
+      min-height: 44px;
+      color: var(--blue);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .flexible [aria-expanded="true"] svg {
+      transform: rotate(180deg);
+    }
+    .flexible .item {
+      border-top: 1px solid var(--line);
+    }
+    .flexible .item small {
+      font-weight: 400;
+    }
+    @media (min-width: 960px) {
+      body:not(.phone) main.a2 .simple .schedule .item {
+        padding: 9px 14px;
+      }
+      body:not(.phone) main.a2 .simple .schedule .days {
+        padding: 6px 10px;
+      }
+      body:not(.phone) main.a2 .simple .heading {
+        min-height: 40px;
+      }
+    }
+
+    .newsActions,
+    .readRow,
+    .readAll,
+    .dismiss,
+    .undoBar {
+      display: flex;
+      align-items: center;
+    }
+    .readRow {
+      touch-action: pan-y pinch-zoom;
+      user-select: none;
+      background: white;
+    }
+    .readRow + .readRow {
+      border-top: 1px solid var(--line);
+    }
+    .readRow.event {
+      padding-right: 0;
+      gap: 0;
+    }
+    .readRow .item {
+      min-width: 0;
+      flex: 1;
+      padding-right: 0;
+    }
+    .readRow .item > svg:last-child {
+      display: none;
+    }
+    .readAll,
+    .dismiss {
+      justify-content: center;
+      min-height: 44px;
+      min-width: 44px;
+      color: #586673;
+    }
+    .readAll svg {
+      width: 21px;
+    }
+    .readRow .dismiss svg {
+      width: 16px;
+      height: 16px;
+      color: inherit;
+    }
+    @media (hover: hover) {
+      .readAll:hover,
+      .dismiss:hover {
+        background: #edf5fa;
+        color: var(--blue);
+        border-radius: 50%;
+      }
+    }
+    header .readAll {
+      margin-left: auto;
+    }
+    .undoBar {
+      position: absolute;
+      bottom: 78px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: #193551;
+      color: white;
+      font-size: 14px;
+      max-width: 96%;
+      width: max-content;
+      border-radius: 14px;
+      padding: 0 14px;
+      gap: 16px;
+      box-shadow: 0 3px 14px #19355124;
+    }
+    .undoBar button {
+      min-height: 46px;
+      color: #abeeff;
+      font-weight: 600;
+    }
+    @media (min-width: 960px) {
+      body:not(.phone) .simple .featured,
+      body:not(.phone) .simple .recent {
+        padding-top: 8px;
+      }
+    }
   </style>
   <aside></aside>
   <div class="lab"></div>
@@ -617,13 +1394,26 @@ SOFTWARE.
       users:
         '<svg\n  class="lucide lucide-users"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />\n  <path d="M16 3.128a4 4 0 0 1 0 7.744" />\n  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />\n  <circle cx="9" cy="7" r="4" />\n</svg>',
     };
+    icons["calendar-days"] =
+      '\n<svg\n  class="lucide lucide-calendar-days"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M8 2v3" />\n  <path d="M16 2v3" />\n  <rect x="3" y="3" width="18" height="18" rx="2" />\n  <path d="M3 9h18" />\n  <path d="M8 13h.01" />\n  <path d="M12 13h.01" />\n  <path d="M16 13h.01" />\n  <path d="M8 17h.01" />\n  <path d="M12 17h.01" />\n  <path d="M16 17h.01" />\n</svg>\n';
+    icons["clipboard-list"] =
+      '\n<svg\n  class="lucide lucide-clipboard-list"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />\n  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />\n  <path d="M12 11h4" />\n  <path d="M12 16h4" />\n  <path d="M8 11h.01" />\n  <path d="M8 16h.01" />\n</svg>\n';
+    icons["calendar-range"] =
+      '\n<svg\n  class="lucide lucide-calendar-range"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <rect x="3" y="3" width="18" height="18" rx="2" />\n  <path d="M16 2v3" />\n  <path d="M3 9h18" />\n  <path d="M8 2v3" />\n  <path d="M17 13h-6" />\n  <path d="M13 17H7" />\n  <path d="M7 13h.01" />\n  <path d="M17 17h.01" />\n</svg>\n';
+    icons["sun"] =
+      '\n<svg\n  class="lucide lucide-sun"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <circle cx="12" cy="12" r="4" />\n  <path d="M12 2v2" />\n  <path d="M12 20v2" />\n  <path d="m4.93 4.93 1.41 1.41" />\n  <path d="m17.66 17.66 1.41 1.41" />\n  <path d="M2 12h2" />\n  <path d="M20 12h2" />\n  <path d="m6.34 17.66-1.41 1.41" />\n  <path d="m19.07 4.93-1.41 1.41" />\n</svg>\n';
+    icons["read-all"] =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 12 4 4 9-10M10 14l3 3 9-10"/></svg>';
     const icon = (k) => icons[k] || "";
     const $ = (q) => document.querySelector(q);
-    const variants = ["Обзор", "Группы", "Люди"];
+    const variants = ["Обзор", "Помощь", "Люди", "Компактный обзор"];
+    const variantLabels = ["A", "B", "C", "A2"];
+    const order = [0, 3, 1, 2];
     const notes = [
       "Сначала масштаб, затем пример и выбор дня.",
-      "Сначала состав группы и недостающая помощь.",
+      "Сначала конкретная помощь, которая нужна автору.",
       "Сначала знакомый человек, затем его запросы.",
+      "Сначала новые события. Рядом с «Все» показаны открытые и новые запросы. Фильтры по времени — внутри списка.",
     ];
     const cases = [
       "Обычная сеть · 36",
@@ -632,7 +1422,6 @@ SOFTWARE.
       "Большая сеть · 324",
       "После выходных · 1",
     ];
-    const scopes = ["Моя сеть", "Сад «Росток»", "Мой круг"];
     const names = [
       "Маша",
       "Илья",
@@ -666,7 +1455,6 @@ SOFTWARE.
         5,
         "10:00–13:00",
         4,
-        6,
       ],
       [
         "Отвезти саженцы",
@@ -677,7 +1465,6 @@ SOFTWARE.
         5,
         "09:00–10:00",
         2,
-        3,
       ],
       [
         "Настроить Wi-Fi",
@@ -688,7 +1475,6 @@ SOFTWARE.
         2,
         "17:00–19:00",
         1,
-        2,
       ],
       [
         "Пройти маршрут на каяках",
@@ -699,7 +1485,6 @@ SOFTWARE.
         6,
         "11:00–14:00",
         3,
-        4,
       ],
       [
         "Проверить резюме",
@@ -710,7 +1495,6 @@ SOFTWARE.
         1,
         "18:00–19:00",
         2,
-        5,
       ],
       [
         "Починить скамейки",
@@ -721,7 +1505,6 @@ SOFTWARE.
         4,
         "15:00–17:00",
         3,
-        6,
       ],
       [
         "Разобрать книги",
@@ -732,7 +1515,6 @@ SOFTWARE.
         3,
         "16:00–18:00",
         2,
-        4,
       ],
       [
         "Подготовить велопоход",
@@ -743,7 +1525,6 @@ SOFTWARE.
         5,
         "14:00–16:00",
         3,
-        5,
       ],
       [
         "Перевести буклет",
@@ -754,7 +1535,6 @@ SOFTWARE.
         0,
         "19:00–20:00",
         1,
-        3,
       ],
       [
         "Снять репетицию",
@@ -765,7 +1545,6 @@ SOFTWARE.
         6,
         "16:00–17:00",
         1,
-        2,
       ],
       [
         "Сделать капельный полив",
@@ -776,7 +1555,6 @@ SOFTWARE.
         3,
         "12:00–14:00",
         3,
-        4,
       ],
       [
         "Развезти продукты",
@@ -787,7 +1565,6 @@ SOFTWARE.
         4,
         "11:00–12:00",
         2,
-        5,
       ],
     ];
     const results = [
@@ -812,12 +1589,14 @@ SOFTWARE.
       "Маяк",
     ];
     const defaults = {
-      v: 0,
+      v: new URLSearchParams(location.search).get("variant") === "A2" ? 3 : 0,
       c: 0,
-      scope: 0,
+
       graph: false,
       filter: "",
       day: 5,
+      expandedDay: null,
+      slide: 0,
       page: 0,
       branch: 0,
       view: "",
@@ -834,7 +1613,7 @@ SOFTWARE.
         const t = id % 12,
           b = Math.floor(id / 12),
           z = Math.floor(b / 3);
-        const [title, place, need, body, key, d, time, a, total] = topics[t];
+        const [title, place, need, body, key, d, time, a] = topics[t];
         const day = ((d + 2 * b) % 7) + 7 * (b % 3);
         const person = ((t === 5 ? 0 : t) + b * 3) % n;
         return {
@@ -847,40 +1626,238 @@ SOFTWARE.
           day,
           time,
           a,
-          total,
+
           person,
-          garden: [0, 1, 5, 10].includes(t),
         };
       });
-      const done = results
-        .slice(0, [4, 1, 3, 8, 8][s.c])
-        .map((title, i) => ({
-          title,
-          done: true,
-          id: 500 + i,
-          person: i % n,
-          day: -i - 1,
-          garden: [0, 3, 7].includes(i),
-          key: "circle-check",
-        }));
-      return [...open, ...done].filter(
-        (r) => !s.scope || (s.scope === 1 ? r.garden : r.person % 2 === 0),
-      );
+      // Fixture-only author choice. A date range alone never implies flexible attendance.
+      if (open[10])
+        Object.assign(open[10], {
+          endDay: 13,
+          flexible: true,
+          commitment: "2 часа в любой день",
+          time: "14–24 сен",
+          need: "Помочь с поливом",
+          body: "С 14 по 24 сентября собираем систему полива в саду. Можно присоединиться в любой из этих дней на два часа. Время согласуем с автором. Инструменты на месте.",
+        });
+      if (open[14])
+        Object.assign(open[14], {
+          title: "Пройти озёрный маршрут",
+          place: "Озёрный край",
+          key: "waves",
+          day: 11,
+          endDay: 13,
+          time: "22–24 сен",
+          commitment: "Все 3 дня",
+          startTime: "08:00",
+          need: "Помочь вести маршрут",
+          body: "Старт 22 сентября в 08:00, возвращение 24 сентября к 18:00. Нужен второй человек с опытом навигации на воде на весь маршрут. Присоединиться в пути нельзя.",
+        });
+      const done = results.slice(0, [4, 1, 3, 8, 8][s.c]).map((title, i) => ({
+        title,
+        done: true,
+        id: 500 + i,
+        person: i % n,
+        day: -i - 1,
+
+        key: "circle-check",
+      }));
+      return [...open, ...done];
     }
     const when = (r) =>
-      r.done
-        ? 11 + r.day + " сентября"
-        : days[r.day % 7] +
-          ", " +
-          (r.day === 20 ? "1 окт" : 11 + r.day + " сен") +
+      r.endDay != null
+        ? r.time
+        : r.done
+          ? 11 + r.day + " сентября"
+          : days[r.day % 7] +
+            ", " +
+            (r.day === 20 ? "1 окт" : 11 + r.day + " сен") +
+            " · " +
+            r.time;
+    const reason = () => "Автор открыл запрос своим контактам. Вы в их числе.";
+    // Only disclosed, admitted helpers. Missing IDs and pending offers are never shown.
+    function participants(r) {
+      if (r.done || s.c === 1) return [];
+      const roster = [
+        [1, 2],
+        [4],
+        [1],
+        [2, 4],
+        [3],
+        [2],
+        [4],
+        [1],
+        [5],
+        [2],
+        [3],
+        [0],
+      ];
+      return (roster[r.id] || []).filter((i) => i !== r.person).slice(0, r.a);
+    }
+    const storageKey = "tentura.field.preview.seen.v1";
+    let seen = new Set();
+    try {
+      seen = new Set(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+    } catch {}
+    function saveSeen() {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify([...seen]));
+      } catch {}
+    }
+    const seenKey = (r, i) =>
+      [
+        s.c,
+        r.done ? "result" : i == null ? "request" : "participant",
+        r.id,
+        i ?? "",
+      ].join("/");
+    function recentEvent(r, i) {
+      const added =
+        i == null
+          ? [0, 3, 7, 500].includes(r.id)
+          : (r.id === 1 && i === 4) || (r.id === 2 && i === 1);
+      return added;
+    }
+    function fresh(r, i) {
+      return recentEvent(r, i) && !seen.has(seenKey(r, i));
+    }
+    function markOpened(r) {
+      for (const i of [undefined, ...participants(r)]) seen.add(seenKey(r, i));
+      saveSeen();
+    }
+    const newPeople = (r) => participants(r).filter((i) => fresh(r, i));
+    const hasNews = (r) => fresh(r) || newPeople(r).length > 0;
+
+    const dot = (label = "Новое") =>
+      '<span class="dot" role="img" aria-label="' + label + '"></span>';
+    const badge = () => '<span class="badge">' + dot() + "Новое</span>";
+    function activityRows(open) {
+      return open.flatMap((r) => participants(r).map((i) => ({ r, i })));
+    }
+    function unseenItems(open, done) {
+      return {
+        requests: open.filter((r) => fresh(r)),
+        activity: activityRows(open).filter(({ r, i }) => fresh(r, i)),
+        results: done.filter((r) => fresh(r)),
+      };
+    }
+    function newsSummary(open, done) {
+      const { requests, activity, results } = unseenItems(open, done);
+      const counts = [requests.length, activity.length, results.length];
+      if (!counts.some(Boolean)) return "";
+      return btn(
+        "news",
+        "<b>" +
+          dot() +
+          "Новое</b>" +
+          counts
+            .map((n, j) =>
+              n
+                ? "<span>" +
+                  ["Запросы", "Друзья", "Итоги"][j] +
+                  " <b>" +
+                  n +
+                  "</b></span>"
+                : "",
+            )
+            .join("") +
+          icon("chevron-right"),
+        "news",
+      );
+    }
+    function news(open, done) {
+      if (compact()) {
+        const queue = newsQueue(open, done);
+        if (queue.length)
+          return box(queue.map((e) => readRow(e, false)).join(""));
+      }
+      const { requests, activity, results } = unseenItems(open, done);
+      const part = (title, rows) =>
+        rows.length ? head(title) + box(rows.join("")) : "";
+      return (
+        part("В моей сети", requests.map(row)) +
+          part(
+            "Активность друзей",
+            activity.map(({ r, i }) => activityRow(r, i)),
+          ) +
+          part("Сделано вместе", results.map(row)) ||
+        box(
+          "Вы просмотрели всё новое." + link("back", "Вернуться к обзору"),
+          "pad",
+        )
+      );
+    }
+    function activityRow(r, i) {
+      return btn(
+        "detail:" + r.id,
+        face(i) +
+          '<div class="grow"><b>' +
+          names[i] +
+          " · участвует</b>" +
+          r.title +
+          "<small>Автор · " +
+          person(r) +
           " · " +
-          r.time;
-    const reason = (r) =>
-      s.scope === 1
-        ? "Виден участникам сада «Росток» (гипотеза)"
-        : s.scope === 2
-          ? "Автор из вашего круга открыл вам запрос"
-          : "Автор открыл запрос своим контактам. Вы в их числе.";
+          when(r) +
+          "</small></div>" +
+          (fresh(r, i) ? dot("Новое участие") : "") +
+          icon("chevron-right"),
+        "item",
+      );
+    }
+    function activity(open) {
+      const entries = activityRows(open);
+      const ids = [...new Set(entries.map(({ i }) => i))];
+      if (!ids.length) return "";
+      const cards = ids
+        .slice(0, 3)
+        .map((i) => {
+          const requests = open.filter((r) => participants(r).includes(i));
+          return box(
+            btn(
+              "participant:" + i,
+              face(i) +
+                '<div class="grow"><b>' +
+                names[i] +
+                "</b><small>Участвует · " +
+                count(requests.length) +
+                "</small></div>" +
+                (requests.slice(2).some((r) => fresh(r, i))
+                  ? dot("Новое участие")
+                  : "") +
+                icon("chevron-right"),
+              "item",
+            ) +
+              requests
+                .slice(0, 2)
+                .map((r) =>
+                  btn(
+                    "detail:" + r.id,
+                    tile(r) +
+                      '<div class="grow"><b>' +
+                      r.title +
+                      "</b><small>Автор · " +
+                      person(r) +
+                      " · " +
+                      when(r) +
+                      "</small></div>" +
+                      (fresh(r, i) ? dot("Новое участие") : "") +
+                      icon("chevron-right"),
+                    "item",
+                  ),
+                )
+                .join(""),
+          );
+        })
+        .join("");
+      return (
+        head("Активность друзей", link("activity", "Все · " + ids.length)) +
+        '<div class="people">' +
+        cards +
+        "</div>"
+      );
+    }
+
     const colors = ["#d9efdf", "#ffe7c9", "#dce9ff", "#d7eff3", "#ede3fa"];
     const inks = ["#23704d", "#915322", "#275eaa", "#176d79", "#7049a2"];
     function tile(r) {
@@ -958,99 +1935,589 @@ ${[
         "detail:" + r.id,
         tile(r) +
           '<div class="grow"><b>' +
+          (fresh(r) && !s.graph ? dot() : "") +
           r.title +
           "</b><small>" +
           when(r) +
           " · " +
           (r.done ? person(r) : r.place) +
-          "</small></div>" +
+          "</small>" +
+          (compact() && !r.done && s.view !== "news"
+            ? participantNote(r, true)
+            : !s.graph && newPeople(r).length
+              ? "<small>" +
+                dot("Новое участие") +
+                newPeople(r)
+                  .map((i) => names[i])
+                  .join(", ") +
+                " · участвует</small>"
+              : "") +
+          "</div>" +
           icon("chevron-right"),
         "item",
       );
     }
+    const joined = (r) => "Участвуют · " + r.a;
     function hero(r) {
-      const second = s.c !== 1 && r.id === 0 && s.scope !== 2;
+      const helper = participants(r)[0];
       return btn(
         "detail:" + r.id,
-        `<div class="hero">${r.id === 0 ? orchard : ""}
- <h2>${r.title}</h2><div class="sub">${when(r)}<br>${r.place}</div></div>
- <div class="pad"><div class="row"><div class="pile">${face(r.person)}${second ? face(1) : ""}</div><div class="grow"><b>${person(r) + (second ? " и Илья" : "")}</b><div class="sub">${second ? "Ваши знакомые" : "Ваш контакт"} · ${r.a} из ${r.total} в группе</div></div>${icon("chevron-right")}</div>
+        `
+ <div class="hero" style="background:${r.id ? colors[r.id % 5] : "#e4f2f6"}">
+ ${r.id ? '<div class="symbol">' + icon(r.key) + "</div>" : orchard}
+ ${fresh(r) ? badge() : ""}<h2>${r.title}</h2><div class="sub">${when(r)}<br>${r.place}</div></div>
+ <div class="pad"><div class="row">${face(r.person)}<div class="grow"><b>${person(r)}</b> · автор<div class="sub">${newPeople(r).length ? dot("Новое участие") : ""}${helper == null ? joined(r) : names[helper] + (r.a > 1 ? " и ещё " + (r.a - 1) + " участвуют" : " участвует")}</div></div>${icon("chevron-right")}</div>
  <div class="need">${icon("hand-helping")}${r.need}${r.id === 0 ? " · Можно без опыта" : ""}</div></div>`,
         "box",
       );
     }
-    function group(r) {
+    function openLabel(open) {
+      const n = open.filter((r) => fresh(r)).length;
+      const word = n % 10 === 1 && n % 100 !== 11 ? "новый" : "новых";
+      return (
+        "Все " +
+        open.length +
+        (n ? ' · <span class="flag">' + n + " " + word + "</span>" : "")
+      );
+    }
+    function carousel(open) {
+      const cards = open.slice(0, 5);
+      const controls =
+        cards.length > 1
+          ? `<div class="row controls">
+ ${btn("slide:-1", icon("chevron-left"), "sq", "Предыдущий запрос")}
+ <small aria-live="polite"></small>
+ ${btn("slide:1", icon("chevron-right"), "sq", "Следующий запрос")}</div>`
+          : "";
+      return (
+        head(
+          "В моей сети",
+          controls +
+            (compact()
+              ? link("filter:all", openLabel(open))
+              : link("filter:all", "Все · " + open.length)),
+        ) +
+        '<div class="slides" role="region" aria-label="В моей сети">' +
+        cards.map(compact() ? compactHero : hero).join("") +
+        "</div>"
+      );
+    }
+    function mountCarousel() {
+      const slides = $(".slides");
+      if (!slides || slides.children.length < 2) return;
+      const step = () =>
+        slides.children[1].offsetLeft - slides.children[0].offsetLeft;
+      function update() {
+        if (!slides.isConnected) return;
+        s.slide = Math.max(
+          0,
+          Math.min(
+            slides.children.length - 1,
+            Math.round(slides.scrollLeft / step()),
+          ),
+        );
+        $(".controls small").textContent =
+          s.slide + 1 + " / " + slides.children.length;
+        $(".controls button:first-child").disabled = !s.slide;
+        $(".controls button:last-child").disabled =
+          s.slide === slides.children.length - 1;
+      }
+      slides.scrollLeft = step() * (s.slide || 0);
+      update();
+      slides.onscroll = update;
+    }
+    function contribution(r) {
       return btn(
         "detail:" + r.id,
-        `<div class="row">${tile(r)}<div class="grow"><h3>${r.title}</h3><small>${when(r)}</small></div>${icon("chevron-right")}</div>
+        `<div class="row">${tile(r)}<div class="grow"><h3>${fresh(r) ? dot() : ""}${r.title}</h3><small>${when(r)}</small></div>${icon("chevron-right")}</div>
  <div class="need">${icon("hand-helping")}${r.need}</div>
- <div class="between sub" style="margin-top:10px"><span>${person(r)} · ${r.place}</span><b>${r.a} из ${r.total}</b></div>
- <progress value="${r.a}" max="${r.total}"></progress>`,
+ <div class="between sub" style="margin-top:10px"><span>Автор · ${person(r)}</span><span>${joined(r)}</span></div>`,
         "box pad",
       );
     }
+    const starts = (r, first, last = first) =>
+      !r.flexible && r.day >= first && r.day <= last;
     const matches = (r, f) =>
       f === "done"
         ? r.done
         : !r.done &&
           (!f ||
             f === "all" ||
-            (f === "week" && r.day < 7) ||
-            (f === "one" && r.total - r.a === 1) ||
-            (f === "day" && r.day === s.day) ||
+            (f === "week" && starts(r, 0, 6)) ||
+            (f === "weekend" && starts(r, 5, 6)) ||
+            (f === "day" && starts(r, s.day)) ||
             (f.startsWith("p") && r.person === +f.slice(1)));
+    const base = Date.UTC(2028, 8, 11);
+    const dateAt = (d) => new Date(base + d * 86400000);
+    const offset = (date) => (date - base) / 86400000;
+    const formatDay = (d, month = "long") =>
+      dateAt(d).toLocaleDateString("ru", {
+        day: "numeric",
+        month,
+        timeZone: "UTC",
+      });
+    function dateButton(open, d, weekday) {
+      const items = open.filter((r) => starts(r, d));
+      const n = items.length;
+      const hasNew = items.some(hasNews);
+      const selected = s.day === d;
+      const today = compact() && d === 0;
+      const classes = [
+        selected && "on",
+        compact() && n && "scheduled",
+        hasNew && "unseen",
+        today && "today",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const label = [
+        today && "Сегодня",
+        formatDay(d),
+        selected && "выбрано",
+        compact()
+          ? n
+            ? "есть запросы"
+            : "нет запланированных запросов"
+          : count(n),
+        hasNew && "есть новое",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      return btn(
+        "day:" + d,
+        (weekday ? days[((d % 7) + 7) % 7] : "") +
+          "<b>" +
+          dateAt(d).getUTCDate() +
+          "</b>" +
+          (compact()
+            ? ""
+            : '<i style="width:' + Math.min(28, n * 5) + 'px"></i>'),
+        classes,
+        label,
+      );
+    }
+    function flexibleHelp(open) {
+      const options = open.filter(
+        (r) => r.flexible && r.day <= s.day && s.day <= r.endDay,
+      );
+      if (!options.length) return "";
+      const expanded = s.expandedDay === s.day;
+      return `<div class="flexible">
+        <button data-a="flexible" class="between" aria-expanded="${expanded}" aria-controls="flexibleList"><span>Также можно помочь · ${options.length}</span>${icon("chevron-down")}</button>
+        <div id="flexibleList" ${expanded ? "" : "hidden"}>${options.map((r) => compactRow(r, true)).join("")}</div></div>`;
+    }
+    function agenda(open, full = false) {
+      const chosen = open.filter((r) => matches(r, "day")).sort(byStart);
+      const limit = full ? 8 : 3;
+      const rows = chosen
+        .slice(0, limit)
+        .map((r) => (compact() ? compactRow(r, true) : row(r)))
+        .join("");
+      const more =
+        chosen.length > limit
+          ? link("filter:day", "Все за день · " + chosen.length)
+          : "";
+      return (
+        '<div class="agenda" aria-live="polite">' +
+        (rows ||
+          '<div class="pad sub">В этот день ничего не начинается.</div>') +
+        more +
+        "</div>" +
+        flexibleHelp(open)
+      );
+    }
+    function byStart(a, b) {
+      return (
+        a.day - b.day ||
+        (a.startTime ?? a.time).localeCompare(b.startTime ?? b.time)
+      );
+    }
     function calendar(open, strip = false) {
-      const chosen = open
-        .filter((r) => matches(r, "day"))
-        .sort((a, b) => a.time.localeCompare(b.time));
-      const buttons =
-        '<div class="days">' +
-        days
-          .map((d, i) => {
-            const n = open.filter((r) => r.day === i).length;
-            return btn(
-              "day:" + i,
-              d +
-                "<b>" +
-                (11 + i) +
-                '</b><i style="width:' +
-                Math.min(28, n * 5) +
-                'px"></i>',
-              s.day === i ? "on" : "",
-              d + " " + (11 + i) + ", " + count(n),
-            );
-          })
+      const monday = Math.floor(s.day / 7) * 7;
+      const last = monday + 6;
+      const sameMonth =
+        dateAt(monday).getUTCMonth() === dateAt(last).getUTCMonth();
+      const label = sameMonth
+        ? dateAt(monday).getUTCDate() + "–" + formatDay(last)
+        : formatDay(monday, "short") + " – " + formatDay(last, "short");
+      const rail =
+        '<div class="weeks" role="region" aria-label="Недели">' +
+        [-7, 0, 7]
+          .map(
+            (delta) =>
+              '<div class="days" ' +
+              (delta ? "inert" : "") +
+              ">" +
+              days
+                .map((_, i) => dateButton(open, monday + delta + i, true))
+                .join("") +
+              "</div>",
+          )
           .join("") +
         "</div>";
-      if (strip) return box(buttons);
+      const heading =
+        '<div class="between heading"><div class="weekTitle">' +
+        btn("week:-1", icon("chevron-left"), "sq", "Предыдущая неделя") +
+        '<h2 aria-live="polite">' +
+        label +
+        "</h2>" +
+        btn("week:1", icon("chevron-right"), "sq", "Следующая неделя") +
+        "</div>" +
+        (strip ? "" : btn("month", icon("calendar-days") + " Месяц", "link")) +
+        "</div>";
       return (
-        head(
-          "11–17 сентября",
-          chosen.length
-            ? link("filter:day", days[s.day] + " · " + count(chosen.length))
-            : "",
-        ) +
+        heading +
         box(
-          buttons +
-            '<div class="line">' +
-            (chosen.slice(0, 2).map(row).join("") ||
-              '<div class="pad sub">На этот день открытых запросов нет.</div>') +
-            "</div>",
+          rail + (strip ? "" : '<div class="line">' + agenda(open) + "</div>"),
         )
       );
     }
+    function mountWeeks() {
+      const rail = $(".weeks");
+      if (!rail) return;
+      rail.scrollLeft = rail.clientWidth;
+      let timeout;
+      function finish() {
+        if (!rail.isConnected || !rail.clientWidth) return;
+        const delta = Math.round(rail.scrollLeft / rail.clientWidth) - 1;
+        if (!delta) return;
+        const day = s.day + 7 * delta;
+        if (s.filter === "day") go({ day }, true);
+        else localChange({ day }, "week:" + delta);
+      }
+      if ("onscrollend" in rail) rail.onscrollend = finish;
+      else
+        rail.onscroll = () => {
+          clearTimeout(timeout);
+          timeout = setTimeout(finish, 150);
+        };
+    }
+
+    function month(open) {
+      const date = dateAt(s.day);
+      const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+      const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+      const label = date.toLocaleDateString("ru", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+      const blanks = (new Date(start).getUTCDay() + 6) % 7;
+      const grid =
+        days.map((d) => "<small>" + d + "</small>").join("") +
+        "<span></span>".repeat(blanks) +
+        Array.from({ length: (end - start) / 86400000 }, (_, i) =>
+          dateButton(open, offset(start) + i, false),
+        ).join("");
+      return (
+        '<div class="month"><div>' +
+        box(
+          '<div class="between">' +
+            btn("shift:-1", icon("chevron-left"), "sq", "Предыдущий месяц") +
+            "<h2>" +
+            label[0].toUpperCase() +
+            label.slice(1) +
+            "</h2>" +
+            btn("shift:1", icon("chevron-right"), "sq", "Следующий месяц") +
+            '</div><div class="days grid">' +
+            grid +
+            "</div>",
+        ) +
+        btn("day:0", "Сегодня · 11 сентября", "link") +
+        "</div><div>" +
+        head(formatDay(s.day)) +
+        box(agenda(open, true)) +
+        "</div></div>"
+      );
+    }
+    function people(rows) {
+      if (!rows.length) return "";
+      const cards = [...new Set(rows.map((r) => r.person))]
+        .slice(0, 3)
+        .map((i) => {
+          const list = rows.filter((r) => r.person === i);
+          return box(
+            btn(
+              "filter:p" + i,
+              face(i) +
+                '<div class="grow"><b>' +
+                names[i] +
+                "</b><small>Автор · " +
+                count(list.length) +
+                "</small></div>" +
+                icon("chevron-right"),
+              "item",
+            ) + list.slice(0, 2).map(row).join(""),
+          );
+        })
+        .join("");
+      return (
+        head(
+          "Что делают знакомые",
+          link("filter:all", "Все · " + rows.length),
+        ) +
+        '<div class="people">' +
+        cards +
+        "</div>"
+      );
+    }
+    // A2 shares A's requests, visibility and seen state.
+    const compact = () => s.v === 3 && !s.graph;
+    // Interleave the three types before filtering. Reading one never reshuffles the rest.
+    function newsQueue(open, done) {
+      const requests = open
+        .filter((r) => recentEvent(r))
+        .reverse()
+        .map((r) => ({ r, key: "clipboard-list", label: "Новый запрос" }));
+      const activity = activityRows(open)
+        .filter(({ r, i }) => recentEvent(r, i))
+        .map(({ r, i }) => ({
+          r,
+          i,
+          key: "users",
+          label: names[i] + " участвует",
+        }));
+      const results = done
+        .filter((r) => recentEvent(r))
+        .map((r) => ({ r, key: "circle-check", label: "Завершено" }));
+      const queue = [];
+      for (
+        let j = 0;
+        j < Math.max(requests.length, activity.length, results.length);
+        j++
+      ) {
+        for (const entry of [requests[j], activity[j], results[j]]) {
+          if (entry && fresh(entry.r, entry.i))
+            queue.push({ ...entry, id: seenKey(entry.r, entry.i) });
+        }
+      }
+      return queue;
+    }
+    const readAllButton = () =>
+      '<button class="readAll" data-a="readAll" title="Пометить все прочитанными" aria-label="Пометить все прочитанными">' +
+      icon("read-all") +
+      "</button>";
+    function readRow({ r, i, key, label, id }, preview) {
+      const title = label + " · " + r.title;
+      const body = preview
+        ? btn(
+            "detail:" + r.id,
+            icon(key) +
+              '<span class="grow"><b>' +
+              label +
+              "</b> · " +
+              r.title +
+              "</span>",
+            "row grow",
+            title,
+          )
+        : i == null
+          ? row(r)
+          : activityRow(r, i);
+      return (
+        '<div class="readRow ' +
+        (preview ? "event" : "") +
+        '" data-news="' +
+        id +
+        '">' +
+        body +
+        '<button class="dismiss" data-a="dismiss:' +
+        id +
+        '" title="Пометить прочитанным" aria-label="Пометить прочитанным · ' +
+        title +
+        '">' +
+        icon("x") +
+        "</button></div>"
+      );
+    }
+    function compactNews(open, done) {
+      const queue = newsQueue(open, done);
+      if (!queue.length) return "";
+      return (
+        head(
+          "Новое",
+          '<div class="newsActions">' +
+            readAllButton() +
+            link(
+              "news",
+              '<span class="newsTotal">' + queue.length + "</span>Все",
+            ) +
+            "</div>",
+        ) +
+        box(
+          queue
+            .slice(0, 3)
+            .map((e) => readRow(e, true))
+            .join(""),
+          "events",
+        )
+      );
+    }
+    function compactHero(r) {
+      const helper = participants(r)[0];
+      const who =
+        helper == null
+          ? joined(r)
+          : names[helper] +
+            (r.a > 1 ? " и ещё " + (r.a - 1) + " участвуют" : " участвует");
+      return btn(
+        "detail:" + r.id,
+        `
+ <div class="hero" style="background:${r.id ? colors[r.id % 5] : "#e4f2f6"}">
+ ${r.id ? '<div class="symbol">' + icon(r.key) + "</div>" : orchard}
+ <h2>${r.title}</h2><div class="sub">${when(r)}<br>${r.place}</div></div>
+ <div class="pad">
+ <div class="row">${face(r.person)}<div class="grow"><b>${person(r)}</b> · автор<div class="sub">${who}</div></div>${hasNews(r) ? '<span class="flag">Новое</span>' : ""}</div>
+ </div>`,
+        "box",
+      );
+    }
+    function chips(open) {
+      if (open.length < 3) return "";
+      return (
+        '<div class="chips">' +
+        ["all", "week", "weekend"]
+          .map((f, i) => {
+            const n = open.filter((r) => matches(r, f)).length;
+            if (!n) return "";
+            return (
+              '<button data-a="chip:' +
+              f +
+              '" aria-pressed="' +
+              (s.filter === f) +
+              '">' +
+              icon(["clipboard-list", "calendar-range", "sun"][i]) +
+              ["Открыто", "Неделя", "Выходные"][i] +
+              " <b>" +
+              n +
+              "</b></button>"
+            );
+          })
+          .join("") +
+        "</div>"
+      );
+    }
+    const namesList = new Intl.ListFormat("ru");
+    function participantNote(r, mark = false) {
+      const people = participants(r);
+      if (!people.length) return "";
+      return (
+        "<small>" +
+        (mark && newPeople(r).length ? dot("Новое участие") : "") +
+        namesList.format(people.map((i) => names[i])) +
+        (people.length === 1 ? " участвует" : " участвуют") +
+        "</small>"
+      );
+    }
+    function compactRow(r, dayOnly = false) {
+      const note = dayOnly ? participantNote(r) : "";
+      const subtitle = dayOnly
+        ? r.time + " · " + (r.commitment ?? r.place)
+        : when(r) + " · " + person(r);
+      return btn(
+        "detail:" + r.id,
+        tile(r) +
+          '<div class="grow"><b>' +
+          r.title +
+          "</b><small>" +
+          subtitle +
+          "</small>" +
+          note +
+          "</div>" +
+          (hasNews(r) ? '<span class="flag">Новое</span>' : ""),
+        "item",
+      );
+    }
+    function compactFriends(open, featured) {
+      const entries = activityRows(open).sort(
+        (a, b) => Number(recentEvent(b.r, b.i)) - Number(recentEvent(a.r, a.i)),
+      );
+      const ids = [...new Set(entries.map(({ i }) => i))];
+      if (!ids.length) return "";
+      const shown = new Set([featured?.id]);
+      const rows = ids
+        .slice(0, 3)
+        .map((i) => {
+          const list = entries.filter((item) => item.i === i);
+          const { r } =
+            list.find(({ r }) => recentEvent(r, i) || !shown.has(r.id)) ||
+            list[0];
+          shown.add(r.id);
+          const extra = list.length - 1;
+          const more = extra
+            ? btn(
+                "participant:" + i,
+                "ещё " + count(extra),
+                "more",
+                "Все участия · " + names[i],
+              )
+            : "";
+          return (
+            '<div class="personLine">' +
+            btn(
+              "detail:" + r.id,
+              face(i) +
+                '<div class="grow"><b>' +
+                names[i] +
+                "</b> участвует" +
+                (fresh(r, i) ? ' <span class="flag">Новое</span>' : "") +
+                "<small>" +
+                r.title +
+                " · автор " +
+                person(r) +
+                "</small></div>",
+              "row grow",
+            ) +
+            more +
+            "</div>"
+          );
+        })
+        .join("");
+      return head("Активность друзей", link("activity", "Все")) + box(rows);
+    }
+    function compactBoard(open, done) {
+      const accomplished = done.length
+        ? head("Сделано вместе", link("filter:done", "Все")) +
+          box(
+            done
+              .slice(0, 2)
+              .map((r) => compactRow(r))
+              .join(""),
+          )
+        : "";
+      return (
+        '<div class="board simple"><div class="overview">' +
+        compactNews(open, done) +
+        "</div>" +
+        '<div class="featured">' +
+        (open.length ? carousel(open) : "") +
+        "</div>" +
+        '<div class="calendarColumn"><div class="schedule">' +
+        calendar(open) +
+        "</div>" +
+        '<div class="friends">' +
+        compactFriends(open, open[0]) +
+        "</div></div>" +
+        '<div class="recent">' +
+        accomplished +
+        "</div></div>"
+      );
+    }
+
     function dashboard(open, done) {
+      if (compact()) return compactBoard(open, done);
       const stats = box(
-        ["all", "week", "one"]
+        ["all", "week", "weekend"]
           .map((f, i) => {
             const n = open.filter((r) => matches(r, f)).length;
             return n && (i === 0 || n < open.length)
               ? btn(
                   "filter:" + f,
                   "<strong>" +
+                    icon(["clipboard-list", "calendar-range", "sun"][i]) +
                     n +
                     "</strong>" +
-                    ["Открыто", "На неделе", "Нужен ещё 1"][i],
+                    ["Открыто", "На неделе", "В выходные"][i],
                 )
               : "";
           })
@@ -1061,59 +2528,35 @@ ${[
         ? head("Сделано вместе", link("filter:done", "Все · " + done.length)) +
           box(done.slice(0, 2).map(row).join(""))
         : "";
-      if (!open.length)
-        return (
-          box(
-            "В этом круге пока нет открытых запросов." +
-              link("scope:0", "Вся сеть"),
-            "pad",
-          ) + recent
-        );
-      const all = link("filter:all", "Все · " + open.length);
-      let top = "";
-      if (!s.v)
-        top =
-          (open.length > 2 ? stats : "") +
-          head("У знакомых", all) +
-          hero(open[0]);
+      if (!open.length) return newsSummary(open, done) + recent;
+      const week = calendar(open);
       if (s.v === 1)
-        top =
-          head("Собирают группу", all) +
-          open
-            .slice()
-            .sort((a, b) => a.total - a.a - (b.total - b.a))
-            .slice(0, 3)
-            .map(group)
-            .join("") +
-          (open.some((r) => matches(r, "one"))
-            ? link("filter:one", "Не хватает одного человека")
-            : "");
+        return (
+          newsSummary(open, done) +
+          head("Чем помочь", link("filter:all", "Все · " + open.length)) +
+          open.slice(0, 3).map(contribution).join("") +
+          week +
+          recent
+        );
       if (s.v === 2)
-        top =
-          head("Что делают знакомые", all) +
-          [...new Set(open.map((r) => r.person))]
-            .slice(0, 3)
-            .map((i) => {
-              const list = open.filter((r) => r.person === i);
-              return box(
-                btn(
-                  "filter:p" + i,
-                  face(i) +
-                    '<div class="grow"><b>' +
-                    names[i] +
-                    "</b><small>Ваш контакт · " +
-                    count(list.length) +
-                    "</small></div>" +
-                    icon("chevron-right"),
-                  "item",
-                ) + list.slice(0, 2).map(row).join(""),
-              );
-            })
-            .join("");
+        return newsSummary(open, done) + people(open) + week + recent;
       return (
-        top +
-        (open.length > 1 && open.some((r) => r.day < 7) ? calendar(open) : "") +
-        recent
+        '<div class="board">' +
+        '<div class="overview">' +
+        (open.length > 2 ? stats : "") +
+        newsSummary(open, done) +
+        "</div>" +
+        '<div class="featured">' +
+        carousel(open) +
+        '</div><div class="schedule">' +
+        week +
+        '</div><div class="recent">' +
+        recent +
+        "</div>" +
+        '<div class="friends">' +
+        activity(open) +
+        "</div>" +
+        "</div>"
       );
     }
 
@@ -1195,34 +2638,154 @@ ${[
       return box(`<div class="hero">${r.id === 0 ? orchard : ""}<h2>${r.title}</h2><div class="sub">${when(r)}<br>${r.done ? "Завершено · " + person(r) : r.place}</div></div>
  <div class="pad"><div class="row">${face(r.person)}<div><b>${person(r)}</b><div class="sub">Автор · Ваш контакт</div></div></div>
  <p class="sub">${reason(r)}</p>
- ${r.id === 0 && s.c !== 1 && s.scope !== 2 ? '<div class="row">' + face(1) + '<span>Илья · участвует</span></div><p class="sub">Видны только те, кто разрешил показать участие.</p>' : ""}
+ ${
+   participants(r).length
+     ? participants(r)
+         .map(
+           (i) =>
+             '<div class="row helper">' +
+             face(i) +
+             "<span>" +
+             names[i] +
+             " · участвует</span></div>",
+         )
+         .join("") +
+       '<p class="sub">Видны только те, кто разрешил показать участие.</p>'
+     : ""
+ }
  ${
    r.done
      ? "Автор разрешил показать результат. Обсуждение остаётся закрытым."
      : `<h3>${r.need}</h3><p>${r.body}</p>
- <b>В группе ${r.a} из ${r.total}</b><progress value="${r.a}" max="${r.total}"></progress>
- <p class="sub">Предложение помощи увидит автор. Вы попадёте в группу и получите доступ к обсуждению только после принятия.</p>
+ <b>${joined(r)}</b>
+ <p class="sub">Предложение помощи увидит автор. Участие и доступ к обсуждению появятся после принятия автором.</p>
  ${offers.has(id) ? '<p class="pill">Помощь предложена · Ждём решения</p>' : btn("offer", "Предложить помощь", "primary center")}
  ${btn("relay", icon("forward") + "Переслать", "secondary center")}`
  }</div>`);
     }
+    let pendingUndo, undoTimer;
+    function clearUndo() {
+      clearTimeout(undoTimer);
+      pendingUndo = null;
+      $(".undoBar")?.remove();
+    }
+    function readNews(id) {
+      const list = data();
+      const keys = newsQueue(
+        list.filter((r) => !r.done),
+        list.filter((r) => r.done),
+      )
+        .map((e) => e.id)
+        .filter((k) => !id || id === k);
+      if (!keys.length) return;
+      const rows = [...document.querySelectorAll(".readRow")];
+      const positions = new Map(
+        rows.map((el) => [el.dataset.news, el.getBoundingClientRect().top]),
+      );
+      const index = rows.findIndex((el) => el.dataset.news === id);
+      for (const k of keys) seen.add(k);
+      saveSeen();
+      localChange({});
+      const remaining = [...document.querySelectorAll(".readRow")];
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        for (const el of remaining) {
+          const rect = el.getBoundingClientRect();
+          const from = positions.get(el.dataset.news);
+          const dy = from == null ? rect.height : from - rect.top;
+          if (dy)
+            el.animate(
+              [
+                {
+                  transform: "translateY(" + dy + "px)",
+                  opacity: from == null ? 0 : 1,
+                },
+                { transform: "translateY(0)", opacity: 1 },
+              ],
+              { duration: 240, easing: "ease-out" },
+            );
+        }
+      }
+      pendingUndo = keys;
+      $("main").insertAdjacentHTML(
+        "beforeend",
+        '<div class="undoBar" role="status">' +
+          (id ? "Отмечено прочитанным" : "Всё прочитано") +
+          btn("undoRead", "Отменить") +
+          "</div>",
+      );
+      (
+        remaining[Math.min(index, remaining.length - 1)]?.querySelector(
+          ".dismiss",
+        ) || $(".undoBar button")
+      ).focus({ preventScroll: true });
+      undoTimer = setTimeout(clearUndo, 6500);
+    }
+    let drag;
+    document.addEventListener("pointerdown", (e) => {
+      const el = e.target.closest(".readRow");
+      if (!el || !e.isPrimary || e.button !== 0) return;
+      drag = { el, x: e.clientX, y: e.clientY, id: e.pointerId };
+    });
+    document.addEventListener("pointermove", (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y;
+      if (!drag.horizontal) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return;
+        if (Math.abs(dx) < 1.5 * Math.abs(dy)) {
+          drag = null;
+          return;
+        }
+        drag.horizontal = true;
+        drag.el.setPointerCapture(e.pointerId);
+      }
+      drag.el.style.transform = "translateX(" + dx + "px)";
+      drag.el.style.opacity = Math.max(
+        0.35,
+        1 - Math.abs(dx) / drag.el.offsetWidth,
+      );
+    });
+    function endDrag(e) {
+      if (!drag || drag.id !== e.pointerId) return;
+      const { el, x, horizontal } = drag;
+      drag = null;
+      el.style.transform = el.style.opacity = "";
+      if (
+        horizontal &&
+        e.type === "pointerup" &&
+        el.isConnected &&
+        Math.abs(e.clientX - x) >= Math.min(96, el.offsetWidth * 0.24)
+      )
+        readNews(el.dataset.news);
+    }
+    document.addEventListener("pointerup", endDrag);
+    document.addEventListener("pointercancel", endDrag);
     function render() {
+      clearUndo();
       const list = data(),
         open = list.filter((r) => !r.done),
         done = list.filter((r) => r.done);
       const filtered = list.filter((r) => matches(r, s.filter));
+      const requestList =
+        compact() && ["all", "week", "weekend"].includes(s.filter);
+      if (s.filter === "day" || (requestList && s.filter !== "all"))
+        filtered.sort(byStart);
       const r = list.find((r) => r.id === s.id);
       const key = s.c + "-" + s.id;
       const titles = {
         all: "Открытые запросы",
         week: "Ближайшие 7 дней",
-        one: "Нужен ещё один",
-        day: days[s.day] + ", " + (11 + s.day) + " сентября",
+        weekend: "В выходные",
+
+        day: formatDay(s.day),
         done: "Сделано вместе",
       };
       const title = titles[s.filter] || names[+s.filter.slice(1)];
       const panels = {
-        scope: "Где смотреть",
+        month: "Календарь",
+        news: "Новое",
+        activity: "Активность друзей",
+        participant: names[s.who] + " · участвует",
         search: "Поиск в Поле",
         detail: "Запрос",
         offer: "Предложить помощь",
@@ -1247,36 +2810,26 @@ ${[
           )
           .join("") +
         "</select>";
-      const choices = (mini) =>
-        variants
-          .map((v, i) =>
+      const choices = () =>
+        order
+          .map((i) =>
             btn(
               "v:" + i,
-              mini
-                ? "ABC"[i]
-                : "<b>" +
-                    "ABC"[i] +
-                    "</b>" +
-                    v +
-                    "<small>" +
-                    notes[i] +
-                    "</small>",
+              variantLabels[i],
               i === s.v ? "on" : "",
-              v,
+              variantLabels[i] + " · " + variants[i],
             ),
           )
           .join("");
-      $("aside").innerHTML =
-        '<div class="row">' +
-        icon("waypoints") +
-        ' <b style="width:auto">Tentura</b> / Дизайн-исследование</div><h1>Поле</h1>' +
-        choices(false) +
-        "<p>Сценарий сети</p>" +
-        select +
-        '<p class="sub">Демо · Понедельник, 11 сентября<br>Все данные вымышлены. Отправка отключена.</p>' +
-        link("info", "Как смотреть макет");
       $(".lab").innerHTML =
-        btn("info", "Демо", "", "О макете") + choices(true) + select;
+        btn("info", "Демо", "", "О макете") +
+        choices() +
+        select +
+        btn(
+          "device",
+          document.body.classList.contains("phone") ? "Десктоп" : "Телефон",
+          "device",
+        );
       const tabs =
         '<div class="tabs">' +
         ["Обзор", "Граф"]
@@ -1291,19 +2844,17 @@ ${[
         "</div>";
       const back = btn("back", icon("arrow-left"), "sq", "Назад");
       const header = s.view
-        ? back + "<h2>" + panels[s.view] + "</h2>"
+        ? back +
+          "<h2>" +
+          panels[s.view] +
+          "</h2>" +
+          (compact() && s.view === "news" && newsQueue(open, done).length
+            ? readAllButton()
+            : "")
         : (s.filter ? back : "<h2>Поле</h2>") +
           tabs +
           btn("search", icon("search"), "sq", "Поиск");
-      let bar = s.view
-        ? ""
-        : '<div class="bar">' +
-          btn(
-            "scope",
-            icon("users") + " " + scopes[s.scope] + " " + icon("chevron-down"),
-            "row",
-          ) +
-          "<small>Пн, 11 сен</small></div>";
+      let bar = "";
       let html = "";
       function collection(items) {
         return items.length
@@ -1316,44 +2867,48 @@ ${[
           : box("Ничего не найдено", "pad");
       }
       switch (s.view) {
+        case "month":
+          html = month(open);
+          break;
         case "info":
           html = box(
-            "<h2>Поле · Демо</h2><p>11 сентября, понедельник. Данные вымышлены. В верхней панели меняйте сеть и вариант.</p>" +
-              notes
+            "<h2>Поле · Демо</h2><p>11 сентября, понедельник. Данные вымышлены. В верхней панели меняйте сеть и вариант. Синяя точка обозначает новое. Откройте запрос, чтобы убрать отметку.</p>" +
+              order
                 .map(
-                  (n, i) =>
+                  (i) =>
                     "<p><b>" +
-                    "ABC"[i] +
+                    variantLabels[i] +
                     " · " +
                     variants[i] +
                     "</b><br>" +
-                    n +
+                    notes[i] +
                     "</p>",
                 )
                 .join("") +
-              "<p>Попробуйте найти занятие на субботу, посмотреть его на графе и предложить помощь или переслать запрос.</p>Размер группы и доступ через сообщество — гипотезы. Все действия остаются в этой вкладке. Остальные разделы показаны для ориентира.",
+              "<p>Попробуйте найти занятие на субботу, посмотреть его на графе и предложить помощь или переслать запрос.</p>У каждого запроса один автор. После принятия к нему могут присоединиться другие люди. Все действия остаются в этой вкладке. Остальные разделы показаны для ориентира." +
+              btn(
+                "resetSeen",
+                "Повторить демо с новыми отметками",
+                "secondary center",
+              ),
             "pad",
           );
           break;
-        case "scope":
+        case "news":
+          html = news(open, done);
+          break;
+        case "activity":
           html = box(
-            scopes
-              .map((t, i) =>
-                btn(
-                  "scope:" + i,
-                  '<div class="grow"><b>' +
-                    t +
-                    "</b><small>" +
-                    [
-                      "Доступные вам запросы",
-                      "Сообщество · гипотеза",
-                      "Личная метка контактов",
-                    ][i] +
-                    "</small></div>" +
-                    icon(i === s.scope ? "check" : "chevron-right"),
-                  "item",
-                ),
-              )
+            activityRows(open)
+              .map(({ r, i }) => activityRow(r, i))
+              .join(""),
+          );
+          break;
+        case "participant":
+          html = box(
+            open
+              .filter((r) => participants(r).includes(s.who))
+              .map((r) => activityRow(r, s.who))
               .join(""),
           );
           break;
@@ -1366,6 +2921,7 @@ ${[
           break;
         case "detail":
           html = details(r);
+          markOpened(r);
           break;
         case "offer":
           html = box(
@@ -1387,7 +2943,7 @@ ${[
           html = box(
             "<h2>" +
               r.title +
-              "</h2><p>Выберите, кому переслать запрос. Получатель не вступит в группу. Обсуждение останется закрытым.</p>" +
+              "</h2><p>Выберите, кому переслать запрос. Пересылка не означает участия. Обсуждение останется закрытым.</p>" +
               (s.c === 1
                 ? "Единственный контакт — автор. Других получателей пока нет."
                 : names
@@ -1442,6 +2998,7 @@ ${[
               count(filtered.length) +
               "</small></div>";
           html =
+            (requestList ? chips(open) : "") +
             (s.filter === "day" ? calendar(open, true) : "") +
             (s.graph
               ? graph(filtered)
@@ -1480,6 +3037,17 @@ ${[
         "</section><nav>" +
         nav +
         "</nav>";
+      $("main").classList.toggle("a2", compact());
+      $("main").classList.toggle("legacy", s.graph && !s.view);
+      if (
+        wide.matches &&
+        !document.body.classList.contains("phone") &&
+        !s.graph &&
+        $("main > .bar")
+      )
+        $("section").prepend($("main > .bar"));
+      mountCarousel();
+      mountWeeks();
       if (s.view === "search") {
         let input = $("input");
         input.value = s.q;
@@ -1491,7 +3059,7 @@ ${[
               .includes(s.q.trim().toLowerCase()),
           );
           $("#results").innerHTML =
-            head(scopes[s.scope], "<small>" + count(hits.length) + "</small>") +
+            head("Результаты", "<small>" + count(hits.length) + "</small>") +
             collection(hits);
         }
         input.oninput = () => {
@@ -1504,6 +3072,14 @@ ${[
       }
       $("section").scrollTop = s.scroll;
     }
+    function localChange(changes, focus) {
+      Object.assign(s, changes, { scroll: $("section").scrollTop });
+      history.replaceState(s, "");
+      render();
+      document
+        .querySelector('[data-a="' + focus + '"]')
+        ?.focus({ preventScroll: true });
+    }
     function go(changes, replace = false) {
       s.scroll = $("section").scrollTop;
       history.replaceState(s, "");
@@ -1513,7 +3089,11 @@ ${[
     }
     window.onpopstate = (e) => {
       if (e.state) {
-        s = e.state;
+        const selected =
+          s.view === "month" && e.state.view === "" && !e.state.filter
+            ? s.day
+            : e.state.day;
+        s = { ...e.state, day: selected };
         render();
       }
     };
@@ -1530,11 +3110,30 @@ ${[
       const [a, val] = b.dataset.a.split(":"),
         n = +val;
       switch (a) {
+        case "dismiss":
+          readNews(val);
+          break;
+        case "readAll":
+          readNews();
+          break;
+        case "undoRead":
+          if (pendingUndo) {
+            for (const k of pendingUndo) seen.delete(k);
+            saveSeen();
+            localChange({}, "readAll");
+          }
+          break;
         case "back":
           history.back();
           break;
         case "v":
-          go({ ...defaults, c: s.c, scope: s.scope, day: s.day, v: n });
+          go({
+            ...defaults,
+            c: s.c,
+
+            day: s.day,
+            v: n,
+          });
           break;
         case "mode":
           if (s.graph !== !!n)
@@ -1546,18 +3145,83 @@ ${[
               positions: { [+s.graph]: $("section").scrollTop },
             });
           break;
-        case "scope":
-          if (val === undefined) go({ view: "scope" });
-          else go({ view: "", scope: n, filter: s.filter }, true);
+        case "news":
+        case "activity":
+          go({ view: a });
+          break;
+        case "participant":
+          go({ view: a, who: n });
+          break;
+        case "resetSeen":
+          for (const k of seen) if (k.startsWith(s.c + "/")) seen.delete(k);
+          saveSeen();
+          history.back();
+          break;
+        case "chip":
+          localChange({ filter: val, page: 0 }, "chip:" + val);
           break;
         case "filter":
-          go({ filter: val });
+          go({ view: "", filter: val });
           break;
         case "clear":
-          go({ filter: "" });
+          go({ filter: "", day: s.day });
           break;
+        case "week": {
+          const rail = $(".weeks");
+          rail.scrollTo({
+            left: rail.clientWidth * (1 + n),
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+          });
+          break;
+        }
+        case "flexible": {
+          const expanded = s.expandedDay !== s.day;
+          s.expandedDay = expanded ? s.day : null;
+          b.setAttribute("aria-expanded", String(expanded));
+          $("#flexibleList").hidden = !expanded;
+          if (expanded) $(".flexible").scrollIntoView({ block: "nearest" });
+          history.replaceState(s, "");
+          break;
+        }
         case "day":
-          go({ day: n, filter: "day" }, s.filter === "day");
+          if (s.filter === "day" && !s.view) go({ day: n }, true);
+          else {
+            localChange({ day: n }, "day:" + n);
+            if (!s.view)
+              $(".agenda").closest(".box").scrollIntoView({ block: "nearest" });
+          }
+          break;
+        case "month":
+          go({ view: "month" });
+          break;
+        case "shift": {
+          const d = dateAt(s.day);
+          localChange(
+            {
+              day: offset(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)),
+            },
+            "shift:" + n,
+          );
+          break;
+        }
+        case "slide": {
+          const slides = $(".slides");
+          slides.scrollBy({
+            left:
+              n *
+              (slides.children[1].offsetLeft - slides.children[0].offsetLeft),
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+          });
+          break;
+        }
+        case "device":
+          document.body.classList.toggle("phone");
+          s.scroll = $("section").scrollTop;
+          render();
           break;
         case "detail":
           go({ view: a, id: n });
@@ -1590,7 +3254,7 @@ ${[
           go({ view: "sent" }, true);
           break;
         case "nav":
-          if (n === 3) go({ ...defaults, c: s.c, v: s.v, scope: s.scope });
+          if (n === 3) go({ ...defaults, c: s.c, v: s.v });
           else
             go({
               view: "outside",
@@ -1607,6 +3271,12 @@ ${[
           break;
       }
     };
+    const wide = matchMedia("(min-width:771px)");
+    wide.onchange = () => localChange({});
+    window.addEventListener("resize", () => {
+      if ($(".slides")) mountCarousel();
+      mountWeeks();
+    });
     s = history.state || s;
     history.replaceState(s, "");
     render();

@@ -11,7 +11,6 @@ void main() {
         'requestStepNotSet': 'Not set yet',
         'requestReachNotSent': 'Not sent to anyone yet',
         'requestReachLiveInField': 'Live in the Field',
-        'requestPinnedFacts': 'Pinned · {count}',
         'requestHelpersNoneYet': 'None yet — accept an offer to add one',
       },
     ),
@@ -21,7 +20,6 @@ void main() {
         'requestStepNotSet': 'Не задан',
         'requestReachNotSent': 'Ещё никому не отправлен',
         'requestReachLiveInField': 'Виден в Поле',
-        'requestPinnedFacts': 'Закреплено · {count}',
         'requestHelpersNoneYet': 'Пока нет — примите отклик',
       },
     ),
@@ -49,12 +47,13 @@ void main() {
   }
   for (final language in ['en', 'ru']) {
     test(
-      'the $language catalog retires the standalone Reach hint and pencil instruction',
+      'the $language catalog retires the old pinned-facts count, Reach hint, and pencil instruction',
       () {
         final catalog = _readCatalog(language);
         const obsolete = {
           'beaconLiveSentToNobodyHint',
           'beaconHudStepEmptyEditable',
+          'requestPinnedFacts',
         };
         expect(
           catalog.keys.where(

@@ -8,8 +8,10 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/filled_button_emphasis.dart';
+import 'pinned_facts_carousel_fixtures.dart';
 import 'beacon_view_screen_harness.dart';
 
 Finder _inside(Finder parent, Finder child) =>
@@ -17,6 +19,11 @@ Finder _inside(Finder parent, Finder child) =>
 
 Finder _row(Finder label) =>
     find.ancestor(of: label, matching: find.byType(TenturaListRow));
+
+Finder get _reachRow => find.ancestor(
+  of: find.byIcon(Icons.send_outlined),
+  matching: find.byType(TenturaListRow),
+);
 
 Future<void> _openOverview(
   WidgetTester tester, {
@@ -91,7 +98,7 @@ void main() {
 
   group('Overview status card', () {
     for (final (size, width) in [
-      (const Size(390, 844), 'phone'),
+      (const Size(375, 667), 'phone'),
       (const Size(1440, 900), 'desktop'),
     ]) {
       for (final brightness in Brightness.values) {
@@ -106,15 +113,20 @@ void main() {
                 facts: facts,
               );
               expect(tester.takeException(), isNull);
-              final labels = ['Next step', 'Helpers', 'Reach'];
+              final l10n = lookupL10n(const Locale('en'));
               final cards = find.ancestor(
-                of: find.text(labels.first),
+                of: find.text(l10n.requestStepNotSet),
                 matching: find.byType(TenturaTechCard),
               );
               expect(cards, findsOneWidget, reason: 'One status card');
-              final rows = labels.map(
-                (label) => _inside(cards, find.text(label)),
-              );
+              final rows = [
+                _inside(cards, find.text(l10n.requestStepNotSet)),
+                _inside(
+                  cards,
+                  find.text(l10n.beaconHudCounterHelpersShort(0)),
+                ),
+                _inside(cards, find.byIcon(Icons.send_outlined)),
+              ];
               for (final row in rows) {
                 expect(row, findsOneWidget);
                 expect(_row(row), findsOneWidget);
@@ -124,15 +136,18 @@ void main() {
                   .toList();
               expect(positions[0], lessThan(positions[1]));
               expect(positions[1], lessThan(positions[2]));
-              final pinned = find.textContaining('Pinned · ');
+              expect(
+                find.textContaining('Pinned · ', findRichText: true),
+                findsNothing,
+              );
               if (facts == 0) {
-                expect(pinned, findsNothing);
+                expect(carouselCards, findsNothing);
               } else {
-                expect(pinned, findsOneWidget);
-                expect(_inside(cards, find.text('Pinned · 2')), findsOneWidget);
+                expect(horizontalFacts, findsOneWidget);
+                expect(carouselCards, findsNWidgets(2));
                 expect(
-                  tester.getTopLeft(pinned).dy,
-                  greaterThan(tester.getTopLeft(rows.last).dy),
+                  tester.getRect(horizontalFacts).top,
+                  greaterThanOrEqualTo(tester.getRect(_reachRow).bottom),
                 );
               }
             },
@@ -152,7 +167,7 @@ void main() {
           );
           final forward = find.text('Forward');
           expect(forward, findsOneWidget);
-          final reach = _row(find.text('Reach'));
+          final reach = _reachRow;
           final railForward = _inside(
             find.byType(BeaconOperationalHeaderCard),
             forward,
@@ -185,16 +200,14 @@ void main() {
       );
     }
 
-    for (final (locale, title, step, helpers) in [
+    for (final (locale, step, helpers) in [
       (
         const Locale('en'),
-        'Next step',
         'Not set yet',
         'None yet — accept an offer to add one',
       ),
       (
         const Locale('ru'),
-        'Следующий шаг',
         'Не задан',
         'Пока нет — примите отклик',
       ),
@@ -218,8 +231,11 @@ void main() {
             isNull,
             reason: 'Overview fits at the configured phone size and scale',
           );
-          final stepRow = _row(find.text(title));
-          final helpersRow = _row(find.text(helpers));
+          final l10n = lookupL10n(locale);
+          final stepRow = _row(find.text(step));
+          final helpersRow = _row(
+            find.text(l10n.beaconHudCounterHelpersShort(0)),
+          );
           final leading = tester
               .widgetList<TenturaListRow>(helpersRow)
               .singleOrNull
@@ -254,20 +270,20 @@ void main() {
                   .evaluate()
                   .length,
               if (locale.languageCode == 'ru')
-                'localized pinned count': _inside(
-                  find.ancestor(
-                    of: stepRow,
-                    matching: find.byType(TenturaTechCard),
-                  ),
-                  find.text('Закреплено · 2'),
-                ).evaluate().length,
+                'localized pinned count': find
+                    .text('Закреплено · 2', findRichText: true)
+                    .evaluate()
+                    .length,
+              if (locale.languageCode == 'ru')
+                'fact previews': carouselCards.evaluate().length,
             },
             {
               'empty step in row': 1,
               'empty helpers in row': 1,
               'neutral helpers icon': true,
               'old input-specific instruction': 0,
-              if (locale.languageCode == 'ru') 'localized pinned count': 1,
+              if (locale.languageCode == 'ru') 'localized pinned count': 0,
+              if (locale.languageCode == 'ru') 'fact previews': 2,
             },
           );
         },

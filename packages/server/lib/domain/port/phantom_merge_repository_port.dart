@@ -163,12 +163,6 @@ abstract interface class PhantomMergeRepositoryPort {
 
   Future<bool> lockClaim(OwnerGraphScope scope, PhantomMergeJobLease job);
 
-  Future<void> copyLabels(
-    OwnerGraphScope scope,
-    PhantomMergeTarget target, {
-    required String mergeId,
-  });
-
   Future<void> completeDeferredConnection(
     OwnerGraphScope scope,
     PhantomMergeTarget target, {

@@ -13,7 +13,7 @@ import 'mcp_pg_fixture.dart';
 Future<void> main() => McpPgFixture.register('private_labels', (fixture) {
   for (final phantom in [false, true]) {
     test(
-      'only the owner sees private ${phantom ? 'phantom' : 'user'} labels set in either client',
+      'neither client publishes private ${phantom ? 'phantom' : 'user'} labels set in either client',
       () async {
         final mcp = fixture();
         final people = PeopleReadPgFixture(mcp);
@@ -53,7 +53,7 @@ Future<void> main() => McpPgFixture.register('private_labels', (fixture) {
           );
         }
 
-        await check(slugs);
+        await check([]);
         for (final viewer in [subject, third]) {
           final response = await viewer.call(privateLabels, args);
           if (phantom) {
@@ -84,7 +84,7 @@ Future<void> main() => McpPgFixture.register('private_labels', (fixture) {
           'mutation { $mutation($key: "$id", slugs: ["transport"]) }',
           mutation,
         );
-        await check(['transport']);
+        await check([]);
       },
     );
   }

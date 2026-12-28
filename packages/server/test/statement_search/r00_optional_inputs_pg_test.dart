@@ -546,7 +546,7 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
             expect(row['body'], note);
             expect(row['tag_id'], tag);
           }
-          await labels(row['id']! as String, mode == 'populated' ? _pets : []);
+          await labels(row['id']! as String, []);
         });
       }
       await check(
@@ -578,9 +578,10 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           author.id,
           'Transport ${++serial}',
         );
-        expect(
-          await author.mutate(setLabels, 'phantomId:"$id" slugs:["transport"]'),
-          isTrue,
+        await author.people.ownerWrite(
+          author.id,
+          "INSERT INTO phantom_capability_label(owner_id,phantom_id,tag_slug) VALUES (@owner,@id,'transport')",
+          {'owner': author.id, 'id': id},
         );
         return id;
       }
@@ -612,11 +613,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
               'Next door',
             );
           }
-          await labels(id, switch (mode) {
-            'empty' => [],
-            'populated' => _pets,
-            _ => ['transport'],
-          });
+          await labels(id, ['transport']);
         });
       }
 
@@ -684,25 +681,17 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         );
         await replay(op, 'slugs', (mode) async {
           final guest = await invited();
-          expect(
-            await author.mutate(seed, 'subjectId:"$guest" slugs:["transport"]'),
-            isTrue,
+          await sql(
+            "INSERT INTO person_capability_event(id,observer_user_id,subject_user_id,source_type,tag_slug) VALUES (@event,@owner,@id,0,'transport')",
+            {'owner': author.id, 'id': guest, 'event': generateId('CE')},
           );
           final before = await ledger(guest);
           expect(before.single['active'], true);
           final initial = await state(guest);
           await send(guest, mode);
           final after = await ledger(guest);
-          if (mode == 'omitted' || mode == 'null') {
-            expect(after, before);
-            expect(await state(guest), answering ? 1 : initial);
-          } else {
-            expect(
-              after.where((r) => r['active'] == true).map((r) => r['tag_slug']),
-              mode == 'empty' ? <String>[] : _pets,
-            );
-            if (answering) expect(await state(guest), 1);
-          }
+          expect(after, before);
+          expect(await state(guest), answering ? 1 : initial);
         });
       }
       // These tools also expose the legacy fields in the current tools/list.
@@ -913,12 +902,18 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           });
         }
         await deliver(private);
+        await check('unknown private label is ignored', () async {
+          final before = await snapshot();
+          expect(
+            await author.mutate(
+              setLabels,
+              'phantomId:"$phantom" slugs:["unknown_capability"]',
+            ),
+            isTrue,
+          );
+          expect(await snapshot(), before);
+        });
         for (final (label, who, mutation) in [
-          (
-            'unknown slug',
-            author,
-            '$setLabels(phantomId:"$phantom" slugs:["unknown_capability"])',
-          ),
           (
             'primary not in needs',
             author,

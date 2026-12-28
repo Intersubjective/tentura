@@ -12,14 +12,6 @@
   },
   "requestReachNotSent": "Not sent to anyone yet",
   "requestReachLiveInField": "Live in the Field",
-  "requestPinnedFacts": "Pinned · {count}",
-  "@requestPinnedFacts": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "requestHelpersNoneYet": "None yet — accept an offer to add one",
   "requestYouBackupOffers": "{count, plural, one{1 backup offer} other{{count} backup offers}}",
   "@requestYouBackupOffers": {
@@ -3177,6 +3169,15 @@
   "@forwardChainFromYouForwardedOn": {
     "context": "ForwardBeaconScreen"
   },
+  "forwardUnansweredRequests": "{count, plural, one{1 Request} other{{count} Requests}} without a response. Maybe choose someone else?",
+  "@forwardUnansweredRequests": {
+    "description": "Neutral recipient picker hint for three or more unanswered Requests.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "forwardNotTakingUntil": "Not taking requests until {when}",
   "@forwardNotTakingUntil": {
     "context": "ForwardBeaconScreen",
@@ -5863,9 +5864,6 @@
       }
     }
   },
-  "phantomCapabilityTagsHeading": "Capability tags",
-  "phantomCapabilityTagsDisclosure": "Only you can see these tags while this person is not on Tentura.",
-  "profileEditLabels": "Edit",
   "capabilitySearchLabel": "Search",
   "@capabilitySearchLabel": {
     "description": "Label of the search box above a capability chip picker (Requirements, profile capabilities) (#741)."
@@ -11082,6 +11080,7 @@
   "@contactImportCapacity": {"placeholders": {"count": {"type": "int"}}},
   "contactImportDetailLimit": "Up to {limit} emails and {limit} phone numbers per contact.",
   "@contactImportDetailLimit": {"placeholders": {"limit": {"type": "int"}}},
+  "contactImportCapabilityColumnsIgnored": "Capability columns are no longer used and were ignored.",
   "contactImportOverCapacity": "{count, plural, one{1 contact will not be added.} other{{count} contacts will not be added.}}",
   "@contactImportOverCapacity": {"placeholders": {"count": {"type": "int"}}},
   "contactImportAlreadyOnTentura": "Already on Tentura — send them an invite yourself.",

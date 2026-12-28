@@ -103,61 +103,64 @@ WHERE phantom_id = @id ORDER BY tag_slug
       }
     }
 
-    test('the owner can save and read exactly their chosen slugs', () async {
+    final insertLabel = Sql.named('''
+INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug)
+VALUES (@owner, @id, @slug)
+''');
+    Future<void> seed(String owner, String id, List<String> labels) async {
+      for (final slug in labels) {
+        await db.executeWithOwnerScopes(
+          [owner],
+          insertLabel,
+          parameters: {'owner': owner, 'id': id, 'slug': slug},
+        );
+      }
+    }
+
+    test('owner writes succeed without saving or returning labels', () async {
       expect(await owner.read(phantom), isEmpty);
       await owner.save(phantom, _initial);
-      expect(await owner.read(phantom), unorderedEquals(_initial));
-      expect(
-        await rows(),
-        unorderedEquals([
-          for (final slug in _initial)
-            {
-              'owner_id': _owner,
-              'phantom_id': phantom,
-              'tag_slug': slug,
-              'created_at': isA<DateTime>(),
-            },
-        ]),
-      );
-    });
-
-    test('saving replaces the entire set and an empty set clears it', () async {
-      await owner.save(phantom, _initial);
-      final replacement = [_initial.last, _third];
-      await owner.save(phantom, replacement);
-      expect(await owner.read(phantom), unorderedEquals(replacement));
-      expect(
-        (await rows()).map((row) => row['tag_slug']),
-        unorderedEquals(replacement),
-      );
-
-      await owner.save(phantom, []);
       expect(await owner.read(phantom), isEmpty);
       expect(await rows(), isEmpty);
     });
 
-    test('repeated slugs are stored and returned only once', () async {
+    test(
+      'replacement and clearing both preserve historical rows and timestamps',
+      () async {
+        await seed(_owner, phantom, _initial);
+        final before = await rows();
+        expect(before, hasLength(2));
+        for (final labels in [
+          [_initial.last, _third],
+          <String>[],
+        ]) {
+          await owner.save(phantom, labels);
+          expect(await rows(), before);
+          expect(await owner.read(phantom), isEmpty);
+        }
+      },
+    );
+
+    test('repeated slugs are not stored or returned', () async {
       final slug = _initial.first;
       await owner.save(phantom, [slug, slug]);
-      expect(await owner.read(phantom), [slug]);
-      expect(await rows(), [containsPair('tag_slug', slug)]);
+      expect(await rows(), isEmpty);
+      expect(await owner.read(phantom), isEmpty);
     });
 
-    test('an unknown slug rejects the entire replacement', () async {
-      final original = [_initial.first];
-      await owner.save(phantom, original);
+    test('unknown slugs are ignored along with known ones', () async {
+      await seed(_owner, phantom, [_initial.first]);
       final before = await rows();
       expect(before, hasLength(1));
-      final reply = await owner.write(phantom, [...original, 'no-such-slug']);
-      _expectError(reply, 'phantomCapabilityLabelsSet');
-      expect(await owner.read(phantom), original);
+      await owner.save(phantom, [_initial.first, 'no-such-slug']);
+      expect(await owner.read(phantom), isEmpty);
       expect(await rows(), before);
     });
 
     test(
       'another user cannot read, infer or overwrite the owner’s slugs',
       () async {
-        await owner.save(phantom, _initial);
+        await seed(_owner, phantom, _initial);
         final before = await rows();
         expect(before, hasLength(2));
         for (final (operation, reply) in [
@@ -167,12 +170,12 @@ WHERE phantom_id = @id ORDER BY tag_slug
           _expectUnavailable(reply, operation);
         }
         expect(await rows(), before);
-        expect(await owner.read(phantom), unorderedEquals(_initial));
+        expect(await owner.read(phantom), isEmpty);
       },
     );
 
     test(
-      'saving a label creates neither evidence nor a generation change',
+      'ignored labels remain hidden without evidence or a generation change',
       () async {
         Future<List<_Json>> generations() async {
           final result = await db.execute('''
@@ -185,7 +188,8 @@ ORDER BY observer_user_id, subject_user_id, tag_slug
 
         final before = await generations();
         await owner.save(phantom, [_third]);
-        expect(await owner.read(phantom), [_third]);
+        expect(await owner.read(phantom), isEmpty);
+        expect(await rows(), isEmpty);
         await expectNoEvidence();
         expect(await generations(), before);
       },
@@ -194,25 +198,27 @@ ORDER BY observer_user_id, subject_user_id, tag_slug
     test('deleting a phantom removes only its own labels', () async {
       final sibling = await owner.create('Alina');
       final unrelated = await other.create('Olivia');
-      await owner.save(phantom, _initial);
-      await owner.save(sibling, [_initial.first]);
-      await other.save(unrelated, [_initial.last, _third]);
+      await seed(_owner, phantom, _initial);
+      await seed(_owner, sibling, [_initial.first]);
+      await seed(_other, unrelated, [_initial.last, _third]);
       expect(await rows(), hasLength(2));
-
       await owner.delete(phantom);
-
       expect(await rows(), isEmpty);
-      expect(await owner.read(sibling), [_initial.first]);
-      expect(
-        await other.read(unrelated),
-        unorderedEquals([_initial.last, _third]),
+      final remaining = await db.execute(
+        'SELECT owner_id,phantom_id,tag_slug FROM public.phantom_capability_label',
       );
+      expect(
+        remaining,
+        unorderedEquals([
+          [_owner, sibling, _initial.first],
+          [_other, unrelated, _initial.last],
+          [_other, unrelated, _third],
+        ]),
+      );
+      expect(await owner.read(sibling), isEmpty);
+      expect(await other.read(unrelated), isEmpty);
     });
 
-    final insertLabel = Sql.named('''
-INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug)
-VALUES (@owner, @id, @slug)
-''');
     _Json labelParameters() => {'owner': _owner, 'id': phantom, 'slug': _third};
 
     test(

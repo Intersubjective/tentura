@@ -39,6 +39,9 @@ abstract class Profile with _$Profile implements Likable, Scorable {
     /// When explicit mutual trust began (later of the two trust edges), if any.
     DateTime? mutualSince,
 
+    /// Only populated on forward candidates, relative to the current sender.
+    int? unansweredRequestCount,
+
     /// Viewer and subject share an active Request (co-participant bond).
     @Default(false) bool sharesActiveContext,
     ImageEntity? image,

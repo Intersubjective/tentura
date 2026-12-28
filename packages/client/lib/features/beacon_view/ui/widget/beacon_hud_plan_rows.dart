@@ -517,6 +517,7 @@ Widget beaconHudStatusRow({
   required Widget head,
   String? label,
   String? semanticsLabel,
+  bool showVisibleLabel = true,
   Widget? leading,
   Widget? trailing,
   Widget? supporting,
@@ -527,6 +528,7 @@ Widget beaconHudStatusRow({
   head: head,
   label: label,
   semanticsLabel: semanticsLabel,
+  showVisibleLabel: showVisibleLabel,
   leading: leading,
   trailing: trailing,
   supporting: supporting,
@@ -548,6 +550,7 @@ class _PlanRowFrame extends StatelessWidget {
     this.openSemantics,
     this.label,
     this.semanticsLabel,
+    this.showVisibleLabel = true,
     this.leading,
     this.trailing,
     this.supporting,
@@ -558,6 +561,7 @@ class _PlanRowFrame extends StatelessWidget {
   final Widget head;
   final String? label;
   final String? semanticsLabel;
+  final bool showVisibleLabel;
   final Widget? leading;
   final Widget? trailing;
   final Widget? supporting;
@@ -571,7 +575,7 @@ class _PlanRowFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final label = this.label;
+    final label = showVisibleLabel ? this.label : null;
     final open = onOpen;
     var title = label == null
         ? head
@@ -599,9 +603,11 @@ class _PlanRowFrame extends StatelessWidget {
       if (actions.isNotEmpty)
         Wrap(spacing: tt.rowGap, runSpacing: tt.tightGap, children: actions),
     ];
+    final spokenLabel =
+        semanticsLabel ?? (showVisibleLabel ? null : this.label);
     return TenturaListRow(
       title: title,
-      semanticsLabel: semanticsLabel,
+      semanticsLabel: spokenLabel,
       subtitle: label == null ? null : head,
       supporting: details.isEmpty
           ? null

@@ -26,6 +26,7 @@ import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/forward_unanswered_fixture.dart' show unansweredField;
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/query_counter.dart';
 
@@ -263,6 +264,94 @@ VALUES ('$_image', '$_a', 'voucher-image', 64, 48)
     expect(existing[_e]!['shares_active_context'], isTrue);
   });
 
+  Future<void> addTwelveCandidates() async {
+    for (var i = 0; i < 12; i++) {
+      final id = 'Ureach_extra_$i';
+      // Key slots are 1-9 per namespace: one namespace per extra user.
+      await user(
+        id,
+        1,
+        keyNamespace: 'x${String.fromCharCode(0x61 + i)}',
+      );
+      await edge(_a, id, 0.5);
+      await edge(id, _viewer, 0.5);
+      await mr.putEdge(nodeA: _a, nodeB: id, weight: 0.5);
+      await mr.putEdge(nodeA: id, nodeB: _viewer, weight: 0.5);
+    }
+    await mr.calculate();
+  }
+
+  group('unanswered Requests on suggested recipients', () {
+    var serial = 0;
+    Future<void> send(String person, int number) async {
+      for (var i = 0; i < number; i++) {
+        final suffix = ++serial;
+        final id = 'Breach_$suffix';
+        await sharedRequest(id, [], DateTime.timestamp());
+        await session.writer.execute('''
+INSERT INTO public.beacon_forward_edge (id, beacon_id, sender_id, recipient_id)
+VALUES ('Freach_$suffix', '$id', '$_viewer', '$person')
+''');
+      }
+    }
+
+    Future<Map<String, Map>> read() async {
+      final result = await execute(
+        '{ forwardCandidates(context: "") { id $unansweredField '
+        'forward_reach { kind } } }',
+      );
+      expect(result['errors'], isNull);
+      return {
+        for (final row in (result['forwardCandidates'] as List).cast<Map>())
+          row['id'] as String: row,
+      };
+    }
+
+    test(
+      'a shared Request peer and trust peers use one fixed SQL budget',
+      () async {
+        await send(_a, 3);
+        await send(_e, 4);
+        await send(_b, 2);
+        Future<int> batch({required int extra}) async {
+          log.reset();
+          final rows = await read();
+          expect(rows[_a], containsPair(unansweredField, 3));
+          expect(
+            rows[_e],
+            containsPair('forward_reach', {'kind': 'shared_request'}),
+          );
+          expect(rows[_e], containsPair(unansweredField, 4));
+          expect(rows[_b], containsPair(unansweredField, isNull));
+          for (var i = 0; i < extra; i++) {
+            expect(rows['Ureach_extra_$i'], containsPair(unansweredField, 3));
+          }
+          expect(log.count, greaterThan(0));
+          return log.count;
+        }
+
+        final before = await batch(extra: 0);
+        await addTwelveCandidates();
+        for (var i = 0; i < 12; i++) {
+          await send('Ureach_extra_$i', 3);
+        }
+        expect(await batch(extra: 12), before);
+      },
+    );
+
+    test('a subsequent blocked profile has no sender-specific count', () async {
+      await send(_a, 3);
+      expect((await read())[_a], containsPair(unansweredField, 3));
+      await blocks.block(blockerId: _viewer, blockedId: _a, cascadeMode: 0);
+      final result = await execute(
+        '{ myBlocks { blocked { id $unansweredField } } }',
+      );
+      expect(result['errors'], isNull);
+      final blocked = ((result['myBlocks'] as List).single as Map)['blocked'];
+      expect(blocked, {'id': _a, unansweredField: null});
+    });
+  });
+
   group('Suggested recipient reach explanations', () {
     test(
       'direct trust takes priority over vouchers and a shared Request',
@@ -453,20 +542,7 @@ WHERE object = '$_c' AND subject IN ('$_a', '$_b')
       }
 
       final small = await readBatch();
-      for (var i = 0; i < 12; i++) {
-        final id = 'Ureach_extra_$i';
-        // Key slots are 1-9 per namespace: one namespace per extra user.
-        await user(
-          id,
-          1,
-          keyNamespace: 'x${String.fromCharCode(0x61 + i)}',
-        );
-        await edge(_a, id, 0.5);
-        await edge(id, _viewer, 0.5);
-        await mr.putEdge(nodeA: _a, nodeB: id, weight: 0.5);
-        await mr.putEdge(nodeA: id, nodeB: _viewer, weight: 0.5);
-      }
-      await mr.calculate();
+      await addTwelveCandidates();
       final existing = await candidates(enriched: false);
       expect(
         existing.keys,

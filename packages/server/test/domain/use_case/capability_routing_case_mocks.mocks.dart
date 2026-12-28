@@ -89,37 +89,6 @@ class MockCapabilityEvidencePort extends _i1.Mock
             returnValueForMissingStub: _i3.Future<void>.value(),
           )
           as _i3.Future<void>);
-
-  @override
-  _i3.Future<void> upsertSeedAttestation({
-    required String? observerId,
-    required String? subjectId,
-    required List<String>? slugs,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#upsertSeedAttestation, [], {
-              #observerId: observerId,
-              #subjectId: subjectId,
-              #slugs: slugs,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
-
-  @override
-  _i3.Future<Set<String>> activeSeedSlugs({
-    required String? observerId,
-    required String? subjectId,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#activeSeedSlugs, [], {
-              #observerId: observerId,
-              #subjectId: subjectId,
-            }),
-            returnValue: _i3.Future<Set<String>>.value(<String>{}),
-          )
-          as _i3.Future<Set<String>>);
 }
 
 /// A class which mocks [RoutingMutePort].

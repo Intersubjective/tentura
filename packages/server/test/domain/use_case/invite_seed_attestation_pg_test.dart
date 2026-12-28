@@ -11,7 +11,6 @@ import 'package:test/test.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/invite_genealogy_repository.dart';
 import 'package:tentura_server/data/repository/invite_seed_prompt_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
@@ -64,7 +63,6 @@ Future<void> main() async {
       case_ = InviteSeedAttestationCase(
         promptRepo,
         genealogyRepo,
-        CapabilityEvidenceRepository(database),
         FakeUserBlockRepository(),
         MutatingUnitOfWork(database),
         env: env,
@@ -142,7 +140,7 @@ WHERE id LIKE 'Ucapc4%'
     }, skip: skipReason);
 
     test(
-      're-answer replaces the prior tag set on the sheet and the profile',
+      're-answer keeps the prompt answered and both label lists empty',
       () async {
         await case_.answer(
           actorId: _inviterId,
@@ -160,17 +158,13 @@ WHERE id LIKE 'Ucapc4%'
           subjectId: _inviteeId,
         );
         expect(prompt.state, PromptStateValue.answered);
-        expect(prompt.slugs, ['pets']);
+        expect(prompt.slugs, isEmpty);
 
         final profileTags = await capabilityCase.getPrivateLabelsForUser(
           observerId: _inviterId,
           subjectId: _inviteeId,
         );
-        expect(
-          profileTags,
-          ['pets'],
-          reason: 'the re-answered set is the inviter\'s tags on the profile',
-        );
+        expect(profileTags, isEmpty);
 
         final state = await writer.execute(r'''
 SELECT state
@@ -198,7 +192,6 @@ SELECT 1
 FROM public.person_capability_event
 WHERE observer_user_id = 'Ucapc4inv01'
   AND subject_user_id = 'Ucapc4inv02'
-  AND deleted_at IS NULL
 ''');
       expect(ledger, isEmpty);
 
@@ -210,8 +203,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
     }, skip: skipReason);
 
     test(
-      'answered with zero tags still marks answered and clears the tags on '
-      'the sheet and the profile',
+      'an empty follow-up keeps the prompt answered without label history',
       () async {
         await case_.answer(
           actorId: _inviterId,
@@ -223,8 +215,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
             observerId: _inviterId,
             subjectId: _inviteeId,
           ),
-          ['transport'],
-          reason: 'the first answer gives the tag on the profile',
+          isEmpty,
         );
         await case_.answer(
           actorId: _inviterId,
@@ -232,13 +223,12 @@ WHERE observer_user_id = 'Ucapc4inv01'
           slugs: const [],
         );
 
-        // Storage-agnostic: no active tag of any source for this pair.
+        // Include tombstones as well as active events.
         final rows = await writer.execute(r'''
 SELECT tag_slug
 FROM public.person_capability_event
 WHERE observer_user_id = 'Ucapc4inv01'
   AND subject_user_id = 'Ucapc4inv02'
-  AND deleted_at IS NULL
 ''');
         expect(rows, isEmpty);
         expect(
@@ -259,7 +249,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
       skip: skipReason,
     );
 
-    test('promptStateFor round-trips ledger slugs after answer', () async {
+    test('promptStateFor returns no slugs after answer', () async {
       await case_.answer(
         actorId: _inviterId,
         subjectId: _inviteeId,
@@ -271,17 +261,14 @@ WHERE observer_user_id = 'Ucapc4inv01'
         subjectId: _inviteeId,
       );
       expect(prompt.state, PromptStateValue.answered);
-      expect(prompt.slugs, ['transport']);
+      expect(prompt.slugs, isEmpty);
     }, skip: skipReason);
 
-    // ADR 0012 D5 (issue #897): every tag you give is a seed, so the
-    // invite-accepted sheet and the profile edit one set of tags.
     group(
-      'the invite-accepted sheet and the profile share one set of tags',
+      'invitation and profile label isolation',
       () {
         test(
-          "tags chosen on the invite-accepted sheet are the inviter's tags on "
-          "the invitee's profile",
+          'answering cannot add profile labels',
           () async {
             await case_.answer(
               actorId: _inviterId,
@@ -293,14 +280,13 @@ WHERE observer_user_id = 'Ucapc4inv01'
               observerId: _inviterId,
               subjectId: _inviteeId,
             );
-            expect(profileTags, ['transport']);
+            expect(profileTags, isEmpty);
           },
           skip: skipReason,
         );
 
         test(
-          'editing tags on the profile changes what the invite-accepted sheet '
-          'shows',
+          'profile edits never add invitation slugs',
           () async {
             await case_.answer(
               actorId: _inviterId,
@@ -317,16 +303,14 @@ WHERE observer_user_id = 'Ucapc4inv01'
               actorId: _inviterId,
               subjectId: _inviteeId,
             );
-            expect(prompt.slugs, ['pets']);
+            expect(prompt.slugs, isEmpty);
           },
           skip: skipReason,
         );
 
         test(
-          'replacing tags through the seed mutation replaces them on both the '
-          'profile and the invite-accepted sheet',
+          'replacement seeds neither invitation nor profile',
           () async {
-            // The same tag was given on both surfaces before the replace.
             await case_.answer(
               actorId: _inviterId,
               subjectId: _inviteeId,
@@ -347,25 +331,19 @@ WHERE observer_user_id = 'Ucapc4inv01'
               observerId: _inviterId,
               subjectId: _inviteeId,
             );
-            expect(profileTags, ['pets']);
+            expect(profileTags, isEmpty);
             final prompt = await case_.promptStateFor(
               actorId: _inviterId,
               subjectId: _inviteeId,
             );
-            expect(
-              prompt.slugs,
-              ['pets'],
-              reason: 'the sheet must show the replaced tags, not stale ones',
-            );
+            expect(prompt.slugs, isEmpty);
           },
           skip: skipReason,
         );
 
         test(
-          'withdrawing through the seed mutation clears the tags on both the '
-          'profile and the invite-accepted sheet',
+          'withdrawal leaves no label history on either surface',
           () async {
-            // The same tag was given on both surfaces before the withdraw.
             await case_.answer(
               actorId: _inviterId,
               subjectId: _inviteeId,
@@ -375,6 +353,12 @@ WHERE observer_user_id = 'Ucapc4inv01'
               observerId: _inviterId,
               subjectId: _inviteeId,
               slugs: const ['transport'],
+            );
+            expect(
+              await writer.execute(
+                'SELECT 1 FROM public.person_capability_event',
+              ),
+              isEmpty,
             );
             await case_.withdraw(actorId: _inviterId, subjectId: _inviteeId);
 

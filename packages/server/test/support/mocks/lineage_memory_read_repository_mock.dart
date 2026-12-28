@@ -37,9 +37,4 @@ class LineageMemoryReadRepositoryMock implements LineageMemoryReadPort {
     required Set<String> myTouchedBeaconIds,
     required Set<String> recipientIds,
   }) => Future.value(const {});
-
-  @override
-  Future<List<LineagePrivateTagFact>> fetchMyPrivateTags({
-    required String userId,
-  }) => Future.value(const []);
 }

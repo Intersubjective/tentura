@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/forward_contact_probe.dart';
+import '../../support/forward_unanswered_fixture.dart';
 import '../../support/quiet_delivery_probe.dart';
 import '../../support/quiet_forwards_api.dart';
 import '../../support/quiet_forwards_harness.dart';
@@ -97,7 +98,7 @@ query($b: String!) { beaconForwardGraph(id: $b) { beaconId authorId viewerId
       ],
       await app.app.post(
         user,
-        '{ forwardCandidates(context: "") { id displayName } }',
+        '{ forwardCandidates(context: "") { id displayName $unansweredField } }',
       ),
       await app.app.post(user, '''
 { attentionFeed(view: "all", surface: "activity", limit: 100) {
@@ -120,6 +121,63 @@ query($b: String!) { beaconForwardGraph(id: $b) { beaconId authorId viewerId
     }
     return told..sort((a, b) => '$a'.compareTo('$b'));
   }
+
+  test(
+    'unanswered Requests stay the same across opening and quiet changes',
+    () async {
+      await app.useBondPeersOnly();
+      await app.shareRequestWithViewer(quietSender);
+      final items = [for (var i = 0; i < 3; i++) await passedOn()];
+      Future<void> check() => app.expectUnanswered(quietSender, 3);
+      await check();
+      for (final item in items) {
+        expect((await readContact(app.db, item.edge)).readAt, isNull);
+        await app.open(item);
+        expect((await readContact(app.db, item.edge)).readAt, isNotNull);
+        await check();
+      }
+
+      for (var i = 0; i < 3; i++) {
+        await app.remove(await passedOn());
+      }
+      final offer = (await app.state()).offers.single;
+      expect(offer.sender, quietSender);
+      await check();
+      await app.quiet.accept(quietViewer, offer.id);
+      expect((await app.state()).quiets, isNotEmpty);
+      await check();
+      await app.quiet.showAsUsual(quietViewer, quietSender);
+      expect((await app.state()).quiets, isEmpty);
+      await check();
+      final change = await app.quiet.quietManually(quietViewer, quietSender);
+      expect((await app.state()).quiets, isNotEmpty);
+      await check();
+      await app.quiet.undoManual(quietViewer, change);
+      expect((await app.state()).quiets, isEmpty);
+      await check();
+    },
+  );
+
+  test(
+    'unanswered Requests delivered during automatic quiet count even after it ends',
+    () async {
+      await app.useBondPeersOnly();
+      await app.shareRequestWithViewer(quietSender);
+      await app.quietAutomatically(enabled: true);
+      for (var i = 0; i < 3; i++) {
+        await app.remove(await passedOn());
+      }
+      expect((await app.state()).quiets, isNotEmpty);
+      for (var i = 0; i < 3; i++) {
+        final edge = await forwards.deliver(await held());
+        expect(edge.quiet, isTrue);
+      }
+      await app.expectUnanswered(quietSender, 3);
+      await app.quiet.showAsUsual(quietViewer, quietSender);
+      expect((await app.state()).quiets, isEmpty);
+      await app.expectUnanswered(quietSender, 3);
+    },
+  );
 
   test('no question, answer, quiet or end of one changes what the others read '
       'or hints them', () async {

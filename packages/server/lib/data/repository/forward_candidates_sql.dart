@@ -1,3 +1,4 @@
+import 'attention_dismissible_sql.dart';
 import 'constellation_field_repository.dart' show constellationLastActivitySql;
 
 /// Start of the current mutual trust: the later `created_at` of two positive
@@ -18,7 +19,7 @@ CASE WHEN outgoing.subject IS NOT NULL AND incoming.subject IS NOT NULL
 /// the viewer and the candidate share. One statement for the whole list.
 ///
 /// Do not alter `person_visibility_peers`. Normalize context in SQL only.
-const kForwardCandidatesWrapSql =
+final kForwardCandidatesWrapSql =
     r'''
 WITH visible AS (
 SELECT
@@ -45,8 +46,38 @@ LIMIT 500
   SELECT b.peer_id, 0::double precision, 0::double precision, false, false, true
   FROM public.person_bond_peers($1) b
   WHERE NOT EXISTS (SELECT 1 FROM visible v WHERE v.peer_id = b.peer_id)
+), unanswered AS (
+  SELECT e.recipient_id, count(DISTINCT e.beacon_id)::int AS unanswered_request_count
+  FROM public.beacon_forward_edge e
+  JOIN public.beacon b ON b.id = e.beacon_id
+  WHERE e.sender_id = $1 AND e.cancelled_at IS NULL
+    AND e.created_at >= now() - interval '28 days'
+    AND b.kind = 0 AND b.status IN ('''
+    '${AttentionDismissibleSql.forwardableStatusList}'
+    r''')
+    AND public.beacon_can_read_involvement(b.id, $1)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.author_invite_edge invite WHERE invite.forward_edge_id = e.id
+    )
+    -- Only sender-visible reactions from beaconInvolvement, across all contexts.
+    AND NOT e.recipient_rejected
+    AND NOT EXISTS (
+      SELECT 1 FROM public.inbox_item i
+      WHERE i.beacon_id = b.id AND i.user_id = e.recipient_id AND i.status IN (1, 2)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM public.beacon_help_offer h
+      WHERE h.beacon_id = b.id AND h.user_id = e.recipient_id
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM public.beacon_forward_edge onward
+      WHERE onward.beacon_id = b.id AND onward.sender_id = e.recipient_id
+        AND onward.cancelled_at IS NULL
+    )
+  GROUP BY e.recipient_id
+  HAVING count(DISTINCT e.beacon_id) >= 3
 )
-SELECT c.*,
+SELECT c.*, unanswered.unanswered_request_count,
   '''
     '''$kMutualSinceSql'''
     r'''
@@ -59,6 +90,7 @@ SELECT c.*,
   shared.title AS shared_request_title
 FROM candidates c
 INNER JOIN public."user" u ON u.id = c.peer_id
+LEFT JOIN unanswered ON unanswered.recipient_id = c.peer_id
 LEFT JOIN public.user_trust_edge outgoing
   ON outgoing.subject = $1 AND outgoing.object = c.peer_id
   AND outgoing.target_w > 0

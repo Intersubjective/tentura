@@ -83,10 +83,6 @@ final class BeaconLineageSuggestionsCase extends UseCaseBase {
             recipientIds: candidateRecipientIds,
           );
 
-    final privateTags = await _lineageMemoryReadPort.fetchMyPrivateTags(
-      userId: userId,
-    );
-
     final pushbackCounts = _pushbackCountsByRecipient(myEdges);
     final suggestedNote = _selectSuggestedNote(myEdges);
 
@@ -111,24 +107,10 @@ final class BeaconLineageSuggestionsCase extends UseCaseBase {
       );
     }
 
-    for (final tag in privateTags) {
-      final uid = tag.subjectUserId;
-      if (!candidateRecipientIds.contains(uid)) continue;
-      if (_isPushbackSuppressed(uid, pushbackCounts)) continue;
-      if (_hasSinglePushback(uid, pushbackCounts)) continue;
-      if (classified.containsKey(uid)) continue;
-      classified[uid] = _ClassifiedSuggestion(
-        group: LineageSuggestionGroup.privateTag,
-        reasonCode: LineageSuggestionReasonCodes.privateTag,
-        reasonArg: tag.slug,
-      );
-    }
-
     const groupOrder = {
       LineageSuggestionGroup.involved: 0,
       LineageSuggestionGroup.reviewedPositive: 1,
       LineageSuggestionGroup.routedHelp: 2,
-      LineageSuggestionGroup.privateTag: 3,
     };
 
     final suggestions =
@@ -138,7 +120,6 @@ final class BeaconLineageSuggestionsCase extends UseCaseBase {
                 userId: e.key,
                 group: e.value.group,
                 reasonCode: e.value.reasonCode,
-                reasonArg: e.value.reasonArg,
                 autoSelect:
                     e.value.group == LineageSuggestionGroup.involved ||
                     e.value.group == LineageSuggestionGroup.routedHelp,
@@ -184,10 +165,8 @@ class _ClassifiedSuggestion {
   const _ClassifiedSuggestion({
     required this.group,
     required this.reasonCode,
-    this.reasonArg,
   });
 
   final LineageSuggestionGroup group;
   final String reasonCode;
-  final String? reasonArg;
 }

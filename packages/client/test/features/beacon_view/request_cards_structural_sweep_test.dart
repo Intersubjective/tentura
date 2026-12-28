@@ -109,14 +109,7 @@ void main() {
             child,
             find.text(locale.languageCode == 'ru' ? 'Создать' : 'Create'),
           ),
-          (
-            _about,
-            find.byWidgetPredicate(
-              (w) =>
-                  w is TenturaSectionHeader &&
-                  w.label == l10n.beaconHudEssenceLabel,
-            ),
-          ),
+          (_about, find.text(_longDescription)),
         ]) {
           await tester.scrollUntilVisible(card, 100, scrollable: overview);
           await tester.pumpAndSettle();

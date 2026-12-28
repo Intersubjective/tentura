@@ -398,7 +398,12 @@ class _RequestPage {
       100,
       scrollable: find.descendant(
         of: overview,
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+          description: 'vertical Overview scrollable',
+        ),
       ),
     );
     await settle();

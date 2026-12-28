@@ -2172,37 +2172,6 @@ class MockPersonCapabilityEventRepositoryPort extends _i1.Mock
   }
 
   @override
-  _i3.Future<void> upsertPrivateLabels({
-    required String? observerId,
-    required String? subjectId,
-    required List<String>? slugs,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#upsertPrivateLabels, [], {
-              #observerId: observerId,
-              #subjectId: subjectId,
-              #slugs: slugs,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
-
-  @override
-  _i3.Future<List<String>> fetchPrivateLabels({
-    required String? observerId,
-    required String? subjectId,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#fetchPrivateLabels, [], {
-              #observerId: observerId,
-              #subjectId: subjectId,
-            }),
-            returnValue: _i3.Future<List<String>>.value(<String>[]),
-          )
-          as _i3.Future<List<String>>);
-
-  @override
   _i3.Future<void> insertForwardReasons({
     required String? observerId,
     required String? subjectId,
@@ -2282,40 +2251,6 @@ class MockPersonCapabilityEventRepositoryPort extends _i1.Mock
             ),
           )
           as _i3.Future<_i6.PersonCapabilityCuesRow>);
-
-  @override
-  _i3.Future<void> insertTombstone({
-    required String? observerId,
-    required String? subjectId,
-    required String? slug,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#insertTombstone, [], {
-              #observerId: observerId,
-              #subjectId: subjectId,
-              #slug: slug,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
-
-  @override
-  _i3.Future<void> deleteTombstone({
-    required String? observerId,
-    required String? subjectId,
-    required String? slug,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#deleteTombstone, [], {
-              #observerId: observerId,
-              #subjectId: subjectId,
-              #slug: slug,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
 
   @override
   _i3.Future<List<_i6.ViewerVisibleCapabilityRow>>

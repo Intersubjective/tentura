@@ -5,7 +5,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:graphql_parser2/graphql_parser2.dart'
-    show TypeContext, VariableDefinitionContext;
+    show
+        OperationDefinitionContext,
+        Parser,
+        TypeContext,
+        VariableDefinitionContext,
+        scan;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
@@ -46,6 +51,14 @@ const _producer = {
   'tentura_seed_routing_attestation': 'invite_seed_attestation',
   'tentura_invite_seed_prompt_answer': 'invite_seed_attestation',
 };
+
+// Installed clients still send this document. The current client no longer
+// has it (R05), so it is kept here until the server drops the operation.
+const _retiredClientDocuments = r'''
+mutation PhantomCapabilityLabelsSet($phantomId: String!, $slugs: [String!]!) {
+  phantomCapabilityLabelsSet(phantomId: $phantomId, slugs: $slugs)
+}
+''';
 const _previouslyRejected = {
   'closureSaveAcknowledgements',
   'phantomCapabilityLabelsSet',
@@ -116,6 +129,12 @@ Map<String, bool> _graphqlFlags() {
 
 Future<void> _validateDocuments() async {
   final docs = ClientDocuments.read(Directory('../client/lib'));
+  for (final operation in Parser(
+    scan(_retiredClientDocuments),
+  ).parseDocument().definitions.whereType<OperationDefinitionContext>()) {
+    expect(docs.operations, isNot(contains(operation.name)));
+    docs.operations[operation.name!] = operation;
+  }
   final received = <String>[];
   final schema = TenturaGraphQL(
     GraphQLSchema(

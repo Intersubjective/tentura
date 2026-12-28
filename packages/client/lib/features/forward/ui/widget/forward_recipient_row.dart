@@ -17,7 +17,7 @@ import '../model/forward_recipient_row_host.dart';
 import 'forward_person_avatar.dart';
 import 'forward_recipient_personal_note_slot.dart';
 
-/// One recipient: avatar, name, at most one caption line, checkbox. On a wide
+/// One recipient: avatar, name, optional caption, checkbox. On a wide
 /// window the checkbox comes first ([checkboxFirst]). The avatar opens the
 /// person card, the rest of the row selects. A control that does not
 /// apply is absent and takes no width.
@@ -159,7 +159,10 @@ class ForwardRecipientRow extends StatelessWidget {
       title: name,
       subtitle: caption == null
           ? null
-          : ForwardRecipientCaptionText(caption, wrap: largeText),
+          : ForwardRecipientCaptionText(
+              caption,
+              wrap: caption.wrap || largeText,
+            ),
       trailing: checkboxFirst
           ? note
           : checkbox == null

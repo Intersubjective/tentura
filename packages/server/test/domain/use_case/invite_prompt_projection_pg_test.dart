@@ -12,7 +12,6 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/invite_genealogy_repository.dart';
 import 'package:tentura_server/data/repository/invite_seed_prompt_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
@@ -65,7 +64,6 @@ Future<void> main() async {
       case_ = InviteSeedAttestationCase(
         promptRepo,
         genealogyRepo,
-        CapabilityEvidenceRepository(database),
         blockRepo,
         MutatingUnitOfWork(database),
         env: env,

@@ -1900,6 +1900,7 @@ final gqlTypeUserPublic = GraphQLObjectType('user', null)
     field('shares_active_context', graphQLBoolean),
     field('mutual_since', graphQLDate),
     field('forward_reach', gqlTypeForwardReach),
+    field('unanswered_request_count', graphQLInt),
     field('image', gqlTypeImagePublic),
     field(
       'scores',

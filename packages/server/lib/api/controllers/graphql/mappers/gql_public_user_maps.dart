@@ -92,6 +92,7 @@ Map<String, dynamic> userPublicToGqlMap(UserPublicRecord u) => {
   'shares_active_context': u.sharesActiveContext,
   'mutual_since': ?u.mutualSince?.toUtc(),
   'forward_reach': ?forwardReachToGqlMap(u.forwardReach),
+  'unanswered_request_count': ?u.unansweredRequestCount,
   'image': u.image == null ? null : imagePublicToGqlMap(u.image!),
   'scores': mutualScoresToGqlList(u.scores),
   'user_presence': userPresenceToGqlMap(u.userPresence),

@@ -13,7 +13,12 @@ enum ContactImportFileLimit implements Exception { size, count }
 const kContactFileMaxMegabytes = 5;
 const _maxFileBytes = kContactFileMaxMegabytes * 1024 * 1024;
 
-Future<List<ImportedContact>?> pickContactFile() async {
+typedef ContactFile = ({
+  List<ImportedContact> contacts,
+  bool ignoredCapabilities,
+});
+
+Future<ContactFile?> pickContactFile() async {
   final files = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['vcf', 'csv'],
@@ -44,7 +49,10 @@ Future<List<ImportedContact>?> pickContactFile() async {
   if (contacts.length > kContactImportMaxRows) {
     throw ContactImportFileLimit.count;
   }
-  return ImportedContact.mergeByEmail(contacts);
+  return (
+    contacts: ImportedContact.mergeByEmail(contacts),
+    ignoredCapabilities: extension == 'csv' && hasCapabilityColumn(content),
+  );
 }
 
 ImagePicked? prepareContactAvatar(Uint8List bytes) {

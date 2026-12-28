@@ -16,6 +16,10 @@ import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 
+import '../../support/forward_unanswered_contract.dart';
+import '../../support/typography_expectations.dart';
+import 'support/forward_screen_wire_harness.dart';
+
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState();
@@ -99,9 +103,239 @@ Future<void> _tapRowCheckbox(
   );
 }
 
+/// Check the actual paint colour, including overrides on nested spans.
+void _expectMuted(TextSpan span, Color muted, [Color? inherited]) {
+  final color = span.style?.color ?? inherited;
+  if (span.text?.isNotEmpty ?? false) expect(color, muted);
+  for (final child in span.children ?? const <InlineSpan>[]) {
+    _expectMuted(child as TextSpan, muted, color);
+  }
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('en');
+  });
+
+  group('unanswered Request captions', () {
+    setUpAll(loadBundledBodyFont);
+    const anna = 'Uanna00000001';
+    const via = 'Uvera00000001';
+    const hosts = [
+      ForwardRecipientRowHost.pickerStandard,
+      ForwardRecipientRowHost.pickerLineage,
+    ];
+
+    Map<String, dynamic> vouched(String id, int count) => {
+      ...wireForwardPerson(id, 'Vera', kind: 'via_connection', viaName: 'Sam'),
+      unansweredField: count,
+    };
+
+    testWidgets('Russian plurals and English text describe only the response', (
+      tester,
+    ) async {
+      const russian = {
+        3: unansweredThreeRu,
+        5: '5 Запросов без ответа. Может, выбрать другого?',
+        21: '21 Запрос без ответа. Может, выбрать другого?',
+        22: '22 Запроса без ответа. Может, выбрать другого?',
+      };
+      final wire = ForwardScreenWire(
+        people: [
+          for (final number in russian.keys)
+            {
+              ...wireForwardPerson('Uperson$number', 'Person $number'),
+              unansweredField: number,
+            },
+        ],
+      );
+      await wire.run(tester, () async {
+        for (final entry in russian.entries) {
+          final candidate = wire.cubit.state.candidates.singleWhere(
+            (c) => c.id == 'Uperson${entry.key}',
+          );
+          for (final host in hosts) {
+            final caption = forwardRecipientCaption(
+              candidate: candidate,
+              host: host,
+              todayUtc: _todayUtc,
+              l10n: lookupL10n(const Locale('ru')),
+            );
+            expect(caption?.text, entry.value);
+            if (entry.key == 3) {
+              expect(
+                _line(candidate: candidate, host: host)?.text,
+                unansweredThreeEn,
+              );
+            }
+          }
+        }
+      });
+    });
+
+    testWidgets(
+      'three replaces the connection label but missing and smaller counts keep the usual caption',
+      (tester) async {
+        final wire = ForwardScreenWire(
+          people: [
+            vouched(via, 3),
+            vouched('Utwo', 2),
+            wireForwardPerson(anna, 'Anna'),
+            for (final number in [null, 0, 1, 2])
+              {
+                ...wireForwardPerson('Udirect$number', 'Direct $number'),
+                unansweredField: number,
+              },
+          ],
+        );
+        await wire.run(tester, () async {
+          ForwardCandidate person(String id) =>
+              wire.cubit.state.candidates.singleWhere((c) => c.id == id);
+          for (final host in hosts) {
+            for (final id in [
+              anna,
+              'Udirectnull',
+              'Udirect0',
+              'Udirect1',
+              'Udirect2',
+            ]) {
+              expect(_line(candidate: person(id), host: host), isNull);
+            }
+            expect(
+              _line(candidate: person('Utwo'), host: host)?.text,
+              lookupL10n(const Locale('en')).forwardReachVouchedByOne('Sam'),
+            );
+            expect(
+              _line(candidate: person(via), host: host)?.text,
+              unansweredThreeEn,
+            );
+          }
+        });
+      },
+    );
+
+    testWidgets(
+      'chain, reachability, pause and preview reasons outrank three unanswered Requests',
+      (tester) async {
+        final wire = ForwardScreenWire(
+          people: [
+            {...wireForwardPerson(anna, 'Anna'), unansweredField: 3},
+          ],
+        );
+        final en = lookupL10n(const Locale('en'));
+        await wire.run(tester, () async {
+          final person = wire.cubit.state.candidates.singleWhere(
+            (c) => c.id == anna,
+          );
+          for (final host in hosts) {
+            String? caption(ForwardCandidate c) =>
+                _line(candidate: c, host: host)?.text;
+            expect(caption(person), unansweredThreeEn);
+            for (final involvement in CandidateInvolvement.values.where(
+              (v) => v != CandidateInvolvement.unseen,
+            )) {
+              final ordinary = _line(
+                candidate: _candidate(id: anna, involvement: involvement),
+                host: host,
+              );
+              expect(ordinary, isNotNull, reason: involvement.name);
+              expect(
+                caption(person.copyWith(involvement: involvement)),
+                ordinary!.text,
+                reason: involvement.name,
+              );
+            }
+            final paused = Availability(resumeOn: _resumeOn);
+            final pausedLabel = _line(
+              candidate: _candidate(id: anna, availability: paused),
+              host: host,
+            )?.text;
+            expect(pausedLabel, startsWith('Not taking requests until'));
+            expect(
+              caption(
+                person.copyWith(
+                  profile: person.profile.copyWith(availability: paused),
+                ),
+              ),
+              pausedLabel,
+            );
+            for (final (score, reverse, reason) in [
+              (0.0, 0.0, en.personReachNeither),
+              (10.0, 0.0, en.personReachViewerOnly),
+              (0.0, 10.0, en.personReachSubjectOnly),
+            ]) {
+              final unreachable = person.copyWith(
+                profile: person.profile.copyWith(
+                  myVote: 0,
+                  subjectExplicitlyTrustsViewer: false,
+                  isMutualFriend: false,
+                  score: score,
+                  rScore: reverse,
+                ),
+              );
+              expect(caption(unreachable), reason);
+            }
+          }
+          final preview = person.copyWith(
+            lineageReasonCode: 'lineageReasonHelpedBefore',
+          );
+          expect(
+            _line(
+              candidate: preview,
+              host: ForwardRecipientRowHost.lineagePreview,
+            )?.text,
+            en.lineageReasonHelpedBefore,
+          );
+        });
+      },
+    );
+
+    for (final host in hosts) {
+      testWidgets('$host shows a selectable muted hint with no avatar badge', (
+        tester,
+      ) async {
+        final wire = ForwardScreenWire(
+          people: [
+            {...wireForwardPerson(anna, 'Anna'), unansweredField: 3},
+          ],
+        );
+        if (host == ForwardRecipientRowHost.pickerLineage) {
+          wire.suggested.add(anna);
+        }
+        await wire.run(tester, () async {
+          await revealInForwardList(tester, forwardRow(anna));
+          final row = tester.widget<ForwardRecipientRow>(
+            find.ancestor(
+              of: forwardRow(anna),
+              matching: find.byType(ForwardRecipientRow),
+            ),
+          );
+          expect(row.host, host);
+          expect(forwardCheckbox(anna), findsOneWidget);
+          final caption = _line(candidate: row.candidate, host: host);
+          expect(caption?.text, unansweredThreeEn);
+          expect(caption?.tone, TenturaTone.neutral);
+          expect(forwardRecipientBadge(row.candidate), isNull);
+          expect(
+            find.descendant(
+              of: forwardRow(anna),
+              matching: find.byType(TenturaAvatarBadge),
+            ),
+            findsNothing,
+          );
+          final hint = find.descendant(
+            of: forwardRow(anna),
+            matching: find.text(unansweredThreeEn, findRichText: true),
+          );
+          expect(hint, findsOneWidget);
+          final text = tester.widget<RichText>(hint);
+          _expectMuted(
+            text.text as TextSpan,
+            tester.element(hint).tt.textMuted,
+          );
+        }, locale: const Locale('en'));
+      });
+    }
   });
 
   group('ForwardRecipientRowHost', () {

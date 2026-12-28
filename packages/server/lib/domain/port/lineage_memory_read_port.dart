@@ -23,8 +23,4 @@ abstract class LineageMemoryReadPort {
     required Set<String> myTouchedBeaconIds,
     required Set<String> recipientIds,
   });
-
-  Future<List<LineagePrivateTagFact>> fetchMyPrivateTags({
-    required String userId,
-  });
 }

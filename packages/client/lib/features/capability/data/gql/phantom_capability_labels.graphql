@@ -1,3 +1,0 @@
-query PhantomCapabilityLabels($phantomId: String!) {
-  phantomCapabilityLabels(phantomId: $phantomId)
-}
