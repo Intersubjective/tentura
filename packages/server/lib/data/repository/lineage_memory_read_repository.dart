@@ -162,30 +162,4 @@ class LineageMemoryReadRepository implements LineageMemoryReadPort {
         .get();
     return rows.map((r) => r.read<String>('direct_recipient_id')).toSet();
   }
-
-  @override
-  Future<List<LineagePrivateTagFact>> fetchMyPrivateTags({
-    required String userId,
-  }) async {
-    final rows = await _database
-        .customSelect(
-          r'''
-      SELECT subject_user_id, tag_slug
-        FROM person_capability_event
-       WHERE observer_user_id = $1
-         AND source_type = 0
-         AND is_negative = false
-         AND deleted_at IS NULL
-      ''',
-          variables: [Variable.withString(userId)],
-        )
-        .get();
-    return [
-      for (final row in rows)
-        LineagePrivateTagFact(
-          subjectUserId: row.read<String>('subject_user_id'),
-          slug: row.read<String>('tag_slug'),
-        ),
-    ];
-  }
 }

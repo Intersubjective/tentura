@@ -8,7 +8,6 @@ import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
-import 'package:tentura_server/domain/capability/capability_slug_validation.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -75,7 +74,6 @@ typedef _ImportRow = ({
   String? emoji,
   String? note,
   List<String> tagIds,
-  List<String> capabilities,
   String name,
   List<String> emails,
   List<String> phones,
@@ -125,7 +123,6 @@ final class PhantomCase {
     final displayName = ContactCase.normalizeName(name);
     _validateEmoji(emoji);
     if (note != null) PersonNoteCase.validateBody(note);
-    final labels = validateCapabilitySlugPayload(capabilities);
     return _ownerGraph.run({ownerId}, ownerId, (scope) async {
       if (tagIds.isNotEmpty) {
         await _peopleTags.requireOwnedTags(ownerId, tagIds);
@@ -137,7 +134,7 @@ final class PhantomCase {
         emoji: emoji,
         position: position,
       );
-      await _savePrivateDetails(scope, ownerId, id, note, labels);
+      await _saveNote(scope, ownerId, id, note);
       if (tagIds.isNotEmpty) {
         await _peopleTags.addImportedPhantoms(
           scope,
@@ -150,23 +147,14 @@ final class PhantomCase {
     });
   }
 
-  Future<void> _savePrivateDetails(
+  Future<void> _saveNote(
     OwnerGraphScope scope,
     String ownerId,
     String id,
     String? note,
-    List<String> capabilities,
   ) async {
     if (note != null) {
       await _notes.upsert(scope, ownerId, PersonSubject.phantom(id), note);
-    }
-    if (capabilities.isNotEmpty) {
-      await _repository.replaceCapabilityLabels(
-        scope,
-        ownerId: ownerId,
-        id: id,
-        slugs: capabilities,
-      );
     }
   }
 
@@ -329,10 +317,9 @@ final class PhantomCase {
       final contact = row.contact;
       _validateEmoji(row.emoji);
       if (row.note case final note?) PersonNoteCase.validateBody(note);
-      final capabilities = validateCapabilitySlugPayload(row.capabilities);
       final trimmedName = contact.name.trim();
       final emails = contact.emails.map(normalizeAuthEmail).toList();
-      // Preserve the digest of requests made before private details existed.
+      // Keep the original payload digest for retries, including ignored labels.
       payload?.add([
         trimmedName,
         emails,
@@ -376,7 +363,6 @@ final class PhantomCase {
         emoji: row.emoji,
         note: row.note,
         tagIds: row.tagIds,
-        capabilities: capabilities,
         name: name,
         emails: _limitedDetails(emails),
         phones: keepContacts
@@ -648,7 +634,7 @@ final class PhantomCase {
       name: row.name,
       emoji: row.emoji,
     );
-    await _savePrivateDetails(scope, ownerId, id, row.note, row.capabilities);
+    await _saveNote(scope, ownerId, id, row.note);
     // A cache hit can follow an unanswered email. Persist the exact
     // checked set as well as the prefix recognized by older servers.
     var reachedDailyLimit = false;
@@ -882,30 +868,20 @@ final class PhantomCase {
   Future<List<String>> capabilityLabels({
     required String ownerId,
     required String id,
-  }) async =>
-      await _repository.capabilityLabels(ownerId, id) ??
-      (throw const IdNotFoundException());
+  }) async {
+    if (!await _repository.ownsPhantom(ownerId, id)) {
+      throw const IdNotFoundException();
+    }
+    return const [];
+  }
 
   Future<bool> setCapabilityLabels({
     required String ownerId,
     required String id,
     required List<String>? slugs,
   }) async {
-    if (slugs == null) {
-      await capabilityLabels(ownerId: ownerId, id: id);
-      return true;
-    }
-    final validated = validateCapabilitySlugPayload(slugs);
-    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
-      final found = await _repository.replaceCapabilityLabels(
-        scope,
-        ownerId: ownerId,
-        id: id,
-        slugs: validated,
-      );
-      if (!found) throw const IdNotFoundException();
-      return true;
-    });
+    await capabilityLabels(ownerId: ownerId, id: id);
+    return true;
   }
 
   /// Unlike a full profile replacement, omitted fields keep their locked values.

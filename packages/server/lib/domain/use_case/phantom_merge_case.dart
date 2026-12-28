@@ -374,13 +374,10 @@ final class PhantomMergeCase {
           await _lockStepHook?.pause(LockStepHook.mergeAfterScope);
         }
         if (!await _merges.lockClaim(scope, job)) return null;
-        final PhantomMergeResult? result;
-        if (invitation == null) {
-          await _merges.copyLabels(scope, job.target, mergeId: job.id);
-          result = null;
-        } else {
-          result = await _runInvitation(scope, job.target, invitation);
-        }
+        // Drain legacy label jobs without copying anything into the account.
+        final result = invitation == null
+            ? null
+            : await _runInvitation(scope, job.target, invitation);
         final finished = await _merges.finishJob(
           scope,
           job,

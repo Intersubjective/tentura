@@ -7,7 +7,6 @@ import 'package:tentura_server/domain/port/person_capability_event_repository_po
 import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart';
-import 'capability_evidence_repository.dart';
 
 @Injectable(
   as: PersonCapabilityEventRepositoryPort,
@@ -19,43 +18,6 @@ class PersonCapabilityEventRepository
   const PersonCapabilityEventRepository(this._database);
 
   final TenturaDb _database;
-
-  /// Delegates to the one label write path, which keeps evidence cells in
-  /// step (ADR 0012 D5: every label is a routing seed).
-  @override
-  Future<void> upsertPrivateLabels({
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) => CapabilityEvidenceRepository(_database).upsertSeedAttestation(
-    observerId: observerId,
-    subjectId: subjectId,
-    slugs: slugs,
-  );
-
-  @override
-  Future<List<String>> fetchPrivateLabels({
-    required String observerId,
-    required String subjectId,
-  }) => _database
-      .customSelect(
-        r'''
-        SELECT tag_slug FROM public.person_capability_event
-        WHERE observer_user_id = $1
-          AND subject_user_id  = $2
-          AND source_type = $3
-          AND is_negative = false
-          AND deleted_at IS NULL
-        ORDER BY tag_slug
-        ''',
-        variables: [
-          Variable.withString(observerId),
-          Variable.withString(subjectId),
-          Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
-        ],
-      )
-      .get()
-      .then((rows) => rows.map((r) => r.read<String>('tag_slug')).toList());
 
   @override
   Future<void> insertForwardReasons({
@@ -170,12 +132,6 @@ class PersonCapabilityEventRepository
     required String viewerId,
     required String subjectId,
   }) async {
-    // Private labels: only rows where viewer is the observer (never self-label)
-    final privateLabels = await fetchPrivateLabels(
-      observerId: viewerId,
-      subjectId: subjectId,
-    );
-
     // Forward reasons by viewer about subject
     final forwardRows = await _database
         .customSelect(
@@ -276,49 +232,12 @@ class PersonCapabilityEventRepository
     }
 
     return PersonCapabilityCuesRow(
-      privateLabels: privateLabels,
+      privateLabels: const [],
       forwardReasonsByMe: forwardReasonsByMe,
       closeAckByMe: closeAckByMe,
       closeAckAboutMe: closeAckAboutMe,
     );
   }
-
-  @override
-  Future<void> insertTombstone({
-    required String observerId,
-    required String subjectId,
-    required String slug,
-  }) => _database.withMutatingUser(observerId, () async {
-    await _database.customStatement(
-      r'''
-      INSERT INTO public.person_capability_event
-        (id, subject_user_id, observer_user_id, tag_slug, source_type, visibility, is_negative)
-      VALUES ($1, $2, $3, $4, 0, 0, true)
-      ON CONFLICT DO NOTHING
-      ''',
-      [generateId('CE'), subjectId, observerId, slug],
-    );
-  });
-
-  @override
-  Future<void> deleteTombstone({
-    required String observerId,
-    required String subjectId,
-    required String slug,
-  }) => _database.withMutatingUser(observerId, () async {
-    await _database.customStatement(
-      r'''
-      UPDATE public.person_capability_event
-      SET deleted_at = now()
-      WHERE observer_user_id = $1
-        AND subject_user_id  = $2
-        AND tag_slug         = $3
-        AND is_negative      = true
-        AND deleted_at IS NULL
-      ''',
-      [observerId, subjectId, slug],
-    );
-  });
 
   @override
   Future<List<ViewerVisibleCapabilityRow>> fetchDeduplicatedCapabilities({
@@ -330,7 +249,7 @@ class PersonCapabilityEventRepository
         ? r'''
           UNION ALL
           -- close-acks about subject by anyone (self-view only)
-          SELECT tag_slug, false AS has_manual_label
+          SELECT tag_slug
           FROM public.person_capability_event
           WHERE subject_user_id = $2
             AND source_type     = 3
@@ -343,31 +262,11 @@ class PersonCapabilityEventRepository
         .customSelect(
           '''
           WITH positive_slugs AS (
-            SELECT tag_slug, true  AS has_manual_label
+            SELECT tag_slug
             FROM public.person_capability_event
             WHERE observer_user_id = \$1
               AND subject_user_id  = \$2
-              AND source_type      = 0
-              AND is_negative      = false
-              AND deleted_at IS NULL
-
-            UNION ALL
-
-            SELECT tag_slug, false AS has_manual_label
-            FROM public.person_capability_event
-            WHERE observer_user_id = \$1
-              AND subject_user_id  = \$2
-              AND source_type      = 1
-              AND is_negative      = false
-              AND deleted_at IS NULL
-
-            UNION ALL
-
-            SELECT tag_slug, false AS has_manual_label
-            FROM public.person_capability_event
-            WHERE observer_user_id = \$1
-              AND subject_user_id  = \$2
-              AND source_type      = 3
+              AND source_type IN (1, 3)
               AND is_negative      = false
               AND deleted_at IS NULL
             $selfViewBranch
@@ -380,11 +279,9 @@ class PersonCapabilityEventRepository
               AND is_negative      = true
               AND deleted_at IS NULL
           )
-          SELECT tag_slug,
-                 bool_or(has_manual_label) AS has_manual_label
+          SELECT DISTINCT tag_slug
           FROM positive_slugs
           WHERE tag_slug NOT IN (SELECT tag_slug FROM tombstoned)
-          GROUP BY tag_slug
           ORDER BY tag_slug
           ''',
           variables: [
@@ -398,7 +295,7 @@ class PersonCapabilityEventRepository
         .map(
           (r) => ViewerVisibleCapabilityRow(
             slug: r.read<String>('tag_slug'),
-            hasManualLabel: r.read<bool>('has_manual_label'),
+            hasManualLabel: false,
           ),
         )
         .toList();
@@ -415,7 +312,7 @@ class PersonCapabilityEventRepository
 
     // Build IN-list placeholders: $2, $3, ... for subject IDs; limit; prioritize array.
     // Paired with fetchDeduplicatedCapabilities source-type semantics:
-    //   sources 0, 1, 3: observer-scoped positive signals.
+    //   sources 1, 3: observer-scoped positive signals.
     final sp = List.generate(subjectIds.length, (i) => '\$${i + 2}').join(', ');
     final limitPos = subjectIds.length + 2;
     final prioPos = subjectIds.length + 3;
@@ -430,19 +327,7 @@ class PersonCapabilityEventRepository
             FROM public.person_capability_event
             WHERE observer_user_id = \$1
               AND subject_user_id IN ($sp)
-              AND source_type = 0 AND is_negative = false AND deleted_at IS NULL
-            UNION ALL
-            SELECT subject_user_id, tag_slug
-            FROM public.person_capability_event
-            WHERE observer_user_id = \$1
-              AND subject_user_id IN ($sp)
-              AND source_type = 1 AND is_negative = false AND deleted_at IS NULL
-            UNION ALL
-            SELECT subject_user_id, tag_slug
-            FROM public.person_capability_event
-            WHERE observer_user_id = \$1
-              AND subject_user_id IN ($sp)
-              AND source_type = 3 AND is_negative = false AND deleted_at IS NULL
+              AND source_type IN (1, 3) AND is_negative = false AND deleted_at IS NULL
           ),
           tombstoned AS (
             SELECT subject_user_id, tag_slug

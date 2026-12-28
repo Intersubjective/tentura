@@ -3,18 +3,15 @@ import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/env.dart';
 
-import '../../../domain/use_case/capability_routing_case_mocks.mocks.dart';
 import 'invite_seed_resolver_mocks.mocks.dart';
 
 InviteSeedAttestationCase buildInviteSeedCase({
   required MockInviteSeedPromptPort promptPort,
   required MockInviteGenealogyRepositoryPort genealogyPort,
-  required CapabilityEvidencePort evidencePort,
   required UserBlockRepositoryPort blockPort,
   required MockMutatingUnitOfWorkPort unitOfWork,
 }) {
@@ -34,7 +31,6 @@ InviteSeedAttestationCase buildInviteSeedCase({
   return InviteSeedAttestationCase(
     promptPort,
     genealogyPort,
-    evidencePort,
     blockPort,
     unitOfWork,
     env: Env(environment: Environment.test),
@@ -48,11 +44,11 @@ void stubAuthorizedInviter({
   required UserBlockRepositoryPort blockPort,
   required String actor,
   required String subject,
-  MockCapabilityEvidencePort? evidencePort,
-  Set<String> seedSlugs = const {},
   PromptStateValue promptState = PromptStateValue.pending,
 }) {
-  when(blockPort.isBlockedPair(a: actor, b: subject)).thenAnswer((_) async => false);
+  when(
+    blockPort.isBlockedPair(a: actor, b: subject),
+  ).thenAnswer((_) async => false);
   when(genealogyPort.inviterOf(subject)).thenAnswer((_) async => actor);
   when(
     promptPort.stateFor(inviterId: actor, inviteeId: subject),
@@ -63,9 +59,4 @@ void stubAuthorizedInviter({
       state: promptState,
     ),
   );
-  if (evidencePort != null) {
-    when(
-      evidencePort.activeSeedSlugs(observerId: actor, subjectId: subject),
-    ).thenAnswer((_) async => seedSlugs);
-  }
 }

@@ -1482,7 +1482,6 @@ SELECT 'capability', owner_id, phantom_id, tag_slug FROM public.phantom_capabili
             for (final (index, id) in ids.indexed) ...[
               ['note', _owner, id, 'Note for ${contacts[index].name}'],
               for (final tag in [...tags, imported]) ['tag', _owner, id, tag],
-              ['capability', _owner, id, 'translation'],
             ],
           ]),
         );
@@ -1510,7 +1509,7 @@ SELECT 'capability', owner_id, phantom_id, tag_slug FROM public.phantom_capabili
         });
 
         test(
-          'one chunk saves a note, two tags and a capability for the returned id',
+          'one chunk saves the note and tags but no capability for the returned id',
           () async {
             final result = _expectImported(await submit(1));
             final [id] = await expectSavedRows(1);

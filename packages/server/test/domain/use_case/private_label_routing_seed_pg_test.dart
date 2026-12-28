@@ -46,10 +46,8 @@ const _otherTag = 'pets';
 
 const _allIds = [_alice, _bob, _carol, _dave];
 
-/// ADR 0012 D5/D19 (issue #897): every tag a person gives someone is a routing
-/// seed. A private label aggregates exactly like a seed attestation (seed
-/// weight, 90-day horizon, θ_seed); one tag given through both sources counts
-/// once; commit roles still never aggregate.
+/// Retained evidence still feeds the legacy engine, but profile edits may
+/// neither generate it nor withdraw it.
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_LABEL_SEED_TEST_DB',
@@ -60,7 +58,7 @@ Future<void> main() async {
       ? false
       : 'Postgres admin database not reachable for disposable test target';
 
-  group('private labels feed Forward suggestions as routing seeds', () {
+  group('Forward suggestions distinguish retained labels from new edits', () {
     late Connection writer;
     late TenturaDb database;
     var databaseReady = false;
@@ -144,9 +142,34 @@ Future<void> main() async {
       await target.drop();
     });
 
+    Future<void> oldLabel(String subject) async {
+      await writer.execute(
+        Sql.named(
+          "INSERT INTO public.person_capability_event (id, observer_user_id, subject_user_id, source_type, tag_slug) VALUES ('old-' || @subject, @observer, @subject, 0, @tag)",
+        ),
+        parameters: {'subject': subject, 'observer': _bob, 'tag': _tag},
+      );
+    }
+
+    Future<void> ignoredEdit(String subject) async {
+      await capabilityCase.setViewerVisible(
+        observerId: _bob,
+        subjectId: subject,
+        slugs: const [_otherTag],
+      );
+      expect(
+        await writer.execute(
+          Sql.named(
+            'SELECT id FROM public.person_capability_event WHERE subject_user_id=@subject AND tag_slug=@slug',
+          ),
+          parameters: {'subject': subject, 'slug': _otherTag},
+        ),
+        isEmpty,
+      );
+    }
+
     test(
-      "a tag Bob gives Carol on her profile shows in Alice's Forward "
-      'suggestions as a network seed',
+      'a new profile label cannot appear in another viewer’s Forward suggestions',
       () async {
         final before = await forwardBandCase.composeBand(
           egoId: _alice,
@@ -171,25 +194,16 @@ Future<void> main() async {
           beaconId: _beaconId,
           normalizedContext: _ctx,
         );
-        expect(
-          _carolSeedLabels(band),
-          contains(_tag),
-          reason:
-              "Bob's tag for Carol must reach Alice's Forward band under "
-              'the seed rules',
-        );
+        expect(_carolSeedLabels(band), isEmpty);
       },
       skip: skipReason,
     );
 
     test(
-      'a tag Bob removes from Carol stops feeding Forward suggestions',
+      'clearing profile labels cannot withdraw retained Forward evidence',
       () async {
-        await capabilityCase.setViewerVisible(
-          observerId: _bob,
-          subjectId: _carol,
-          slugs: const [_tag],
-        );
+        await oldLabel(_carol);
+        await _rebuild(cellRepo, _bob, _carol, _tag);
         final withTag = await forwardBandCase.composeBand(
           egoId: _alice,
           beaconId: _beaconId,
@@ -202,12 +216,12 @@ Future<void> main() async {
           subjectId: _carol,
           slugs: const [],
         );
-        final withoutTag = await forwardBandCase.composeBand(
+        final afterIgnoredClear = await forwardBandCase.composeBand(
           egoId: _alice,
           beaconId: _beaconId,
           normalizedContext: _ctx,
         );
-        expect(_carolSeedLabels(withoutTag), isNot(contains(_tag)));
+        expect(_carolSeedLabels(afterIgnoredClear), contains(_tag));
       },
       skip: skipReason,
     );
@@ -218,11 +232,8 @@ Future<void> main() async {
       () async {
         // Carol: a profile tag from Bob. Dave: a legacy invite-seed
         // attestation from Bob. Both backdated by one seed half-life.
-        await labelRepo.upsertPrivateLabels(
-          observerId: _bob,
-          subjectId: _carol,
-          slugs: const [_tag],
-        );
+        await oldLabel(_carol);
+        await ignoredEdit(_carol);
         await _insertLegacySeedAttestation(
           writer,
           observerId: _bob,
@@ -280,16 +291,10 @@ WHERE observer_user_id = @observer
           subjectId: _carol,
           tagSlug: _tag,
         );
-        await capabilityCase.setViewerVisible(
-          observerId: _bob,
-          subjectId: _carol,
-          slugs: const [_tag],
-        );
-        await capabilityCase.setViewerVisible(
-          observerId: _bob,
-          subjectId: _dave,
-          slugs: const [_tag],
-        );
+        await oldLabel(_carol);
+        await ignoredEdit(_carol);
+        await oldLabel(_dave);
+        await ignoredEdit(_dave);
         await _rebuild(cellRepo, _bob, _carol, _tag);
         await _rebuild(cellRepo, _bob, _dave, _tag);
 
@@ -350,16 +355,10 @@ WHERE observer_user_id = @observer
           subjectId: _carol,
           tagSlug: _tag,
         );
-        await capabilityCase.setViewerVisible(
-          observerId: _bob,
-          subjectId: _carol,
-          slugs: const [_tag],
-        );
-        await capabilityCase.setViewerVisible(
-          observerId: _bob,
-          subjectId: _dave,
-          slugs: const [_tag],
-        );
+        await oldLabel(_carol);
+        await ignoredEdit(_carol);
+        await oldLabel(_dave);
+        await ignoredEdit(_dave);
         await _backdate(writer, subjectId: _carol, ageSeconds: carolAge);
         await _backdate(writer, subjectId: _dave, ageSeconds: daveAge);
         await _rebuild(cellRepo, _bob, _carol, _tag);
@@ -387,13 +386,15 @@ WHERE observer_user_id = @observer
     );
 
     test(
-      'a tag Bob hid from Carol is not listed among the tags Bob gave her',
+      'neither an old tombstone nor a new manual label appears in profile cues',
       () async {
-        // Bob hides an automatic tag; the hide is stored as a tombstone.
-        await labelRepo.insertTombstone(
-          observerId: _bob,
-          subjectId: _carol,
-          slug: _otherTag,
+        await writer.execute(
+          Sql.named('''
+INSERT INTO public.person_capability_event
+  (id, observer_user_id, subject_user_id, source_type, tag_slug, is_negative)
+VALUES ('old-hide', @observer, @subject, 0, @tag, true)
+'''),
+          parameters: {'observer': _bob, 'subject': _carol, 'tag': _otherTag},
         );
         await capabilityCase.setViewerVisible(
           observerId: _bob,
@@ -406,13 +407,13 @@ WHERE observer_user_id = @observer
             observerId: _bob,
             subjectId: _carol,
           ),
-          [_tag],
+          isEmpty,
         );
         final cues = await capabilityCase.getCapabilityCues(
           viewerId: _bob,
           subjectId: _carol,
         );
-        expect(cues.privateLabels, [_tag]);
+        expect(cues.privateLabels, isEmpty);
       },
       skip: skipReason,
     );

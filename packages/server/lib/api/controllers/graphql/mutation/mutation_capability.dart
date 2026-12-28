@@ -16,9 +16,6 @@ final class MutationCapability extends GqlNodeBase {
     GraphQLListType(graphQLString.nonNullable()),
   );
 
-  static List<String> _slugsFromArgs(Map<String, dynamic> args) =>
-      List<String>.from(args['slugs']! as List);
-
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     capabilityPrivateLabelSet,
     capabilitySetViewerVisible,
@@ -34,7 +31,7 @@ final class MutationCapability extends GqlNodeBase {
           await _capabilityCase.upsertPrivateLabel(
             observerId: jwt.sub,
             subjectId: _subjectUserId.fromArgsNonNullable(args),
-            slugs: _slugsFromArgs(args),
+            slugs: const [],
           );
           return true;
         },
@@ -50,7 +47,7 @@ final class MutationCapability extends GqlNodeBase {
           await _capabilityCase.setViewerVisible(
             observerId: jwt.sub,
             subjectId: _subjectUserId.fromArgsNonNullable(args),
-            slugs: _slugsFromArgs(args),
+            slugs: const [],
           );
           return true;
         },

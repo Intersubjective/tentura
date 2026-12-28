@@ -42,7 +42,7 @@ Future<void> main() => McpPgFixture.register('invite_prompts', (fixture) {
       expect(single, containsPair('state', state));
       expect(
         single,
-        containsPair('slugs', state == 'answered' ? ['pets'] : isEmpty),
+        containsPair('slugs', isEmpty),
       );
     }
   }
@@ -87,7 +87,7 @@ ORDER BY tag_slug
   );
 
   test(
-    'an answer creates the same active attestation as an app answer',
+    'MCP and app answers close prompts without creating attestations',
     () async {
       await check(inviter, guest.id, state: 'pending');
       await inviter.apply(promptAnswer, 'answer', {
@@ -104,11 +104,8 @@ ORDER BY tag_slug
         ),
         isTrue,
       );
-      final expected = await ledger(other);
-      expect(expected, [
-        allOf(containsPair('tag_slug', 'pets'), containsPair('active', true)),
-      ]);
-      expect(await ledger(guest.id), expected);
+      expect(await ledger(other), isEmpty);
+      expect(await ledger(guest.id), isEmpty);
       await check(inviter, other, state: 'answered');
     },
   );

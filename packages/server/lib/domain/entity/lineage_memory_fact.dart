@@ -15,16 +15,6 @@ class LineageForwardEdgeFact {
   final bool rejected;
 }
 
-class LineagePrivateTagFact {
-  const LineagePrivateTagFact({
-    required this.subjectUserId,
-    required this.slug,
-  });
-
-  final String subjectUserId;
-  final String slug;
-}
-
 enum LineageSuggestionGroup {
   involved,
   reviewedPositive,

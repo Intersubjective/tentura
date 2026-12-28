@@ -6,7 +6,6 @@ import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
-import 'package:tentura_server/domain/capability/capability_event_source.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
@@ -270,58 +269,6 @@ WHERE '''
         )
         .getSingleOrNull();
     return account != null;
-  }
-
-  @override
-  Future<void> copyLabels(
-    OwnerGraphScope scope,
-    PhantomMergeTarget target, {
-    required String mergeId,
-  }) async {
-    final (:ownerId, :phantomId, :userId) = target;
-    requireOwnerGraphScope(_database, scope, ownerId);
-    final copied = await CapabilityEvidenceRepository(_database)
-        .editSeedAttestation(
-          observerId: ownerId,
-          subjectId: userId,
-          edit: (current) async {
-            await _lockStepHook.pause(LockStepHook.mergeAfterScope);
-            // A stale lease must not copy from a deleted, undone or re-linked entry.
-            final labels = await _database
-                .customSelect(
-                  r'''
-SELECT l.tag_slug
-FROM public.phantom_merge m
-JOIN public.phantom p ON p.current_merge_id = m.id AND p.id = m.phantom_id
-JOIN public.phantom_capability_label l ON l.phantom_id = p.id AND l.owner_id = m.owner_id
-WHERE m.id = $1 AND m.owner_id = $2 AND m.user_id = $3 AND m.phantom_id = $4
-  AND m.undone_at IS NULL AND p.merged_user_id = m.user_id
-FOR UPDATE OF p, m
-''',
-                  variables: [
-                    Variable.withString(mergeId),
-                    Variable.withString(ownerId),
-                    Variable.withString(userId),
-                    Variable.withString(phantomId),
-                  ],
-                )
-                .get();
-            final union = {
-              ...current,
-              for (final row in labels) row.read<String>('tag_slug'),
-            };
-            return union.length == current.length ? null : union;
-          },
-        );
-    if (copied.isEmpty) return;
-    await _database.customStatement(
-      r'''
-UPDATE public.phantom_merge
-SET undo = undo || jsonb_build_object('copiedLabels', $2::jsonb)
-WHERE id = $1
-''',
-      [mergeId, jsonEncode(copied)],
-    );
   }
 
   @override
@@ -898,6 +845,7 @@ FOR UPDATE OF p, m
         .customSelect(
           r'''
 SELECT phantom_id, user_id, origin, undo->>'pin' AS pin,
+       ARRAY(SELECT value FROM jsonb_each_text(undo->'copiedLabels')) AS copied_ids,
        CASE WHEN undo #>> '{avatar,subjectUserId}' = user_id
             THEN undo #>> '{avatar,objectKey}' END AS copied_avatar_key,
        undo #>> '{contactName,before}' AS previous_name,
@@ -915,32 +863,10 @@ FROM public.phantom_merge WHERE owner_id = $1 AND id = $2
       phantomId: merge.read<String>('phantom_id'),
       userId: merge.read<String>('user_id'),
     );
-    await CapabilityEvidenceRepository(_database).editSeedAttestation(
+    await CapabilityEvidenceRepository(_database).retireCopiedLabels(
       observerId: ownerId,
       subjectId: target.userId,
-      edit: (current) async {
-        // A removed and re-added slug has a new event ID and belongs to the owner.
-        final unchanged = await _database
-            .customSelect(
-              r'''
-SELECT e.tag_slug
-FROM public.phantom_merge m
-JOIN public.person_capability_event e
-  ON e.observer_user_id = m.owner_id AND e.subject_user_id = m.user_id
-WHERE m.id = $1 AND e.source_type = $2 AND e.deleted_at IS NULL
-  AND m.undo->'copiedLabels'->>e.tag_slug = e.id
-''',
-              variables: [
-                Variable.withString(mergeId),
-                Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
-              ],
-            )
-            .get();
-        if (unchanged.isEmpty) return null;
-        return current.difference({
-          for (final row in unchanged) row.read<String>('tag_slug'),
-        });
-      },
+      eventIds: merge.readWithType(PgTypes.textArray, 'copied_ids'),
     );
     final origin = PhantomMergeOrigin.fromCode(merge.read<int>('origin'));
     final pin = _decodePinUndo(merge.readNullable<String>('pin'));

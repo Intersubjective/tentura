@@ -128,35 +128,18 @@ WHERE observer_user_id LIKE 'Ucapb2a%'
     );
 
     test(
-      'upsertSeedAttestation writes the tags as private labels and rebuilds seed cell',
+      'undo retires only the copied label and rebuilds its cell',
       () async {
-        await repo.upsertSeedAttestation(
-          observerId: _obs1,
-          subjectId: _sub,
-          slugs: const ['manual_labour'],
-        );
-
-        final rows = await writer.execute(r'''
-SELECT tag_slug, source_type
-FROM public.person_capability_event
-WHERE observer_user_id = 'Ucapb2aobs01'
-  AND subject_user_id = 'Ucapb2asub01'
-  AND deleted_at IS NULL
-ORDER BY tag_slug
-''');
-        expect(rows.map((r) => r[0]), ['manual_labour']);
-        expect(rows.single[1], 0, reason: 'every tag given is a private label');
-
+        await _seedLabel(writer, 'CEhistorical', 'manual_labour');
+        await _seedLabel(writer, 'CEunrelated', 'pets');
+        await _undo(database, 'CEhistorical');
+        expect(await _activeSeedSlugs(writer), ['pets']);
         expect(await _generation(writer, _obs1, _sub, 'manual_labour'), 1);
         expect(
-          await _effectiveSeedStrength(
-            writer,
-            _obs1,
-            _sub,
-            'manual_labour',
-          ),
-          closeTo(0.5, 1e-4),
+          await _cellExists(writer, _obs1, _sub, 'manual_labour'),
+          isFalse,
         );
+        expect(await _generation(writer, _obs1, _sub, 'pets'), 0);
       },
       skip: skipReason,
     );
@@ -388,21 +371,20 @@ WHERE observer_user_id = 'Ucapb2aobs01'
     );
 
     test(
-      'upsertSeedAttestation serializes disjoint complete replacements via pair lock',
+      'historical undo serializes disjoint removals via pair lock',
       () async {
         final blockerDb = TenturaDb(target.databaseEnv);
         final repo1Db = TenturaDb(target.databaseEnv);
         final repo2Db = TenturaDb(target.databaseEnv);
-        final repo1 = CapabilityEvidenceRepository(repo1Db);
-        final repo2 = CapabilityEvidenceRepository(repo2Db);
-
+        await _seedLabel(writer, 'CEtransport', 'transport');
+        await _seedLabel(writer, 'CEpets', 'pets');
         const transportTag = 'transport';
         const petsTag = 'pets';
 
         final blockerReady = Completer<void>();
         final releaseBlocker = Completer<void>();
-        final upsert1Done = Completer<void>();
-        final upsert2Done = Completer<void>();
+        final undo1Done = Completer<void>();
+        final undo2Done = Completer<void>();
 
         try {
           unawaited(
@@ -418,13 +400,7 @@ WHERE observer_user_id = 'Ucapb2aobs01'
           await blockerReady.future;
 
           unawaited(
-            repo1
-                .upsertSeedAttestation(
-                  observerId: _obs1,
-                  subjectId: _sub,
-                  slugs: const [transportTag],
-                )
-                .then((_) => upsert1Done.complete()),
+            _undo(repo1Db, 'CEtransport').then((_) => undo1Done.complete()),
           );
 
           await _waitUntil(
@@ -450,18 +426,12 @@ WHERE observer_user_id = 'Ucapb2aobs01'
           );
 
           unawaited(
-            repo2
-                .upsertSeedAttestation(
-                  observerId: _obs1,
-                  subjectId: _sub,
-                  slugs: const [petsTag],
-                )
-                .then((_) => upsert2Done.complete()),
+            _undo(repo2Db, 'CEpets').then((_) => undo2Done.complete()),
           );
 
           await _waitUntil(
             () async {
-              if (upsert2Done.isCompleted) {
+              if (undo2Done.isCompleted) {
                 return false;
               }
               await writer.execute('BEGIN');
@@ -479,12 +449,12 @@ WHERE observer_user_id = 'Ucapb2aobs01'
           );
 
           releaseBlocker.complete();
-          await upsert1Done.future.timeout(kCompletionWait);
-          await upsert2Done.future.timeout(kCompletionWait);
+          await undo1Done.future.timeout(kCompletionWait);
+          await undo2Done.future.timeout(kCompletionWait);
 
           final ledger = await _activeSeedSlugs(writer);
-          expect(ledger, [petsTag]);
-          expect(await _cellExists(writer, _obs1, _sub, petsTag), isTrue);
+          expect(ledger, isEmpty);
+          expect(await _cellExists(writer, _obs1, _sub, petsTag), isFalse);
           expect(await _cellExists(writer, _obs1, _sub, transportTag), isFalse);
         } finally {
           if (!releaseBlocker.isCompleted) {
@@ -700,48 +670,46 @@ WHERE observer_user_id = 'Ucapb2aobs01'
     );
 
     test(
-      'upsertSeedAttestation rebuilds an unchanged desired slug only while '
-      'a tombstone is active',
+      'undo retry never lifts a tombstone or retires a replacement label',
       () async {
-        await repo.upsertSeedAttestation(
-          observerId: _obs1,
-          subjectId: _sub,
-          slugs: const ['manual_labour'],
-        );
-        final initial = await _generation(
-          writer,
-          _obs1,
-          _sub,
-          'manual_labour',
-        );
-
-        await repo.upsertSeedAttestation(
-          observerId: _obs1,
-          subjectId: _sub,
-          slugs: const ['manual_labour'],
-        );
-        expect(
-          await _generation(writer, _obs1, _sub, 'manual_labour'),
-          initial,
-          reason: 'an unchanged slug with no tombstone is not a changing cell',
-        );
-
+        await _seedLabel(writer, 'CEhistorical', 'manual_labour');
+        await _undo(database, 'CEhistorical');
+        await _seedLabel(writer, 'CEreplacement', 'manual_labour');
         await _insertTombstone(writer, _obs1, _sub, 'manual_labour');
-        await repo.upsertSeedAttestation(
-          observerId: _obs1,
-          subjectId: _sub,
-          slugs: const ['manual_labour'],
-        );
-        expect(
-          await _generation(writer, _obs1, _sub, 'manual_labour'),
-          initial + 1,
-        );
+        await _undo(database, 'CEhistorical');
+        expect(await _generation(writer, _obs1, _sub, 'manual_labour'), 1);
         expect(await _activeSeedSlugs(writer), ['manual_labour']);
+        expect(
+          await writer.execute(
+            "SELECT 1 FROM public.person_capability_event "
+            "WHERE id = 'CEcapb2atomb' AND deleted_at IS NULL",
+          ),
+          hasLength(1),
+        );
       },
       skip: skipReason,
     );
   });
 }
+
+Future<void> _seedLabel(Connection writer, String id, String tag) =>
+    writer.execute(
+      Sql.indexed('''
+INSERT INTO public.person_capability_event
+  (id, subject_user_id, observer_user_id, tag_slug, source_type, visibility)
+VALUES (@1, @2, @3, @4, 0, 0)
+'''),
+      parameters: [id, _sub, _obs1, tag],
+    );
+
+Future<void> _undo(TenturaDb db, String id) => MutatingUnitOfWork(db).run(
+  actorUserId: _obs1,
+  action: () => CapabilityEvidenceRepository(db).retireCopiedLabels(
+    observerId: _obs1,
+    subjectId: _sub,
+    eventIds: [id],
+  ),
+);
 
 Future<void> _insertTombstone(
   Connection writer,

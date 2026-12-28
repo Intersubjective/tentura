@@ -20,7 +20,7 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
     ('tentura_seed_routing_attestation', true),
   ]) {
     test(
-      '$tool needs approval, logs and charges once, and leaves trust intact',
+      '$tool needs approval, logs and charges once, and preserves trust and evidence',
       () async {
         final mcp = fixture();
         final people = PeopleReadPgFixture(mcp);
@@ -142,11 +142,18 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND state = 'done'
 
         final result = await commit();
         expect(result, isNotNull);
-        expect(await visible(), ['translation']);
+        expect(await visible(), isEmpty);
         expect(await completed(), [operation]);
         expect(await viewer.usage(), 1);
         final applied = await effect();
-        expect(applied['user_trust_edge'], start['user_trust_edge']);
+        for (final table in [
+          'user_trust_edge',
+          'person_capability_event',
+          'capability_evidence_edge',
+          'invite_seed_prompt_state',
+        ]) {
+          expect(applied[table], start[table], reason: table);
+        }
         expect(await commit(), result);
         expect(await effect(), applied);
 

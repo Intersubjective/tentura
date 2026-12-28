@@ -96,7 +96,6 @@ void main() {
     inviteSeedCase = buildInviteSeedCase(
       promptPort: promptPort,
       genealogyPort: genealogyPort,
-      evidencePort: capabilityEvidence,
       blockPort: blockPort,
       unitOfWork: unitOfWork,
     );
@@ -109,7 +108,6 @@ void main() {
       blockPort: blockPort,
       actor: actor,
       subject: subject,
-      evidencePort: capabilityEvidence,
     );
   });
 
@@ -118,8 +116,9 @@ void main() {
       when(routingMute.mutedSlugsForUser(actor)).thenAnswer(
         (_) async => {'transport', 'pets'},
       );
-      final field =
-          projectionQuery.all.singleWhere((f) => f.name == 'myRoutingTags');
+      final field = projectionQuery.all.singleWhere(
+        (f) => f.name == 'myRoutingTags',
+      );
 
       final result = await field.resolve!(null, {
         kGlobalInputQueryJwt: const JwtEntity(sub: actor),
@@ -133,8 +132,9 @@ void main() {
 
   group('inviteSeedPromptState', () {
     test('passes jwt.sub as actorId to promptStateFor', () async {
-      final field =
-          inviteSeedQuery.all.singleWhere((f) => f.name == 'inviteSeedPromptState');
+      final field = inviteSeedQuery.all.singleWhere(
+        (f) => f.name == 'inviteSeedPromptState',
+      );
 
       final result = await field.resolve!(null, {
         kGlobalInputQueryJwt: const JwtEntity(sub: actor),
@@ -144,12 +144,7 @@ void main() {
       verify(
         promptPort.stateFor(inviterId: actor, inviteeId: subject),
       ).called(1);
-      verify(
-        capabilityEvidence.activeSeedSlugs(
-          observerId: actor,
-          subjectId: subject,
-        ),
-      ).called(1);
+      verifyZeroInteractions(capabilityEvidence);
       expect(result, {
         'inviterUserId': actor,
         'inviteeUserId': subject,
@@ -158,18 +153,18 @@ void main() {
       });
     });
 
-    test('includes sorted taxonomy slugs from the ledger', () async {
+    test('also hides labels for answered prompts', () async {
       stubAuthorizedInviter(
         genealogyPort: genealogyPort,
         promptPort: promptPort,
         blockPort: blockPort,
         actor: actor,
         subject: subject,
-        evidencePort: capabilityEvidence,
-        seedSlugs: {'pets', 'transport'},
+        promptState: PromptStateValue.answered,
       );
-      final field =
-          inviteSeedQuery.all.singleWhere((f) => f.name == 'inviteSeedPromptState');
+      final field = inviteSeedQuery.all.singleWhere(
+        (f) => f.name == 'inviteSeedPromptState',
+      );
 
       final result = await field.resolve!(null, {
         kGlobalInputQueryJwt: const JwtEntity(sub: actor),
@@ -179,8 +174,8 @@ void main() {
       expect(result, {
         'inviterUserId': actor,
         'inviteeUserId': subject,
-        'state': PromptStateValue.pending.name,
-        'slugs': ['transport', 'pets'],
+        'state': PromptStateValue.answered.name,
+        'slugs': <String>[],
       });
     });
   });
