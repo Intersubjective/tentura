@@ -256,7 +256,7 @@ BeaconThreadsCase buildTestBeaconThreadsCase(
 MyWorkCase buildTestMyWorkCase({
   MyWorkRepository? repo,
   BeaconRepository? beaconRepo,
-  FakeForwardRepository? forwardRepo,
+  ForwardRepository? forwardRepo,
   ArchiveRepository? archiveRepo,
   BeaconRoomHintsRepository? roomHints,
   FakeBeaconDisplayRepository? displayRepo,
