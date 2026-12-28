@@ -45,6 +45,7 @@ void main() {
           'hidden': hidden,
           'lastActivityAt': _activityAt,
           if (isPost) 'expiresAt': null,
+          'reason': 'direct',
         };
 
         final hits = [
@@ -73,6 +74,7 @@ void main() {
                 'people': <Map<String, dynamic>>[],
                 'requests': isPost ? <Map<String, dynamic>>[] : hits,
                 'posts': isPost ? hits : <Map<String, dynamic>>[],
+                'availability': 'ready',
               },
             },
           },
