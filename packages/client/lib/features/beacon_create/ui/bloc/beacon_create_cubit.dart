@@ -3,8 +3,6 @@ import 'dart:math' show max;
 
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:get_it/get_it.dart';
-import 'package:tentura_root/domain/capability/capability_slugs.dart';
-import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/localizable.dart';
@@ -393,8 +391,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         startAt: state.startAt,
         endAt: state.endAt,
         tags: state.tags.isEmpty ? null : state.tags.join(','),
-        needs: state.needs.isEmpty ? null : state.needs.join(','),
-        primaryNeedSlug: state.primaryNeedSlug,
+        heroIcon: state.heroIcon,
+        heroColor: state.heroColor,
         addressLabel: location.isEmpty ? null : location,
         isDiscoverable: state.isDiscoverable,
         invitees: bud.invitees(invite),
@@ -798,6 +796,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         lineageParentBeaconId: source.id,
         description: body,
         postAttachments: previews,
+        heroIcon: source.heroIcon,
+        heroColor: source.heroColor,
         postForwardPolicy: source.forwardPolicy,
         postLifetimeHours: source.postLifetimeHours ?? 72,
         status: const StateIsSuccess(),
@@ -833,8 +833,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         title: s.title,
         description: s.description,
         tags: s.tags,
-        needs: s.needs,
-        primaryNeedSlug: s.primaryNeedSlug,
+        heroIcon: s.heroIcon,
+        heroColor: s.heroColor,
         coordinates: s.coordinates,
         location: s.location,
         startAt: s.startAt,
@@ -842,7 +842,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         deadlineDate: s.deadlineDate,
         isDiscoverable: s.isDiscoverable,
         images: s.images,
-        coverSource: s.coverSource,
         coverKey: s.coverKey,
         coverThumb: s.coverThumb,
       );
@@ -912,7 +911,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       title: beacon.title,
       description: beacon.description,
       tags: beacon.tags,
-      needs: beacon.needs,
       coordinates: coordinates,
       location: coordinates != null ? beacon.addressLabel ?? '' : '',
       startAt: beacon.startAt,
@@ -920,9 +918,9 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       deadlineDate: beacon.deadlineDate,
       cachedDeadlineAt: beacon.startAt == null ? beacon.endAt : null,
       cachedDeadlineDate: beacon.deadlineDate,
-      primaryNeedSlug: beacon.primaryNeedSlug,
+      heroIcon: beacon.heroIcon,
+      heroColor: beacon.heroColor,
       coverKey: beacon.coverImage?.key,
-      coverSource: beacon.coverSource,
       coverThumb: beacon.coverThumb,
       images: [...beacon.images],
       initialServerImageIds: {
@@ -976,7 +974,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     return from.copyWith(
       images: published,
       coverKey: beacon.coverImage?.key,
-      coverSource: beacon.coverSource,
       coverThumb: coverThumb ?? beacon.coverThumb,
       initialServerImageIds: serverIds,
       status: const StateIsSuccess(),
@@ -987,7 +984,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   static bool _mediaDiverged(BeaconCreateState local, BeaconSaveCommand sent) {
     if (local.coverKey != sent.coverKey ||
         local.coverThumb?.key != sent.coverThumb?.key ||
-        local.coverSource != sent.coverSource ||
         local.images.length != sent.images.length) {
       return true;
     }
@@ -1047,41 +1043,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     _scheduleAutosave();
   }
 
-  void setNeeds(Set<String> value) {
-    final needs = Set<String>.from(value);
-    emit(
-      state.copyWith(
-        needs: needs,
-        primaryNeedSlug: _promotedPrimary(needs, state.primaryNeedSlug),
-      ),
-    );
-    _scheduleAutosave();
-  }
-
-  void removeNeed(String slug) {
-    if (!state.needs.contains(slug)) {
-      return;
-    }
-    final next = Set<String>.from(state.needs)..remove(slug);
-    emit(
-      state.copyWith(
-        needs: next,
-        primaryNeedSlug: _promotedPrimary(next, state.primaryNeedSlug),
-      ),
-    );
-    _scheduleAutosave();
-  }
-
-  /// D-1/N3: keep a still-valid primary, otherwise promote the canonical-first
-  /// remaining capability. Empty needs means no primary.
-  static String? _promotedPrimary(Set<String> needs, String? current) {
-    if (needs.isEmpty) return null;
-    if (current != null && needs.contains(current)) return current;
-    return canonicalFirstCapabilitySlug(needs);
-  }
-
-  ///
-  ///
   void setDateRange({DateTime? startAt, DateTime? endAt}) {
     emit(
       state.copyWith(
@@ -1232,32 +1193,17 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     _scheduleAutosave();
   }
 
-  /// Cover
-  ///
-  /// Photo preference requires nothing; the resolver falls back on its own.
-  void selectPhotoCoverSource() {
-    emit(state.copyWith(coverSource: BeaconCoverSource.photo));
-    _scheduleAutosave();
-  }
-
-  /// Symbol preference requires a resolvable primary; the stored photo
-  /// selection is deliberately kept.
-  void selectSymbolCoverSource() {
-    if (!state.canSelectSymbolSource) return;
-    emit(state.copyWith(coverSource: BeaconCoverSource.symbol));
-    _scheduleAutosave();
-  }
-
-  /// D-4: only a capability already in [BeaconCreateState.needs] may be primary.
-  void setPrimaryNeedSlug(String slug) {
-    if (!state.needs.contains(slug)) return;
-    emit(
-      state.copyWith(
-        primaryNeedSlug: slug,
-        coverSource: BeaconCoverSource.symbol,
-      ),
-    );
-    _scheduleAutosave();
+  void setCover({required CoverIcon? icon, required CoverColor? color}) {
+    if (state.isLive || (state.heroIcon == icon && state.heroColor == color)) {
+      return;
+    }
+    emit(state.copyWith(heroIcon: icon, heroColor: color));
+    if (kind == BeaconKind.post) {
+      _postRevision++;
+      _schedulePostSave();
+    } else {
+      _scheduleAutosave();
+    }
   }
 
   void setCoverImageKey(String key) {
@@ -1265,7 +1211,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     emit(
       state.copyWith(
         coverKey: key,
-        coverSource: BeaconCoverSource.photo,
         coverThumb: null,
       ),
     );
@@ -1313,9 +1258,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
           images: combined,
           coverKey: cover,
           coverThumb: coverChanged ? null : state.coverThumb,
-          coverSource: asCover && kept
-              ? BeaconCoverSource.photo
-              : state.coverSource,
         ),
       );
       _scheduleAutosave();
@@ -1405,7 +1347,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       updatedAt: now,
       context: context,
       tags: state.tags,
-      needs: state.needs,
       kind: kind,
       forwardPolicy: state.postForwardPolicy,
       postLifetimeHours: state.postLifetimeHours,
@@ -1425,7 +1366,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       endAt: state.endAt,
       deadlineDate: state.deadlineDate,
       images: state.images,
-      primaryNeedSlug: state.primaryNeedSlug,
+      heroIcon: state.heroIcon,
+      heroColor: state.heroColor,
       coverSource: state.coverSource,
       // A Post is delivered to the people it is sent to, never shown on the
       // field.

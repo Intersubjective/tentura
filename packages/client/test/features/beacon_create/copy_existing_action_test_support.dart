@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/enums.dart';
@@ -11,6 +12,7 @@ import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
@@ -502,8 +504,19 @@ Future<void> withCopyEditor(
   BeaconWritePort? writePort,
   void Function()? registerMode,
   void Function(WireSent, String)? onOperation,
+  bool phone = false,
+  void Function(RemoteApiService remote, BeaconRepository beacons)?
+  registerRemote,
+  Future<http.Response> Function(Uri uri)? downloadFor,
 }) async {
-  if (locale.languageCode == 'ru') {
+  if (phone) {
+    // Adaptive sheets consult MediaQuery, not just the layout constraints.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+  } else if (locale.languageCode == 'ru') {
     await usePhoneSurface(tester);
   } else {
     // Show the form and picker without depending on their scroll positions.
@@ -573,6 +586,7 @@ Future<void> withCopyEditor(
               ),
             );
             registerMode?.call();
+            registerRemote?.call(remote, beacons);
             try {
               await tester.pumpWidget(
                 MultiBlocProvider(
@@ -609,6 +623,7 @@ Future<void> withCopyEditor(
             }
           },
           onOperation: onOperation,
+          downloadFor: downloadFor,
           responseFor: wire.respond,
           selectResponse: wire.selectResponse,
         );

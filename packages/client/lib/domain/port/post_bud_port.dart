@@ -1,5 +1,6 @@
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/post_bud_invite_candidate.dart';
 import 'package:tentura/domain/entity/post_bud_result.dart';
 
@@ -25,8 +26,8 @@ abstract interface class PostBudPort {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool isDiscoverable = false,
     List<PostBudInvitee> invitees = const [],

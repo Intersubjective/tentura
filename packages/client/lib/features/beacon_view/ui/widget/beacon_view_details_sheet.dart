@@ -4,7 +4,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_definition_body.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/beacon_location_actions.dart';
@@ -17,7 +16,6 @@ bool beaconViewHasDetailsContent(Beacon beacon) {
   if (beacon.hasScheduleDates) return true;
   if (beacon.coordinates?.isNotEmpty ?? false) return true;
   if (beacon.description.trim().isNotEmpty) return true;
-  if (resolveCapabilityRequirementTags(beacon.needs).isNotEmpty) return true;
   if (beacon.hasPicture) return true;
   return false;
 }

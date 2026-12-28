@@ -10,6 +10,8 @@ query BeaconChildPreview($beaconId: String!) {
     coverSource
     coverImageId
     coverThumbImageId
+    heroIconId
+    heroColorId
     primaryNeedSlug
     needs
     admittedHelperCount

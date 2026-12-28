@@ -16,7 +16,6 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
@@ -390,19 +389,11 @@ class RequestAttentionCard extends StatelessWidget {
         if (note != null)
           TenturaInsetBox(
             padding: insetPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: tt.tightGap,
-              children: [
-                Text(
-                  note.note,
-                  style: TenturaText.bodyLarge(tt.text),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (note.reasonSlugs.isNotEmpty)
-                  ForwardCapabilityChips(slugs: note.reasonSlugs),
-              ],
+            child: Text(
+              note.note,
+              style: TenturaText.bodyLarge(tt.text),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         TenturaInsetBox(
@@ -636,7 +627,6 @@ class RequestAttentionCard extends StatelessWidget {
           displayName: pinned.displayName,
           imageId: pinned.imageId,
           note: pinned.notePreview,
-          reasonSlugs: pinned.reasonSlugs,
           at: pinned.forwardedAt,
         ),
       for (final sender in provenance.senders)
@@ -648,7 +638,6 @@ class RequestAttentionCard extends StatelessWidget {
             displayName: sender.displayName,
             imageId: sender.imageId,
             note: sender.notePreview,
-            reasonSlugs: sender.reasonSlugs,
           ),
     ];
   }
@@ -669,7 +658,6 @@ class RequestAttentionCard extends StatelessWidget {
           ? l10n.attentionCardForwardedByAuthor(name)
           : l10n.attentionCardForwardedBy(name),
       quotedBody: note.note,
-      capabilitySlugs: note.reasonSlugs,
       compactAge: true,
       onTap: onOpenBeacon,
     );
@@ -1222,7 +1210,6 @@ class _NoteForward {
     required this.displayName,
     required this.imageId,
     required this.note,
-    required this.reasonSlugs,
     this.at,
   });
 
@@ -1231,7 +1218,6 @@ class _NoteForward {
   final String displayName;
   final String? imageId;
   final String note;
-  final List<String> reasonSlugs;
   final DateTime? at;
 }
 

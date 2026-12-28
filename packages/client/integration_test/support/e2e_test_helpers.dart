@@ -31,9 +31,7 @@ import 'package:tentura/app/router/browse_deep_link.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
-import 'package:tentura/domain/capability/capability_group.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/domain/entity/home_activation.dart';
@@ -541,27 +539,6 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
   );
 }
 
-/// English group-header text (this suite hardcodes English strings
-/// throughout rather than resolving l10n — see the pre-existing `'OK'`/
-/// `'Resolve'` finders below) for the accordion section a capability slug's
-/// chip lives under in `CapabilityChipSet` (Requirements sheet — it is
-/// instantiated with no search `query`, so sections start collapsed and must
-/// be expanded by tapping the header first).
-String _capabilityGroupLabelFor(String slug) {
-  final group = CapabilityTag.fromSlug(slug)?.group;
-  return switch (group) {
-    CapabilityGroup.logistics => 'Logistics',
-    CapabilityGroup.communication => 'Communication',
-    CapabilityGroup.knowledge => 'Knowledge',
-    CapabilityGroup.care => 'Care & support',
-    CapabilityGroup.resources => 'Resources',
-    CapabilityGroup.technical => 'Technical',
-    CapabilityGroup.rpg => 'RPG',
-    CapabilityGroup.special => 'Other',
-    null => throw ArgumentError('unknown capability slug: $slug'),
-  };
-}
-
 Future<void> dismissOkDialogIfPresent(WidgetTester tester) async {
   final okFinder = find.text('OK');
   if (okFinder.evaluate().isNotEmpty) {
@@ -570,12 +547,6 @@ Future<void> dismissOkDialogIfPresent(WidgetTester tester) async {
   }
 }
 
-/// Logs in as `authorEmail`, fills title/description, optionally adds
-/// `needSlug` as a request "need" via the Requirements sheet, and lands on
-/// the Recipients tab (which requires an already-persisted beaconId — the
-/// create flow auto-saves a draft once the title/description are entered).
-/// Shared prefix for [createAndForwardRequest] and
-/// [createRequestReachRecipientsTab].
 /// Web integration tests often update [TextEditingController] text without
 /// firing [TextFormField.onChanged], leaving [BeaconCreateCubit] stale.
 void syncBeaconCreateDraftFields(
@@ -606,7 +577,6 @@ Future<void> _createRequestToRecipientsTab(
   WidgetTester tester, {
   required String authorEmail,
   required String title,
-  String? needSlug,
 }) async {
   final description = 'Integration test request for $title';
   await loginAs(tester, authorEmail);
@@ -643,36 +613,6 @@ Future<void> _createRequestToRecipientsTab(
     label: 'draft id after flushAutosave',
   );
 
-  if (needSlug != null) {
-    await tapAndSettle(tester, find.text('Requirements').first);
-    // CapabilityChipSet groups tags into collapsed accordion sections when
-    // no search query is active (the Requirements sheet has no search
-    // field) — the group header must be expanded before its chips exist.
-    final chipFinder = find.byKey(
-      TestIds.key(TestIds.capabilityChip(needSlug)),
-    );
-    if (!await tryPumpUntilVisible(tester, chipFinder)) {
-      await tapAndSettle(
-        tester,
-        find.text(_capabilityGroupLabelFor(needSlug)).first,
-      );
-      await pumpUntilVisible(tester, chipFinder);
-    }
-    await tapAndSettle(tester, chipFinder.first);
-    await tapAndSettle(tester, find.text('Save').first);
-    // Flush needs before Recipients: draft autosave from the title alone
-    // creates an empty-needs draft, and opening Recipients immediately
-    // would load the picker for it.
-    await pumpUntilVisible(tester, formBody);
-    final createCubit = tester.element(formBody).read<BeaconCreateCubit>();
-    await pumpUntil(
-      tester,
-      () => createCubit.state.needs.contains(needSlug),
-      label: 'create needs contain $needSlug',
-    );
-    await createCubit.flushAutosave();
-  }
-
   await tapAndSettle(
     tester,
     find.byKey(TestIds.key(TestIds.requestRecipientsTab)),
@@ -695,13 +635,11 @@ Future<String> createRequestReachRecipientsTab(
   WidgetTester tester, {
   required String viewerEmail,
   required String title,
-  required String needSlug,
 }) async {
   await _createRequestToRecipientsTab(
     tester,
     authorEmail: viewerEmail,
     title: title,
-    needSlug: needSlug,
   );
   return title;
 }
@@ -731,12 +669,6 @@ Future<String> createAndForwardRequest(
   WidgetTester tester, {
   required IntegrationFixture fixture,
   required String title,
-  // Capability slug to add as a request "need" via the Requirements sheet.
-  // Left unselected (null) preserves prior behavior for existing callers —
-  // D8's outcome-tag candidate set is beacon.needs ∪ activeHelpOffer(subject)
-  // .helpTypes, so a request with no explicit needs can still surface
-  // capability evidence purely through the helper's own offered help type.
-  String? needSlug,
 }) async {
   await runE2eStep(
     'fill and persist draft',
@@ -744,7 +676,6 @@ Future<String> createAndForwardRequest(
       tester,
       authorEmail: fixture.authorEmail,
       title: title,
-      needSlug: needSlug,
     ),
   );
   final createCubit = tester
@@ -847,7 +778,6 @@ Future<void> offerHelpFromInbox(
   WidgetTester tester, {
   required IntegrationFixture fixture,
   required String requestTitle,
-  String capabilitySlug = 'software',
 }) async {
   await loginAs(tester, fixture.helperEmail);
   await goToInboxTriage(tester);
@@ -858,22 +788,9 @@ Future<void> offerHelpFromInbox(
   );
   await tester.enterText(
     find.byKey(TestIds.key(TestIds.helpOfferMessage)),
-    'I can help with $capabilitySlug',
+    'I can help with software',
   );
   await pumpSettleBounded(tester);
-  await tapAndSettle(
-    tester,
-    find.byKey(TestIds.key(TestIds.helpOfferBrowseCategories)),
-  );
-  await tester.enterText(
-    find.byKey(TestIds.key(TestIds.helpOfferSearch)),
-    capabilitySlug,
-  );
-  await pumpSettleBounded(tester);
-  await tapAndSettle(
-    tester,
-    find.byKey(TestIds.key(TestIds.capabilityChip(capabilitySlug))).first,
-  );
   await tapAndSettle(
     tester,
     find.byKey(TestIds.key(TestIds.helpOfferSubmit)),
@@ -2189,11 +2106,9 @@ Future<Map<String, dynamic>> _applyConstellationAnchorOp(
 Future<String> createPublishedBeacon({
   required String title,
   String? description,
-  String? needSlug,
 }) => _createBeacon(
   title: title,
   description: description,
-  needSlug: needSlug,
   draft: false,
 );
 
@@ -2204,7 +2119,6 @@ Future<String> _createBeacon({
   required String title,
   required bool draft,
   String? description,
-  String? needSlug,
 }) async {
   final body = description ?? title;
   final response = await _postGraphQlRequest(
@@ -2212,8 +2126,6 @@ Future<String> _createBeacon({
       (b) => b.vars
         ..title = title
         ..description = body
-        ..needs = needSlug
-        ..primaryNeedSlug = needSlug
         ..draft = draft,
     ),
   );

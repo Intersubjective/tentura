@@ -162,6 +162,7 @@ extension _RequestGrowth on McpRequestWrites {
         clientCommandId: _commandId(key),
         title: request.title,
         description: request.description,
+        hero: request.hero,
         needs: request.needs,
         primaryNeedSlug: request.primary,
         primaryNeedSlugProvided: request.primary != null,

@@ -172,13 +172,14 @@ void main() {
         participants: [
           _participant(
             helpType: '["transport","storage","tools","money"]',
-            roleLabel: '',
             offerNote: 'I can store the parts.',
           ),
         ],
       );
 
       expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+      expect(find.text('Transport'), findsNothing);
+      expect(find.text('Storage'), findsNothing);
       expect(find.text('No role yet'), findsNothing);
       expect(
         find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs)),
@@ -187,7 +188,7 @@ void main() {
     },
   );
 
-  testWidgets('role label tap opens commitment sheet with role and caps', (
+  testWidgets('role label tap shows commitment details without categories', (
     tester,
   ) async {
     await pumpTile(
@@ -210,11 +211,11 @@ void main() {
     expect(find.text('Alex River'), findsWidgets);
     expect(find.text('Role'), findsOneWidget);
     expect(find.text('Pickup lead'), findsWidgets);
-    expect(find.text('Transport'), findsOneWidget);
-    expect(find.text('Storage'), findsOneWidget);
-    expect(find.text('Tools'), findsOneWidget);
-    expect(find.text('Money'), findsOneWidget);
-    expect(find.byType(TenturaCapabilityGlyph), findsNWidgets(4));
+    expect(find.text('Transport'), findsNothing);
+    expect(find.text('Storage'), findsNothing);
+    expect(find.text('Tools'), findsNothing);
+    expect(find.text('Money'), findsNothing);
+    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
     expect(find.text('I can store the parts.'), findsOneWidget);
     expect(find.text('Confirm pickup window'), findsOneWidget);
     expect(effects.emitted, isEmpty);

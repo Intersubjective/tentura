@@ -9,6 +9,7 @@ import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'copied_fact_image_cleanup.dart';
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/consts.dart'
     show
         kAvatarPlaceholderUrl,
@@ -49,6 +50,9 @@ String? _beaconContextForDb(String? raw) {
   }
   return t;
 }
+
+Value<String?> _heroValue(({String? value})? choice) =>
+    choice == null ? const Value.absent() : Value(choice.value);
 
 BeaconEntity _beaconRowToEntity(
   Beacon beacon, {
@@ -96,7 +100,7 @@ class BeaconRepository implements BeaconRepositoryPort {
           // `post_my_posts` reports a mute's expiry only, which is null both
           // for «no mute» and for «muted for good»; the row tells them apart.
           '''
-SELECT posts.*, photos.image_ids, photos.image_authors, photos.root_image_count,
+SELECT posts.*, b.hero_icon_id, b.hero_color_id, photos.image_ids, photos.image_authors, photos.root_image_count,
        COALESCE(posts.last_message_id = b.post_root_message_id, false)
          AS last_message_is_root,
        members.participant_count, members.not_opened_count,
@@ -209,6 +213,8 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         rootImageUrl: urls.firstOrNull,
         rootImageUrls: urls,
         rootImageCount: row.read<int>('root_image_count'),
+        heroIconId: row.readNullable<String>('hero_icon_id'),
+        heroColorId: row.readNullable<String>('hero_color_id'),
         rootExcerpt: row.readNullable<String>('root_excerpt'),
         lastMessageExcerpt: row.readNullable<String>('last_message_excerpt'),
         lastMessageIsRoot: row.read<bool>('last_message_is_root'),
@@ -351,6 +357,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     Set<String>? needs,
     int ticker = 0,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? coverImageId,
     BeaconCoverSource coverSource = BeaconCoverSource.photo,
     BeaconStatus? status,
@@ -400,6 +407,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
             tags: tags,
             needs: needs,
             primaryNeedSlug: primaryNeedSlug,
+            hero: hero,
             latitude: latitude,
             longitude: longitude,
             startAt: startAt,
@@ -434,6 +442,8 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         tags: Value.absentIfNull(tags?.join(',')),
         needs: Value(needs == null || needs.isEmpty ? '' : needs.join(',')),
         primaryNeedSlug: Value(primaryNeedSlug),
+        heroIconId: _heroValue(hero.icon),
+        heroColorId: _heroValue(hero.color),
         coverSource: Value(coverSource.wireValue),
         status: Value(effectiveStatus.smallintValue),
         publishedAt: Value(
@@ -509,6 +519,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     required String parentBeaconId,
     required String title,
     required String description,
+    required bool draft,
     String? context,
     double? latitude,
     double? longitude,
@@ -517,9 +528,9 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     Set<String>? tags,
     Set<String>? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool isDiscoverable = true,
-    required bool draft,
   }) => _database.withMutatingUser(authorId, () async {
     final effectiveStatus = draft ? BeaconStatus.draft : BeaconStatus.open;
     final publishedAt = draft ? null : DateTime.timestamp();
@@ -540,6 +551,8 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         tags: Value.absentIfNull(tags?.join(',')),
         needs: Value(needs == null || needs.isEmpty ? '' : needs.join(',')),
         primaryNeedSlug: Value(primaryNeedSlug),
+        heroIconId: _heroValue(hero.icon),
+        heroColorId: _heroValue(hero.color),
         status: Value(effectiveStatus.smallintValue),
         addressLabel: Value(addressLabel),
         isDiscoverable: Value(isDiscoverable),
@@ -633,6 +646,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -678,6 +692,8 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
               deadlineDate == null ? null : PgDate.fromDateTime(deadlineDate),
             ),
             primaryNeedSlug: Value(primaryNeedSlug),
+            heroIconId: _heroValue(hero.icon),
+            heroColorId: _heroValue(hero.color),
             addressLabel: Value(addressLabel),
             isDiscoverable: isDiscoverableProvided
                 ? Value(isDiscoverable!)
@@ -703,6 +719,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? addressLabel,
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
@@ -754,6 +771,8 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
               deadlineDate == null ? null : PgDate.fromDateTime(deadlineDate),
             ),
             primaryNeedSlug: Value(primaryNeedSlug),
+            heroIconId: _heroValue(hero.icon),
+            heroColorId: _heroValue(hero.color),
             addressLabel: Value(addressLabel),
             isDiscoverable: isDiscoverableProvided
                 ? Value(isDiscoverable!)
@@ -834,40 +853,33 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     required String userId,
     required String description,
     required BeaconForwardPolicyValue forwardPolicy,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     int? lifetimeHours,
   }) => _database.withMutatingUser(userId, () async {
-    final variables = <Variable<Object>>[
-      Variable<String>(beaconId),
-      Variable<String>(userId),
-      Variable<String>(description),
-      Variable<int>(forwardPolicy.value),
-    ];
-    if (lifetimeHours != null) {
-      variables.add(Variable<int>(lifetimeHours));
-    }
     final affected = await _database.customUpdate(
-      lifetimeHours == null
-          ? r'''
-UPDATE public.beacon
-SET description = $3,
-    forward_policy = $4,
-    post_lifetime_hours = NULL,
-    updated_at = now()
-WHERE id = $1
-  AND user_id = $2
-  AND (status = 3 OR (status = 0 AND post_root_message_id IS NULL))
-  AND kind = 1'''
-          : r'''
+      r'''
 UPDATE public.beacon
 SET description = $3,
     forward_policy = $4,
     post_lifetime_hours = $5,
+    hero_icon_id = CASE WHEN $6 THEN $7 ELSE hero_icon_id END,
+    hero_color_id = CASE WHEN $8 THEN $9 ELSE hero_color_id END,
     updated_at = now()
 WHERE id = $1
   AND user_id = $2
   AND (status = 3 OR (status = 0 AND post_root_message_id IS NULL))
   AND kind = 1''',
-      variables: variables,
+      variables: [
+        Variable<String>(beaconId),
+        Variable<String>(userId),
+        Variable<String>(description),
+        Variable<int>(forwardPolicy.value),
+        Variable<int>(lifetimeHours),
+        Variable<bool>(hero.icon != null),
+        Variable<String>(hero.icon?.value),
+        Variable<bool>(hero.color != null),
+        Variable<String>(hero.color?.value),
+      ],
       updates: {_database.beacons},
     );
     if (affected == 0) {

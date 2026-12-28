@@ -74,8 +74,6 @@ Future<List<String>> populatedScreenGeometry(
   );
   final request = await createPublishedBeacon(
     title: uniqueRunId('screen-gutters'),
-    // The wide page names the Request in its top bar; tags stay in the header.
-    needSlug: 'transport',
   );
   final post = await createPublishedPost(
     body: uniqueRunId('post-gutters'),

@@ -22,6 +22,7 @@ import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 
 import '../../support/alignment_expectations.dart';
@@ -513,7 +514,7 @@ void main() {
 
   group('Requests preview and logistics', () {
     testWidgets(
-      'photo and category Requests from the wire share one 56 px media slot '
+      'photo and chosen-icon Requests from the wire share one 56 px media slot '
       'and one title start',
       (tester) async {
         const categoryTitle = 'Need a drill';
@@ -525,6 +526,7 @@ void main() {
           'cover_source': 1,
           'primary_need_slug': 'physical_help',
           'needs': 'physical_help',
+          'hero_icon_id': 'heart',
         };
         await _withRequestCard(
           tester,
@@ -554,9 +556,13 @@ void main() {
 
             final glyph = descendantOf(
               categoryCard,
-              find.byType(TenturaCapabilityGlyph),
+              find.byType(BeaconIdentityNeutralGlyph),
             );
             expect(glyph, findsOneWidget);
+            expect(
+              descendantOf(glyph, find.byIcon(Icons.favorite)),
+              findsOneWidget,
+            );
             expect(tester.getSize(glyph), Size.square(tt.categoryTileSize));
             final identity = tester.getTopLeft(
               descendantOf(

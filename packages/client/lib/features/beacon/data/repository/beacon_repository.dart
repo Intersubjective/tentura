@@ -291,8 +291,8 @@ class BeaconRepository implements BeaconWritePort {
                 ..lat = beacon.coordinates!.lat
                 ..long = beacon.coordinates!.long)
         ..image = null
-        ..needs = beacon.needs.isEmpty ? null : beacon.needs.join(',')
-        ..primaryNeedSlug = beacon.primaryNeedSlug
+        ..heroIconId = beacon.heroIcon?.name
+        ..heroColorId = beacon.heroColor?.name
         ..addressLabel = beacon.addressLabel
         ..draft = draft
         ..isDiscoverable = beacon.isDiscoverable
@@ -320,6 +320,8 @@ class BeaconRepository implements BeaconWritePort {
               (b) => b.vars
                 ..id = beacon.id
                 ..body = beacon.description
+                ..heroIconId = beacon.heroIcon?.name
+                ..heroColorId = beacon.heroColor?.name
                 ..forwardPolicy = beacon.forwardPolicy.value
                 ..lifetimeHours = beacon.postLifetimeHours,
             ),
@@ -349,8 +351,8 @@ class BeaconRepository implements BeaconWritePort {
             : (Gv2_CoordinatesBuilder()
                 ..lat = beacon.coordinates!.lat
                 ..long = beacon.coordinates!.long)
-        ..needs = beacon.needs.isEmpty ? null : beacon.needs.join(',')
-        ..primaryNeedSlug = beacon.primaryNeedSlug
+        ..heroIconId = beacon.heroIcon?.name
+        ..heroColorId = beacon.heroColor?.name
         ..addressLabel = beacon.addressLabel
         ..isDiscoverable = beacon.isDiscoverable;
     });
@@ -386,8 +388,8 @@ class BeaconRepository implements BeaconWritePort {
             : (Gv2_CoordinatesBuilder()
                 ..lat = beacon.coordinates!.lat
                 ..long = beacon.coordinates!.long)
-        ..needs = beacon.needs.isEmpty ? null : beacon.needs.join(',')
-        ..primaryNeedSlug = beacon.primaryNeedSlug
+        ..heroIconId = beacon.heroIcon?.name
+        ..heroColorId = beacon.heroColor?.name
         ..addressLabel = beacon.addressLabel
         ..isDiscoverable = beacon.isDiscoverable;
     });

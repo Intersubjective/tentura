@@ -125,11 +125,13 @@ void main() {
       'person_note',
       legacyLabelTable,
     ]);
-    // The Field migration adds a revision without changing any legacy value.
-    // Compare the entire upgraded row, including the exact initial revision.
+    // Compare the entire upgraded row: the initial Field revision is 1 and
+    // legacy Requests have no icon or color choice, even when labeled.
     legacy['beacon'] = [
       for (final row in await upgraded.execute('''
-SELECT (to_jsonb(b) || jsonb_build_object('field_content_revision', 1))::text
+SELECT (to_jsonb(b) || jsonb_build_object(
+  'field_content_revision', 1, 'hero_icon_id', NULL, 'hero_color_id', NULL
+))::text
 FROM public.beacon b ORDER BY 1
 '''))
         if (row.single case final String snapshot)

@@ -377,7 +377,10 @@ class _SendFormRecipient extends StatefulWidget {
 
 class _SendFormRecipientState extends State<_SendFormRecipient> {
   late final TextEditingController _note;
-  bool _editing = false;
+
+  // The cubit keeps the live draft even on sheet dismissal. Only an explicit
+  // Cancel rolls back this person's changes to the value at editor open.
+  String? _noteBeforeEdit;
 
   String get _id => widget.candidate.id;
 
@@ -411,10 +414,11 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
     );
     // Large text needs the whole width for the name.
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    final noteButton = widget.takesNote && !_editing
+    final beforeEdit = _noteBeforeEdit;
+    final noteButton = widget.takesNote && beforeEdit == null
         ? TextButton(
             key: ForwardSendForm.noteButtonKey(_id),
-            onPressed: () => setState(() => _editing = true),
+            onPressed: () => setState(() => _noteBeforeEdit = _note.text),
             child: Text(
               note.isEmpty
                   ? l10n.forwardNoteAction
@@ -454,7 +458,7 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
             ],
           ),
         ),
-        if (note.isNotEmpty && !_editing)
+        if (note.isNotEmpty && beforeEdit == null)
           Padding(
             // Under the name.
             padding: EdgeInsetsDirectional.only(
@@ -473,13 +477,32 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
             alignment: AlignmentDirectional.centerStart,
             child: noteButton,
           ),
-        if (_editing)
+        if (beforeEdit != null) ...[
           PerRecipientNoteInput(
             profile: widget.candidate.profile,
             controller: _note,
             onChanged: (text) => cubit.setRecipientNote(_id, text),
             hintText: widget.noteHint,
           ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: tt.rowGap,
+            children: [
+              TextButton(
+                onPressed: () {
+                  _note.text = beforeEdit;
+                  cubit.setRecipientNote(_id, beforeEdit);
+                  setState(() => _noteBeforeEdit = null);
+                },
+                child: Text(l10n.buttonCancel),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _noteBeforeEdit = null),
+                child: Text(l10n.buttonSave),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

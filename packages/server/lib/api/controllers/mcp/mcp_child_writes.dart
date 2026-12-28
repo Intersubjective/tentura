@@ -7,6 +7,7 @@ final _newRequestFields = {
   'operation_id': _string,
   for (final MapEntry(:key, :value) in _draftFields.entries)
     if (key != 'request_id' && key != 'deadline_date') key: value,
+  ...mcpHeroFields,
   'fact_ids': _ids,
 };
 final _childFields = {
@@ -20,6 +21,7 @@ typedef _NewRequest = ({
   String description,
   String? needs,
   String? primary,
+  BeaconHeroPatch hero,
   DateTime? startAt,
   DateTime? endAt,
   List<String> facts,
@@ -38,6 +40,7 @@ _NewRequest _readNewRequest(_Json args) {
     description: description,
     needs: needs,
     primary: primary,
+    hero: readMcpHero(args),
     startAt: timing?.startAt,
     endAt: timing?.endAt,
     facts: _readFactIds(args),
@@ -83,6 +86,7 @@ extension _ChildWrites on McpRequestWrites {
         clientCommandId: commandId,
         title: request.title,
         description: request.description,
+        hero: request.hero,
         needs: request.needs,
         primaryNeedSlug: request.primary,
         primaryNeedSlugProvided: request.primary != null,

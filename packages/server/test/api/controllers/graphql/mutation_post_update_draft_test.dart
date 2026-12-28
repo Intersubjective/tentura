@@ -3,6 +3,7 @@ import 'package:graphql_server2/graphql_server2.dart';
 import 'package:mockito/mockito.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/mutation/mutation_post.dart';
@@ -20,6 +21,8 @@ class _RecordingPostCase extends Fake implements PostCase {
     required String beaconId,
     required String body,
     required BeaconForwardPolicyValue forwardPolicy,
+    void Function(String? icon, String? color)? onHeroSaved,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     int? lifetimeHours,
   }) async {
     updateDraftCalls.add({
@@ -97,7 +100,9 @@ void main() {
     });
 
     test('returns a Beacon with id and accepts the draft field arguments', () {
-      final field = mutation.all.singleWhere((f) => f.name == 'postUpdateDraft');
+      final field = mutation.all.singleWhere(
+        (f) => f.name == 'postUpdateDraft',
+      );
       expect(
         field.inputs.map((a) => a.name).toSet(),
         containsAll({'id', 'body', 'forwardPolicy', 'lifetimeHours'}),

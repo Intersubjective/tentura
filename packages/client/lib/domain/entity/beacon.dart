@@ -6,7 +6,6 @@ import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 
 import 'beacon_identity.dart';
 import 'beacon_kind.dart';
@@ -19,6 +18,10 @@ import 'scorable.dart';
 import 'room_pending_upload.dart';
 
 part 'beacon.freezed.dart';
+
+enum CoverIcon { gear, sparkle, sun, heart, music }
+
+enum CoverColor { blue, green, orange, purple, yellow }
 
 @freezed
 abstract class Beacon with _$Beacon implements Likable, Scorable {
@@ -61,6 +64,8 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
 
     /// Capability slug driving symbol identity; null iff [needs] is empty.
     String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
 
     /// Author-selected cover image id; null when no image is attached.
     String? coverImageId,
@@ -218,7 +223,7 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
   ImageEntity? get coverThumbImage => coverThumb;
 
   /// The only identity decision point. [allowPhoto] is false for image-error
-  /// fallbacks so a broken photo degrades to symbol or neutral.
+  /// fallbacks so a broken photo degrades to the neutral tile.
   BeaconIdentity resolveIdentity({required bool allowPhoto}) {
     if (!canReadContent) return const BeaconIdentityNeutral();
 
@@ -229,12 +234,7 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
       if (selected != null) return BeaconIdentityPhoto(selected);
     }
 
-    final slug = primaryNeedSlug;
-    if (slug != null && needs.contains(slug)) {
-      final tag = CapabilityTag.fromSlug(slug);
-      if (tag != null) return BeaconIdentitySymbol(tag);
-    }
-    return const BeaconIdentityNeutral();
+    return BeaconIdentityNeutral(icon: heroIcon, color: heroColor);
   }
 
   BeaconIdentity get identity => resolveIdentity(allowPhoto: true);

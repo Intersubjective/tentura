@@ -296,6 +296,8 @@ type beacon {
   """
   my_vote: Int
   needs: String!
+  hero_color_id: String
+  hero_icon_id: String
   primary_need_slug: String
 
   """
@@ -698,6 +700,8 @@ input beacon_bool_exp {
   long: float8_comparison_exp
   my_vote: Int_comparison_exp
   needs: String_comparison_exp
+  hero_color_id: String_comparison_exp
+  hero_icon_id: String_comparison_exp
   primary_need_slug: String_comparison_exp
   scores: mutual_score_bool_exp
   start_at: timestamptz_comparison_exp
@@ -1875,6 +1879,8 @@ input beacon_max_order_by {
   lineage_root_beacon_id: order_by
   long: order_by
   needs: order_by
+  hero_color_id: order_by
+  hero_icon_id: order_by
   primary_need_slug: order_by
   start_at: order_by
 
@@ -1907,6 +1913,8 @@ input beacon_min_order_by {
   lineage_root_beacon_id: order_by
   long: order_by
   needs: order_by
+  hero_color_id: order_by
+  hero_icon_id: order_by
   primary_need_slug: order_by
   start_at: order_by
 
@@ -1963,6 +1971,8 @@ input beacon_order_by {
   long: order_by
   my_vote: order_by
   needs: order_by
+  hero_color_id: order_by
+  hero_icon_id: order_by
   primary_need_slug: order_by
   scores_aggregate: mutual_score_aggregate_order_by
   start_at: order_by
@@ -2669,6 +2679,8 @@ enum beacon_select_column {
   needs
 
   """column name"""
+  hero_color_id
+  hero_icon_id
   primary_need_slug
 
   """column name"""
@@ -2851,6 +2863,8 @@ input beacon_stream_cursor_value_input {
   lineage_root_beacon_id: String
   long: float8
   needs: String
+  hero_color_id: String
+  hero_icon_id: String
   primary_need_slug: String
   start_at: timestamptz
 
@@ -3874,7 +3888,7 @@ type v2_AgentOperationPage {
 }
 
 type mutation_root {
-  postUpdateDraft(id: String!, body: String!, forwardPolicy: Int!, lifetimeHours: Int): v2_Beacon!
+  postUpdateDraft(heroColorId: String, heroIconId: String, id: String!, body: String!, forwardPolicy: Int!, lifetimeHours: Int): v2_Beacon!
   postDraftAttachmentAdd(beaconId: String!, upload: v2_Upload): String!
   postDraftAttachmentRemove(beaconId: String!, attachmentId: String!): Boolean!
   fieldHide(targetKind: Int!, targetId: String!): Boolean!
@@ -3921,13 +3935,13 @@ type mutation_root {
   beaconAuthorInviteDecline(inviteId: String!): v2_AuthorInviteResult!
   beaconAuthorInviteRevertDecline(inviteId: String!): v2_AuthorInviteResult!
   beaconAuthorInviteWithdraw(inviteId: String!): v2_AuthorInviteResult!
-  beaconBudFromPost(addressLabel: String, clientCommandId: String!, closePost: Boolean, context: String, coordinates: v2_Coordinates = {}, description: String, endAt: String, factIds: [String!], invitees: [v2_PostBudInviteeInput!], isDiscoverable: Boolean, needs: String, postId: String!, primaryNeedSlug: String, sourceMessageId: String!, startAt: String, tags: String, title: String!): v2_PostBudResult!
+  beaconBudFromPost(addressLabel: String, clientCommandId: String!, closePost: Boolean, context: String, coordinates: v2_Coordinates = {}, description: String, endAt: String, factIds: [String!], invitees: [v2_PostBudInviteeInput!], isDiscoverable: Boolean, needs: String, postId: String!, heroColorId: String, heroIconId: String, primaryNeedSlug: String, sourceMessageId: String!, startAt: String, tags: String, title: String!): v2_PostBudResult!
   beaconCancel(id: String!): v2_BeaconCancelResult!
   beaconCantHelp(id: String!, message: String): Boolean!
-  beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates = {}, description: String, draft: Boolean, endAt: String, needs: String, parentBeaconId: String!, primaryNeedSlug: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
+  beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates = {}, description: String, draft: Boolean, endAt: String, needs: String, parentBeaconId: String!, heroColorId: String, heroIconId: String, primaryNeedSlug: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
   beaconClose(beaconId: String!): Boolean!
   beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!
-  beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload = {}, isDiscoverable: Boolean, kind: Int, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String): v2_Beacon!
+  beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload = {}, isDiscoverable: Boolean, kind: Int, needs: String, heroColorId: String, heroIconId: String, primaryNeedSlug: String, startAt: String, tags: String, title: String): v2_Beacon!
   beaconDeleteById(id: String!): Boolean!
   beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
   beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
@@ -3953,8 +3967,8 @@ type mutation_root {
   beaconReorderImages(beaconId: String!, imageIds: [String!]): Boolean!
   beaconSetMedia(coverImageId: String, coverSource: Int!, coverThumbImageId: String, id: String!, imageIds: [String!]): v2_Beacon!
   beaconStageImage(id: String!, image: v2_Upload = {}): v2_BeaconImageStaged!
-  beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
-  beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+  beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, heroColorId: String, heroIconId: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+  beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, heroColorId: String, heroIconId: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
   beaconWithdraw(id: String!, message: String, withdrawReason: String!): Boolean!
   capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
   capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!
@@ -8012,6 +8026,8 @@ type v2_Beacon {
   coverThumbImageId: String
   id: String!
   isDiscoverable: Boolean!
+  heroColorId: String
+  heroIconId: String
   primaryNeedSlug: String
 }
 
@@ -8178,6 +8194,8 @@ type v2_BeaconHierarchySummary {
   isTombstone: Boolean!
   needs: String!
   owner: v2_BeaconHierarchyOwnerSummary
+  heroColorId: String
+  heroIconId: String
   primaryNeedSlug: String
   publishedAt: String!
   status: Int!

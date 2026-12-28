@@ -1042,6 +1042,8 @@ final gqlTypeBeacon = GraphQLObjectType('Beacon', null)
     field('coverImageId', graphQLString),
     field('coverSource', graphQLInt.nonNullable()),
     field('coverThumbImageId', graphQLString),
+    field('heroIconId', graphQLString),
+    field('heroColorId', graphQLString),
     field('isDiscoverable', graphQLBoolean.nonNullable()),
   ]);
 
@@ -2389,6 +2391,8 @@ final gqlTypeBeaconHierarchySummary =
         field('coverSource', graphQLInt.nonNullable()),
         field('coverImageId', graphQLString),
         field('coverThumbImageId', graphQLString),
+        field('heroIconId', graphQLString),
+        field('heroColorId', graphQLString),
         field('primaryNeedSlug', graphQLString),
         field('needs', graphQLString.nonNullable()),
         field(

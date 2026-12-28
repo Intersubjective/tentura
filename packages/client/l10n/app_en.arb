@@ -739,30 +739,25 @@
   "@beaconCoverSourcePhoto": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCoverSourceSymbol": "Symbol",
-  "@beaconCoverSourceSymbol": {
-    "context": "BeaconCreateScreen"
-  },
   "beaconCoverPreviewSemantics": "Request cover preview",
   "@beaconCoverPreviewSemantics": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCoverSymbolSheetTitle": "Choose a symbol",
-  "@beaconCoverSymbolSheetTitle": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverSymbolSheetHint": "Symbols come from the capabilities this request asks for.",
-  "@beaconCoverSymbolSheetHint": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverSymbolSheetEmpty": "This request has no capabilities yet, so there is no symbol to show.",
-  "@beaconCoverSymbolSheetEmpty": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverSymbolSheetManage": "Manage capabilities",
-  "@beaconCoverSymbolSheetManage": {
-    "context": "BeaconCreateScreen"
-  },
+  "beaconCoverSymbolSheetTitle": "Icon and color",
+  "beaconCoverIcon": "Icon",
+  "beaconCoverColor": "Color",
+  "beaconCoverGear": "Gear",
+  "beaconCoverSparkle": "Sparkle",
+  "beaconCoverSun": "Sun",
+  "beaconCoverHeart": "Heart",
+  "beaconCoverMusic": "Music",
+  "beaconCoverBlue": "Blue",
+  "beaconCoverGreen": "Green",
+  "beaconCoverOrange": "Orange",
+  "beaconCoverPurple": "Purple",
+  "beaconCoverYellow": "Yellow",
+  "beaconCoverReset": "Reset",
+  "beaconCoverDone": "Done",
   "beaconCoverUseAsCover": "Use as cover",
   "@beaconCoverUseAsCover": {
     "context": "BeaconCreateScreen"
@@ -785,19 +780,6 @@
   },
   "beaconCoverStatusPhoto": "Photo",
   "@beaconCoverStatusPhoto": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCoverStatusSymbolNamed": "Symbol · {capability}",
-  "@beaconCoverStatusSymbolNamed": {
-    "context": "BeaconCreateScreen",
-    "placeholders": {
-      "capability": {
-        "type": "String"
-      }
-    }
-  },
-  "beaconCoverStatusNeedCapability": "Add a capability first",
-  "@beaconCoverStatusNeedCapability": {
     "context": "BeaconCreateScreen"
   },
   "beaconCreateImagesNone": "None",
@@ -912,10 +894,6 @@
   },
   "beaconCreateAutosavedJustNow": "Draft saved · just now",
   "@beaconCreateAutosavedJustNow": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconRequirementsNone": "Not set",
-  "@beaconRequirementsNone": {
     "context": "BeaconCreateScreen"
   },
   "beaconCreateCoverRow": "Cover",
@@ -2412,10 +2390,6 @@
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
   "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
-  "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
-  "helpTagVisibilityConfirmationAnonymous": "Your name will not be shown with this confirmation.",
-  "closureAttributionShowName": "Show my name",
-  "closureAttributionAnonymous": "Anonymous",
   "helpTagVisibilityLink": "Who can see this",
   "helpTagVisibilityPerson": "People who can see you will see your name.",
   "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",
@@ -5958,13 +5932,8 @@
       }
     }
   },
-  "helpOfferSearchLabel": "Search ways to help",
+  "helpOfferProfileHint": "This offer belongs to this Request. It won’t appear on your profile.",
   "helpOfferSubmitAction": "Offer help",
-  "helpOfferOptionalEnrichmentLabel": "Ways you can help (optional)",
-  "helpOfferOptionalEnrichmentHelper": "Optional — helps others find your offer. Choose up to 4.",
-  "helpOfferBrowseCategories": "Browse all categories",
-  "helpOfferHideCategories": "Hide categories",
-  "helpOfferSearchEmpty": "No match — try Other or keep text only",
   "forwardViewInvitations": "View invitations",
   "logoutConfirmTitle": "Log out?",
   "logoutConfirmBody": "You’ll need to sign in again to use Tentura on this device.",
@@ -6043,24 +6012,11 @@
       }
     }
   },
-  "beaconRequirementsTitle": "Requirements",
-  "beaconRequirementsSheetHint": "Selected requirements appear as icons in the request form.",
-  "beaconRequirementsDiscardTitle": "Discard selections?",
-  "beaconRequirementsDiscardBody": "Your requirement selections have not been saved.",
-  "beaconRequirementsDiscardConfirm": "Discard",
   "composerDiscardTitle": "Leave without saving?",
   "composerDiscardBody": "Entered data will be lost.",
   "composerDiscardConfirm": "Leave and discard",
   "composerDiscardKeepEditing": "Return to editing",
   "beaconRequirementsSubheading": "Looking for:",
-  "beaconRequirementsSelectedCount": "{count, plural, =0{None selected} one{1 selected} other{{count} selected}}",
-  "@beaconRequirementsSelectedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "coordinationItemCardTitle": "Coordination",
   "coordinationBlockerCardLabel": "Blocker",
   "coordinationItemStatusOpen": "Open",
@@ -7065,6 +7021,7 @@
   "@closureAuthorOutcomeCantJudge": {
     "description": "Outcome option: the author cannot judge."
   },
+  "closureOutcomePrivacyHint": "Recording the outcome won’t publish a statement.",
   "closureAuthorOutcomeHint": "“Not done” removes the person from your split. “Can't judge” keeps them in an equal share",
   "@closureAuthorOutcomeHint": {
     "description": "Hint under the outcome pickers."

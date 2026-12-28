@@ -4,6 +4,7 @@ import 'package:tentura_root/domain/entity/beacon_child_command_outcome.dart';
 import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/beacon/domain/beacon_hierarchy_exception.dart';
 import 'package:tentura/features/beacon/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
@@ -40,8 +41,8 @@ class _DraftServer extends FakeBeaconHierarchyRepositoryPort {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool draft = false,
   }) {
@@ -72,8 +73,8 @@ class _DraftServer extends FakeBeaconHierarchyRepositoryPort {
       startAt: startAt,
       endAt: endAt,
       tags: tags,
-      needs: needs,
-      primaryNeedSlug: primaryNeedSlug,
+      heroIcon: heroIcon,
+      heroColor: heroColor,
       addressLabel: addressLabel,
       draft: draft,
     );

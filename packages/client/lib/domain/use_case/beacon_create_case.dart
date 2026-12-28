@@ -25,7 +25,7 @@ class BeaconSaveCommand {
     this.draft = false,
   });
 
-  /// Field payload; carries `primaryNeedSlug` and `coverSource`.
+  /// Field payload, including the fallback icon and color.
   final Beacon fields;
 
   /// Desired attachments in display order; local entries carry `localKey`.

@@ -29,13 +29,15 @@ void main() {
       expect(schema, contains('input v2_Upload {'));
       expect(schema, isNot(contains('input Upload {')));
       expect(
-        File('lib/features/beacon/data/gql/beacon_stage_image.graphql')
-            .readAsStringSync(),
+        File(
+          'lib/features/beacon/data/gql/beacon_stage_image.graphql',
+        ).readAsStringSync(),
         contains(r'$image: v2_Upload'),
       );
       expect(
-        File('lib/features/beacon/data/gql/beacon_add_image.graphql')
-            .readAsStringSync(),
+        File(
+          'lib/features/beacon/data/gql/beacon_add_image.graphql',
+        ).readAsStringSync(),
         contains(r'$image: v2_Upload'),
       );
     });
@@ -54,43 +56,54 @@ void main() {
         final doc = File(relative).readAsStringSync();
         expect(doc, isNot(contains('iconCode')), reason: relative);
         expect(doc, isNot(contains('iconBackground')), reason: relative);
+        expect(doc, isNot(contains(r'$primaryNeedSlug')), reason: relative);
+        expect(doc, isNot(contains(r'$needs')), reason: relative);
+        expect(doc, contains(r'$heroIconId'), reason: relative);
+        expect(doc, contains(r'$heroColorId'), reason: relative);
       }
-      expect(
-        File('lib/data/gql/beacon_model.graphql').readAsStringSync(),
-        isNot(contains('icon_')),
-      );
+      final model = File(
+        'lib/data/gql/beacon_model.graphql',
+      ).readAsStringSync();
+      expect(model, isNot(contains('icon_code')));
+      expect(model, isNot(contains('icon_background')));
+      expect(model, contains('hero_icon_id'));
+      expect(model, contains('hero_color_id'));
     });
 
-    test('legacy create/update/add documents still validate against schema', () {
-      for (final relative in [
-        'lib/features/beacon/data/gql/beacon_create.graphql',
-        'lib/features/beacon/data/gql/beacon_update.graphql',
-        'lib/features/beacon/data/gql/beacon_update_draft.graphql',
-        'lib/features/beacon/data/gql/beacon_add_image.graphql',
-      ]) {
-        final doc = File(relative).readAsStringSync();
-        expect(doc, contains('mutation '), reason: relative);
-        expect(doc, isNot(contains('beaconSetCover')), reason: relative);
-      }
-      expect(
-        File('lib/features/beacon/data/gql/beacon_create.graphql')
-            .readAsStringSync(),
-        contains(r'$primaryNeedSlug'),
-      );
-      expect(
-        File('lib/features/beacon/data/gql/beacon_add_image.graphql')
-            .readAsStringSync(),
-        contains('imageId'),
-      );
-    });
+    test(
+      'legacy create/update/add documents still validate against schema',
+      () {
+        for (final relative in [
+          'lib/features/beacon/data/gql/beacon_create.graphql',
+          'lib/features/beacon/data/gql/beacon_update.graphql',
+          'lib/features/beacon/data/gql/beacon_update_draft.graphql',
+          'lib/features/beacon/data/gql/beacon_add_image.graphql',
+        ]) {
+          final doc = File(relative).readAsStringSync();
+          expect(doc, contains('mutation '), reason: relative);
+          expect(doc, isNot(contains('beaconSetCover')), reason: relative);
+        }
+
+        expect(
+          File(
+            'lib/features/beacon/data/gql/beacon_add_image.graphql',
+          ).readAsStringSync(),
+          contains('imageId'),
+        );
+      },
+    );
 
     test('new stage/media documents exist', () {
       expect(
-        File('lib/features/beacon/data/gql/beacon_stage_image.graphql').existsSync(),
+        File(
+          'lib/features/beacon/data/gql/beacon_stage_image.graphql',
+        ).existsSync(),
         isTrue,
       );
       expect(
-        File('lib/features/beacon/data/gql/beacon_set_media.graphql').existsSync(),
+        File(
+          'lib/features/beacon/data/gql/beacon_set_media.graphql',
+        ).existsSync(),
         isTrue,
       );
       final setMedia = File(

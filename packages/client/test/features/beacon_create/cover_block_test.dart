@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
-import 'package:tentura/features/beacon_create/ui/widget/cover_block.dart';
+import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/cover_choices.dart';
+import '../../support/request_cover_harness.dart';
+import '../../support/typography_expectations.dart' show loadBundledBodyFont;
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'copy_existing_action_test_support.dart' show settleEditor;
 import 'fake_beacon_ports.dart';
 
 ImagePicked _picked(String fileName) => ImagePicked(
@@ -17,28 +25,50 @@ ImagePicked _picked(String fileName) => ImagePicked(
   fileName: fileName,
 );
 
-Widget _harness(BeaconCreateCubit cubit, {double width = 800}) => MaterialApp(
-  locale: const Locale('en'),
-  localizationsDelegates: L10n.localizationsDelegates,
-  supportedLocales: L10n.supportedLocales,
-  theme: TenturaTheme.light(),
-  home: MediaQuery(
-    data: MediaQueryData(size: Size(width, 900)),
-    child: Scaffold(
-      body: BlocProvider<BeaconCreateCubit>.value(
-        value: cubit,
-        child: SizedBox(
-          width: width,
-          child: CoverBlock(onManageCapabilities: () {}),
+// Use the editor's cover panel, including its real photo picker actions. The
+// panel is a separate route, so the viewport and scale must apply above it.
+Future<void> _openPanel(
+  WidgetTester tester,
+  BeaconCreateCubit cubit, {
+  double width = 800,
+  double scale = 1,
+}) async {
+  GetIt.I.registerSingleton<Env>(const Env());
+  addTearDown(() => GetIt.I.unregister<Env>());
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = Size(width, 900);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: TenturaTheme.light(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(scale)),
+        child: TenturaResponsiveScope(child: child!),
+      ),
+      home: Scaffold(
+        body: BlocProvider<BeaconCreateCubit>.value(
+          value: cubit,
+          child: const Form(child: InfoTab(openImagesInitially: true)),
         ),
       ),
     ),
-  ),
-);
+  );
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('BeaconCover.Preview')), findsOneWidget);
+}
 
 void main() {
   late FakeBeaconImagePort images;
   late BeaconCreateCubit cubit;
+
+  setUpAll(loadBundledBodyFont);
 
   setUp(() {
     images = FakeBeaconImagePort();
@@ -50,102 +80,124 @@ void main() {
   });
 
   Finder photoButton() => find.byKey(const Key('BeaconCover.SourcePhoto'));
-  Finder symbolButton() => find.byKey(const Key('BeaconCover.SourceSymbol'));
 
-  /// Whether a source button is drawn as the active one: an explicit
-  /// `isSelected` wins; otherwise the filled (non-transparent) background
-  /// is what marks it, as opposed to the transparent outlined variant.
-  bool highlighted(WidgetTester tester, Finder button) {
-    final widget = tester.widget<IconButton>(button);
-    final selected = widget.isSelected;
-    if (selected != null) return selected;
-    final material = tester.widget<Material>(
-      find.descendant(of: button, matching: find.byType(Material)).first,
-    );
-    final color = material.color;
-    return color != null && color.a > 0;
-  }
+  group('the Request cover preview', () {
+    const id = 'Bdraft000001';
+    for (final (source, legacy) in [
+      ('a blank Request', false),
+      ('an old primary category', true),
+    ]) {
+      testWidgets('$source starts neutral and offers photo and icon actions', (
+        tester,
+      ) async {
+        final server = CoverServer([
+          if (legacy)
+            coverRow(
+              id: id,
+              status: BeaconStatus.draft,
+              legacy: true,
+              symbolCover: true,
+            ),
+        ]);
+        await withCoverEditor(tester, server, (router) async {
+          await openEditor(
+            tester,
+            router,
+            legacy ? BeaconCreateRoute(draftId: id) : BeaconCreateRoute(),
+          );
+          expect(await lookAtCover(tester), isNeutralCover(tester));
+          expect(find.text('Request cover'), findsOneWidget);
+          expect(photoButton(), findsOneWidget);
+          expect(
+            find.byKey(const Key('BeaconCover.SourceSymbol')),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Symbol ·'), findsNothing);
+          await openCoverChoices(tester);
+          expect(chosenCover(tester), isEmpty);
+        });
+      });
+    }
 
-  testWidgets('with no photos and no capabilities photo stays selected', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_harness(cubit));
+    for (final (source, legacy) in [
+      ('with no categories', false),
+      ('with several old categories', true),
+    ]) {
+      testWidgets('shows the chosen icon and color $source', (tester) async {
+        final server = CoverServer([
+          coverRow(id: id, status: BeaconStatus.draft, legacy: legacy),
+        ]);
+        await withCoverEditor(tester, server, (router) async {
+          await openEditor(tester, router, BeaconCreateRoute(draftId: id));
+          await openCoverChoices(tester);
+          await chooseCover(tester, 'Heart');
+          await chooseCover(tester, 'Green');
+          final heart = optionGlyph(tester, 'Heart');
+          await finishCover(tester);
+          final preview = await lookAtCover(tester);
+          expect(preview.glyph, heart);
+          expect(preview.fill, isTinted('Green'));
+          expect(preview.photo, isFalse);
+          expect(find.textContaining('Symbol ·'), findsNothing);
+          await openCoverChoices(tester);
+          expect(chosenCover(tester), {'Heart', 'Green'});
+        });
+      });
+    }
 
-    expect(find.text('Request cover'), findsOneWidget);
-    expect(find.byKey(const Key('BeaconCover.SourceControl')), findsOneWidget);
-    expect(find.byKey(const Key('BeaconCover.SourcePhoto')), findsOneWidget);
-    expect(find.byKey(const Key('BeaconCover.SourceSymbol')), findsOneWidget);
-    expect(find.text('Add cover'), findsOneWidget);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    // Both old source preferences must resolve to what is actually visible.
+    for (final (source, symbol) in [('photo', false), ('symbol', true)]) {
+      for (final photo in [null, 'Iphoto000001']) {
+        testWidgets(
+          'a stored $source preference shows ${photo == null ? 'the saved icon and color without a photo' : 'the attached photo ahead of the icon and color'}',
+          (tester) async {
+            final server = CoverServer([
+              coverRow(
+                id: id,
+                status: BeaconStatus.draft,
+                legacy: true,
+                symbolCover: symbol,
+                icon: 'sun',
+                color: 'yellow',
+                photo: photo,
+              ),
+            ]);
+            await withCoverEditor(tester, server, (router) async {
+              await openEditor(tester, router, BeaconCreateRoute(draftId: id));
+              await lookAtCover(tester);
+              if (photo != null) await waitForPhoto(tester);
+              final preview = coverLook(tester);
+              await openCoverChoices(tester);
+              expect(chosenCover(tester), {'Sun', 'Yellow'});
+              final sun = optionGlyph(tester, 'Sun');
+              if (photo == null) {
+                expect(preview.glyph, sun);
+                expect(preview.fill, isTinted('Yellow'));
+              } else {
+                expect(preview.photo, isTrue);
+                await finishCover(tester);
+                await lookAtCover(tester);
+                final remove = coverPhotoRemoval();
+                await tester.ensureVisible(remove);
+                await tester.tap(remove);
+                await settleEditor(tester);
+                final fallback = await lookAtCover(tester);
+                expect(fallback.glyph, sun);
+                expect(fallback.fill, isTinted('Yellow'));
+                expect(fallback.photo, isFalse);
+              }
+            });
+          },
+        );
+      }
+    }
   });
 
-  testWidgets('a valid primary shows the symbol', (
+  testWidgets('picking a photo leaves the icon and color choices available', (
     tester,
   ) async {
-    cubit.setNeeds({'transport'});
-    await tester.pumpWidget(_harness(cubit));
-
-    expect(find.byType(TenturaCapabilityGlyph), findsOneWidget);
-    expect(find.text('Symbol · Transport'), findsOneWidget);
-  });
-
-  testWidgets(
-    'selecting symbol keeps the preference and names the capability',
-    (
-      tester,
-    ) async {
-      cubit.setNeeds({'transport'});
-      await tester.pumpWidget(_harness(cubit));
-
-      await tester.tap(symbolButton());
-      await tester.pumpAndSettle();
-
-      expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-      expect(find.text('Choose a symbol'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('BeaconCover.Symbol.transport')));
-      await tester.pumpAndSettle();
-
-      expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-      expect(find.text('Symbol · Transport'), findsOneWidget);
-      expect(find.text('Change symbol'), findsNothing);
-    },
-  );
-
-  testWidgets('selecting symbol with several capabilities opens the sheet', (
-    tester,
-  ) async {
-    cubit.setNeeds({'transport', 'food'});
-    await tester.pumpWidget(_harness(cubit));
-
-    await tester.tap(symbolButton());
-    await tester.pumpAndSettle();
-
-    expect(find.text('Choose a symbol'), findsOneWidget);
-    expect(find.byKey(const Key('BeaconCover.Symbol.food')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('BeaconCover.Symbol.food')));
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.primaryNeedSlug, 'food');
-    expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-  });
-
-  testWidgets('symbol with no capabilities opens the empty sheet', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_harness(cubit));
-
-    await tester.tap(symbolButton());
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.coverSource, BeaconCoverSource.photo);
-    expect(find.text('Choose a symbol'), findsOneWidget);
-  });
-
-  testWidgets('tapping photo opens the cover picker', (tester) async {
     images.picked = [_picked('a.jpg')];
-    await tester.pumpWidget(_harness(cubit));
+    await _openPanel(tester, cubit);
 
     await tester.tap(photoButton());
     await tester.pumpAndSettle();
@@ -153,11 +205,15 @@ void main() {
     expect(cubit.state.images, hasLength(1));
     expect(cubit.state.coverKey, cubit.state.images.single.key);
     expect(cubit.state.coverSource, BeaconCoverSource.photo);
+    await openCoverChoices(tester);
+    expect(chosenCover(tester), isEmpty);
   });
 
-  testWidgets('re-tapping photo while selected still picks', (tester) async {
+  testWidgets('replacing the photo leaves the icon and color unset', (
+    tester,
+  ) async {
     images.picked = [_picked('a.jpg'), _picked('b.jpg')];
-    await tester.pumpWidget(_harness(cubit));
+    await _openPanel(tester, cubit);
 
     await tester.tap(photoButton());
     await tester.pumpAndSettle();
@@ -171,154 +227,82 @@ void main() {
     expect(cubit.state.images, hasLength(3));
     expect(cubit.state.coverKey, isNot(firstCover));
     expect(cubit.state.coverSource, BeaconCoverSource.photo);
+    await openCoverChoices(tester);
+    expect(chosenCover(tester), isEmpty);
   });
 
-  testWidgets('tapping the preview picks a cover photo', (tester) async {
-    images.picked = [_picked('a.jpg')];
-    await tester.pumpWidget(_harness(cubit));
+  testWidgets(
+    'tapping the preview picks a photo without selecting an icon or color',
+    (tester) async {
+      images.picked = [_picked('a.jpg')];
+      await _openPanel(tester, cubit);
 
-    await tester.tap(find.byKey(const Key('BeaconCover.Preview')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('BeaconCover.Preview')));
+      await tester.pumpAndSettle();
 
-    expect(cubit.state.images, hasLength(1));
-    expect(cubit.state.coverKey, cubit.state.images.single.key);
-    expect(cubit.state.coverSource, BeaconCoverSource.photo);
-    expect(find.text('Photo'), findsWidgets);
-    expect(find.byType(Image), findsOneWidget);
-  });
-
-  testWidgets('a symbol preference keeps the stored photo selection', (
-    tester,
-  ) async {
-    images.picked = [_picked('a.jpg')];
-    await tester.pumpWidget(_harness(cubit));
-    await tester.tap(find.byKey(const Key('BeaconCover.Preview')));
-    await tester.pumpAndSettle();
-    final coverKey = cubit.state.coverKey;
-
-    cubit.setNeeds({'transport'});
-    await tester.pumpAndSettle();
-    await tester.tap(symbolButton());
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.coverKey, coverKey);
-    expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-    expect(find.byType(TenturaCapabilityGlyph), findsWidgets);
-  });
-
-  group('the Photo / Symbol toggle reflects the cover in use (#437)', () {
-    testWidgets('no photo and a capability: Symbol is highlighted, not Photo', (
-      tester,
-    ) async {
-      cubit.setNeeds({'transport'});
-      await tester.pumpWidget(_harness(cubit));
-
-      // Precondition: the preference is still the default photo, yet the
-      // preview resolves to the symbol because no photo exists.
+      expect(cubit.state.images, hasLength(1));
+      expect(cubit.state.coverKey, cubit.state.images.single.key);
       expect(cubit.state.coverSource, BeaconCoverSource.photo);
-      expect(cubit.state.images, isEmpty);
-      expect(find.byType(TenturaCapabilityGlyph), findsOneWidget);
-      expect(find.text('Symbol · Transport'), findsOneWidget);
-
-      expect(highlighted(tester, symbolButton()), isTrue);
-      expect(highlighted(tester, photoButton()), isFalse);
-    });
-
-    testWidgets('an explicit symbol choice highlights Symbol only', (
-      tester,
-    ) async {
-      cubit
-        ..setNeeds({'transport'})
-        ..selectSymbolCoverSource();
-      await tester.pumpWidget(_harness(cubit));
-
-      expect(highlighted(tester, symbolButton()), isTrue);
-      expect(highlighted(tester, photoButton()), isFalse);
-    });
-
-    testWidgets('a photo in use highlights Photo even with a capability', (
-      tester,
-    ) async {
-      images.picked = [_picked('a.jpg')];
-      await tester.pumpWidget(_harness(cubit));
-      await tester.tap(photoButton());
-      await tester.pumpAndSettle();
-      cubit.setNeeds({'transport'});
-      await tester.pumpAndSettle();
-
-      expect(cubit.state.coverSource, BeaconCoverSource.photo);
-      expect(cubit.state.coverImage, isNotNull);
-      expect(find.byType(TenturaCapabilityGlyph), findsNothing);
-
-      expect(highlighted(tester, photoButton()), isTrue);
-      expect(highlighted(tester, symbolButton()), isFalse);
-    });
-
-    testWidgets('a symbol preference over a stored photo highlights Symbol', (
-      tester,
-    ) async {
-      images.picked = [_picked('a.jpg')];
-      await tester.pumpWidget(_harness(cubit));
-      await tester.tap(photoButton());
-      await tester.pumpAndSettle();
-      cubit
-        ..setNeeds({'transport'})
-        ..selectSymbolCoverSource();
-      await tester.pumpAndSettle();
-
-      expect(cubit.state.coverImage, isNotNull);
-      expect(highlighted(tester, symbolButton()), isTrue);
-      expect(highlighted(tester, photoButton()), isFalse);
-    });
-
-    testWidgets('picking a photo moves the highlight from Symbol to Photo', (
-      tester,
-    ) async {
-      cubit.setNeeds({'transport'});
-      await tester.pumpWidget(_harness(cubit));
-      expect(highlighted(tester, symbolButton()), isTrue);
-
-      images.picked = [_picked('a.jpg')];
-      await tester.tap(photoButton());
-      await tester.pumpAndSettle();
-
-      expect(find.byType(Image), findsOneWidget);
-      expect(highlighted(tester, photoButton()), isTrue);
-      expect(highlighted(tester, symbolButton()), isFalse);
-    });
-  });
-
-  testWidgets('the block lays out at compact width and text scale 2.0', (
-    tester,
-  ) async {
-    cubit.setNeeds({'transport'});
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MediaQuery(
-          data: const MediaQueryData(
-            size: Size(320, 900),
-            textScaler: TextScaler.linear(2),
-          ),
-          child: Scaffold(
-            body: SingleChildScrollView(
-              child: BlocProvider<BeaconCreateCubit>.value(
-                value: cubit,
-                child: SizedBox(
-                  width: 320,
-                  child: CoverBlock(onManageCapabilities: () {}),
-                ),
-              ),
-            ),
-          ),
+      expect(find.text('Photo'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('BeaconCover.Preview')),
+          matching: find.byType(Image),
         ),
-      ),
-    );
+        findsOneWidget,
+      );
+      await openCoverChoices(tester);
+      expect(chosenCover(tester), isEmpty);
+    },
+  );
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('Request cover'), findsOneWidget);
-  });
+  testWidgets(
+    'at compact width and text scale 2.0 the cover opens the palette',
+    (tester) async {
+      await _openPanel(tester, cubit, width: 320, scale: 2);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Request cover'), findsOneWidget);
+      await openCoverChoices(tester);
+      expect(chosenCover(tester), isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'the Request cover preview shows the photo over the chosen icon and color, and them '
+    'again without it',
+    (tester) async {
+      await withCoverEditor(tester, CoverServer(), (router) async {
+        await openEditor(tester, router, BeaconCreateRoute());
+        await openCoverChoices(tester);
+        await chooseCover(tester, 'Heart');
+        await chooseCover(tester, 'Green');
+        final drawn = coverLook(tester);
+        final heart = optionGlyph(tester, 'Heart');
+        final music = optionGlyph(tester, 'Music');
+        expect(drawn.glyph, heart);
+        await finishCover(tester);
+        expect(await lookAtCover(tester), drawn);
+
+        await tester.tap(photoButton());
+        await settleEditor(tester);
+        await waitForPhoto(tester);
+        await openCoverChoices(tester);
+        await chooseCover(tester, 'Music');
+        await finishCover(tester);
+        await lookAtCover(tester);
+        await waitForPhoto(tester);
+
+        final remove = coverPhotoRemoval();
+        await tester.ensureVisible(remove);
+        await tester.tap(remove);
+        await settleEditor(tester);
+        expect(await lookAtCover(tester), (
+          glyph: music,
+          fill: drawn.fill,
+          photo: false,
+        ));
+      }, picks: [coverPhoto()]);
+    },
+  );
 }

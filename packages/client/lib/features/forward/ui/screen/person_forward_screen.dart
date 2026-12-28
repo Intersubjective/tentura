@@ -17,7 +17,6 @@ import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
-import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
@@ -185,10 +184,7 @@ class _PersonForwardForm extends StatelessWidget {
       children: [
         _Note(state: state, enabled: state.canSendOn(todayUtc)),
         SizedBox(height: tt.tightGap),
-        helpTagVisibilityNotice(
-          context,
-          message: l10n.helpTagVisibilityForward,
-        ),
+        TenturaNotice(message: l10n.helpTagVisibilityForward),
       ],
     );
     final createActions = _CreateActions(

@@ -1,3 +1,17 @@
-mutation PostUpdateDraft($id: String!, $body: String!, $forwardPolicy: Int!, $lifetimeHours: Int) {
-  postUpdateDraft(id: $id, body: $body, forwardPolicy: $forwardPolicy, lifetimeHours: $lifetimeHours) { id }
+mutation PostUpdateDraft(
+  $id: String!,
+  $body: String!,
+  $forwardPolicy: Int!,
+  $lifetimeHours: Int,
+  $heroIconId: String,
+  $heroColorId: String
+) {
+  postUpdateDraft(
+    id: $id,
+    body: $body,
+    forwardPolicy: $forwardPolicy,
+    lifetimeHours: $lifetimeHours,
+    heroIconId: $heroIconId,
+    heroColorId: $heroColorId
+  ) { id }
 }

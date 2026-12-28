@@ -9,6 +9,7 @@ import 'package:tentura_root/domain/entity/beacon_parent_reference.dart';
 import 'package:tentura_root/domain/entity/beacon_promotion_source.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/data/service/op_id_service.dart';
 import 'package:tentura/domain/port/beacon_child_command_store_port.dart';
 import 'package:tentura/domain/port/beacon_write_port.dart';
@@ -127,8 +128,8 @@ class FakeBeaconHierarchyRepositoryPort
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool draft = false,
   }) async {

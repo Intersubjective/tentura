@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/beacon_status_transition.dart';
@@ -246,6 +247,7 @@ final class BeaconCase extends UseCaseBase {
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? deadlineDate,
@@ -315,6 +317,7 @@ final class BeaconCase extends UseCaseBase {
         tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
         needs: normalizedNeeds,
         primaryNeedSlug: resolvedPrimary,
+        hero: hero,
         startAt: startAt,
         endAt: endAt,
         deadlineDate: deadlineDate,
@@ -408,6 +411,7 @@ final class BeaconCase extends UseCaseBase {
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? deadlineDate,
@@ -441,6 +445,7 @@ final class BeaconCase extends UseCaseBase {
       tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
       needs: normalizedNeeds,
       primaryNeedSlug: resolvedPrimary,
+      hero: hero,
       latitude: coordinates?.lat,
       longitude: coordinates?.long,
       startAt: startAt,
@@ -463,6 +468,7 @@ final class BeaconCase extends UseCaseBase {
     String? tags,
     String? needs,
     String? primaryNeedSlug,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
     DateTime? deadlineDate,
@@ -510,6 +516,7 @@ final class BeaconCase extends UseCaseBase {
             tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
             needs: normalizedNeeds,
             primaryNeedSlug: resolvedPrimary,
+            hero: hero,
             latitude: coordinates?.lat,
             longitude: coordinates?.long,
             startAt: startAt,
@@ -875,7 +882,7 @@ final class BeaconCase extends UseCaseBase {
   }) async {
     final source = await _beaconRepository.getBeaconById(beaconId: sourceId);
     return switch (source.kind) {
-      BeaconKind.post => _copyPost(sourceId: sourceId, userId: userId),
+      BeaconKind.post => _copyPost(source: source, userId: userId),
       BeaconKind.request => forkRequest(
         sourceId: sourceId,
         userId: userId,
@@ -890,16 +897,16 @@ final class BeaconCase extends UseCaseBase {
   /// whose lineage would expose a private conversation, and its attachments
   /// are stored again under [userId].
   Future<BeaconEntity> _copyPost({
-    required String sourceId,
+    required BeaconEntity source,
     required String userId,
   }) async {
     await _enforceCreateRateLimit(userId);
     await assertBeaconLineageSourceVisible(
       guard: _guard,
-      beaconId: sourceId,
+      beaconId: source.id,
       userId: userId,
     );
-    final content = await _beaconRepository.postContent(sourceId);
+    final content = await _beaconRepository.postContent(source.id);
     final copies = <UploadedRoomAttachment>[];
     final BeaconEntity draft;
     try {
@@ -913,6 +920,7 @@ final class BeaconCase extends UseCaseBase {
             authorId: userId,
             title: '',
             description: content.body,
+            hero: BeaconHeroPatch.copy(source),
             status: BeaconStatus.draft,
             isDiscoverable: false,
             kind: BeaconKind.post,
@@ -1050,6 +1058,7 @@ final class BeaconCase extends UseCaseBase {
         tags: source.tags,
         needs: source.needs,
         primaryNeedSlug: source.primaryNeedSlug,
+        hero: BeaconHeroPatch.copy(source),
         coverImageId: mappedCoverImageId,
         coverSource: source.coverSource,
         status: BeaconStatus.draft,

@@ -6,6 +6,7 @@ import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
 import 'package:tentura_root/domain/entity/beacon_parent_reference.dart';
 import 'package:tentura_root/domain/entity/beacon_promotion_source.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 
 /// Result of an authorized child create/publish command (plan §3.5).
 ///
@@ -63,8 +64,8 @@ abstract class BeaconHierarchyRepositoryPort {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool draft = false,
   });

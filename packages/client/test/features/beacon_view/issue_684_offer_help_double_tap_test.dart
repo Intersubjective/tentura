@@ -47,7 +47,6 @@ Future<List<HelpOfferDialogOutcome?>> _pumpRequestPageWithSheet(
                               context,
                               title: 'Offer help',
                               hintText: 'Your message',
-                              showHelpTypeChips: true,
                             ),
                           ),
                           child: const Text('open'),

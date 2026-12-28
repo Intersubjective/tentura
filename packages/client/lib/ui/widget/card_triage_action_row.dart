@@ -68,8 +68,8 @@ class CardTriageActionRow extends StatelessWidget {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: tt.info,
                   textStyle: actionLabelStyle.copyWith(color: tt.info),
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  // No compact density: it would shrink the 48dp target.
+                  tapTargetSize: MaterialTapTargetSize.padded,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 8,
@@ -102,7 +102,7 @@ class CardTriageActionRow extends StatelessWidget {
         ),
         style: FilledButton.styleFrom(
           textStyle: actionLabelStyle.copyWith(color: scheme.onPrimary),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          tapTargetSize: MaterialTapTargetSize.padded,
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
           alignment: Alignment.center,
         ),
@@ -112,7 +112,7 @@ class CardTriageActionRow extends StatelessWidget {
     final trailingActionStyle = TextButton.styleFrom(
       foregroundColor: scheme.onSurfaceVariant,
       textStyle: actionLabelStyle.copyWith(color: scheme.onSurfaceVariant),
-      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.padded,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
     );
 

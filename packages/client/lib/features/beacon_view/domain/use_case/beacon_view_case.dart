@@ -218,12 +218,10 @@ final class BeaconViewCase extends UseCaseBase {
   Future<bool> forwardOfferHelp({
     required String beaconId,
     String? message,
-    List<String>? helpTypes,
     bool notifyHelpOfferListeners = true,
   }) => _forwardRepository.offerHelp(
     beaconId: beaconId,
     message: message,
-    helpTypes: helpTypes,
     notifyHelpOfferListeners: notifyHelpOfferListeners,
   );
 

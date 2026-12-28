@@ -5376,7 +5376,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_hierarchy.dart#MutationBeaconHierarchy.beaconChildCreate; MCP tentura_request_create_child (packages/server/lib/api/controllers/mcp/mcp_child_writes.dart#_ChildWrites)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation BeaconChildCreate in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql; tools/list inputSchema of tentura_request_create_child",
+      "inputSchema": "variables of mutation BeaconChildCreate in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql; tools/list inputSchema of tentura_request_create_child; optional heroIconId and heroColorId (MCP hero_icon_id and hero_color_id)",
       "outputSchema": "selection set of BeaconChildCreate (beaconChildCreate) in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql; tools/list outputSchema of tentura_request_create_child",
       "tools": [
         "tentura_request_create_child"
@@ -5498,7 +5498,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart#MutationBeacon.create; MCP tentura_request_draft (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation BeaconCreate in packages/client/lib/features/beacon/data/gql/beacon_create.graphql; tools/list inputSchema of tentura_request_draft",
+      "inputSchema": "variables of mutation BeaconCreate in packages/client/lib/features/beacon/data/gql/beacon_create.graphql; tools/list inputSchema of tentura_request_draft; optional heroIconId and heroColorId (MCP hero_icon_id and hero_color_id)",
       "outputSchema": "selection set of BeaconCreate (beaconCreate) in packages/client/lib/features/beacon/data/gql/beacon_create.graphql; tools/list outputSchema of tentura_request_draft",
       "tools": [
         "tentura_request_draft"
@@ -5550,7 +5550,7 @@
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_display.dart#QueryBeaconDisplay.beaconDisplayStatuses; packages/server/lib/api/controllers/graphql/query/query_pending_forward.dart#QueryPendingForward.fieldForRequest; MCP tentura_request_state and tentura_request_pending_forwards (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
       "inputSchema": "variables of query BeaconDisplayStatuses in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql; tools/list inputSchema of tentura_request_state and tentura_request_pending_forwards",
-      "outputSchema": "selection set of BeaconDisplayStatuses (beaconDisplayStatuses, beaconPendingForwards) in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql; tools/list outputSchema of tentura_request_state and tentura_request_pending_forwards",
+      "outputSchema": "selection set of BeaconDisplayStatuses (beaconDisplayStatuses, beaconPendingForwards) in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql; tools/list outputSchema of tentura_request_state and tentura_request_pending_forwards; tentura_request_state media includes nullable heroIconId and heroColorId",
       "tools": [
         "tentura_request_state",
         "tentura_request_pending_forwards"
@@ -6009,7 +6009,7 @@
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart#MutationBeacon.fork; MCP tentura_request_reuse (packages/server/lib/api/controllers/mcp/mcp_request_growth.dart#_RequestGrowth)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
       "inputSchema": "variables of mutation BeaconFork in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql; tools/list inputSchema of tentura_request_reuse",
-      "outputSchema": "selection set of BeaconFork (beaconFork) in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql; tools/list outputSchema of tentura_request_reuse",
+      "outputSchema": "selection set of BeaconFork (beaconFork) in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql; tools/list outputSchema of tentura_request_reuse; reuse copies heroIconId and heroColorId",
       "tools": [
         "tentura_request_reuse"
       ],
@@ -7136,7 +7136,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart#MutationBeacon.update; MCP tentura_request_update (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools); MCP tentura_request_edit (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation BeaconUpdate in packages/client/lib/features/beacon/data/gql/beacon_update.graphql; tools/list inputSchema of tentura_request_update; tools/list inputSchema of tentura_request_edit",
+      "inputSchema": "variables of mutation BeaconUpdate in packages/client/lib/features/beacon/data/gql/beacon_update.graphql; tools/list inputSchema of tentura_request_update; tools/list inputSchema of tentura_request_edit; optional heroIconId and heroColorId (MCP hero_icon_id and hero_color_id); omit to keep, null (MCP none) to clear",
       "outputSchema": "selection set of BeaconUpdate (beaconUpdate) in packages/client/lib/features/beacon/data/gql/beacon_update.graphql; tools/list outputSchema of tentura_request_update; tools/list outputSchema of tentura_request_edit",
       "tools": [
         "tentura_request_update",
@@ -7162,7 +7162,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart#MutationBeacon.updateDraft; MCP tentura_request_draft (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation BeaconUpdateDraft in packages/client/lib/features/beacon/data/gql/beacon_update_draft.graphql; tools/list inputSchema of tentura_request_draft",
+      "inputSchema": "variables of mutation BeaconUpdateDraft in packages/client/lib/features/beacon/data/gql/beacon_update_draft.graphql; tools/list inputSchema of tentura_request_draft; optional heroIconId and heroColorId (MCP hero_icon_id and hero_color_id); omit to keep, null (MCP none) to clear",
       "outputSchema": "selection set of BeaconUpdateDraft (beaconUpdateDraft) in packages/client/lib/features/beacon/data/gql/beacon_update_draft.graphql; tools/list outputSchema of tentura_request_draft",
       "tools": [
         "tentura_request_draft"
@@ -11473,7 +11473,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post_bud.dart#MutationPostBud.beaconBudFromPost; MCP tentura_post_create_request (packages/server/lib/api/controllers/mcp/mcp_request_growth.dart#_RequestGrowth)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write; admission.write and admission policy when inviting",
-      "inputSchema": "variables of mutation PostBudFromPost in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql; tools/list inputSchema of tentura_post_create_request",
+      "inputSchema": "variables of mutation PostBudFromPost in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql; tools/list inputSchema of tentura_post_create_request; optional heroIconId and heroColorId (MCP hero_icon_id and hero_color_id)",
       "outputSchema": "selection set of PostBudFromPost (beaconBudFromPost) in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql; tools/list outputSchema of tentura_post_create_request",
       "tools": [
         "tentura_post_create_request"
@@ -11718,7 +11718,7 @@
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post.dart#QueryPost.postSummary; MCP tentura_post_get, tentura_post_recipients (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; Post author or authorized recipient for reads, author only for composition; recipient preview author only",
       "inputSchema": "variables of query PostSummary in packages/client/lib/features/inbox/data/gql/post_summary.graphql; tools/list inputSchema of tentura_post_get, tentura_post_recipients",
-      "outputSchema": "selection set of PostSummary (postSummary) in packages/client/lib/features/inbox/data/gql/post_summary.graphql; tools/list outputSchema of tentura_post_get, tentura_post_recipients",
+      "outputSchema": "selection set of PostSummary (postSummary) in packages/client/lib/features/inbox/data/gql/post_summary.graphql; tools/list outputSchema of tentura_post_get, tentura_post_recipients; tentura_post_get includes nullable heroIconId and heroColorId",
       "tools": [
         "tentura_post_get",
         "tentura_post_recipients"
@@ -11744,7 +11744,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postUpdateDraft; MCP tentura_post_draft (packages/server/lib/api/controllers/mcp/mcp_post_writes.dart#mcpPostWrites)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; Post author or authorized recipient for reads, author only for composition",
-      "inputSchema": "variables of mutation PostUpdateDraft in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql; tools/list inputSchema of tentura_post_draft",
+      "inputSchema": "variables of mutation PostUpdateDraft in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql; tools/list inputSchema of tentura_post_draft; optional heroIconId and heroColorId (MCP hero_icon_id and hero_color_id); omit to keep, null (MCP none) to clear",
       "outputSchema": "selection set of PostUpdateDraft (postUpdateDraft) in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql; tools/list outputSchema of tentura_post_draft",
       "tools": [
         "tentura_post_draft"

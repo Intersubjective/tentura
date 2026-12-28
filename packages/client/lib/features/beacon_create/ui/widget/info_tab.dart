@@ -19,13 +19,8 @@ import 'package:tentura/ui/util/string_input_validator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_discoverability_control.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/context/ui/widget/context_drop_down.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
-
-import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import 'brought_facts_section.dart';
@@ -193,183 +188,6 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     }
   }
 
-  Future<void> _showRequirementsSheet(
-    BuildContext context, {
-    bool reopenSymbolAfterSave = false,
-  }) async {
-    // Open at once: waiting here for the draft save (the first one creates
-    // the draft on the server) left the first tap looking dead, so it took a
-    // second tap (#741). The sheet only edits needs, which the save does not
-    // touch; the save runs alongside.
-    _commitFormFieldsToCubit();
-    unawaited(_cubit.flushAutosave());
-    if (!context.mounted) return;
-    final l10n = L10n.of(context)!;
-    final baseline = Set<String>.from(_cubit.state.needs);
-    var selected = Set<String>.from(baseline);
-    var query = '';
-
-    bool hasUnsavedChanges() =>
-        baseline.length != selected.length || !baseline.containsAll(selected);
-
-    Future<void> requestClose(BuildContext ctx) async {
-      if (!hasUnsavedChanges()) {
-        Navigator.of(ctx).pop();
-        return;
-      }
-      final confirmed = await TenturaConfirmDialog.show(
-        context: ctx,
-        title: l10n.beaconRequirementsDiscardTitle,
-        content: l10n.beaconRequirementsDiscardBody,
-        confirmLabel: l10n.beaconRequirementsDiscardConfirm,
-        cancelLabel: l10n.buttonCancel,
-      );
-      if ((confirmed ?? false) && ctx.mounted) {
-        Navigator.of(ctx).pop();
-      }
-    }
-
-    await showTenturaAdaptiveSheet<void>(
-      context: context,
-      showDragHandle: false,
-      builder: (_) => UnfocusSheetBody(
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final tt = ctx.tt;
-            final scheme = Theme.of(ctx).colorScheme;
-
-            void saveAndClose() {
-              _commitFormFieldsToCubit();
-              final saved = Set<String>.from(selected);
-              _cubit.setNeeds(saved);
-              Navigator.of(ctx).pop();
-              if (reopenSymbolAfterSave && saved.isNotEmpty) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  unawaited(
-                    CoverSymbolSheet.show(
-                      context,
-                      cubit: _cubit,
-                      onManageCapabilities: () => unawaited(
-                        _showRequirementsSheet(
-                          context,
-                          reopenSymbolAfterSave: true,
-                        ),
-                      ),
-                    ),
-                  );
-                });
-              }
-            }
-
-            return Focus(
-              autofocus: true,
-              child: Shortcuts(
-                shortcuts: const {
-                  SingleActivator(LogicalKeyboardKey.escape):
-                      _DismissRequirementsSheetIntent(),
-                },
-                child: Actions(
-                  actions: {
-                    _DismissRequirementsSheetIntent:
-                        CallbackAction<_DismissRequirementsSheetIntent>(
-                          onInvoke: (_) {
-                            unawaited(requestClose(ctx));
-                            return null;
-                          },
-                        ),
-                  },
-                  child: PopScope(
-                    canPop: !hasUnsavedChanges(),
-                    onPopInvokedWithResult: (didPop, _) async {
-                      if (didPop) return;
-                      await requestClose(ctx);
-                    },
-                    child: DraggableScrollableSheet(
-                      expand: false,
-                      initialChildSize: 0.7,
-                      minChildSize: 0.4,
-                      maxChildSize: 0.95,
-                      builder: (_, scrollController) => Column(
-                        children: [
-                          TenturaSheetHeader(
-                            title: l10n.beaconRequirementsTitle,
-                            onClose: () => unawaited(requestClose(ctx)),
-                          ),
-                          Expanded(
-                            // The groups overflow the sheet on desktop zoom
-                            // too, where nothing showed there is more below
-                            // ("Other" clipped, #436): keep the thumb shown.
-                            child: Scrollbar(
-                              controller: scrollController,
-                              thumbVisibility: true,
-                              child: ScrollConfiguration(
-                                // One thumb: no second, automatic desktop one.
-                                behavior: ScrollConfiguration.of(
-                                  ctx,
-                                ).copyWith(scrollbars: false),
-                                child: ListView(
-                                  controller: scrollController,
-                                  padding: EdgeInsets.only(
-                                    left: tt.screenHPadding,
-                                    right: tt.screenHPadding,
-                                    bottom: tt.rowGap,
-                                  ),
-                                  children: [
-                                    Text(
-                                      l10n.beaconRequirementsSheetHint,
-                                      style: TenturaText.bodySmall(
-                                        scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    SizedBox(height: tt.rowGap),
-                                    TenturaSearchField(
-                                      hintText: l10n.capabilitySearchLabel,
-                                      onChanged: (q) =>
-                                          setModalState(() => query = q),
-                                    ),
-                                    SizedBox(height: tt.rowGap),
-                                    CapabilityChipSet(
-                                      selectedSlugs: selected,
-                                      query: query,
-                                      onChanged: (s) =>
-                                          setModalState(() => selected = s),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const TenturaHairlineDivider(),
-                          // The compact sheet runs under the home indicator.
-                          SafeArea(
-                            top: false,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: tt.screenHPadding,
-                                vertical: tt.rowGap,
-                              ),
-                              child: TenturaSheetActions(
-                                cancelLabel: l10n.buttonCancel,
-                                onCancel: () => unawaited(requestClose(ctx)),
-                                primaryLabel: l10n.buttonSave,
-                                onPrimary: saveAndClose,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   Future<void> _showTimingSheet(BuildContext context) async {
     await _flushDraft();
     if (!context.mounted) return;
@@ -515,23 +333,17 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                 padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
                 child: BlocProvider<BeaconCreateCubit>.value(
                   value: _cubit,
-                  child: CoverBlock(
-                    onManageCapabilities: () => unawaited(
-                      _showRequirementsSheet(
-                        context,
-                        reopenSymbolAfterSave: true,
-                      ),
-                    ),
-                  ),
+                  child: const CoverBlock(),
                 ),
               ),
               SizedBox(height: tt.sectionGap),
-              Flexible(
-                child: BlocProvider<BeaconCreateCubit>.value(
-                  value: _cubit,
-                  child: const ImageTab(),
+              if (!_cubit.state.isPostBud)
+                Flexible(
+                  child: BlocProvider<BeaconCreateCubit>.value(
+                    value: _cubit,
+                    child: const ImageTab(),
+                  ),
                 ),
-              ),
               SizedBox(height: tt.rowGap),
             ],
           ),
@@ -890,220 +702,155 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     );
   }
 
-  String _requirementsSummary(Set<String> needs) {
-    final labels = [
-      for (final slug in needs)
-        CapabilityTag.fromSlug(slug)?.labelOf(_l10n) ?? slug,
-    ];
-    return labels.isEmpty
-        ? _l10n.beaconRequirementsSelectedCount(needs.length)
-        : labels.join(', ');
-  }
-
-  String _coverSubtitle(BeaconCreateState s) {
-    final capability = s.primaryCapability?.labelOf(_l10n);
-    final count = s.images.length;
-    final countPart = count == 0 ? null : _l10n.beaconCreateImagesCount(count);
-    if (s.coverSource == BeaconCoverSource.symbol) {
-      final named = capability == null
-          ? _l10n.beaconCoverStatusNeedCapability
-          : _l10n.beaconCoverStatusSymbolNamed(capability);
-      if (countPart == null) return named;
-      return '$named · $countPart';
-    }
-    if (s.coverImage != null) {
-      final photo = _l10n.beaconCoverStatusPhoto;
-      if (countPart == null) return photo;
-      return '$photo · $countPart';
-    }
-    // Without a photo the request shows its primary capability's symbol —
-    // the row said "None" while the cover sheet previewed that symbol.
-    if (capability != null) {
-      final named = _l10n.beaconCoverStatusSymbolNamed(capability);
-      return countPart == null ? named : '$named · $countPart';
-    }
-    return countPart ?? _l10n.beaconCreateImagesNone;
-  }
-
   Widget _detailsCard(TenturaTokens tt) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-          bloc: _cubit,
-          selector: (state) => state.isPostBud,
-          builder: (context, isPostBud) => TenturaMenuGroup(
-            title: _l10n.beaconCreateDetailsLabel,
-            children: [
-              ValueListenableBuilder<BeaconScheduleKind>(
-                valueListenable: _timingKindNotifier,
-                builder: (context, timingKind, _) =>
-                    BlocSelector<BeaconCreateCubit, BeaconCreateState, String>(
-                      bloc: _cubit,
-                      selector: _timingSummary,
-                      builder: (context, summary) {
-                        final empty = timingKind == BeaconScheduleKind.none;
-                        final subtitle = empty
-                            ? _l10n.beaconCreateTimingAnytime
-                            : (summary.isEmpty
-                                  ? _l10n.beaconTimingPickDate
-                                  : summary);
-                        return TenturaMenuTile(
-                          key: const Key('BeaconCreate.TimingRow'),
-                          icon: TenturaIcons.calendar,
-                          title: _l10n.beaconTimingWhenTitle,
-                          subtitle: subtitle,
-                          subtitleTone: !empty && summary.isNotEmpty
-                              ? TenturaTone.emphasis
-                              : TenturaTone.neutral,
-                          canRequestFocus: false,
-                          onTap: () => unawaited(
-                            _openOverlay(() => _showTimingSheet(context)),
-                          ),
-                        );
-                      },
-                    ),
-              ),
-              BlocSelector<BeaconCreateCubit, BeaconCreateState, Set<String>>(
-                bloc: _cubit,
-                selector: (s) => s.needs,
-                builder: (context, needs) => TenturaMenuTile(
-                  key: const Key('BeaconCreate.RequirementsRow'),
-                  icon: Icons.checklist_outlined,
-                  title: _l10n.beaconRequirementsTitle,
-                  // Name the picks ("Calls, Translation") rather than
-                  // "3 selected", so the form says what was chosen.
-                  subtitle: needs.isEmpty
-                      ? _l10n.beaconRequirementsNone
-                      : _requirementsSummary(needs),
-                  subtitleTone: needs.isNotEmpty
+        TenturaMenuGroup(
+          title: _l10n.beaconCreateDetailsLabel,
+          children: [
+            ValueListenableBuilder<BeaconScheduleKind>(
+              valueListenable: _timingKindNotifier,
+              builder: (context, timingKind, _) =>
+                  BlocSelector<BeaconCreateCubit, BeaconCreateState, String>(
+                    bloc: _cubit,
+                    selector: _timingSummary,
+                    builder: (context, summary) {
+                      final empty = timingKind == BeaconScheduleKind.none;
+                      final subtitle = empty
+                          ? _l10n.beaconCreateTimingAnytime
+                          : (summary.isEmpty
+                                ? _l10n.beaconTimingPickDate
+                                : summary);
+                      return TenturaMenuTile(
+                        key: const Key('BeaconCreate.TimingRow'),
+                        icon: TenturaIcons.calendar,
+                        title: _l10n.beaconTimingWhenTitle,
+                        subtitle: subtitle,
+                        subtitleTone: !empty && summary.isNotEmpty
+                            ? TenturaTone.emphasis
+                            : TenturaTone.neutral,
+                        canRequestFocus: false,
+                        onTap: () => unawaited(
+                          _openOverlay(() => _showTimingSheet(context)),
+                        ),
+                      );
+                    },
+                  ),
+            ),
+            BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
+              bloc: _cubit,
+              buildWhen: CoverBlock.changed,
+              builder: (context, state) {
+                final filled =
+                    state.images.isNotEmpty ||
+                    state.heroIcon != null ||
+                    state.heroColor != null;
+                return TenturaMenuTile(
+                  key: const Key('BeaconCreate.CoverRow'),
+                  icon: Icons.image_outlined,
+                  title: _l10n.beaconCreateCoverRow,
+                  subtitle: state.images.isNotEmpty
+                      ? '${_l10n.beaconCoverStatusPhoto} · ${_l10n.beaconCreateImagesCount(state.images.length)}'
+                      : coverLabel(state, _l10n) ??
+                            _l10n.beaconCreateImagesNone,
+                  subtitleTone: filled
                       ? TenturaTone.emphasis
                       : TenturaTone.neutral,
                   canRequestFocus: false,
                   onTap: () => unawaited(
-                    _openOverlay(() => _showRequirementsSheet(context)),
+                    _openOverlay(() => _showCoverSheet(context)),
                   ),
-                ),
+                );
+              },
+            ),
+            if (GeoRepository.mapsKey(_env).isNotEmpty)
+              BlocSelector<
+                BeaconCreateCubit,
+                BeaconCreateState,
+                ({String location, Coordinates? coordinates})
+              >(
+                bloc: _cubit,
+                selector: (s) =>
+                    (location: s.location, coordinates: s.coordinates),
+                builder: (context, data) {
+                  final hasCoordinates = data.coordinates != null;
+                  final showsUnnamed =
+                      hasCoordinates && data.location.trim().isEmpty;
+                  final empty = !hasCoordinates && data.location.isEmpty;
+                  final subtitle = empty
+                      ? _l10n.beaconCreatePlaceNone
+                      : (showsUnnamed
+                            ? _l10n.locationNameUnavailable
+                            : data.location);
+                  return TenturaMenuTile(
+                    key: const Key('BeaconCreate.LocationRow'),
+                    icon: TenturaIcons.location,
+                    title: _l10n.addLocation,
+                    subtitle: subtitle,
+                    subtitleTone: empty
+                        ? TenturaTone.neutral
+                        : TenturaTone.emphasis,
+                    canRequestFocus: false,
+                    keepChevron: true,
+                    trailing: hasCoordinates
+                        ? IconButton(
+                            key: const Key(
+                              'BeaconCreate.LocationClearButton',
+                            ),
+                            icon: const Icon(Icons.cancel_rounded),
+                            tooltip: _l10n.tooltipClearLocation,
+                            onPressed: () {
+                              _locationController.clear();
+                              _cubit.setLocation(null, '');
+                            },
+                          )
+                        : null,
+                    onTap: () => unawaited(
+                      _openOverlay(() => _pickLocation(context)),
+                    ),
+                  );
+                },
               ),
-              // A bud takes no cover (plan D1).
-              if (!isPostBud)
-                BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
+            if (kShowBeaconCreateContextSelector)
+              Padding(
+                padding: tt.cardPadding,
+                child: const ContextDropDown(),
+              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
                   bloc: _cubit,
-                  buildWhen: (p, c) =>
-                      p.images != c.images ||
-                      p.coverKey != c.coverKey ||
-                      p.coverSource != c.coverSource ||
-                      p.needs != c.needs ||
-                      p.primaryNeedSlug != c.primaryNeedSlug,
-                  builder: (context, state) {
-                    final filled =
-                        state.coverImage != null ||
-                        state.coverSource == BeaconCoverSource.symbol ||
-                        state.images.isNotEmpty;
-                    return TenturaMenuTile(
-                      key: const Key('BeaconCreate.CoverRow'),
-                      icon: Icons.image_outlined,
-                      title: _l10n.beaconCreateCoverRow,
-                      subtitle: _coverSubtitle(state),
-                      subtitleTone: filled
-                          ? TenturaTone.emphasis
-                          : TenturaTone.neutral,
-                      canRequestFocus: false,
-                      onTap: () => unawaited(
-                        _openOverlay(() => _showCoverSheet(context)),
+                  selector: (s) => s.isDiscoverable,
+                  builder: (context, isDiscoverable) =>
+                      BeaconDiscoverabilityControl(
+                        isAuthor: true,
+                        isDiscoverable: isDiscoverable,
+                        onChanged: _cubit.setDiscoverable,
                       ),
-                    );
-                  },
                 ),
-              if (GeoRepository.mapsKey(_env).isNotEmpty)
                 BlocSelector<
                   BeaconCreateCubit,
                   BeaconCreateState,
-                  ({String location, Coordinates? coordinates})
+                  ({bool bud, bool discoverable, bool forwardingClosed})
                 >(
                   bloc: _cubit,
-                  selector: (s) =>
-                      (location: s.location, coordinates: s.coordinates),
-                  builder: (context, data) {
-                    final hasCoordinates = data.coordinates != null;
-                    final showsUnnamed =
-                        hasCoordinates && data.location.trim().isEmpty;
-                    final empty = !hasCoordinates && data.location.isEmpty;
-                    final subtitle = empty
-                        ? _l10n.beaconCreatePlaceNone
-                        : (showsUnnamed
-                              ? _l10n.locationNameUnavailable
-                              : data.location);
-                    return TenturaMenuTile(
-                      key: const Key('BeaconCreate.LocationRow'),
-                      icon: TenturaIcons.location,
-                      title: _l10n.addLocation,
-                      subtitle: subtitle,
-                      subtitleTone: empty
-                          ? TenturaTone.neutral
-                          : TenturaTone.emphasis,
-                      canRequestFocus: false,
-                      keepChevron: true,
-                      trailing: hasCoordinates
-                          ? IconButton(
-                              key: const Key(
-                                'BeaconCreate.LocationClearButton',
-                              ),
-                              icon: const Icon(Icons.cancel_rounded),
-                              tooltip: _l10n.tooltipClearLocation,
-                              onPressed: () {
-                                _locationController.clear();
-                                _cubit.setLocation(null, '');
-                              },
-                            )
-                          : null,
-                      onTap: () => unawaited(
-                        _openOverlay(() => _pickLocation(context)),
-                      ),
-                    );
-                  },
-                ),
-              if (kShowBeaconCreateContextSelector)
-                Padding(
-                  padding: tt.cardPadding,
-                  child: const ContextDropDown(),
-                ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-                    bloc: _cubit,
-                    selector: (s) => s.isDiscoverable,
-                    builder: (context, isDiscoverable) =>
-                        BeaconDiscoverabilityControl(
-                          isAuthor: true,
-                          isDiscoverable: isDiscoverable,
-                          onChanged: _cubit.setDiscoverable,
-                        ),
+                  selector: (s) => (
+                    bud: s.isPostBud,
+                    discoverable: s.isDiscoverable,
+                    forwardingClosed: s.postBud?.postForwardingClosed ?? false,
                   ),
-                  BlocSelector<
-                    BeaconCreateCubit,
-                    BeaconCreateState,
-                    ({bool bud, bool discoverable, bool forwardingClosed})
-                  >(
-                    bloc: _cubit,
-                    selector: (s) => (
-                      bud: s.isPostBud,
-                      discoverable: s.isDiscoverable,
-                      forwardingClosed:
-                          s.postBud?.postForwardingClosed ?? false,
-                    ),
-                    builder: (context, v) => v.bud
-                        ? PostBudFormWarnings(
-                            showDiscoverable: v.discoverable,
-                            showForwarding: v.forwardingClosed,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                  builder: (context, v) => v.bud
+                      ? PostBudFormWarnings(
+                          showDiscoverable: v.discoverable,
+                          showForwarding: v.forwardingClosed,
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ],
         ),
         BlocSelector<
           BeaconCreateCubit,
@@ -1307,8 +1054,4 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     _timingKindNotifier.value = kind;
     _cubit.setTimingKind(kind);
   }
-}
-
-class _DismissRequirementsSheetIntent extends Intent {
-  const _DismissRequirementsSheetIntent();
 }

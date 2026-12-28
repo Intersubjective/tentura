@@ -5,6 +5,9 @@ import 'package:tentura_root/domain/entity/coordinates.dart';
 
 import 'package:tentura_server/consts.dart';
 
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
+
+part 'input_beacon_hero.dart';
 part 'input_field_coordinates.dart';
 part 'input_field_beacon_ids.dart';
 part 'input_field_description.dart';

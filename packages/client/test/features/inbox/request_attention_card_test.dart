@@ -777,7 +777,7 @@ void main() {
   });
 
   testWidgets(
-    'capability chips stay with the forward note, never the preview',
+    'neither the forward note nor its Request preview shows legacy reasons',
     (
       tester,
     ) async {
@@ -793,8 +793,7 @@ void main() {
           of: quote,
           matching: find.byType(ForwardCapabilityChips),
         ),
-        findsOneWidget,
-        reason: 'the chips describe why the forwarder chose you',
+        findsNothing,
       );
       expect(
         find.descendant(

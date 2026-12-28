@@ -9,8 +9,8 @@ mutation BeaconChildCreate(
   $startAt: String = "",
   $endAt: String = "",
   $tags: String = "",
-  $needs: String,
-  $primaryNeedSlug: String,
+  $heroIconId: String,
+  $heroColorId: String,
   $addressLabel: String,
   $draft: Boolean
 ) {
@@ -25,8 +25,8 @@ mutation BeaconChildCreate(
     startAt: $startAt,
     endAt: $endAt,
     tags: $tags,
-    needs: $needs,
-    primaryNeedSlug: $primaryNeedSlug,
+    heroIconId: $heroIconId,
+    heroColorId: $heroColorId,
     addressLabel: $addressLabel,
     draft: $draft
   ) {

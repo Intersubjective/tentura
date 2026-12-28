@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
+import 'package:tentura_server/domain/entity/beacon_hero_patch.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_plan.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
@@ -46,6 +47,7 @@ import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'package:tentura_server/utils/private_photo_pipeline.dart';
 
+import 'mcp_beacon_hero.dart';
 import '../closure_projection.dart';
 import 'mcp_media.dart';
 import 'mcp_post_writes.dart' show postUnavailable;
@@ -100,6 +102,7 @@ const _statuses = {
   'open': BeaconStatus.open,
 };
 const _draftFields = {
+  ...mcpEditableHeroFields,
   'operation_id': _string,
   'request_id': _string,
   ..._text,
@@ -880,6 +883,7 @@ final class McpRequestWrites {
     final id = args['request_id'];
     final title = _title(args['title']);
     final description = args['description'];
+    final hero = readMcpHero(args, editable: true);
     final (:needs, :primary) = _readNeeds(args);
     final timing = _readTiming(args);
     if (!args.keys.every(_draftFields.containsKey) ||
@@ -903,6 +907,7 @@ final class McpRequestWrites {
                 userId: owner,
                 title: title,
                 description: description,
+                hero: hero,
                 needs: needs,
                 primaryNeedSlug: primary,
                 primaryNeedSlugProvided: primary != null,
@@ -924,6 +929,7 @@ final class McpRequestWrites {
                 title,
                 description,
                 draft: true,
+                hero: hero,
                 needs: needs,
                 primary: primary,
                 timing: timing,
@@ -975,6 +981,7 @@ final class McpRequestWrites {
     String? title,
     String? description, {
     required bool draft,
+    BeaconHeroPatch hero = const BeaconHeroPatch(),
     String? needs,
     String? primary,
     _Timing? timing,
@@ -995,6 +1002,7 @@ final class McpRequestWrites {
         beaconId: id,
         title: title ?? before.title,
         description: description ?? before.description,
+        hero: hero,
         needs: needs ?? before.needs.join(','),
         primaryNeedSlug: needs == null ? before.primaryNeedSlug : primary,
         primaryNeedSlugProvided: needs == null || primary != null,

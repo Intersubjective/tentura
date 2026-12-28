@@ -15,6 +15,8 @@ class BeaconHierarchySummary {
     this.owner,
     this.description,
     this.coverSource = BeaconCoverSource.photo,
+    this.heroIconId,
+    this.heroColorId,
     this.coverImageId,
     this.coverThumbImageId,
     this.primaryNeedSlug,
@@ -36,6 +38,8 @@ class BeaconHierarchySummary {
 
   final BeaconCoverSource coverSource;
   final String? coverImageId;
+  final String? heroIconId;
+  final String? heroColorId;
   final String? coverThumbImageId;
   final String? primaryNeedSlug;
   final Set<String> needs;

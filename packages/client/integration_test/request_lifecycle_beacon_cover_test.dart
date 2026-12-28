@@ -6,24 +6,19 @@ import 'package:tentura/features/capability/ui/widget/capability_requirement_tag
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/features/beacon_create/ui/dialog/beacon_send_confirmation_dialog.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
-import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
+import '../test/support/cover_choices.dart';
 import 'support/beacon_cover_list_identity_finder.dart';
 import 'support/e2e_test_helpers.dart';
 
 /// Web coverage for the resolved request identity (plan §9.6).
 ///
-/// Driven here: authoring a request with capabilities, the persisted
-/// photo/symbol preference, symbol selection limited to the request's own
-/// capabilities, canonical promotion after the selected primary is removed, and
-/// the same resolved identity in the author's My Desk and the recipient's Inbox
-/// and detail.
+/// Choose a cover, then reset it before publishing. The author sees a neutral
+/// cover on My Desk and the recipient sees no requirement tags on detail.
 ///
 /// Not driven here, because the app exposes no seam for it: attaching photos
 /// goes through `image_picker`, which opens a browser file dialog no widget test
@@ -65,49 +60,28 @@ void main() {
     );
     await pumpSettleBounded(tester);
 
-    // Two capabilities: canonical order makes `transport` the primary and
-    // `tools` the alternative the author can switch to.
-    await _toggleLogisticsRequirements(tester, const ['tools', 'transport']);
-    await tapAndSettle(tester, find.byKey(const Key('BeaconCreate.CoverRow')));
-    await pumpUntilVisible(tester, _sourceControl());
-
-    // With nothing attached, the photo preference still resolves to the
-    // canonical primary symbol.
-    expect(_previewIdentity(tester), 'symbol');
+    final l10n = L10n.of(tester.element(titleField))!;
+    final row = find.byKey(const Key('BeaconCreate.CoverRow'));
+    await tester.ensureVisible(row);
+    await tapAndSettle(tester, row);
+    final opener = find.byKey(const Key('BeaconCover.SourceSymbol'));
+    await pumpUntilVisible(tester, opener);
+    final preview = find.byKey(const Key('BeaconCover.Preview'));
+    expect(beaconCoverIdentityBranch(tester, preview), 'neutral');
+    await tapAndSettle(tester, opener);
+    await tapAndSettle(tester, spokenButton({l10n.beaconCoverHeart}));
+    await tapAndSettle(tester, spokenButton({l10n.beaconCoverGreen}));
+    await tapAndSettle(tester, spokenButton({l10n.beaconCoverDone}));
     expect(
-      find.textContaining(_label(tester, 'transport')),
-      findsWidgets,
-      reason: 'the cover block names the canonical primary capability',
+      find.descendant(of: preview, matching: find.byIcon(Icons.favorite)),
+      findsOneWidget,
     );
-
-    // Choosing the symbol preference opens the sheet, which offers only the
-    // capabilities this request asks for. Source actions are icon buttons
-    // (tooltip only) — tap by key, not by visible "Symbol" label.
-    await tapAndSettle(
-      tester,
-      find.byKey(const Key('BeaconCover.SourceSymbol')),
-    );
-    await pumpUntilVisible(tester, _symbolOption('tools'));
-    expect(_symbolOption('housing'), findsNothing);
-    await tapAndSettle(tester, _symbolOption('tools'));
-    await pumpUntilVisible(
-      tester,
-      find.textContaining(_label(tester, 'tools')),
-    );
-    expect(_previewIdentity(tester), 'symbol');
-
-    await tapAndSettle(tester, _closeSheet());
-
-    // Removing the selected primary promotes the canonical next capability
-    // instead of leaving a dangling selection.
-    await _toggleLogisticsRequirements(tester, const ['tools']);
-    await tapAndSettle(tester, find.byKey(const Key('BeaconCreate.CoverRow')));
-    await pumpUntilVisible(tester, _sourceControl());
-    await pumpUntilVisible(
-      tester,
-      find.textContaining(_label(tester, 'transport')),
-    );
-    expect(_previewIdentity(tester), 'symbol');
+    await tapAndSettle(tester, opener);
+    expect(isAnnouncedChosen(tester, l10n.beaconCoverHeart), isTrue);
+    expect(isAnnouncedChosen(tester, l10n.beaconCoverGreen), isTrue);
+    await tapAndSettle(tester, spokenButton({l10n.beaconCoverReset}));
+    await tapAndSettle(tester, spokenButton({l10n.beaconCoverDone}));
+    expect(beaconCoverIdentityBranch(tester, preview), 'neutral');
     await tapAndSettle(tester, _closeSheet());
 
     // Publish to the recipient and verify the author's My Desk.
@@ -139,7 +113,7 @@ void main() {
     await dismissOkDialogIfPresent(tester);
 
     await goToPath(tester, kPathMyWork);
-    await _expectListIdentitySymbol(tester, title);
+    await _expectNeutralListIdentity(tester, title);
 
     // The recipient sees the forward on Activity (title only); identity is on detail.
     await logout(tester);
@@ -148,101 +122,31 @@ void main() {
     await pumpUntilVisible(tester, findRequestTitle(title));
 
     await openRequestFromInbox(tester, requestTitle: title);
-    // The page has no tile by the title: the symbol is the capability tag.
-    await pumpUntilVisible(
-      tester,
+    await pumpUntilVisible(tester, find.byType(BeaconDetailHeader));
+    expect(
       find.descendant(
         of: find.byType(BeaconDetailHeader),
         matching: find.byType(CapabilityRequirementTags),
       ),
+      findsNothing,
     );
   });
 }
-
-Finder _sourceControl() => find.byKey(const Key('BeaconCover.SourceControl'));
 
 Finder _closeSheet() => find.descendant(
   of: find.byType(TenturaSheetHeader),
   matching: find.byType(TenturaDismissButton),
 );
 
-Finder _symbolOption(String slug) =>
-    find.byKey(Key('BeaconCover.Symbol.$slug'));
-
-/// A [Scaffold] context, not the [MaterialApp] one: the app element sits above
-/// the `Localizations` it installs, so `L10n.of` is null there.
-L10n _l10n(WidgetTester tester) =>
-    L10n.of(tester.element(find.byType(Scaffold).first))!;
-
-String _label(WidgetTester tester, String slug) =>
-    CapabilityTag.fromSlug(slug)!.labelOf(_l10n(tester));
-
-/// Which identity branch a tile actually painted, so the assertion covers the
-/// resolver and the paint rather than cubit state.
-String _identityOf(WidgetTester tester, Finder tile) {
-  if (finderHasMatch(
-    find.descendant(of: tile, matching: find.byType(TenturaCapabilityGlyph)),
-  )) {
-    return 'symbol';
-  }
-  if (finderHasMatch(find.descendant(of: tile, matching: find.byType(Image)))) {
-    return 'photo';
-  }
-  if (finderHasMatch(
-    find.descendant(of: tile, matching: find.byIcon(Icons.campaign_outlined)),
-  )) {
-    return 'neutral';
-  }
-  throw StateError('no identity branch painted in the tile');
-}
-
-String _previewIdentity(WidgetTester tester) => _identityOf(
-  tester,
-  find
-      .descendant(
-        of: find.byKey(const Key('BeaconCover.Preview')),
-        matching: find.byType(BeaconIdentityTile),
-      )
-      .first,
-);
-
-Future<void> _expectListIdentitySymbol(
+Future<void> _expectNeutralListIdentity(
   WidgetTester tester,
   String title,
 ) async {
   await pumpUntilVisible(tester, find.text(title));
   await pumpUntil(
     tester,
-    () => _listIdentityBesideTitle(tester, title) != null,
+    () => beaconCoverListIdentityBesideTitle(tester, title) != null,
     label: 'identity glyph beside list title',
   );
-  expect(_listIdentityBesideTitle(tester, title), 'symbol');
-}
-
-/// Identity glyph on the desk/triage card row that owns [title], not an offstage
-/// tab's first [BeaconIdentityTile] (which may omit chrome or lack paint).
-String? _listIdentityBesideTitle(WidgetTester tester, String title) {
-  return beaconCoverListIdentityBesideTitle(tester, title);
-}
-
-/// Toggles logistics capabilities in the requirements sheet. Groups are
-/// accordion sections folded until something in them is selected, so the group
-/// header is tapped only when the chips are not already on screen.
-Future<void> _toggleLogisticsRequirements(
-  WidgetTester tester,
-  List<String> slugs,
-) async {
-  final l10n = _l10n(tester);
-  await tapAndSettle(tester, find.text(l10n.beaconRequirementsTitle).first);
-  final chips = [
-    for (final slug in slugs)
-      find.byKey(TestIds.key(TestIds.capabilityChip(slug))),
-  ];
-  if (!finderHasMatch(chips.first)) {
-    await tapAndSettle(tester, find.text(l10n.capabilityGroupLogistics).first);
-  }
-  for (final chip in chips) {
-    await tapAndSettle(tester, chip);
-  }
-  await tapAndSettle(tester, find.text(l10n.buttonSave).first);
+  expect(beaconCoverListIdentityBesideTitle(tester, title), 'neutral');
 }

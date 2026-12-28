@@ -329,6 +329,8 @@
                     "title",
                     "updated_at",
                     "user_id",
+                    "hero_icon_id",
+                    "hero_color_id",
                     "primary_need_slug",
                     "cover_image_id",
                     "cover_thumb_image_id",
