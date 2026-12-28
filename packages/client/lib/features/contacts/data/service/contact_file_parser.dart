@@ -140,6 +140,10 @@ final _csvDelimiter = RegExp(r',|\r\n?|\n|$');
 final _lineBreak = RegExp(r'\r\n?|\n');
 final _emailHeader = RegExp(r'^E-mail [0-9]+ - Value$');
 final _phoneHeader = RegExp(r'^Phone [0-9]+ - Value$');
+final _capabilityHeader = RegExp(
+  r'^capabilit(?:y|ies|y tags)$',
+  caseSensitive: false,
+);
 
 List<ImportedContact> parseGoogleContactsCsv(
   List<int> bytes, {
@@ -148,13 +152,12 @@ List<ImportedContact> parseGoogleContactsCsv(
 }) {
   final text = _decodeContactText(bytes);
   if (text.trim().isEmpty) return [];
-  final header = _readCsvRow(text, 0);
-  final headerCells = header.cells;
-  if (headerCells == null) {
+  final header = _readCsvHeader(text);
+  final columns = header.columns;
+  if (columns == null) {
     if (validateFile) throw const FormatException('Malformed CSV header');
     return [];
   }
-  final columns = headerCells.map((cell) => cell.trim()).toList();
   final name = columns.indexOf('Name');
   final firstName = _nameColumn(columns, 'First Name', 'Given Name');
   final lastName = _nameColumn(columns, 'Last Name', 'Family Name');
@@ -208,6 +211,22 @@ List<ImportedContact> parseGoogleContactsCsv(
     throw const FormatException('No readable rows in malformed contact CSV');
   }
   return contacts;
+}
+
+/// Whether the file has a column for the capabilities contacts once had. The
+/// import ignores such a column.
+bool hasCapabilityColumn(List<int> bytes) =>
+    _readCsvHeader(
+      _decodeContactText(bytes),
+    ).columns?.any(_capabilityHeader.hasMatch) ??
+    false;
+
+({List<String>? columns, int end}) _readCsvHeader(String text) {
+  final row = _readCsvRow(text, 0);
+  return (
+    columns: row.cells?.map((cell) => cell.trim()).toList(),
+    end: row.end,
+  );
 }
 
 ({List<String>? cells, int end}) _readCsvRow(String text, int start) {

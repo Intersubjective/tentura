@@ -9,7 +9,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('the phantom panel shares the existing capability picker and controls', () {
+  test('there is one capability picker, and private contacts have none', () {
     final files = <String, String>{
       for (final file in Directory(
         'lib',
@@ -65,11 +65,10 @@ void main() {
         path: entry.key,
         throwIfDiagnostics: false,
       ).unit.accept(names);
-      // Neither a helper widget with an unrelated name nor an inline picker
-      // should render the capability catalog or manipulate its chip selection.
       // Generic controls such as FilterChip are valid for unrelated UI.
       expect(
         names.values.intersection({
+          picker,
           'CapabilityTag',
           'CapabilityGroup',
           'CapabilityChipSet',
@@ -78,16 +77,8 @@ void main() {
           'capabilityChip',
         }),
         isEmpty,
-        reason:
-            '${entry.key} must delegate capability selection to the shared dialog.',
+        reason: '${entry.key} must not offer or show capabilities.',
       );
-      if (entry.key == panel) {
-        expect(
-          names.values,
-          contains(picker),
-          reason: 'The phantom panel must open the existing picker.',
-        );
-      }
     }
   });
 }

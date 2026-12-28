@@ -26,7 +26,7 @@ Future<void> showContactImportSheet(
   required Iterable<String> Function() namesOnMap,
   required Future<void> Function() onImported,
 }) async {
-  final List<ImportedContact>? picked;
+  final ContactFile? picked;
   try {
     picked = await pickContactFile();
   } on ContactImportFileLimit catch (limit) {
@@ -45,8 +45,8 @@ Future<void> showContactImportSheet(
     );
     return;
   }
-  final contacts = picked;
-  if (!context.mounted || contacts == null) return;
+  final file = picked;
+  if (!context.mounted || file == null) return;
   final operations = ContactImportOperationStore(accountId);
   final import = ContactImportCase(
     GetIt.I<PhantomRepositoryPort>(),
@@ -63,13 +63,14 @@ Future<void> showContactImportSheet(
       create: (_) {
         final cubit = ContactImportCubit(
           import,
-          contacts,
+          file.contacts,
           namesOnMap: existingNames,
         );
         unawaited(cubit.loadLimits());
         return cubit;
       },
       child: _ContactImportSheet(
+        ignoredCapabilities: file.ignoredCapabilities,
         activePersonIds: activePersonIds,
         onImported: onImported,
       ),
@@ -79,10 +80,12 @@ Future<void> showContactImportSheet(
 
 class _ContactImportSheet extends StatelessWidget {
   const _ContactImportSheet({
+    required this.ignoredCapabilities,
     required this.activePersonIds,
     required this.onImported,
   });
 
+  final bool ignoredCapabilities;
   final Iterable<String>? Function() activePersonIds;
   final Future<void> Function() onImported;
 
@@ -150,6 +153,11 @@ class _ContactImportSheet extends StatelessWidget {
               l10n.contactImportDetailLimit(kContactImportMaxDetailsPerKind),
               maxLines: null,
             ),
+            if (ignoredCapabilities)
+              TenturaStatusText(
+                l10n.contactImportCapabilityColumnsIgnored,
+                maxLines: null,
+              ),
             TenturaSearchField(
               hintText: l10n.contactImportSearch,
               onChanged: cubit.search,

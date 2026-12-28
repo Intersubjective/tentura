@@ -10,25 +10,21 @@ import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 
-/// Edits capability labels for a real profile or a private phantom.
+/// Edits the viewer's private capability labels of a profile.
 ///
-/// Real profiles distinguish automatically acquired tags from manual labels.
-/// Their saves default to updating the viewer's private capability view;
-/// other targets supply their own save callback.
+/// Automatically acquired tags are distinguished from manual labels.
 class EditCapabilitiesDialog extends StatefulWidget {
   const EditCapabilitiesDialog._({
+    required this.subjectId,
     required this.subjectName,
     required this.initialSlugs,
     required this.automaticSlugs,
     required this.onSaved,
-    required this.onSave,
-    required this.disclosure,
   });
 
+  final String subjectId;
   final String subjectName;
   final Set<String> initialSlugs;
-  final String disclosure;
-  final Future<void> Function(List<String> slugs) onSave;
   final Set<String> automaticSlugs;
   final void Function(List<String> slugs, Set<String> automaticSlugs) onSaved;
 
@@ -38,24 +34,14 @@ class EditCapabilitiesDialog extends StatefulWidget {
     required String subjectName,
     required List<CapabilityWithSource> currentVisible,
     required void Function(List<String>, Set<String>) onSaved,
-    Future<void> Function(List<String> slugs)? onSave,
-    String? disclosure,
   }) async {
     await showTenturaAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: false,
       showSnackBars: true,
-      builder: (sheetContext) => EditCapabilitiesDialog._(
-        onSave:
-            onSave ??
-            (slugs) => GetIt.I<CapabilityRepositoryPort>().setViewerVisible(
-              subjectId: subjectId,
-              slugs: slugs,
-            ),
-        disclosure:
-            disclosure ??
-            L10n.of(sheetContext)!.capabilityTagsDisclosure(subjectName),
+      builder: (_) => EditCapabilitiesDialog._(
+        subjectId: subjectId,
         subjectName: subjectName,
         initialSlugs: currentVisible.map((c) => c.slug).toSet(),
         automaticSlugs: currentVisible
@@ -90,7 +76,10 @@ class _EditCapabilitiesDialogState extends State<EditCapabilitiesDialog> {
     final slugs = _selected.toList();
     setState(() => _saving = true);
     try {
-      await widget.onSave(slugs);
+      await GetIt.I<CapabilityRepositoryPort>().setViewerVisible(
+        subjectId: widget.subjectId,
+        slugs: slugs,
+      );
       if (mounted) {
         widget.onSaved(slugs, widget.automaticSlugs);
         unawaited(
@@ -152,7 +141,7 @@ class _EditCapabilitiesDialogState extends State<EditCapabilitiesDialog> {
             sliver: SliverList.list(
               children: [
                 Text(
-                  widget.disclosure,
+                  l10n.capabilityTagsDisclosure(widget.subjectName),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

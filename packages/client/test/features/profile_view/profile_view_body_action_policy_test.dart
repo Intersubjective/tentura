@@ -462,7 +462,7 @@ void main() {
       expect(countFilledButtons(tester), 1);
       expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
       expect(find.text('Can help with'), findsNothing);
-      expect(find.text(l10n.profileEditLabels), findsNothing);
+      expect(find.text(l10n.buttonEdit), findsNothing);
       expect(find.text(l10n.capabilityTagsDisclosure('Peer')), findsNothing);
 
       await openReachInfo(tester);
@@ -501,7 +501,7 @@ void main() {
             ),
             findsNothing,
           );
-          expect(find.text(l10n.profileEditLabels), findsNothing);
+          expect(find.text(l10n.buttonEdit), findsNothing);
           expect(find.text(l10n.capabilityTagTransport), findsNothing);
           expect(find.text(l10n.capabilityTagStorage), findsNothing);
         },
@@ -554,7 +554,7 @@ void main() {
           find.text('Может помочь с'),
           findsNothing,
         );
-        expect(find.text(l10n.profileEditLabels), findsNothing);
+        expect(find.text(l10n.buttonEdit), findsNothing);
         expect(find.text(l10n.capabilityTagTransport), findsNothing);
         expect(find.textContaining('только вы'), findsNothing);
         expect(tester.takeException(), isNull);

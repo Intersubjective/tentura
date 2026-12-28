@@ -223,6 +223,41 @@ void main() {
       },
     );
 
+    for (final (header, row) in [
+      ('Capabilities,Name,E-mail 1 - Value', '"transport, storage",Anna Kim,'),
+      ('Name,Capability,E-mail 1 - Value', 'Anna Kim,transport,'),
+      ('Name,CAPABILITY TAGS ,E-mail 1 - Value', 'Anna Kim,"a, ""b""\nc",'),
+    ]) {
+      test('takes no contact detail from the columns "$header"', () {
+        final contacts = parseGoogleContactsCsv(
+          utf8.encode('$header\n${row}anna@example.test\n'),
+        );
+
+        _expectContact(
+          contacts.single,
+          name: 'Anna Kim',
+          emails: ['anna@example.test'],
+        );
+      });
+    }
+
+    for (final (header, expected) in [
+      ('Name,Capability', true),
+      ('Capabilities,Name', true),
+      ('Name, cApAbIlItY TAGS ,Notes', true),
+      ('Name,"Capabilities"', true),
+      ('Name,Labels,Notes', false),
+      ('Name,My capabilities,Capability notes', false),
+    ]) {
+      test('${expected ? 'finds a' : 'finds no'} capability column in '
+          '"$header"', () {
+        expect(
+          hasCapabilityColumn(utf8.encode('$header\nCapabilities,x,y\n')),
+          expected,
+        );
+      });
+    }
+
     test(
       'skips unclosed quotes and unusable rows and preserves valid rows',
       () {

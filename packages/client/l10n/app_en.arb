@@ -5858,9 +5858,6 @@
       }
     }
   },
-  "phantomCapabilityTagsHeading": "Capability tags",
-  "phantomCapabilityTagsDisclosure": "Only you can see these tags while this person is not on Tentura.",
-  "profileEditLabels": "Edit",
   "capabilitySearchLabel": "Search",
   "@capabilitySearchLabel": {
     "description": "Label of the search box above a capability chip picker (Requirements, profile capabilities) (#741)."
@@ -11134,6 +11131,7 @@
   "@contactImportCapacity": {"placeholders": {"count": {"type": "int"}}},
   "contactImportDetailLimit": "Up to {limit} emails and {limit} phone numbers per contact.",
   "@contactImportDetailLimit": {"placeholders": {"limit": {"type": "int"}}},
+  "contactImportCapabilityColumnsIgnored": "Capability columns are no longer used and were ignored.",
   "contactImportOverCapacity": "{count, plural, one{1 contact will not be added.} other{{count} contacts will not be added.}}",
   "@contactImportOverCapacity": {"placeholders": {"count": {"type": "int"}}},
   "contactImportAlreadyOnTentura": "Already on Tentura — send them an invite yourself.",

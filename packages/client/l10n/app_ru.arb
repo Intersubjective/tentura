@@ -5085,9 +5085,6 @@
       }
     }
   },
-  "phantomCapabilityTagsHeading": "Теги навыков",
-  "phantomCapabilityTagsDisclosure": "Пока человека нет в Тентуре, эти теги видны только вам.",
-  "profileEditLabels": "Изменить",
   "capabilitySearchLabel": "Поиск",
   "@capabilitySearchLabel": {
     "description": "Подпись поля поиска над выбором навыков (требования, навыки в профиле) (#741)."
@@ -6998,6 +6995,7 @@
   "contactImportDuplicate": "Дубликат в файле",
   "contactImportCapacity": "Ещё {count, plural, one{{count} место} few{{count} места} many{{count} мест} other{{count} места}}",
   "contactImportDetailLimit": "На контакт: до {limit} email и {limit} телефонов",
+  "contactImportCapabilityColumnsIgnored": "Столбцы с навыками больше не используются и пропущены.",
   "contactImportOverCapacity": "Не будет добавлено: {count}.",
   "contactImportAlreadyOnTentura": "Уже в Тентуре — отправьте приглашение сами.",
   "contactImportCheckLimitReached": "Не удалось проверить, есть ли человек в Тентуре: дневной лимит проверок исчерпан.",

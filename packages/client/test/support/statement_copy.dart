@@ -113,9 +113,15 @@ List<String> textsOnScreen(WidgetTester tester) => [
 /// Every text in the widget tree, also where it is not drawn, and in the
 /// semantics.
 List<String> textsAnywhere(WidgetTester tester) => [
-  for (final widget in tester.widgetList(
-    find.byWidgetPredicate((_) => true, skipOffstage: false),
-  ))
+  ...textsOfWidgets(
+    tester.widgetList(find.byWidgetPredicate((_) => true, skipOffstage: false)),
+  ),
+  ...spokenNodes(),
+];
+
+/// What [widgets] themselves show, or tell assistive technology.
+List<String> textsOfWidgets(Iterable<Widget> widgets) => [
+  for (final widget in widgets)
     ...switch (widget) {
       RichText(:final text) => [text.toPlainText()],
       EditableText(:final controller) => [controller.text],
@@ -128,7 +134,6 @@ List<String> textsAnywhere(WidgetTester tester) => [
       ],
       _ => const <String>[],
     },
-  ...spokenNodes(),
 ];
 
 /// [texts] without one occurrence of each of [others].
