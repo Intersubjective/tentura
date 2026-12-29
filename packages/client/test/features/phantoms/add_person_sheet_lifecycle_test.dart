@@ -25,7 +25,6 @@ import 'package:tentura/features/phantoms/data/repository/person_note_repository
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/share_link.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -34,6 +33,7 @@ import '../../support/phantom_capacity_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/open_add_person.dart';
 import 'fixtures/private_avatar_wire.dart';
 
 const _name = 'Аня';
@@ -56,6 +56,232 @@ final _sheet = find.byType(BottomSheet);
 final _discard = find.byType(TenturaConfirmDialog);
 
 void main() {
+  group('Prefilled draft lifecycle', () {
+    for (final exit in [_Exit.close, _Exit.scrim, _Exit.back, _Exit.escape]) {
+      testWidgets('untouched name asks before discarding via ${exit.label}', (
+        tester,
+      ) async {
+        final server = _Server();
+        final ids = <String>[];
+        var saves = 0;
+        await _withSheet(
+          tester,
+          server,
+          (l10n) async {
+            final name = _field(l10n.personCreateName);
+            await _dismiss(tester, exit);
+            expect(_discard, findsOneWidget);
+            await _tap(tester, find.text(l10n.composerDiscardKeepEditing));
+            expect(_discard, findsNothing);
+            expect(_editable(tester, name).controller.text, _name);
+            await _dismiss(tester, exit);
+            expect(_discard, findsOneWidget);
+            await _tap(tester, find.text(l10n.composerDiscardConfirm));
+            expect(_sheet, findsNothing);
+            expect(server.names, isEmpty);
+            expect(ids, isEmpty);
+            expect(saves, 0);
+          },
+          initialName: _name,
+          onPersonCreated: (id) async => ids.add(id),
+          onSaved: () async {
+            saves++;
+          },
+        );
+      });
+    }
+
+    for (final detail in ['tag', 'note', 'photo']) {
+      testWidgets(
+        'retrying a failed $detail keeps the acknowledged ID and repeats only that write',
+        (tester) async {
+          final server = _Server()
+            ..rejectTags = detail == 'tag'
+            ..rejectNote = detail == 'note'
+            ..rejectPhoto = detail == 'photo';
+          final ids = <String>[];
+          var saves = 0;
+          await _withSheet(
+            tester,
+            server,
+            (l10n) async {
+              expect(
+                _editable(
+                  tester,
+                  _field(l10n.personCreateName),
+                ).controller.text,
+                _name,
+              );
+              await _tap(tester, find.widgetWithText(FilterChip, _tagName));
+              await _enter(tester, await _openNote(tester, l10n), _note);
+              await _chooseAvatarAction(tester, l10n, l10n.personPhotoAdd);
+              await _tap(tester, _primary);
+
+              expect(server.names, [_name]);
+              final id = server.wire.createdIds.single;
+              expect(ids, [id]);
+              expect(saves, 1);
+              expect(find.text(_heading), findsOneWidget);
+              final initialTags = server.calls('personTagMembersApply');
+              expect(initialTags, isNotEmpty);
+              for (final tag in initialTags) {
+                _expectTagWrite(tag, id);
+              }
+              _expectNoteWrite(server.calls('personNoteUpsert').single, id);
+              final photo = server.wire.uploads.single;
+              expect(photo.variables['subjectPhantomId'], id);
+              expect(photo.file, orderedEquals(server.wire.pickedBytes));
+
+              server
+                ..rejectTags = false
+                ..rejectNote = false
+                ..rejectPhoto = false;
+              final before = server.wire.calls.length;
+              await _tap(tester, find.text(_retry));
+
+              expect(server.names, [_name]);
+              expect(ids, [id]);
+              expect(saves, 2);
+              expect(find.text(_heading), findsOneWidget);
+              expect(find.text(_retry), findsNothing);
+              final retried = server.wire.calls
+                  .skip(before)
+                  .where((call) => call.isMutation)
+                  .single;
+              switch (detail) {
+                case 'tag':
+                  expect(retried.field, 'personTagMembersApply');
+                  _expectTagWrite(retried, id);
+                case 'note':
+                  expect(retried.field, 'personNoteUpsert');
+                  _expectNoteWrite(retried, id);
+                case 'photo':
+                  expect(retried.field, 'personPrivateAvatarUpload');
+                  expect(retried.variables['subjectPhantomId'], id);
+                  expect(retried.file, orderedEquals(photo.file!));
+              }
+            },
+            initialName: _name,
+            onPersonCreated: (id) async => ids.add(id),
+            onSaved: () async {
+              saves++;
+            },
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'a lost create acknowledgement locks the name without reporting an ID or creating twice',
+      (tester) async {
+        final server = _Server()..loseCreateResponse = true;
+        final ids = <String>[];
+        var saves = 0;
+        await _withSheet(
+          tester,
+          server,
+          (l10n) async {
+            final name = _field(l10n.personCreateName);
+            expect(_editable(tester, name).controller.text, _name);
+            for (var attempt = 0; attempt < 2; attempt++) {
+              await _tap(tester, _primary);
+              expect(server.names, [_name]);
+              expect(_editable(tester, name).controller.text, _name);
+              expect(_editable(tester, name).readOnly, isTrue);
+              expect(
+                find.text(l10n.personCreateCheckField, findRichText: true),
+                findsOneWidget,
+              );
+              expect(find.text(_heading), findsNothing);
+              expect(ids, isEmpty);
+              expect(saves, 0);
+            }
+          },
+          initialName: _name,
+          onPersonCreated: (id) async => ids.add(id),
+          onSaved: () async {
+            saves++;
+          },
+        );
+      },
+    );
+
+    for (final exit in _Exit.values) {
+      testWidgets(
+        'saving then leaving via ${exit.label} does not deliver or publish anything',
+        (tester) async {
+          final server = _Server();
+          final delivery = _Delivery(tester);
+          await _withSheet(tester, server, (_) async {
+            await _tap(tester, _primary);
+            expect(find.text(_heading), findsOneWidget);
+            for (final leave in [false, true]) {
+              if (leave) {
+                await _dismiss(tester, exit);
+                expect(_sheet, findsNothing);
+                expect(_discard, findsNothing);
+              }
+              expect(server.names, [_name]);
+              // A plain draft has no detail writes, so creation is the only
+              // mutation allowed, including on the way out of the invite step.
+              expect(
+                server.wire.calls
+                    .where((call) => call.isMutation)
+                    .map((call) => call.field),
+                ['phantomCreate'],
+              );
+              expect(delivery.copied, isEmpty);
+              expect(delivery.shared, isEmpty);
+            }
+          }, initialName: _name);
+        },
+      );
+    }
+
+    for (final copyFirst in [true, false]) {
+      testWidgets(
+        copyFirst
+            ? 'copy then share explicitly delivers one link and reports the person once'
+            : 'opening share then copying explicitly reuses one link and reports the person once',
+        (tester) async {
+          final server = _Server();
+          // If the user closes system sharing without sending, the same saved
+          // step still offers Copy link. Keep that existing delivery behavior.
+          final delivery = copyFirst
+              ? _Delivery(tester)
+              : _Delivery(tester, shareResponse: '');
+          final ids = <String>[];
+          await _withSheet(
+            tester,
+            server,
+            (l10n) async {
+              await _tap(tester, _primary);
+              expect(find.text(_heading), findsOneWidget);
+              expect(server.calls('phantomInviteEnsure'), isEmpty);
+              expect(delivery.shared, isEmpty);
+              expect(delivery.copied, isEmpty);
+              await _tap(tester, find.text(copyFirst ? _copy : _share));
+              final payload = _invitePayload(l10n);
+              expect(delivery.copied, copyFirst ? [payload] : isEmpty);
+              expect(delivery.shared, copyFirst ? isEmpty : [payload]);
+              _expectOneInvite(server);
+              expect(ids, [server.wire.createdIds.single]);
+
+              await _tap(tester, find.text(copyFirst ? _shareAgain : _copy));
+              expect(delivery.shared, [payload]);
+              expect(delivery.copied, [payload]);
+              _expectOneInvite(server);
+              expect(server.names, [_name]);
+              expect(ids, [server.wire.createdIds.single]);
+            },
+            initialName: _name,
+            onPersonCreated: (id) async => ids.add(id),
+          );
+        },
+      );
+    }
+  });
+
   group('Add-person form on a compact phone', () {
     for (final language in ['en', 'ru']) {
       testWidgets(
@@ -403,6 +629,7 @@ void main() {
     tester,
   ) async {
     final server = _Server()..loseCreateResponse = true;
+    final ids = <String>[];
     await _withSheet(tester, server, (l10n) async {
       final name = _field(l10n.personCreateName);
       final note = await _openNote(tester, l10n);
@@ -411,6 +638,7 @@ void main() {
       await _tap(tester, _primary);
 
       expect(server.names, [_name]);
+      expect(ids, isEmpty);
       expect(
         find.text(l10n.personCreateCheckField, findRichText: true),
         findsOneWidget,
@@ -438,13 +666,14 @@ void main() {
       expect(tester.widget<FilledButton>(_primary).onPressed, isNotNull);
       await _tap(tester, _primary);
       expect(server.names, [_name]);
+      expect(ids, isEmpty);
       expect(server.calls('phantomInviteEnsure'), isEmpty);
       expect(
         find.text(l10n.personCreateCheckField, findRichText: true),
         findsOneWidget,
       );
       expect(_editable(tester, name).readOnly, isTrue);
-    });
+    }, onPersonCreated: (id) async => ids.add(id));
   });
 
   for (final rejectNote in [false, true]) {
@@ -1219,9 +1448,23 @@ Future<void> _withSheet(
   _Server server,
   Future<void> Function(L10n) exercise, {
   String language = 'ru',
+  Object? initialName = omittedInitialName,
+  Future<void> Function(String)? onPersonCreated,
+  Future<void> Function()? onSaved,
   NetworkReachability? reachability,
   void Function(http.BaseRequest)? beforeRequest,
 }) async {
+  final open = bindAddPerson(
+    initialName: initialName,
+    onPersonCreated: onPersonCreated,
+    onSaved: onSaved,
+    position: const ConstellationAnchorPosition(
+      xUnits: 1,
+      yUnits: 1,
+      coordinateSpaceVersion: 1,
+    ),
+    onImportContacts: (_) async {},
+  );
   await usePhoneSurface(tester);
   tester.view
     ..devicePixelRatio = 1
@@ -1269,15 +1512,7 @@ Future<void> _withSheet(
               body: Builder(
                 builder: (context) => TextButton(
                   onPressed: () => unawaited(
-                    showAddPerson(
-                      context,
-                      position: const ConstellationAnchorPosition(
-                        xUnits: 1,
-                        yUnits: 1,
-                        coordinateSpaceVersion: 1,
-                      ),
-                      onImportContacts: (_) async {},
-                    ),
+                    open(context),
                   ),
                   child: const Text(_open),
                 ),

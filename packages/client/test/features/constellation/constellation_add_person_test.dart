@@ -1185,6 +1185,8 @@ void main() {
         final scene = field.sceneAt(tester, point);
         await _openCanvasMenu(tester, point);
         await _choosePerson(tester, find.text(_canvasAction));
+        expect(_entered(tester, _name), isEmpty);
+        expect(field.cubit.isNewOnField(_newPerson), isFalse);
         await _enterName(tester, '  Anna  ');
 
         const emoji = '😀';
@@ -1196,6 +1198,7 @@ void main() {
         await _addThenSkip(tester, 'en', 'Anna');
 
         field.expectCreatedAt(scene, emoji: emoji);
+        expect(field.cubit.isNewOnField(_newPerson), isTrue);
         expect(field.invites, isEmpty, reason: 'saving alone mints no invite');
         expect(field.tagWrites, isEmpty, reason: 'no tags were selected');
         await field.deliverPersonChange(tester);

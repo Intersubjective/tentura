@@ -2441,23 +2441,33 @@ END:VCARD
             _ContactPicker(file),
             (flow) async {
               await flow.openPicker(label: l10n.personCreateImportContacts);
-              final address = find.textContaining(email, findRichText: true);
+              // The add-person draft stays mounted beneath the checklist.
+              final checklist = find.byType(CustomScrollView).hitTestable();
+              Finder inChecklist(Finder matching) =>
+                  find.descendant(of: checklist, matching: matching);
+              final address = inChecklist(
+                find.textContaining(email, findRichText: true),
+              );
               bool isBlankName(Widget widget) =>
                   widget is TextField &&
                   widget.decoration?.labelText == l10n.personCreateName &&
                   (widget.controller?.text.isEmpty ?? false);
-              final blankName = find.byWidgetPredicate(
-                isBlankName,
-                description: 'blank Name field',
+              final blankName = inChecklist(
+                find.byWidgetPredicate(
+                  isBlankName,
+                  description: 'blank Name field',
+                ),
               );
-              // Reveal the row even on the current UI, where the only visible
-              // content in that row is an empty editor and the name warning.
-              final rowContent = find.byWidgetPredicate(
-                (widget) =>
-                    isBlankName(widget) ||
-                    (widget is RichText &&
-                        widget.text.toPlainText().contains(email)),
-                description: 'the email-only row content',
+              // Reveal the row even if it incorrectly renders an empty editor
+              // instead of the address.
+              final rowContent = inChecklist(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      isBlankName(widget) ||
+                      (widget is RichText &&
+                          widget.text.toPlainText().contains(email)),
+                  description: 'the email-only row content',
+                ),
               );
               await _revealContact(tester, rowContent.first);
               expect(address, findsWidgets);

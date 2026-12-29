@@ -14,12 +14,11 @@ import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
-import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
+import 'package:tentura/features/phantoms/ui/widget/add_person_entry.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
@@ -252,29 +251,14 @@ class PeopleListPaneState extends State<PeopleListPane>
     _peopleSearchFocusNode.requestFocus();
   }
 
-  Future<void> _addPerson(BuildContext context, FriendsCubit friendsCubit) {
-    final accountId = context.read<ProfileCubit>().state.profile.id;
-    final fieldAccess = PhantomFieldAccess.enabled;
-    return showAddPerson(
-      context,
-      position: null,
-      onSaved: _refreshPeopleWithoutAccounts,
-      onImportContacts: (context) => showContactImportSheet(
+  Future<void> _addPerson(BuildContext context, FriendsCubit friendsCubit) =>
+      showNonMapAddPerson(
         context,
-        accountId: accountId,
-        activePersonIds: () =>
-            fieldAccess?.field?.phantoms.map((person) => person.id),
-        namesOnMap: () => [
-          for (final friend in friendsCubit.state.friends.values)
-            friend.shownName,
-          for (final person
-              in fieldAccess?.field?.phantoms ?? const <Phantom>[])
-            person.displayName,
-        ],
-        onImported: _refreshPeopleWithoutAccounts,
-      ),
-    );
-  }
+        accountId: context.read<ProfileCubit>().state.profile.id,
+        friendNames: () => friendsCubit.state.friends.values.map(
+          (friend) => friend.shownName,
+        ),
+      );
 
   /// Room for the page title, the tabs and the empty state's heading and
   /// action.
