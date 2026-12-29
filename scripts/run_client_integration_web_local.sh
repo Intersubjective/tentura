@@ -160,9 +160,11 @@ grep -qE '^QA_SIMPLE_LOGIN_MODE=true' "$ENV_FILE" || die ".env needs QA_SIMPLE_L
 # --- 1. docker compose infra -------------------------------------------------
 if ! run_step curl -sf -m 3 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
   log "starting docker compose infra (hasura not answering)"
-  run_step bash -c 'cd "$1" && exec docker compose up -d' bash "$ROOT"
+  # Fixed container_name values mean worktrees must join the shared stack
+  # rather than create a second compose project named after the checkout dir.
+  run_step bash -c 'cd "$1" && exec env COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tentura}" docker compose up -d' bash "$ROOT"
   if [[ "$REGEN_JWT" == "1" ]]; then
-    run_step bash -c 'cd "$1" && exec docker compose up -d --force-recreate hasura' bash "$ROOT"
+    run_step bash -c 'cd "$1" && exec env COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tentura}" docker compose up -d --force-recreate hasura' bash "$ROOT"
   fi
   for _ in $(seq 1 60); do
     run_step curl -sf -m 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break

@@ -1,14 +1,11 @@
-// tentura-c6xuz on the real web engine. With the semantics tree on (every dev
-// build, and any screen reader) the engine can answer a click with the tap
-// action of the semantics node under it instead of the pointer events. The
-// bubble's own node has such an action (its actions entry), so only a browser
-// shows that a finger does not trigger it.
+// Trusted Chrome touch and assistive activation of the message bubble.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:web/web.dart' as web;
 
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
@@ -23,28 +20,13 @@ Future<void> _fingerTap(WidgetTester tester, Offset point) async {
   final bounds = view.getBoundingClientRect();
   final x = (point.dx + bounds.left).round();
   final y = (point.dy + bounds.top).round();
-  final target = web.document.elementFromPoint(x, y)!;
   final previous = binding.shouldPropagateDevicePointerEvents;
   binding.shouldPropagateDevicePointerEvents = true;
   try {
-    for (final type in ['pointerdown', 'pointerup', 'click']) {
-      target.dispatchEvent(
-        web.PointerEvent(
-          type,
-          web.PointerEventInit(
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            clientX: x,
-            clientY: y,
-            buttons: type == 'pointerdown' ? 1 : 0,
-            pointerId: 7,
-            pointerType: 'touch',
-            isPrimary: true,
-          ),
-        ),
-      );
-    }
+    // The host sends trusted CDP touch; this handshake compares no image.
+    await IntegrationTestWidgetsFlutterBinding.instance
+        .takeScreenshot('touch-sheet-control', {'x': x, 'y': y})
+        .timeout(const Duration(seconds: 10));
     // Past the engine's click debounce and the double-tap window.
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -90,25 +72,35 @@ void main() {
     }
   }
 
-  testWidgets(
-    'a finger tap on a text bubble opens nothing; the entry for screen '
-    'readers opens the actions',
-    (tester) => withSemantics(tester, () async {
-      final log = await pumpTapTile(tester, tapTextMessage());
+  for (final own in [true, false]) {
+    testWidgets(
+      'touch and a screen reader open actions for ${own ? 'my' : 'a peer’s'} message',
+      (tester) => withSemantics(tester, () async {
+        final peer = tapTextMessage();
+        final message = own
+            ? peer.copyWith(
+                authorId: 'viewer',
+                author: const Profile(id: 'viewer', displayName: 'Me'),
+              )
+            : peer;
+        final log = await pumpTapTile(tester, message);
 
-      await _fingerTap(tester, tester.getCenter(tapText));
-      expect(log.actions, isEmpty);
-      await _fingerTap(tester, _bubblePadding(tester));
-      expect(log.actions, isEmpty);
+        await _fingerTap(tester, tester.getCenter(tapText));
+        expect(log.actions, ['plain']);
+        await _fingerTap(tester, _bubblePadding(tester));
+        expect(log.actions, ['plain', 'plain']);
 
-      await _assistiveClick(
-        tester,
-        messageActionsSemantics(l10n.roomMessageActionsFor('Ann')),
-      );
-      expect(log.actions, ['plain']);
-    }),
-    variant: touch,
-  );
+        await _assistiveClick(
+          tester,
+          messageActionsSemantics(
+            l10n.roomMessageActionsFor(message.author.displayName),
+          ),
+        );
+        expect(log.actions, ['plain', 'plain', 'plain']);
+      }),
+      variant: touch,
+    );
+  }
 
   testWidgets(
     'a finger tap on a message with a linked item opens the item',
@@ -133,18 +125,20 @@ void main() {
         tester,
         tester.getCenter(find.text('Which day works?').last),
       );
+      expect(log.actions, ['poll']);
       await _fingerTap(
         tester,
         tester.getCenter(find.text(l10n.beaconRoomPollSubmit)),
       );
       expect(log.votes, isEmpty);
+      expect(log.actions, ['poll']);
       await _fingerTap(tester, tester.getCenter(find.text('Saturday')));
       await _fingerTap(
         tester,
         tester.getCenter(find.text(l10n.beaconRoomPollSubmit)),
       );
       expect(log.votes.single.variants, ['Saturday']);
-      expect(log.actions, isEmpty);
+      expect(log.actions, ['poll']);
     }),
     variant: touch,
   );

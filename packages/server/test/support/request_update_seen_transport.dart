@@ -46,6 +46,45 @@ const _outsiderId = 'Ua00000000005';
 void _emit(Map<String, Object?> value) =>
     stdout.writeln('TENTURA_RECEIPT_TRANSPORT ${jsonEncode(value)}');
 
+// The Posts phone widget test uses one author, three admitted peers (only
+// one active in the room), one declined invitation, and three real replies.
+Future<void> _seedPostWithParticipants(Connection writer) async {
+  const post = 'Bweekend00001';
+  const root = 'Mweekendroot1';
+  await writer.execute('''
+    INSERT INTO public.beacon
+      (id, user_id, title, description, status, kind, forward_policy,
+       is_discoverable, published_at, expires_at)
+    VALUES ('$post', '$_authorId', '', '', 0, 1, 1, false,
+            now(), now() + interval '1 day')
+  ''');
+  for (final (index, peer) in [
+    _stewardId,
+    _helperId,
+    _otherHelperId,
+    _outsiderId,
+  ].indexed) {
+    await writer.execute('''
+      INSERT INTO public.beacon_forward_edge (id, beacon_id, sender_id, recipient_id)
+      VALUES ('Fweekend0000$index', '$post', '$_authorId', '$peer')
+    ''');
+  }
+  await writer.execute('''
+    UPDATE public.beacon_forward_edge SET recipient_rejected = true
+    WHERE beacon_id = '$post' AND recipient_id = '$_outsiderId'
+  ''');
+  await writer.execute('''
+    INSERT INTO public.beacon_room_message (id, beacon_id, author_id, body)
+    VALUES ('$root', '$post', '$_authorId', 'Weekend walk'),
+           ('Mweekendrep01', '$post', '$_stewardId', 'What time?'),
+           ('Mweekendrep02', '$post', '$_authorId', 'At ten.'),
+           ('Mweekendrep03', '$post', '$_stewardId', 'See you there.')
+  ''');
+  await writer.execute('''
+    UPDATE public.beacon SET post_root_message_id = '$root' WHERE id = '$post'
+  ''');
+}
+
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_RECEIPT_TRANSPORT_TEST_DB',
@@ -130,6 +169,9 @@ INSERT INTO public.beacon_participant (
           'r': role,
         },
       );
+    }
+    if (Platform.environment['TENTURA_POST_PARTICIPANTS_FIXTURE'] == 'true') {
+      await _seedPostWithParticipants(writer);
     }
     final postFixture =
         Platform.environment['TENTURA_RECEIPT_POST_LIFECYCLE_FIXTURE'];

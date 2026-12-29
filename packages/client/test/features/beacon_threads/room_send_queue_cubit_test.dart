@@ -50,12 +50,14 @@ void main() {
         expect(room.state.outbox!.restore, isNull);
 
         server.createMessageError = const ConnectionUplinkException();
+        session.disconnect();
         expect(await room.enqueueMessage('Offline draft', [], []), isFalse);
         final second = server.requests.last;
         expect(second.key, isNot(first.key));
         final failures = room.state.outbox!.failures;
         expect(failures.first.send.key, second.key);
-        expect(failures.first.reason, RoomSendFailure.offline);
+        expect(failures.first.reason, RoomSendFailure.transport);
+        expect(room.state.sendFailedOffline, isTrue);
       },
     );
 

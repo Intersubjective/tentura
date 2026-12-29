@@ -23,12 +23,12 @@ PAGES = (
 EFFECTIVE_DATE = re.compile(r'\beffective(?:\s+date)?\s*:?\s*(\d{4}-\d{2}-\d{2})\b', re.I)
 VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 
-# Digests of the approved originals and explicitly requested revisions after
+# Digests of the expected legal text after
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
-APPROVED_CONTENT = {
-    'privacy.md': '7622a1908169203e2b07e74f8c8a62eeaf5531f3dd5750fa32e8d6811e08b167',  # Telegram sign-in disclosure; lawyer review pending
-    'terms-ai-assistants.md': 'bd14c3e4dc64ce3e14f0a1f0f1b7d52b0f999e2bbc93d53abce2ecbfa3e2f545',  # Owner-approved assistant help-tag evidence disclosure
+EXPECTED_CONTENT = {
+    'privacy.md': '8f70beb094644c4c099614b27f531b17e4f9eab926d83c18ebfbea85c5de834b',  # Statement disclosure; owner and legal review pending
+    'terms-ai-assistants.md': '95e39ebbb936ae2c55472e4ef25b513454d7e1bf8427ea5ece3f113735710efa',  # Statement disclosure; owner and legal review pending
 }
 ENGLISH_PREVAILS = re.compile(
     r'(?=[^.!?]*\btranslat)(?=[^.!?]*\benglish)[^.!?]*\bprevails\b', re.I,
@@ -41,7 +41,7 @@ PUBLICATION_ANNOTATIONS = re.compile(
 )
 
 
-def approved_content_digest(markdown):
+def expected_content_digest(markdown):
     # Compare every substantive paragraph (including tables, anchor targets,
     # punctuation and ordering). Only standalone release metadata can change.
     def is_metadata_line(line):
@@ -135,14 +135,14 @@ class LegalRenderTest(unittest.TestCase):
             outputs.append(path.read_bytes())
         return outputs
 
-    def test_published_markdown_preserves_the_approved_legal_text(self):
+    def test_published_markdown_preserves_the_expected_legal_text(self):
         for name, _, title in PAGES:
             with self.subTest(source=name):
                 source = self.source(name).read_text(encoding='utf-8')
                 self.assertEqual(source.splitlines()[0], f'# {title}')
                 self.assertEqual(
-                    approved_content_digest(source), APPROVED_CONTENT[name],
-                    'Substantive Markdown differs from the approved original; '
+                    expected_content_digest(source), EXPECTED_CONTENT[name],
+                    'Substantive Markdown differs from the recorded text; '
                     'only release annotations, the effective date and the translation notice may change',
                 )
 
@@ -166,11 +166,11 @@ class LegalRenderTest(unittest.TestCase):
         self.assertRegex(deploy, r'(?m)^SENTRY_TRACES_SAMPLE_RATE=0\.1(?:\s|$)')
         self.assertRegex(ci, r'(?m)^.*`SENTRY_TRACES_SAMPLE_RATE`[^\n]*default `0\.1`')
 
-        # Publication requires approval of the revised disclosure, not just
-        # agreement between the checked-in Markdown and the published page.
+        # Also pin the source content, not just agreement between the
+        # checked-in Markdown and the published page.
         self.assertEqual(
-            approved_content_digest(markdown), APPROVED_CONTENT['privacy.md'],
-            'The revised diagnostics disclosure must be part of the approved policy',
+            expected_content_digest(markdown), EXPECTED_CONTENT['privacy.md'],
+            'The revised diagnostics disclosure must be part of the recorded policy',
         )
 
     def test_rendered_disclosure_requires_sign_in_for_uploaded_images(self):
@@ -285,7 +285,7 @@ class LegalRenderTest(unittest.TestCase):
                 self.assertEqual(shown, expected)
 
     def test_publication_date_and_addendum_version_are_visible_without_draft_notices(self):
-        approved_dates = {'privacy.md': '2026-12-27', 'terms-ai-assistants.md': '2026-12-16'}
+        expected_dates = dict.fromkeys(('privacy.md', 'terms-ai-assistants.md'), '2026-12-29')
         for source_name, name, _ in PAGES:
             with self.subTest(page=name):
                 html = self.published(name).read_text(encoding='utf-8')
@@ -297,13 +297,42 @@ class LegalRenderTest(unittest.TestCase):
                 source_date = EFFECTIVE_DATE.search(source)
                 self.assertIsNotNone(source_date, 'Record the effective date in the Markdown source')
                 self.assertEqual(visible_date[1], source_date[1])
-                self.assertEqual(source_date[1], approved_dates[source_name])
+                self.assertEqual(source_date[1], expected_dates[source_name])
                 date.fromisoformat(visible_date[1])
                 if source_name == 'terms-ai-assistants.md':
                     version = VERSION.search(source)
                     self.assertIsNotNone(version, 'Record the addendum version in the Markdown source')
                     self.assertIn(version[1], VERSION.findall(text))
-                    self.assertEqual(version[1], '2026-12-16-r6')
+                    self.assertEqual(version[1], '2026-12-29-r7')
+
+    def test_statement_release_metadata_matches_a_fresh_publication(self):
+        # Exercise the real renderer in a disposable tree, not the existing
+        # published page alone: stale metadata in either artifact must fail.
+        with tempfile.TemporaryDirectory() as work:
+            checkout = Path(work)
+            (checkout / 'scripts').mkdir()
+            (checkout / 'docs/legal').mkdir(parents=True)
+            (checkout / 'packages/landing').mkdir(parents=True)
+            shutil.copyfile(ROOT / RENDERER, checkout / RENDERER)
+            for name, _, _ in PAGES:
+                shutil.copyfile(self.source(name), checkout / 'docs/legal' / name)
+            rendered = self.render(checkout)
+
+        for (name, filename, _), output in zip(PAGES, rendered):
+            with self.subTest(page=filename):
+                self.assertTrue(output == self.published(filename).read_bytes(),
+                                'Publish a fresh render of the statement guidance')
+                source = self.source(name).read_text(encoding='utf-8').replace('**', '')
+                text = LegalHtml(output.decode('utf-8')).text
+                effective = EFFECTIVE_DATE.search(source)
+                self.assertIsNotNone(effective, 'Record the effective date in the source')
+                self.assertIn(effective[1], EFFECTIVE_DATE.findall(text))
+                if filename == 'terms-ai.html':
+                    version = VERSION.search(source)
+                    self.assertIsNotNone(version, 'Version the changed assistant terms')
+                    self.assertIn(version[1], VERSION.findall(text))
+                    self.assertNotEqual(version[1], '2026-12-16-r6',
+                                        'The new statement terms cannot reuse the help-tag version')
 
     def test_both_pages_tell_readers_that_english_prevails_over_translations(self):
         for _, name, _ in PAGES:

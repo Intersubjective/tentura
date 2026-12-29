@@ -490,15 +490,15 @@ ConstellationRequestRecord readConstellationRequestRow(
     viewerMuted: row.read<bool>('viewer_muted'),
     lastActivityAt: readCustomSelectTimestamptz(row.data['last_activity_at']),
     coverSource: row.read<int>('cover_source'),
-    coverThumb: readConstellationCover(row, 'cover_thumb'),
-    coverImage: readConstellationCover(row, 'gallery_cover'),
+    coverThumb: readConstellationImage(row, 'cover_thumb'),
+    coverImage: readConstellationImage(row, 'gallery_cover'),
     viewerParticipates: viewerParticipates,
     pinState: pinState,
     parentBeaconId: row.readNullable<String>('parent_beacon_id'),
   );
 }
 
-ImagePublicRecord? readConstellationCover(QueryRow row, String prefix) {
+ImagePublicRecord? readConstellationImage(QueryRow row, String prefix) {
   final id = row.readNullable<String>('${prefix}_id');
   if (id == null) return null;
   return ImagePublicRecord(
@@ -510,7 +510,7 @@ ImagePublicRecord? readConstellationCover(QueryRow row, String prefix) {
     createdAt:
         readCustomSelectTimestamptz(row.data['${prefix}_created_at']) ??
         (throw const FormatException(
-          'Field cover image has no creation time',
+          'Field image has no creation time',
         )),
   );
 }

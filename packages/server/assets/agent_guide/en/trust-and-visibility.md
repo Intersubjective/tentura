@@ -45,14 +45,14 @@ Before blocking, preview the result with `tentura_block_preview` (`tentura.read`
 
 ## Statements about people
 
-A statement is a short text that one person writes about another. It appears on the other person's profile only after they approve that exact wording. Approval of a statement happens in Tentura: the person opens the link and answers there themselves. You have no tool for it, and `confirm: true` never stands for their consent. A self-description is also written and changed only in the app.
+A statement is a short text that one person writes about another. It appears on the other person's profile only after they approve that exact wording. Approval of a statement happens in Tentura: the person opens the link and answers there themselves. An assistant cannot approve or decline a statement. `confirm: true` never stands for the person’s consent. A self-description is written, edited and published only in the app. A linked Request is shown only to people who can read it.
 
 Reading needs `tentura.read`:
 
 - `tentura_statements_own` lists the user's own statements with their IDs and submission times. It does not say whether the other person has seen or answered them.
-- `tentura_statement_reviews` lists statements about the user, or one with `revision_id`. Without a `decision` it still waits for an answer. Show the wording and give the user its `link`, which opens Activity.
+- `tentura_statement_reviews` lists statements about the user, or one with `revision_id`. Without a `decision` it still waits for an answer. After 30 days, a pending statement can no longer be approved. Show the wording and give the user its `link`, which opens Activity.
 - `tentura_person_statements` with `person_id` shows the statements on a profile that the user can see.
-- `tentura_statement_response` with `revision_id` reads the private note that came back with an answer to the user's own statement. Only the user sees it, so do not repeat it to anyone.
+- `tentura_statement_response` with `revision_id` reads the private note that came back with an answer to the user's own statement. The return note is visible only to the statement’s author; do not repeat it to anyone else.
 - `tentura_statement_shared_requests` with `subject_id` lists the Requests that a statement about this person may link to.
 
 Every change needs `people.write`, a new `operation_id` and the user's agreement to the exact text. After `confirmation_required`, ask the user and repeat the same arguments with `confirm: true`.

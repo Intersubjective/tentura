@@ -212,6 +212,7 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
   final messenger = ScaffoldMessenger.of(context);
   final route = ModalRoute.of(context);
   final l10n = L10n.of(context)!;
+  final batch = id == null ? cubit.state.news : null;
   bool active() =>
       !cubit.isClosed &&
       messenger.mounted &&
@@ -239,7 +240,7 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
 
   Future<void> mark() async {
     if (!active()) return;
-    final saved = id == null ? cubit.markAll() : cubit.markRead(id);
+    final saved = id == null ? cubit.markAll(batch: batch) : cubit.markRead(id);
     messenger.removeCurrentSnackBar();
     final bar = showUndoSnackBar(
       null,

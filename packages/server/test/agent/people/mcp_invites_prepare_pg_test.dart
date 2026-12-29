@@ -15,6 +15,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/phantom_invite_batch_locks.dart';
+import '../../support/post_pending_forward_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
@@ -236,6 +237,49 @@ WHERE user_id = @owner AND invited_id IS NULL
       },
     );
 
+    group('Posts pending for saved people', () {
+      test(
+        'MCP prepares a Request link for a mixed contact and a plain link for a Post-only contact',
+        () async {
+          final ids = await contacts(2);
+          final [mixed, postOnly] = ids;
+          const title = 'Plant trees in the park';
+          final request = await people.createRequest(owner, title);
+          final mixedCode = await getIt<PhantomCase>().forwardRequest(
+            ownerId: owner,
+            phantomId: mixed,
+            beaconId: request,
+            note: '',
+          );
+          final plainCode = await saveInvite(postOnly);
+          final post = await seedPendingPost(
+            harness.oauth.writer,
+            owner: owner,
+            phantoms: ids,
+          );
+
+          final reply = await call(ids);
+          final rows = readBatch(reply, ids);
+          final shared = rows[mixed]!;
+          final plain = rows[postOnly]!;
+          expect(_link(shared).path, '/invite/$mixedCode');
+          expect(_link(shared).queryParameters['r'], request);
+          expect(shared['request_title'], containsPair('text', title));
+          expect(_link(plain).path, '/invite/$plainCode');
+          expect(_link(plain).queryParameters, isNot(contains('r')));
+          expect(plain, isNot(contains('request_title')));
+          expect(
+            plain['what_happens_on_signup'],
+            'Your saved person is linked to their new Tentura account.',
+          );
+          expect(
+            reply.body,
+            isNot(anyOf(contains(post), contains(pendingPostBody))),
+          );
+        },
+      );
+    });
+
     for (final explicitRequest in [false, true]) {
       test(
         explicitRequest
@@ -354,6 +398,33 @@ WHERE sender_id = @owner AND beacon_id = @request
           // Both people already have a live link, so only the share is new.
           existing = {for (final id in ids) id: await saveInvite(id)};
           request = await people.createRequest(owner, 'Plant trees');
+        });
+
+        group('Posts pending for saved people', () {
+          test(
+            'MCP refuses an explicit Post without charging or minting a contact invite',
+            () async {
+              final person = (await contacts(1)).single;
+              final writer = harness.oauth.writer;
+              final post = await seedPendingPost(
+                writer,
+                owner: owner,
+                phantoms: [person],
+              );
+              final invites = await invitationCount();
+              final forwards = await pendingForwardSnapshot(writer, owner);
+              final usage = await units();
+              final reply = await call([person], request: post);
+              final result = requireResult(reply);
+              expect(result['isError'], isTrue, reason: reply.body);
+              expect(toolErrorDetails(result)['code'], 'request_unavailable');
+              expect(reply.body, isNot(contains(pendingPostBody)));
+              expect(await codes(person), isEmpty);
+              expect(await invitationCount(), invites);
+              expect(await pendingForwardSnapshot(writer, owner), forwards);
+              expect(await units(), usage);
+            },
+          );
         });
 
         Future<http.Response> shareToBoth(String operation) async {

@@ -105,9 +105,13 @@ Map<String, dynamic> myPostsWireRow({
 /// `BeaconDeleteById` by removing that row. Any other operation is recorded
 /// and answered with a GraphQL error.
 class PostsTabWire {
-  PostsTabWire(List<Map<String, dynamic>> rows) : rows = [...rows];
+  PostsTabWire(List<Map<String, dynamic>> rows, {this.myPostsResponse})
+    : rows = [...rows];
 
   final List<Map<String, dynamic>> rows;
+
+  /// Optionally send Ferry's MyPosts request to a server fixture unchanged.
+  final Future<http.Response> Function(http.Request)? myPostsResponse;
   final sent = <WireSent>[];
   void Function(String id)? onWrite;
 
@@ -154,6 +158,9 @@ class PostsTabWire {
           .cast<String, dynamic>(),
     );
     sent.add(call);
+    if (call.operationName == 'MyPosts' && myPostsResponse != null) {
+      return myPostsResponse!(request);
+    }
     final Map<String, dynamic> body;
     switch (call.operationName) {
       case 'MyPosts':

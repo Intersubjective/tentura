@@ -96,7 +96,7 @@ Bottom navigation (default tab: **My Work**):
 | **Inbox** | Forwarded to me — Needs me (shown as "Waiting on you" / «Нужен ваш ответ»), Watching (shown as "Following"), Receipts |
 | **Constellation** | Discoverable field map / text view |
 | **Friends** | Network / forward targets |
-| **Profile** | Account, capabilities, settings |
+| **Profile** | Account, statements, settings |
 
 Constellation occupies the slot formerly used by **Updates** (D17). Updates history lives under Inbox → **Receipts**. The Constellation nav item carries **no badge or unread count** (§9.2).
 

@@ -2654,12 +2654,20 @@
       "hits": 3
     },
     {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/v04_guidance_test.dart",
+      "symbol": "EditCapabilitiesDialog",
+      "owner": "V04",
+      "decision": "preserve",
+      "hits": 14
+    },
+    {
       "category": "legal",
       "path": "packages/landing/privacy.html",
-      "symbol": "help-tag-evidence",
+      "symbol": "removed legacy help-tag data",
       "owner": "V04",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "legal",
@@ -2667,7 +2675,10 @@
       "symbol": "help-tag",
       "owner": "V04",
       "decision": "remove",
-      "hits": 1
+      "hits": 0,
+      "scannedPaths": [
+        "packages/landing/terms-ai.html"
+      ]
     },
     {
       "category": "guides",
@@ -3902,6 +3913,14 @@
       "owner": "X04",
       "decision": "remove",
       "hits": 1
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/agent/requests/forward_reason_visibility_pg_test.dart",
+      "symbol": "fetchForwardReasonsByBeaconId",
+      "owner": "X04",
+      "decision": "remove",
+      "hits": 12
     },
     {
       "category": "tests",

@@ -19,7 +19,7 @@ void main() {
 
   test('defaults to the published assistant addendum version', () {
     final env = Env(agentTermsVersion: '');
-    expect(env.agentTermsVersion, '2026-12-16-r6');
+    expect(env.agentTermsVersion, '2026-12-29-r7');
   });
 
   group('Auth revocation cache TTL', () {

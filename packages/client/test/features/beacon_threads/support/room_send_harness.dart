@@ -447,8 +447,14 @@ final class RoomSendHarness {
     _profile.switchAccount(userId);
   }
 
-  Future<void> mount(WidgetTester tester, RoomCubit cubit) async {
-    await tester.pumpWidget(_app(Builder(builder: (_) => _room(cubit))));
+  Future<void> mount(
+    WidgetTester tester,
+    RoomCubit cubit, {
+    Locale locale = const Locale('ru'),
+  }) async {
+    await tester.pumpWidget(
+      _app(Builder(builder: (_) => _room(cubit)), locale: locale),
+    );
     await pumpSendFrames(tester);
   }
 
@@ -484,9 +490,9 @@ final class RoomSendHarness {
     );
   }
 
-  Widget _app(Widget home) => MaterialApp(
+  Widget _app(Widget home, {Locale locale = const Locale('ru')}) => MaterialApp(
     theme: TenturaTheme.light(),
-    locale: const Locale('ru'),
+    locale: locale,
     localizationsDelegates: L10n.localizationsDelegates,
     supportedLocales: L10n.supportedLocales,
     // Like the app, make avatar dependencies available to overlay entries.

@@ -14,9 +14,9 @@ import '../entity/constellation_field.dart';
 import '../port/constellation_targeted_read_port.dart';
 import 'constellation_field_store_case.dart';
 
-/// Keeps an open field fresh between FULL reads without adding any (#672,
-/// #671). The global `constellation_field` hint stays on its lazy D8 window;
-/// these paths only touch what one viewer can see change:
+/// Keeps an open field fresh with targeted reads and patches (#672, #671).
+/// Bulk relationship changes and global `constellation_field` hints use the
+/// lazy D8 window for FULL reads.
 ///
 /// * the viewer's own acknowledged trust writes are patched in at once, no
 ///   read;
@@ -77,8 +77,7 @@ final class ConstellationFieldFreshnessCase extends UseCaseBase {
   /// Hints of one burst share a read; a steady stream cannot postpone it.
   static const batchWindow = Duration(milliseconds: 250);
 
-  /// More people named in one burst than this is a bulk change (a full trust
-  /// recompute): left to the lazy FULL.
+  /// Larger bursts use a lazy FULL instead of more targeted reads.
   static const maxRelationIdsPerBurst =
       2 * ConstellationTargetedReadPort.maxRelationIds;
 
@@ -212,9 +211,8 @@ final class ConstellationFieldFreshnessCase extends UseCaseBase {
       final ids = _pendingRelationIds.toList();
       _pendingRelationIds.clear();
       if (ids.length > maxRelationIdsPerBurst) {
-        logger.fine(
-          'Field freshness: ${ids.length} people changed at once; '
-          'left to the lazy refresh',
+        unawaited(
+          _store.requestRefresh(ConstellationRefreshReason.lazyRealtime),
         );
       } else {
         for (var i = 0; i < ids.length; i += _relationChunk) {

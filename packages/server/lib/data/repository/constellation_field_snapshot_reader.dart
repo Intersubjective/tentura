@@ -870,7 +870,7 @@ ORDER BY m.beacon_id, m.person_id
               row.data['last_activity_at'],
             )!,
             rootExcerpt: row.read<String>('root_excerpt'),
-            coverThumb: readConstellationCover(row, 'cover_thumb'),
+            coverThumb: readConstellationImage(row, 'cover_thumb'),
             isPinned: row.read<bool>('is_pinned'),
             hiddenReachCount: hiddenByPost[row.read<String>('id')] ?? 0,
             expiresAt: readCustomSelectTimestamptz(row.data['expires_at']),

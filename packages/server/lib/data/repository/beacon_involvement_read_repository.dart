@@ -60,11 +60,6 @@ class BeaconInvolvementReadRepository implements BeaconInvolvementReadPort {
               .where((item) => item.beaconId == id && item.status == 1)
               .map((item) => item.userId)
               .toList(),
-          onwardForwarderIds: edges
-              .where((edge) => edge.beaconId == id)
-              .map((edge) => edge.senderId)
-              .toSet()
-              .toList(),
         ),
     };
   });

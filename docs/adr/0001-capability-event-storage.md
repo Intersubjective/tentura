@@ -1,6 +1,9 @@
 # ADR 0001: Unified person_capability_event table + extended CommitHelpType (no self-declared source)
 
-Status: Accepted (2026-04-30)
+## Status
+
+Superseded by [statements about people](../plans/capability-statement-search.md).
+Originally accepted on 2026-04-30; the decision below is kept for historical reference.
 
 ## Context
 

@@ -1,5 +1,6 @@
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
+import 'package:tentura_server/domain/port/constellation_field_events_port.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_requests_case.dart';
 
 import '../custom_types.dart';
@@ -32,7 +33,20 @@ final class QueryConstellationFieldRequests extends GqlNodeBase {
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     constellationFieldRequests,
+    constellationFieldEvents,
   ];
+
+  GraphQLObjectField<dynamic, dynamic> get constellationFieldEvents =>
+      GraphQLObjectField(
+        'constellationFieldEvents',
+        gqlTypeConstellationFieldEvents.nonNullable(),
+        resolve: (_, args) async {
+          final viewerId = getCredentials(args).sub;
+          final page = await GetIt.I<ConstellationFieldEventsPort>()
+              .fetchFieldEvents(viewerId: viewerId);
+          return constellationFieldEventsToGqlMap(page);
+        },
+      );
 
   GraphQLObjectField<dynamic, dynamic> get constellationFieldRequests =>
       GraphQLObjectField(

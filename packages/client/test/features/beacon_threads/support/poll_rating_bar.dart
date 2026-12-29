@@ -22,6 +22,50 @@ Finder ratingBar(String variantId) =>
 Finder ratingSegment(String variant, int value, {String of = 'из'}) =>
     find.bySemanticsLabel('$variant, $value $of 5');
 
+/// Each option explains its own two endpoints, not just the poll as a whole.
+void expectRatingCaptions(
+  WidgetTester tester, {
+  required List<(String id, String label)> options,
+  required String against,
+  required String stronglyFor,
+}) {
+  final low = find.text(against, findRichText: true);
+  final high = find.text(stronglyFor, findRichText: true);
+  expect(low, findsNWidgets(options.length));
+  expect(high, findsNWidgets(options.length));
+
+  for (var i = 0; i < options.length; i++) {
+    final (id, label) = options[i];
+    final firstDigit = tester.getRect(
+      find.descendant(of: ratingBar(id), matching: find.text('1')),
+    );
+    final lastDigit = tester.getRect(
+      find.descendant(of: ratingBar(id), matching: find.text('5')),
+    );
+    final lowRect = tester.getRect(low.at(i));
+    final highRect = tester.getRect(high.at(i));
+    expect(lowRect.overlaps(highRect), isFalse, reason: label);
+    expect(lowRect.center.dx, lessThan(highRect.center.dx), reason: label);
+    for (final (caption, digit) in [
+      (lowRect, firstDigit),
+      (highRect, lastDigit),
+    ]) {
+      expect(caption.top, greaterThanOrEqualTo(digit.bottom), reason: label);
+      if (i + 1 < options.length) {
+        final nextLabel = tester.getRect(find.text(options[i + 1].$2));
+        expect(caption.bottom, lessThanOrEqualTo(nextLabel.top), reason: label);
+      }
+      expect(caption.left, greaterThanOrEqualTo(0), reason: label);
+      expect(
+        caption.right,
+        lessThanOrEqualTo(tester.getSize(find.byType(Scaffold)).width),
+        reason: label,
+      );
+    }
+  }
+  expect(tester.takeException(), isNull);
+}
+
 /// The values of [variant]'s segments that are announced as selected.
 List<int> selectedRatings(
   WidgetTester tester,

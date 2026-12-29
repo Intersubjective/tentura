@@ -49,7 +49,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **InboxWatchingScreen** | `/home/inbox/watching` | `lib/features/inbox/ui/screen/inbox_watching_screen.dart` | Full-screen watching list |
 | **UpdatesScreen** | `/home/inbox/history` | `lib/features/updates/ui/screen/updates_screen.dart` | Full notification history |
 | **NotificationSettingsScreen** | `/settings/notifications` | `lib/features/notification_settings/ui/screen/notification_settings_screen.dart` | Fullscreen notification preferences |
-| **StatementsScreen** | `/settings/statements` | `lib/features/statement/ui/screen/statements_screen.dart` | Statements about me and written by me: edit, withdraw, remove, report. `/settings/routing-mute` redirects here |
+| **StatementsScreen** | `/settings/statements` | `lib/features/statement/ui/screen/statements_screen.dart` | Statements about me and written by me: edit, withdraw, remove, report. |
 | **MyFactsScreen** | `/my-facts` | `lib/features/beacon_threads/ui/screen/my_facts_screen.dart` | The viewer's saved facts: open, copy, remove |
 | **PeopleTagsScreen** | `/settings/people-tags` | `lib/features/people_tags/ui/screen/people_tags_screen.dart` | Manage custom contact tags |
 | **PeopleAutoTagScreen** | `/settings/people-tags/auto/:kind` | `lib/features/people_tags/ui/screen/people_auto_tag_screen.dart` | Auto-tag rules configuration |
@@ -150,7 +150,6 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | Name | Host file | Description |
 |------|-----------|-------------|
 | **Link email sheet** | `credentials_screen.dart` | `_linkEmail` email input |
-| **Edit capabilities sheet** | `profile_view/ui/dialog/edit_capabilities_dialog.dart` | Opens as modal bottom sheet via `showTenturaAdaptiveSheet` |
 | **Chat message actions sheet** | `beacon_room_body.dart` | Long-press message overflow actions |
 | **Create poll sheet** (`BeaconRoomPollSheet`) | `beacon_room_poll_sheet.dart` | Create poll in chat |
 
@@ -178,7 +177,6 @@ Supporting utility: `lib/ui/widget/unfocus_sheet_body.dart` — wraps sheet bodi
 | **InvitationAddresseeDialog** | `lib/features/invitation/ui/dialog/invitation_addressee_dialog.dart` | Name invitee when creating invite |
 | **FriendRemoveDialog** ⚠ | `lib/features/friends/ui/dialog/friend_remove_dialog.dart` | **Defined; no call sites found** |
 | **RenameContactDialog** | `lib/features/profile_view/ui/dialog/rename_contact_dialog.dart` | Private rename for subjective contact |
-| **EditCapabilitiesDialog** | `lib/features/profile_view/ui/dialog/edit_capabilities_dialog.dart` | Edit viewer-visible capability cues |
 | **MyProfileDeleteDialog** ⚠ | `lib/features/profile/ui/dialog/my_profile_delete.dart` | **Defined; no call sites found** |
 | **TagEditorDialog** | `lib/features/people_tags/ui/widget/tag_editor_dialog.dart` | Create or edit person tag |
 | **ContextAddDialog** | `lib/features/context/ui/dialog/context_add_dialog.dart` | Add request context tag |
@@ -296,7 +294,7 @@ App (RootRouter — packages/client/lib/app/router/root_router.dart)
 │   ├── → GraphScreen, BeaconScreen, ComplaintScreen
 │   ├── [Menu: rename, remove friend, complaint]
 │   ├── [Dialog: RenameContactDialog]
-│   ├── [Sheet: EditCapabilitiesDialog.show, MutualFriendsSheet, ProfileInfoSheet]
+│   ├── [Sheet: MutualFriendsSheet, ProfileInfoSheet]
 │   └── [Dialog: ShareCode]
 │
 ├── ProfileEditScreen (/profile/edit) [fullscreen dialog]

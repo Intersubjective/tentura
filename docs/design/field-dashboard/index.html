@@ -961,13 +961,40 @@
       line-height: 1.28;
       padding: 4px 0;
     }
-    .event svg {
-      color: var(--blue);
-      width: 18px;
-      height: 18px;
+    .eventVisual {
+      position: relative;
+      flex: none;
+      margin-right: 3px;
     }
-    .event .lucide-circle-check {
-      color: #047857;
+    .eventVisual,
+    .eventVisual .face {
+      width: 32px;
+      height: 32px;
+    }
+    .eventMark {
+      position: absolute;
+      right: -4px;
+      bottom: -3px;
+      display: grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--blue);
+      color: white;
+      box-shadow: 0 0 0 2px white;
+    }
+    .eventMark.closed { background: #047857; }
+    .eventMark.enough { background: #7543ab; }
+    .eventMark svg {
+      width: 13px;
+      height: 13px;
+      stroke-width: 3;
+    }
+    .eventMark.enough svg {
+      width: 15px;
+      height: 15px;
+      stroke-width: 2.4;
     }
     .more {
       color: var(--blue);
@@ -1228,14 +1255,6 @@
     .readRow.event {
       padding-right: 0;
       gap: 0;
-    }
-    .readRow .item {
-      min-width: 0;
-      flex: 1;
-      padding-right: 0;
-    }
-    .readRow .item > svg:last-child {
-      display: none;
     }
     .readAll,
     .dismiss {
@@ -1567,15 +1586,15 @@ SOFTWARE.
         2,
       ],
     ];
-    const results = [
-      "Собрали теплицу",
-      "Восстановили пять ноутбуков",
-      "Открыли книжный обмен",
-      "Починили насос в саду",
-      "Записали аудиогид",
-      "Обновили сайт кружка",
-      "Провели поход",
-      "Собрали семена",
+    const closedRequestTitles = [
+      "Собрать теплицу",
+      "Восстановить пять ноутбуков",
+      "Открыть книжный обмен",
+      "Починить насос в саду",
+      "Записать аудиогид",
+      "Обновить сайт кружка",
+      "Провести поход",
+      "Собрать семена",
     ];
     const zones = [
       "Север",
@@ -1630,6 +1649,7 @@ SOFTWARE.
           person,
         };
       });
+      if (open[4]) open[4].enough = true;
       // Fixture-only author choice. A date range alone never implies flexible attendance.
       if (open[10])
         Object.assign(open[10], {
@@ -1653,7 +1673,7 @@ SOFTWARE.
           need: "Помочь вести маршрут",
           body: "Старт 22 сентября в 08:00, возвращение 24 сентября к 18:00. Нужен второй человек с опытом навигации на воде на весь маршрут. Присоединиться в пути нельзя.",
         });
-      const done = results.slice(0, [4, 1, 3, 8, 8][s.c]).map((title, i) => ({
+      const done = closedRequestTitles.slice(0, [4, 1, 3, 8, 8][s.c]).map((title, i) => ({
         title,
         done: true,
         id: 500 + i,
@@ -1721,7 +1741,9 @@ SOFTWARE.
     function fresh(r, i) {
       return recentEvent(r, i) && !seen.has(seenKey(r, i));
     }
+    const enoughKey = (r) => [s.c, "enough", r.id].join("/");
     function markOpened(r) {
+      if (r.enough) seen.add(enoughKey(r));
       for (const i of [undefined, ...participants(r)]) seen.add(seenKey(r, i));
       saveSeen();
     }
@@ -1734,58 +1756,24 @@ SOFTWARE.
     function activityRows(open) {
       return open.flatMap((r) => participants(r).map((i) => ({ r, i })));
     }
-    function unseenItems(open, done) {
-      return {
-        requests: open.filter((r) => fresh(r)),
-        activity: activityRows(open).filter(({ r, i }) => fresh(r, i)),
-        results: done.filter((r) => fresh(r)),
-      };
-    }
     function newsSummary(open, done) {
-      const { requests, activity, results } = unseenItems(open, done);
-      const counts = [requests.length, activity.length, results.length];
-      if (!counts.some(Boolean)) return "";
-      return btn(
-        "news",
-        "<b>" +
-          dot() +
-          "Новое</b>" +
-          counts
-            .map((n, j) =>
-              n
-                ? "<span>" +
-                  ["Запросы", "Друзья", "Итоги"][j] +
-                  " <b>" +
-                  n +
-                  "</b></span>"
-                : "",
-            )
-            .join("") +
-          icon("chevron-right"),
-        "news",
-      );
+      const count = newsQueue(open, done).length;
+      return count
+        ? btn(
+            "news",
+            "<b>" + dot() + "События · " + count + "</b>" + icon("chevron-right"),
+            "news",
+          )
+        : "";
     }
     function news(open, done) {
-      if (compact()) {
-        const queue = newsQueue(open, done);
-        if (queue.length)
-          return box(queue.map((e) => readRow(e, false)).join(""));
-      }
-      const { requests, activity, results } = unseenItems(open, done);
-      const part = (title, rows) =>
-        rows.length ? head(title) + box(rows.join("")) : "";
-      return (
-        part("В моей сети", requests.map(row)) +
-          part(
-            "Активность друзей",
-            activity.map(({ r, i }) => activityRow(r, i)),
-          ) +
-          part("Сделано вместе", results.map(row)) ||
-        box(
-          "Вы просмотрели всё новое." + link("back", "Вернуться к обзору"),
-          "pad",
-        )
-      );
+      const queue = newsQueue(open, done);
+      return queue.length
+        ? box(queue.map(readRow).join(""), "events")
+        : box(
+            "Вы просмотрели все события." + link("back", "Вернуться к обзору"),
+            "pad",
+          );
     }
     function activityRow(r, i) {
       return btn(
@@ -1991,13 +1979,13 @@ ${[
           : "";
       return (
         head(
-          "В моей сети",
+          "Запросы",
           controls +
             (compact()
               ? link("filter:all", openLabel(open))
               : link("filter:all", "Все · " + open.length)),
         ) +
-        '<div class="slides" role="region" aria-label="В моей сети">' +
+        '<div class="slides" role="region" aria-label="Запросы">' +
         cards.map(compact() ? compactHero : hero).join("") +
         "</div>"
       );
@@ -2263,32 +2251,44 @@ ${[
     }
     // A2 shares A's requests, visibility and seen state.
     const compact = () => s.v === 3 && !s.graph;
-    // Interleave the three types before filtering. Reading one never reshuffles the rest.
+    function eventVisual(r, type) {
+      const mark = type === "new"
+        ? ""
+        : `<span class="eventMark ${type}">${icon(type === "closed" ? "check" : "hand-helping")}</span>`;
+      return `<div class="eventVisual" aria-hidden="true">${face(r.person)}${mark}</div>`;
+    }
+    // Interleave before filtering to keep the remaining rows stable.
     function newsQueue(open, done) {
       const requests = open
         .filter((r) => recentEvent(r))
         .reverse()
-        .map((r) => ({ r, key: "clipboard-list", label: "Новый запрос" }));
-      const activity = activityRows(open)
-        .filter(({ r, i }) => recentEvent(r, i))
-        .map(({ r, i }) => ({
+        .map((r) => ({
           r,
-          i,
-          key: "users",
-          label: names[i] + " участвует",
+          id: seenKey(r),
+          type: "new",
+          label: "Новый запрос",
         }));
-      const results = done
+      const closed = done
         .filter((r) => recentEvent(r))
-        .map((r) => ({ r, key: "circle-check", label: "Завершено" }));
+        .map((r) => ({
+          r,
+          id: seenKey(r),
+          type: "closed",
+          label: "Запрос закрыт",
+        }));
+      const enough = open
+        .filter((r) => r.enough)
+        .map((r) => ({
+          r,
+          id: enoughKey(r),
+          type: "enough",
+          label: "Достаточно помощи",
+        }));
       const queue = [];
-      for (
-        let j = 0;
-        j < Math.max(requests.length, activity.length, results.length);
-        j++
-      ) {
-        for (const entry of [requests[j], activity[j], results[j]]) {
-          if (entry && fresh(entry.r, entry.i))
-            queue.push({ ...entry, id: seenKey(entry.r, entry.i) });
+      const rounds = Math.max(requests.length, closed.length, enough.length);
+      for (let j = 0; j < rounds; j++) {
+        for (const entry of [requests[j], closed[j], enough[j]]) {
+          if (entry && !seen.has(entry.id)) queue.push(entry);
         }
       }
       return queue;
@@ -2297,27 +2297,16 @@ ${[
       '<button class="readAll" data-a="readAll" title="Пометить все прочитанными" aria-label="Пометить все прочитанными">' +
       icon("read-all") +
       "</button>";
-    function readRow({ r, i, key, label, id }, preview) {
-      const title = label + " · " + r.title;
-      const body = preview
-        ? btn(
-            "detail:" + r.id,
-            icon(key) +
-              '<span class="grow"><b>' +
-              label +
-              "</b> · " +
-              r.title +
-              "</span>",
-            "row grow",
-            title,
-          )
-        : i == null
-          ? row(r)
-          : activityRow(r, i);
+    function readRow({ r, type, label, id }) {
+      const title = label + " · " + r.title + " · автор " + person(r);
+      const body = btn(
+        "detail:" + r.id,
+        eventVisual(r, type) + '<span class="grow">' + r.title + "</span>",
+        "row grow",
+        title,
+      );
       return (
-        '<div class="readRow ' +
-        (preview ? "event" : "") +
-        '" data-news="' +
+        '<div class="readRow event" data-news="' +
         id +
         '">' +
         body +
@@ -2335,7 +2324,7 @@ ${[
       if (!queue.length) return "";
       return (
         head(
-          "Новое",
+          "События",
           '<div class="newsActions">' +
             readAllButton() +
             link(
@@ -2347,7 +2336,7 @@ ${[
         box(
           queue
             .slice(0, 3)
-            .map((e) => readRow(e, true))
+            .map(readRow)
             .join(""),
           "events",
         )
@@ -2658,8 +2647,8 @@ ${[
      ? "Автор разрешил показать результат. Обсуждение остаётся закрытым."
      : `<h3>${r.need}</h3><p>${r.body}</p>
  <b>${joined(r)}</b>
- <p class="sub">Предложение помощи увидит автор. Участие и доступ к обсуждению появятся после принятия автором.</p>
- ${offers.has(id) ? '<p class="pill">Помощь предложена · Ждём решения</p>' : btn("offer", "Предложить помощь", "primary center")}
+ ${r.enough ? '<p class="pill">Достаточно помощи</p>' : `<p class="sub">Предложение помощи увидит автор. Участие и доступ к обсуждению появятся после принятия автором.</p>
+ ${offers.has(id) ? '<p class="pill">Помощь предложена · Ждём решения</p>' : btn("offer", "Предложить помощь", "primary center")}`}
  ${btn("relay", icon("forward") + "Переслать", "secondary center")}`
  }</div>`);
     }
@@ -2773,7 +2762,7 @@ ${[
       const r = list.find((r) => r.id === s.id);
       const key = s.c + "-" + s.id;
       const titles = {
-        all: "Открытые запросы",
+        all: "Запросы",
         week: "Ближайшие 7 дней",
         weekend: "В выходные",
 
@@ -2783,7 +2772,7 @@ ${[
       const title = titles[s.filter] || names[+s.filter.slice(1)];
       const panels = {
         month: "Календарь",
-        news: "Новое",
+        news: "События",
         activity: "Активность друзей",
         participant: names[s.who] + " · участвует",
         search: "Поиск в Поле",
@@ -2848,7 +2837,7 @@ ${[
           "<h2>" +
           panels[s.view] +
           "</h2>" +
-          (compact() && s.view === "news" && newsQueue(open, done).length
+          (s.view === "news" && newsQueue(open, done).length
             ? readAllButton()
             : "")
         : (s.filter ? back : "<h2>Поле</h2>") +

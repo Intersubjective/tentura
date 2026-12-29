@@ -57,13 +57,13 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 312 |
 | partial | 58 |
 | missing | 0 |
-| excluded | 150 |
+| excluded | 151 |
 
-Total rows: 520.
+Total rows: 521.
 
 By surface:
 
-- GraphQL: full 279, partial 38, missing 0, excluded 36
+- GraphQL: full 279, partial 38, missing 0, excluded 37
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 20, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -96,7 +96,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - device-only: 46 rows
 - dormant feature: 14 rows
 - grant management: 13 rows
-- internal/dev: 34 rows
+- internal/dev: 35 rows
 - sessions: 12 rows
 
 ## Retired taxonomy
@@ -236,6 +236,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart`
 - `gql.ConstellationAnchorsApply` full: Constellation Anchors Apply (mutation, constellation) — `tentura_field_arrange`, `tentura_field_pin`, `tentura_field_anchors_apply`
 - `gql.ConstellationAnchorsFetch` full: Constellation Anchors Fetch (query, constellation) — `tentura_field_anchors`
 - `gql.ConstellationAnchorsReset` full: Constellation Anchors Reset (mutation, constellation) — `tentura_field_unpin`, `tentura_field_anchors_reset`
+- `gql.ConstellationFieldEventsFetch` excluded: The Field overview combines recent transitions across Requests for display in the app. No MCP tool exposes this cross-Request feed; an individual Request's activity log is a separate read.
 - `gql.ConstellationFieldFetch` full: Constellation Field Fetch (query, constellation) — `tentura_field_get`
 - `gql.ConstellationFieldRequestsFetch` full: Constellation Field Requests Fetch (query, constellation) — `tentura_field_requests`
 - `gql.ConstellationLayoutFavouriteRestore` full: Constellation Layout Favourite Restore (mutation, constellation) — `tentura_field_favourite_restore`
@@ -441,7 +442,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 - `gql.StatementDecide` excluded (`statementDecide`): Statement Decide (statementDecide) is the consent of the person a statement is about to showing that exact revision on their profile. Only they can give or refuse it, in the app's own signed-in session; an assistant's confirm: true is not consent. tentura_statement_reviews returns the pending wording with a link to Activity.
 - `gql.StatementPublish` excluded (`statementPublish`): Statement Publish (statementPublish) creates or edits a self-description, and publishing it counts as the person approving their own words. They do that themselves in the app's own signed-in session; an assistant could otherwise put words in their mouth on their profile.
 
-`statementDecide` and `statementPublish` are excluded under every grant, and no other tool takes a decision. `tentura_statement_submit` about the caller and `tentura_statement_edit` of a self-description are refused as well. Removing an approval stays available because it only narrows what is shown. Reporting a statement or a return note is available with confirmation, although a general complaint (`gql.CreateComplaint`) stays excluded.
+`statementDecide` and `statementPublish` are excluded under every grant, and no other tool takes a decision. A return note is visible only to the statement author. A linked Request is visible only to people who can read it. `tentura_statement_submit` about the caller and `tentura_statement_edit` of a self-description are refused as well. Removing an approval stays available because it only narrows what is shown. Reporting a statement or a return note is available with confirmation, although a general complaint (`gql.CreateComplaint`) stays excluded.
 
 The tools call the same domain cases as the GraphQL fields. A hidden, foreign or unknown ID is `not_found`. Submissions from the app and from assistants share the author's limits, on top of the grant's outward budget. The operation log keeps IDs, the receipt and its times, never the text or the note.
 
@@ -569,7 +570,7 @@ The other partial rows leave only app layout, device UI or an action that its ow
 - `gql.UserFetchById` partial: `tentura_person_get`, `tentura_people_context`, `tentura_person_explain_reachability` (`tentura.read`). MCP does not return another person's bio, availability or join date. Follow-up: G01.
 - `screen.ProfileViewScreen` partial: `tentura_person_get`, `tentura_people_context`, `tentura_person_explain_reachability` (`tentura.read`). MCP does not return another person's bio and availability, their Requests or our finished shared work. Follow-up: G01.
 
-`tentura_person_explain_reachability` applies the forwarding predicate and reports mutual visibility, shared active Requests and up to 20 visible reciprocal connections. The connection count covers only the IDs shown. `tentura_people_context` returns the viewer's vote and up to 20 shared active Requests per readable person for 1–100 supplied IDs. Both require `tentura.read`. Evidence: `packages/server/test/agent/parity/b03_pg_test.dart` compares the domain decision, blocked and hidden peers, dossier fields and SQL statement counts for 1 and 50 people. Still partial: the summaries do not reproduce the full profile, historical co-commitments, author filtering, friend activity statistics or capability ranking.
+`tentura_person_explain_reachability` applies the forwarding predicate and reports mutual visibility, shared active Requests and up to 20 visible reciprocal connections. The connection count covers only the IDs shown. `tentura_people_context` returns the viewer's vote and up to 20 shared active Requests per readable person for 1–100 supplied IDs. Both require `tentura.read`. Evidence: `packages/server/test/agent/parity/b03_pg_test.dart` compares the domain decision, blocked and hidden peers, dossier fields and SQL statement counts for 1 and 50 people. Still partial: the summaries do not reproduce the full profile, historical co-commitments, author filtering or friend activity statistics.
 
 ### B04 Choose eligible Request recipients
 

@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
@@ -752,7 +753,7 @@ LEFT JOIN LATERAL (
   JOIN public.beacon b ON b.id = f.beacon_id
   JOIN public."user" u ON u.id = b.user_id
   WHERE f.phantom_id = p.id AND f.sender_id = p.owner_id AND f.state = 'pending'
-    AND (\$3::text IS NULL OR f.beacon_id = \$3)
+    AND b.kind = \$4 AND (\$3::text IS NULL OR f.beacon_id = \$3)
   ORDER BY f.created_at DESC, f.id DESC LIMIT 1
 ) share ON true
 WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
@@ -761,6 +762,7 @@ WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
             Variable(ids, PgTypes.textArray),
             Variable.withString(ownerId),
             Variable<String>(requestId),
+            Variable.withInt(BeaconKind.request.value),
           ],
         )
         .get();
