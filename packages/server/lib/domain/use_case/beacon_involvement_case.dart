@@ -54,20 +54,14 @@ final class BeaconInvolvementCase extends UseCaseBase {
       );
     }
 
-    final (
-      edges,
-      helpOffers,
-      latestAdmissions,
-      rejectedIds,
-      watchingIds,
-      onwardForwarderIds,
-    ) = await (
-      _forwardEdgeRepository.fetchByBeaconId(beaconId),
+    // A single actor can queue four reads. Don't compete with our own
+    // requests for admission when the pool has just one connection.
+    final edges = await _forwardEdgeRepository.fetchByBeaconId(beaconId);
+    final (helpOffers, latestAdmissions, rejectedIds, watchingIds) = await (
       _helpOfferRepository.fetchAllByBeaconId(beaconId),
       _helpOfferAdmissionRepository.latestForBeacon(beaconId),
       _inboxRepository.fetchRejectedUserIdsByBeacon(beaconId),
       _inboxRepository.fetchWatchingUserIdsByBeacon(beaconId),
-      _forwardEdgeRepository.fetchDistinctSenderIdsByBeaconId(beaconId),
     ).waitAll;
 
     for (final edge in edges) {
@@ -83,7 +77,6 @@ final class BeaconInvolvementCase extends UseCaseBase {
         latestAdmissions: latestAdmissions,
         rejectedIds: rejectedIds,
         watchingIds: watchingIds,
-        onwardForwarderIds: onwardForwarderIds,
       ),
     );
   }
@@ -124,7 +117,6 @@ final class BeaconInvolvementCase extends UseCaseBase {
       :latestAdmissions,
       :rejectedIds,
       :watchingIds,
-      :onwardForwarderIds,
     ) = records;
     final forwardedToIds = edges.map((e) => e.recipientId).toSet().toList();
     final helpOfferedIds = helpOffers
@@ -171,7 +163,7 @@ final class BeaconInvolvementCase extends UseCaseBase {
       declinedOfferIds: declinedOfferIds.toList(),
       rejectedIds: rejectedIds,
       watchingIds: watchingIds,
-      onwardForwarderIds: onwardForwarderIds,
+      onwardForwarderIds: edges.map((e) => e.senderId).toSet().toList(),
       myForwardedRecipients: myForwardedRecipients,
     );
   }

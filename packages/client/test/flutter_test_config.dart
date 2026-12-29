@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:tentura/app/router/unknown_hash_route_notice.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
+import 'package:tentura/domain/util/display_name_prompt.dart';
 import 'package:tentura/features/beacon_threads/data/service/beacon_room_composer_draft_store.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_forward_tree_request.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_topo_backdrop.dart';
@@ -41,6 +42,9 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // for the next Field test in the same bundle isolate, which then draws the
   // overlay and rebuilds every node tile.
   tearDown(() {
+    // Pumping App localizes the process-wide placeholder. A later test in
+    // this bundle may render a profile without rebuilding App first.
+    setNewMemberDisplayNameLabel(kNewMemberDisplayName);
     ConstellationForwardTreeRequest.instance.take();
     UnknownHashRouteNotice.instance.resetForTest();
     if (GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {

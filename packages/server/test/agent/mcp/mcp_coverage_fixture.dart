@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../../tool/check_mcp_coverage.dart' show runCoverageAudit;
+
 typedef InventoryJson = Map<String, Object?>;
 
 const repoRoot = '../..';
@@ -335,13 +337,24 @@ Future<ProcessResult> checkCoverage({
       ? null
       : (scratchFile('mcp-coverage.json')
           ..writeAsStringSync(jsonEncode(manifest)));
-  return Process.run(Platform.resolvedExecutable, [
-    checker,
+  final args = [
     if (staticOnly) '--static-only',
     if (copy != null) '--manifest=${copy.path}',
     if (clientLib != null) '--client-lib=$clientLib',
     if (router != null) '--router=$router',
-  ]);
+  ];
+  if (!staticOnly) {
+    return Process.run(Platform.resolvedExecutable, [checker, ...args]);
+  }
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final status = await runCoverageAudit(
+    args,
+    server: Directory.current,
+    stdout: out,
+    stderr: err,
+  );
+  return ProcessResult(pid, status, out.toString(), err.toString());
 }
 
 void expectRejected(ProcessResult result, String item) {
