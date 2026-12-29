@@ -314,7 +314,7 @@ mutation { beaconClose(beaconId: "$_reviewRequestId") }
           final row = members[helperId]!;
           expect(row['notInRequest'], isFalse);
           expect(row['offerText'], offer.text);
-          expect(row['helpTypes'], unorderedEquals(offer.tags));
+          expect(row['helpTypes'], isNull);
         }
 
         Future<void> withdraw(String helperId) async {

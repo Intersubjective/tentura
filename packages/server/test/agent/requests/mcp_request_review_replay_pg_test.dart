@@ -29,6 +29,8 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
             },
           );
           await r.finish();
+          await r.seedCredit(r.author);
+          await r.seedCredit(r.author, tag: 'storage');
         }
         if (action == 'done' || action == 'skip') await r.act('support');
         final fields = revoke ? r.revocation : r.fields(action);
@@ -82,7 +84,12 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
           ),
         );
         final after = await r.snapshot(caller);
-        expect(after['rows'], isNot(equals(before['rows'])));
+        expect(
+          after['rows'],
+          action == 'acknowledge'
+              ? equals(before['rows'])
+              : isNot(equals(before['rows'])),
+        );
         expect(after['units'], units + 1);
         final logs = await audit();
         expect(logs, hasLength(logsBefore.length + 1));
@@ -138,7 +145,7 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
     );
   }
   test(
-    'new operation ids each cost one unit but leave one outcome, support, mark, commit, acknowledgement and credit',
+    'new operation ids each cost one unit but leave one outcome, support, mark, commit and no acknowledgements or credit',
     () async {
       final r = await Review.open(fixture());
       for (final (action, table) in const [
@@ -157,11 +164,15 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
             'SELECT 1 FROM public.beacon_closure_$table WHERE beacon_id=@id',
             {'id': r.id},
           );
-          expect(rows, hasLength(1), reason: action);
+          expect(
+            rows,
+            hasLength(action == 'acknowledge' ? 0 : 1),
+            reason: action,
+          );
         }
       }
       await r.finish();
-      expect(await r.credits(r.author), ['transport']);
+      expect(await r.credits(r.author), isEmpty);
     },
   );
   test('a story cannot publish the author’s stored contact email', () async {

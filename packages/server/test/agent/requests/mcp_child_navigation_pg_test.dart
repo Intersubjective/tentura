@@ -77,11 +77,8 @@ beaconChildPreview(beaconId: "$child") {
           BeaconStatus.fromSmallint(app['status']! as int).name,
         ),
       );
-      final needs = preview['needs'];
-      expect(
-        needs is String ? needs.split(',') : needs,
-        unorderedEquals((app['needs']! as String).split(',')),
-      );
+      expect(app['needs'], '');
+      expect(preview['needs'], <String>[]);
       expect(app['admittedHelperCount'], 1);
       expect(preview['admittedHelperCount'], app['admittedHelperCount']);
     },

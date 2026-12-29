@@ -24,7 +24,6 @@ import 'package:tentura_server/data/repository/trust_publish_repository.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
-import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_case.dart';
@@ -229,14 +228,22 @@ WHERE beacon_id = '$beacon' AND epoch = 1
       expect(status.single.single, 1, reason: 'review must have finalized');
     }
 
-    Future<List<List<Object?>>> events({bool activeOnly = true}) async {
-      final rows = await session.writer.execute('''
-SELECT observer_user_id, subject_user_id, tag_slug
-FROM public.person_capability_event
-WHERE beacon_id = '$beacon' AND source_type = 3
-  ${activeOnly ? 'AND deleted_at IS NULL' : ''}
-''');
-      return rows.map((row) => row.toList()).toList();
+    Future<void> expectNoAcknowledgements() async {
+      final saved = await session.writer.execute(
+        "SELECT 1 FROM public.beacon_closure_acknowledgement WHERE beacon_id='$beacon'",
+      );
+      final confirmed = await session.writer.execute(
+        "SELECT 1 FROM public.person_capability_event WHERE beacon_id='$beacon' AND source_type=3",
+      );
+      expect(
+        {'saved': saved.length, 'confirmed': confirmed.length},
+        {'saved': 0, 'confirmed': 0},
+      );
+    }
+
+    Future<void> finishWithoutAcknowledgements() async {
+      await finalize();
+      await expectNoAcknowledgements();
     }
 
     TenturaGraphQL closureGraph() => TenturaGraphQL(
@@ -280,52 +287,37 @@ mutation {
       }
 
       const saved = {'closureSaveAcknowledgements': true};
-      Future<void> expectFinalized(
-        String choice, {
-        bool withPeer = false,
-      }) async {
-        await finalize();
-        final rows = await session.writer.execute('''
-SELECT observer_user_id, subject_user_id, tag_slug, to_jsonb(e)->>'attribution'
-FROM public.person_capability_event e
-WHERE beacon_id = '$beacon' AND source_type = 3 AND deleted_at IS NULL
-ORDER BY observer_user_id, tag_slug
-''');
-        expect(rows, [
-          [_author, _u1, 'legal', choice],
-          [_author, _u1, 'plumbing', choice],
-          if (withPeer) [_u2, _u1, 'plumbing', 'named'],
-        ]);
-      }
-
       test(
-        'the closure case names selections saved without a choice',
+        'the closure case ignores selections without an attribution choice',
         () async {
           await select(_author, _u1, ['plumbing', 'legal']);
-          await expectFinalized('named');
+          await finishWithoutAcknowledgements();
         },
       );
 
       test(
-        'omitting the choice names the evaluator on every selected tag',
+        'omitting attribution does not publish the evaluator',
         () async {
           expect(await save(), saved);
-          await expectFinalized('named');
+          await finishWithoutAcknowledgements();
         },
       );
 
-      test('anonymous applies to every selected tag at finalization', () async {
-        await select(_u2, _u1, ['plumbing']);
-        expect(await save('anonymous'), saved);
-        await expectFinalized('anonymous', withPeer: true);
-      });
+      test(
+        'anonymous and peer selections both stay out of finalization',
+        () async {
+          await select(_u2, _u1, ['plumbing']);
+          expect(await save('anonymous'), saved);
+          await finishWithoutAcknowledgements();
+        },
+      );
 
       test(
-        'saving unchanged tags again replaces anonymous with named',
+        'resaving as named still publishes no tags',
         () async {
           expect(await save('anonymous'), saved);
           expect(await save('named'), saved);
-          await expectFinalized('named');
+          await finishWithoutAcknowledgements();
         },
       );
 
@@ -346,29 +338,23 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
       );
     });
 
-    test('author selection of a legacy slug waits for finalization', () async {
-      await openReview();
-      await select(_author, _u1, ['plumbing']);
-      expect(await events(activeOnly: false), isEmpty);
-      await finalize();
-      expect(await events(), [
-        [_author, _u1, 'plumbing'],
-      ]);
-    });
-
-    test('current and former committers corroborate the same tag', () async {
-      await openReview(former: true);
-      await select(_u2, _u1, ['plumbing']);
-      await select(_u3, _u1, ['plumbing']);
-      await finalize();
-      expect(
-        await events(),
-        unorderedEquals([
-          [_u2, _u1, 'plumbing'],
-          [_u3, _u1, 'plumbing'],
-        ]),
+    for (final former in [false, true]) {
+      test(
+        'closure keeps the evaluation without recording ${former ? 'current and former committer' : 'author'} selections',
+        () async {
+          await openReview(former: former);
+          for (final evaluator in former ? [_u2, _u3] : [_author]) {
+            await select(evaluator, _u1, ['plumbing']);
+          }
+          await finalize();
+          final result = await session.writer.execute(
+            "SELECT outcome FROM public.beacon_closure_result WHERE beacon_id='$beacon' AND user_id='$_u1'",
+          );
+          expect(result.single.single, 1);
+          await expectNoAcknowledgements();
+        },
       );
-    });
+    }
 
     test('forwarding alone gives no right to acknowledge a helper', () async {
       await openReview(forwarded: true);
@@ -377,83 +363,56 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
         throwsA(isA<Exception>()),
       );
       await select(_author, _u1, ['plumbing']);
-      await finalize();
-      expect(await events(activeOnly: false), [
-        [_author, _u1, 'plumbing'],
-      ]);
+      await finishWithoutAcknowledgements();
     });
 
-    test('saving again replaces the previous selection', () async {
+    test('saving a shorter list still creates no selection', () async {
       await openReview(needs: 'legal');
       await select(_author, _u1, ['plumbing', 'legal']);
       await select(_author, _u1, ['plumbing']);
-      await finalize();
-      expect(await events(), [
-        [_author, _u1, 'plumbing'],
-      ]);
+      await finishWithoutAcknowledgements();
     });
 
-    test('notDone, cantJudge and missing outcomes emit nothing', () async {
-      await openReview(needs: 'plumbing', fourthMember: true);
-      await outcome(_u2, ClosureOutcome.notDone);
-      await outcome(_u3, ClosureOutcome.cantJudge);
-      for (final subject in [_u1, _u2, _u3, _u4]) {
-        await select(_author, subject, ['plumbing']);
-      }
-      await finalize();
-      expect(await events(activeOnly: false), [
-        [_author, _u1, 'plumbing'],
-      ]);
-    });
+    test(
+      'done, notDone, cantJudge and missing outcomes emit no confirmation',
+      () async {
+        await openReview(needs: 'plumbing', fourthMember: true);
+        await outcome(_u2, ClosureOutcome.notDone);
+        await outcome(_u3, ClosureOutcome.cantJudge);
+        for (final subject in [_u1, _u2, _u3, _u4]) {
+          await select(_author, subject, ['plumbing']);
+        }
+        await finishWithoutAcknowledgements();
+      },
+    );
 
-    test('needs alone qualify but unrelated tags do not', () async {
+    test('matching and unrelated tags are equally inert', () async {
       await openReview(needs: 'tutoring');
       await select(_author, _u1, ['tutoring']);
-      await expectLater(
-        select(_author, _u1, ['pets']),
-        throwsA(isA<Exception>()),
-      );
-      await finalize();
-      expect(await events(), [
-        [_author, _u1, 'tutoring'],
-      ]);
+      await select(_author, _u1, ['pets']);
+      await finishWithoutAcknowledgements();
     });
 
-    test('a rejected tag leaves all three selection slots available', () async {
-      await openReview(needs: 'legal,tutoring');
-      await expectLater(
-        select(_author, _u1, ['pets']),
-        throwsA(isA<Exception>()),
-      );
-      // Probe saved state before finalization. A different evaluator cannot
-      // replace the author's selection: a persisted 'pets' would make this
-      // a four-tag union, so the shared limit would reject the save.
-      await select(_u2, _u1, ['plumbing', 'legal', 'tutoring']);
-      await finalize();
-      expect(
-        await events(activeOnly: false),
-        unorderedEquals([
-          [_u2, _u1, 'plumbing'],
-          [_u2, _u1, 'legal'],
-          [_u2, _u1, 'tutoring'],
-        ]),
-      );
-    });
+    test(
+      'an unrelated tag does not reserve selection slots for another evaluator',
+      () async {
+        await openReview(needs: 'legal,tutoring');
+        await select(_author, _u1, ['pets']);
+        await select(_u2, _u1, ['plumbing', 'legal', 'tutoring']);
+        await finishWithoutAcknowledgements();
+      },
+    );
 
-    test('a JSON offer emits only the selected slug', () async {
-      await openReview(offerTypes: ['plumbing', 'legal']);
-      await select(_author, _u1, ['legal']);
-      await finalize();
-      expect(await events(), [
-        [_author, _u1, 'legal'],
-      ]);
-      expect(
-        (await events(activeOnly: false)).map((row) => row.last),
-        isNot(contains(startsWith('['))),
-      );
-    });
+    test(
+      'a JSON offer does not emit a selected slug or raw offer text',
+      () async {
+        await openReview(offerTypes: ['plumbing', 'legal']);
+        await select(_author, _u1, ['legal']);
+        await finishWithoutAcknowledgements();
+      },
+    );
 
-    group('Fitting automatic acknowledgements to the shared cap', () {
+    group('Automatic acknowledgements do not consume a tag budget', () {
       Future<void> saveOfferTags(List<String> slugs) =>
           closure.saveAcknowledgements(
             evaluatorId: _author,
@@ -464,17 +423,8 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
             fitTagLimit: true,
           );
 
-      Future<List<List<Object?>>> savedTags() async {
-        final rows = await session.writer.execute('''
-SELECT evaluator_id, tag_slug
-FROM public.beacon_closure_acknowledgement
-WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
-''');
-        return rows.map((row) => row.toList()).toList();
-      }
-
       test(
-        'a full tag budget still allows corroborating an offered tag',
+        'overlap with three peer tags saves no automatic acknowledgement',
         () async {
           const offer = ['tools', 'manual_work', 'repair'];
           await openReview(needs: 'pets,equipment', offerTypes: offer);
@@ -482,62 +432,38 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
 
           await saveOfferTags(offer);
 
-          expect(
-            await savedTags(),
-            unorderedEquals([
-              [_u2, 'repair'],
-              [_u2, 'pets'],
-              [_u2, 'equipment'],
-              [_author, 'repair'],
-            ]),
-          );
+          await expectNoAcknowledgements();
         },
       );
 
-      test('one free slot takes the first new tag in offer order', () async {
-        const offer = ['tools', 'repair', 'manual_work'];
-        await openReview(needs: 'pets', offerTypes: offer);
-        await select(_u2, _u1, ['repair', 'pets']);
+      test(
+        'two peer tags do not cause the first new offer tag to be saved',
+        () async {
+          const offer = ['tools', 'repair', 'manual_work'];
+          await openReview(needs: 'pets', offerTypes: offer);
+          await select(_u2, _u1, ['repair', 'pets']);
 
-        await saveOfferTags(offer);
+          await saveOfferTags(offer);
 
-        expect(
-          await savedTags(),
-          unorderedEquals([
-            [_u2, 'repair'],
-            [_u2, 'pets'],
-            [_author, 'repair'],
-            [_author, 'tools'],
-          ]),
-        );
-      });
+          await expectNoAcknowledgements();
+        },
+      );
 
       test(
-        'a strict save rejects tags beyond the full budget without writing',
+        'a strict save beyond the old budget succeeds without writing',
         () async {
           const offer = ['tools', 'manual_work', 'physical_help'];
           await openReview(needs: 'repair,pets,equipment', offerTypes: offer);
           await select(_u2, _u1, ['repair', 'pets', 'equipment']);
 
-          await expectLater(
-            select(_author, _u1, offer),
-            throwsA(isA<PayloadTooLargeException>()),
-          );
-
-          expect(
-            await savedTags(),
-            unorderedEquals([
-              [_u2, 'repair'],
-              [_u2, 'pets'],
-              [_u2, 'equipment'],
-            ]),
-          );
+          await select(_author, _u1, offer);
+          await expectNoAcknowledgements();
         },
       );
     });
 
     test(
-      'Finish now accepts an empty fit and publishes the later fitting acknowledgement',
+      'Finish now accepts both offer lists and publishes no acknowledgement',
       () async {
         const fullBudget = ['repair', 'pets', 'equipment'];
         const firstOffer = ['tools', 'manual_work', 'physical_help'];
@@ -600,14 +526,7 @@ query { closureState(beaconId: "$beacon") { status } }
             'closureState': {'status': 1},
           },
         );
-        expect(
-          await events(activeOnly: false),
-          unorderedEquals([
-            for (final tag in fullBudget) [_u3, _u1, tag],
-            for (final tag in fullBudget) [_u3, _u2, tag],
-            [_author, _u2, 'repair'],
-          ]),
-        );
+        await expectNoAcknowledgements();
         expect(
           firstSave,
           {'closureSaveAcknowledgements': true},
@@ -616,24 +535,15 @@ query { closureState(beaconId: "$beacon") { status } }
       },
     );
 
-    test('evaluators share a three-tag limit per helper', () async {
-      await openReview(needs: 'legal,pets,tutoring');
-      await select(_author, _u1, ['plumbing', 'legal', 'pets']);
-      await expectLater(
-        select(_u2, _u1, ['tutoring']),
-        throwsA(isA<Exception>()),
-      );
-      await select(_u2, _u1, ['legal']);
-      await finalize();
-      expect(
-        await events(),
-        unorderedEquals([
-          [_author, _u1, 'plumbing'],
-          [_author, _u1, 'legal'],
-          [_author, _u1, 'pets'],
-          [_u2, _u1, 'legal'],
-        ]),
-      );
-    });
+    test(
+      'evaluators can submit overlapping or disjoint lists without a shared limit',
+      () async {
+        await openReview(needs: 'legal,pets,tutoring');
+        await select(_author, _u1, ['plumbing', 'legal', 'pets']);
+        await select(_u2, _u1, ['tutoring']);
+        await select(_u2, _u1, ['legal']);
+        await finishWithoutAcknowledgements();
+      },
+    );
   }, skip: skipReason);
 }

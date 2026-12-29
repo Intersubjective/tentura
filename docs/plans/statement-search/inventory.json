@@ -3040,19 +3040,11 @@
     },
     {
       "category": "writes",
-      "path": "packages/server/lib/api/controllers/mcp/mcp_request_lifecycle.dart",
-      "symbol": "primary_need",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "writes",
       "path": "packages/server/lib/api/controllers/mcp/mcp_request_review.dart",
       "symbol": "kCapabilitySlugOrder",
       "owner": "X04",
       "decision": "remove",
-      "hits": 5
+      "hits": 6
     },
     {
       "category": "writes",
@@ -3060,23 +3052,7 @@
       "symbol": "kAllowedCapabilitySlugs",
       "owner": "X04",
       "decision": "remove",
-      "hits": 27
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/mcp/mcp_child_writes.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/mcp/mcp_request_growth.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 4
+      "hits": 19
     },
     {
       "category": "serverReaders",
@@ -3303,7 +3279,7 @@
       "symbol": "primaryNeedSlug",
       "owner": "X02",
       "decision": "remove",
-      "hits": 23
+      "hits": 15
     },
     {
       "category": "serverReaders",
@@ -3391,7 +3367,7 @@
       "symbol": "fetchActiveHelpTypes",
       "owner": "X02",
       "decision": "remove",
-      "hits": 14
+      "hits": 15
     },
     {
       "category": "serverReaders",
@@ -3628,10 +3604,10 @@
     {
       "category": "serverReaders",
       "path": "packages/server/lib/domain/policy/beacon_creation_policy.dart",
-      "symbol": "BeaconPrimaryNeedNotInNeedsException",
+      "symbol": "primaryNeedSlug",
       "owner": "X02",
       "decision": "remove",
-      "hits": 20
+      "hits": 3
     },
     {
       "category": "serverReaders",
@@ -3815,7 +3791,7 @@
       "symbol": "primaryNeedSlugProvided",
       "owner": "X02",
       "decision": "remove",
-      "hits": 37
+      "hits": 9
     },
     {
       "category": "serverReaders",
@@ -3823,7 +3799,7 @@
       "symbol": "primaryNeedSlugProvided",
       "owner": "X02",
       "decision": "remove",
-      "hits": 28
+      "hits": 6
     },
     {
       "category": "serverReaders",
@@ -3876,10 +3852,10 @@
     {
       "category": "writes",
       "path": "packages/server/lib/domain/use_case/closure_case.dart",
-      "symbol": "CapabilityExceptionCodes",
+      "symbol": "helpTypes",
       "owner": "X02",
       "decision": "remove",
-      "hits": 10
+      "hits": 4
     },
     {
       "category": "serverReaders",
@@ -3892,10 +3868,10 @@
     {
       "category": "writes",
       "path": "packages/server/lib/domain/use_case/forward_case.dart",
-      "symbol": "CapabilityExceptionCodes",
+      "symbol": "CapabilityEvidencePort",
       "owner": "X02",
       "decision": "remove",
-      "hits": 17
+      "hits": 3
     },
     {
       "category": "writes",
@@ -3903,7 +3879,7 @@
       "symbol": "CapabilityCase",
       "owner": "X02",
       "decision": "remove",
-      "hits": 29
+      "hits": 4
     },
     {
       "category": "writes",
@@ -3943,7 +3919,7 @@
       "symbol": "CapabilityEvidencePort",
       "owner": "X06",
       "decision": "remove",
-      "hits": 6
+      "hits": 2
     },
     {
       "category": "serverReaders",
@@ -4239,7 +4215,7 @@
       "symbol": "primary_need_slug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 8
+      "hits": 10
     },
     {
       "category": "tests",
@@ -4359,15 +4335,15 @@
       "symbol": "primary_need_slug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 7
+      "hits": 5
     },
     {
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_request_draft_pg_test.dart",
-      "symbol": "primary_need_slug",
+      "symbol": "primary_need",
       "owner": "X04",
       "decision": "remove",
-      "hits": 20
+      "hits": 15
     },
     {
       "category": "tests",
@@ -4375,7 +4351,7 @@
       "symbol": "primary_need",
       "owner": "X04",
       "decision": "remove",
-      "hits": 12
+      "hits": 8
     },
     {
       "category": "fixtures",
@@ -4391,15 +4367,23 @@
       "symbol": "needs",
       "owner": "X04",
       "decision": "remove",
-      "hits": 3
+      "hits": 2
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/agent/requests/mcp_forward_reads_fixture.dart",
+      "symbol": "person_capability_event",
+      "owner": "X04",
+      "decision": "remove",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_child_create_pg_test.dart",
-      "symbol": "primary_need",
+      "symbol": "primaryNeedSlug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 4
+      "hits": 2
     },
     {
       "category": "fixtures",
@@ -4548,7 +4532,7 @@
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/mutation_beacon_media_graphql_test.dart",
-      "symbol": "BeaconPrimaryNeedNotInNeedsException",
+      "symbol": "primaryNeedSlug",
       "owner": "X05",
       "decision": "remove",
       "hits": 16
@@ -5434,7 +5418,7 @@
       "symbol": "closureSaveAcknowledgements",
       "owner": "X02",
       "decision": "remove",
-      "hits": 26
+      "hits": 21
     },
     {
       "category": "tests",
@@ -5458,7 +5442,7 @@
       "symbol": "PersonCapabilityEventRepository",
       "owner": "X03",
       "decision": "remove",
-      "hits": 12
+      "hits": 22
     },
     {
       "category": "tests",
@@ -5554,7 +5538,7 @@
       "symbol": "MockCapabilityEvidencePort",
       "owner": "X02",
       "decision": "remove",
-      "hits": 10
+      "hits": 9
     },
     {
       "category": "tests",
@@ -5562,7 +5546,7 @@
       "symbol": "MockCapabilityEvidencePort",
       "owner": "X02",
       "decision": "remove",
-      "hits": 38
+      "hits": 23
     },
     {
       "category": "tests",
@@ -5586,7 +5570,7 @@
       "symbol": "ForwardReasonReconciliationPgTest",
       "owner": "X02",
       "decision": "remove",
-      "hits": 14
+      "hits": 16
     },
     {
       "category": "tests",
@@ -6191,7 +6175,7 @@
       "symbol": "closureSaveAcknowledgements",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 23
+      "hits": 26
     },
     {
       "category": "tests",
@@ -6199,7 +6183,15 @@
       "symbol": "person_capability_event",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 73
+      "hits": 83
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/x02_evidence_writes_pg_test.dart",
+      "symbol": "person_capability_event",
+      "owner": "X02",
+      "decision": "preserve",
+      "hits": 54
     },
     {
       "category": "tests",

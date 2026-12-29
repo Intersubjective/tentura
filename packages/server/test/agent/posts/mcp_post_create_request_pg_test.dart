@@ -26,8 +26,8 @@ Future<void> main() => lifecycleTests('post_create_request', (fixture) {
       expect(request.publishedAt, isNotNull);
       expect(request.title, input['title']);
       expect(request.description, input['description']);
-      expect(request.needs, {'transport', 'physical_help'});
-      expect(request.primaryNeedSlug, 'physical_help');
+      expect(request.needs, isEmpty);
+      expect(request.primaryNeedSlug, isNull);
       expect(request.startAt?.toUtc(), DateTime.utc(2027, 3, 6, 9));
       expect(request.endAt?.toUtc(), DateTime.utc(2027, 3, 6, 12));
       expect(await circle.status(), BeaconStatus.open.smallintValue);

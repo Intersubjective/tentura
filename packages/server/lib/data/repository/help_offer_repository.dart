@@ -48,7 +48,9 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
           onConflict: DoUpdate(
             (_) => BeaconHelpOffersCompanion(
               message: Value(message),
-              helpType: Value(helpTypesJson),
+              helpType: helpTypes == null
+                  ? const Value.absent()
+                  : Value(helpTypesJson),
               withdrawReason: status == 0
                   ? const Value(null)
                   : const Value.absent(),

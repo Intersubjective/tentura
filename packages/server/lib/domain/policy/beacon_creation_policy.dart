@@ -1,5 +1,4 @@
 import 'package:tentura_root/consts.dart';
-import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/exception.dart';
 
@@ -99,46 +98,5 @@ abstract final class BeaconCreationPolicy {
     if (t.isEmpty) {
       throw const BeaconCreateException(description: 'Title is required');
     }
-  }
-
-  static Set<String>? normalizeNeeds(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    final slugs = raw
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet();
-    for (final slug in slugs) {
-      if (!kAllowedCapabilitySlugs.contains(slug)) {
-        throw BeaconCreateException(
-          description: 'Unknown capability slug: $slug',
-        );
-      }
-    }
-    return slugs.isEmpty ? null : slugs;
-  }
-
-  static String? resolvePrimaryNeedSlug({
-    required Set<String>? needs,
-    required String? primaryNeedSlug,
-    required bool primaryNeedSlugProvided,
-  }) {
-    final needsSet = needs ?? const <String>{};
-    if (!primaryNeedSlugProvided) {
-      return canonicalFirstCapabilitySlug(needsSet);
-    }
-    if (primaryNeedSlug == null) {
-      if (needsSet.isNotEmpty) {
-        throw const BeaconPrimaryNeedNotInNeedsException();
-      }
-      return null;
-    }
-    if (!kAllowedCapabilitySlugs.contains(primaryNeedSlug)) {
-      throw const BeaconPrimaryNeedInvalidException();
-    }
-    if (!needsSet.contains(primaryNeedSlug)) {
-      throw const BeaconPrimaryNeedNotInNeedsException();
-    }
-    return primaryNeedSlug;
   }
 }

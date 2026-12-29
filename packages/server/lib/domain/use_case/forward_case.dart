@@ -30,8 +30,6 @@ import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/utils/id.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
-import 'package:tentura_server/domain/capability/capability_tag.dart';
-import 'package:tentura_server/domain/exception_codes.dart';
 
 import 'forward_preapproval_operation.dart';
 import '_use_case_base.dart';
@@ -50,7 +48,7 @@ final class ForwardCase extends UseCaseBase {
     this._forwardAttributionRepository,
     this._helpOfferRepository,
     this._inboxRepository,
-    this._capabilityEvidence,
+    CapabilityEvidencePort legacyEvidence,
     this._beaconRepository,
     this._userBlockRepository,
     this._personVisibilityRepository,
@@ -67,7 +65,6 @@ final class ForwardCase extends UseCaseBase {
   final ForwardAttributionRepositoryPort _forwardAttributionRepository;
   final HelpOfferRepositoryPort _helpOfferRepository;
   final InboxRepositoryPort _inboxRepository;
-  final CapabilityEvidencePort _capabilityEvidence;
   final BeaconRepositoryPort _beaconRepository;
   final AttentionIntentCase? _attentionIntents;
   final TransactionalAttentionCase? _attention;
@@ -109,19 +106,6 @@ final class ForwardCase extends UseCaseBase {
   /// post lock is taken.
   @visibleForTesting
   Future<void> Function()? beforeLockForTest;
-
-  void _validateReasonSlugs(List<String> slugs) {
-    for (final slug in slugs) {
-      if (!kAllowedCapabilitySlugs.contains(slug)) {
-        throw ExceptionBase(
-          code: const CapabilityExceptionCodes(
-            CapabilityExceptionCode.invalidSlug,
-          ),
-          description: 'Unknown capability slug: $slug',
-        );
-      }
-    }
-  }
 
   Future<bool> cancelRequestShare({
     required String beaconId,
@@ -206,12 +190,6 @@ final class ForwardCase extends UseCaseBase {
             null) {
           return false;
         }
-        await _capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: edgeId,
-          observerId: senderId,
-          subjectId: edge.recipientId,
-          slugs: const [],
-        );
         // The locks above exclude other forwards and cancels of this item, so
         // the last of several cancels sees that nothing remains.
         final remains = await _forwardEdgeRepository
@@ -231,10 +209,6 @@ final class ForwardCase extends UseCaseBase {
   }
 
   /// Update the note on an existing forward edge.
-  ///
-  /// When [reasonSlugs] is `null`, the existing reason set is left unchanged.
-  /// When [reasonSlugs] is non-null (including `const []`), the reason set is
-  /// reconciled to that exact list.
   ///
   /// Returns false when the edge is not found, not owned by [senderId], or
   /// has already been cancelled.
@@ -259,17 +233,6 @@ final class ForwardCase extends UseCaseBase {
       action: (_) async {
         await _forwardEdgeRepository.updateNote(edgeId, senderId, note);
 
-        if (reasonSlugs != null) {
-          if (reasonSlugs.isNotEmpty) {
-            _validateReasonSlugs(reasonSlugs);
-          }
-          await _capabilityEvidence.reconcileForwardReasons(
-            forwardEdgeId: edgeId,
-            observerId: senderId,
-            subjectId: edge.recipientId,
-            slugs: reasonSlugs,
-          );
-        }
         return true;
       },
     );
@@ -369,11 +332,6 @@ final class ForwardCase extends UseCaseBase {
 
   /// Forward a beacon to one or more recipients atomically.
   ///
-  /// [sharedReasonSlugs] applies the same reason slugs to every recipient.
-  /// [perRecipientReasonSlugs] overrides reasons for specific recipients
-  /// (keyed by recipientId). Omitting reasons (`null`) leaves each new edge's
-  /// reason set untouched; an explicit empty list clears it.
-  ///
   /// Returns delivery outcome for this forward action.
   Future<ForwardDeliveryResult> forward({
     required String senderId,
@@ -417,13 +375,7 @@ final class ForwardCase extends UseCaseBase {
     );
     if (agentOperation != null) BeaconKindPolicy.requireRequest(firstRead);
     final isPost = firstRead.kind == BeaconKind.post;
-    // #501: a Post carries no reasons and no explicit attribution (the picker
-    // hides both, like `updateReasons` refuses a non-Request). They are
-    // ignored rather than refused, so an old draft that still holds them
-    // does not fail the forward.
-    List<String>? reasonSlugsFor(String recipientId) => isPost
-        ? null
-        : perRecipientReasonSlugs?[recipientId] ?? sharedReasonSlugs;
+    // Posts carry no explicit attribution.
     final explicitAttributionParents = isPost ? null : attributionParentEdgeIds;
 
     // Approval checks, like Post checks, must see the locked row.
@@ -473,7 +425,6 @@ final class ForwardCase extends UseCaseBase {
           context: context,
           clientParentEdgeId: parentEdgeId,
           attributionParentEdgeIds: explicitAttributionParents,
-          reasonSlugsFor: reasonSlugsFor,
           perRecipientBandProvenance: perRecipientBandProvenance,
         );
         var upgraded = const <String>{};
@@ -588,7 +539,6 @@ final class ForwardCase extends UseCaseBase {
     String? context,
     String? clientParentEdgeId,
     List<String>? attributionParentEdgeIds,
-    List<String>? Function(String recipientId)? reasonSlugsFor,
     Map<String, ({String? tier, bool isExploration})>?
     perRecipientBandProvenance,
   }) async {
@@ -615,20 +565,6 @@ final class ForwardCase extends UseCaseBase {
       },
     );
     final createdEdges = batchResult.createdEdges;
-
-    for (final created in createdEdges) {
-      final slugs = reasonSlugsFor?.call(created.recipientId);
-      if (slugs == null) continue;
-      if (slugs.isNotEmpty) {
-        _validateReasonSlugs(slugs);
-      }
-      await _capabilityEvidence.reconcileForwardReasons(
-        forwardEdgeId: created.edgeId,
-        observerId: senderId,
-        subjectId: created.recipientId,
-        slugs: slugs,
-      );
-    }
 
     if (perRecipientBandProvenance != null) {
       _logBandConversion(

@@ -44,7 +44,7 @@ final class UserBlockCase extends UseCaseBase {
     this._beacons,
     this._commitmentRepository,
     this._inbox,
-    this._capabilityEvidence,
+    CapabilityEvidencePort legacyEvidence,
     this._hierarchyRepository, {
     required TrustLedgerPort trustLedger,
     AttentionIntentCase? attentionIntents,
@@ -79,7 +79,6 @@ final class UserBlockCase extends UseCaseBase {
   final BeaconRepositoryPort _beacons;
   final CommitmentRepositoryPort _commitmentRepository;
   final InboxRepositoryPort _inbox;
-  final CapabilityEvidencePort _capabilityEvidence;
   final BeaconHierarchyRepositoryPort _hierarchyRepository;
   final TrustLedgerPort _trustLedger;
   final AttentionIntentCase? _attentionIntents;
@@ -376,12 +375,6 @@ final class UserBlockCase extends UseCaseBase {
     for (final edge in inbound) {
       if (edge.senderId != senderId || edge.cancelledAt != null) continue;
       await _forwardEdges.cancel(edge.id, senderId);
-      await _capabilityEvidence.reconcileForwardReasons(
-        forwardEdgeId: edge.id,
-        observerId: senderId,
-        subjectId: edge.recipientId,
-        slugs: const [],
-      );
       // A forward by somebody else keeps the shared inbox item. The blocked
       // person's own one stays active once read, so it is no such forward.
       final remains =

@@ -136,27 +136,38 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         return result['id']! as String;
       }
 
+      // Existing records predate the removal of category writes. Don't use
+      // the create mutation to establish the value that an edit must retain.
+      Future<String> legacy({bool draft = false}) async {
+        final id = await create(draft: draft);
+        await sql(
+          "UPDATE beacon SET needs='pets', primary_need_slug='pets' WHERE id=@id",
+          {'id': id},
+        );
+        return id;
+      }
+
       Future<void> stored(
         String id,
         String needs, {
         String? title,
+        String? description,
         bool? draft,
       }) async {
         final row = (await sql(
-          'SELECT needs, primary_need_slug, title, published_at FROM beacon WHERE id=@id',
+          'SELECT needs, primary_need_slug, title, description, published_at FROM beacon WHERE id=@id',
           {'id': id},
         )).single;
+        if (description != null) expect(row['description'], description);
         expect(row['needs'], needs);
         expect(row['primary_need_slug'], needs.isEmpty ? isNull : 'pets');
-        if (needs.isEmpty) {
-          expect(
-            await sql(
-              'SELECT id FROM person_capability_event WHERE beacon_id=@id',
-              {'id': id},
-            ),
-            isEmpty,
-          );
-        }
+        expect(
+          await sql(
+            'SELECT id FROM person_capability_event WHERE beacon_id=@id',
+            {'id': id},
+          ),
+          isEmpty,
+        );
         if (title != null) expect(row['title'], title);
         if (draft != null) {
           expect(row['published_at'], draft ? isNull : isNotNull);
@@ -185,18 +196,19 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
       ]) {
         await replay(op, 'needs primaryNeedSlug', (mode) async {
           final edit = op.startsWith('beaconUpdate');
-          final needs = edit ? 'pets' : 'pets,transport';
+          final needs = edit ? 'transport' : 'pets,transport';
           final args = switch (mode) {
             'omitted' => '',
             'empty' => 'needs:""',
             'null' => 'needs:null primaryNeedSlug:null',
-            _ => 'needs:"$needs" primaryNeedSlug:"pets"',
+            _ =>
+              'needs:"$needs" primaryNeedSlug:"${edit ? 'transport' : 'pets'}"',
           };
           var extra = '';
           var key = 'id';
           String? edited;
           if (edit) {
-            edited = await create(draft: draft);
+            edited = await legacy(draft: draft);
             extra = 'id:"$edited" context:"Garden" tags:"" isDiscoverable:true';
           } else if (op == 'beaconCreate') {
             extra = 'draft:$draft';
@@ -221,7 +233,8 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
           if (edit) expect(id, edited);
           await stored(
             id,
-            mode == 'populated' ? needs : '',
+            edit ? 'pets' : '',
+            description: 'In the garden',
             title: 'Feed the pets',
             draft: draft,
           );
@@ -231,24 +244,29 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
       for (final edit in [false, true]) {
         const op = 'tentura_request_draft';
         await replay(op, 'needs primary_need', (mode) async {
-          final id = edit ? await create(draft: true) : null;
+          final id = edit ? await legacy(draft: true) : null;
           final result = await tool(author, op, {
             'title': 'Pet care',
+            'description': 'In the garden',
             if (edit) 'request_id': id,
-            ..._array('needs', mode),
-            if (mode == 'populated') 'primary_need': 'pets',
+            if (mode == 'empty') 'needs': <String>[],
+            if (mode == 'populated') ...{
+              'needs': edit ? ['transport'] : ['pets', 'transport'],
+              'primary_need': edit ? 'transport' : 'pets',
+            },
           });
           if (edit) expect(result['request_id'], id);
           await stored(
             result['request_id']! as String,
-            mode == 'populated' || edit && mode == 'omitted' ? 'pets' : '',
+            edit ? 'pets' : '',
+            description: 'In the garden',
             title: 'Pet care',
             draft: true,
           );
         }, variant: edit ? 'edit' : 'create');
       }
       await check('tentura_request_update retains published needs', () async {
-        final id = await create();
+        final id = await legacy();
         await tool(author, 'tentura_request_update', {
           'request_id': id,
           'title': 'More dog walks',
@@ -301,20 +319,13 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         )).single;
         expect(row['status'], 0);
         expect(row['message'], 'Happy to help');
-        if (mode == 'populated') {
-          expect(jsonDecode(row['help_type']! as String), _pets);
-        } else {
-          expect(row['help_type'], isNull);
-        }
-        expect(await events(id), [
-          if (edit || mode == 'populated')
-            {'tag_slug': 'pets', 'source_type': 2},
-        ]);
+        expect(row['help_type'], isNull);
+        expect(await events(id), isEmpty);
       }
 
       await replay('beaconOfferHelp', 'helpTypes', offer);
       await check(
-        'offer edit drops types, not history',
+        'a repeated offer stays category-free',
         () => offer('omitted', edit: true),
       );
       await check('tentura_offer_help', () => offer('omitted', mcp: true));
@@ -349,9 +360,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
               ? 'recipientReasons:[{recipientId:"${helper.id}" slugs:["pets"]}]'
               : _list(input, mode);
           await forward(id, args);
-          expect(await events(id), [
-            if (mode == 'populated') {'tag_slug': 'pets', 'source_type': 1},
-          ]);
+          expect(await events(id), isEmpty);
         });
       }
       await replay('beaconForward', 'recipientReasons.slugs', (mode) async {
@@ -360,9 +369,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
           id,
           'recipientReasons:[{recipientId:"${helper.id}" ${_list('slugs', mode)}}]',
         );
-        expect(await events(id), [
-          if (mode == 'populated') {'tag_slug': 'pets', 'source_type': 1},
-        ]);
+        expect(await events(id), isEmpty);
       });
       await check('tentura_request_share delivers without reasons', () async {
         final id = await create();
@@ -390,10 +397,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
             'SELECT tag_slug FROM person_capability_event WHERE forward_edge_id=@id AND deleted_at IS NULL',
             {'id': edge},
           ),
-          [
-            if (mode != 'empty')
-              {'tag_slug': mode == 'populated' ? 'pets' : 'transport'},
-          ],
+          isEmpty,
         );
       });
       Future<String> closing() async {
@@ -442,16 +446,21 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
 
       await replay(save, 'slugs', (mode) async {
         final id = await closing();
-        await acknowledge(id, 'slugs:["transport"]');
+        await sql(
+          '''
+INSERT INTO beacon_closure_acknowledgement(beacon_id,epoch,subject_id,evaluator_id,tag_slug,attribution)
+VALUES (@id,1,@subject,@who,'transport','anonymous')
+''',
+          {'id': id, 'subject': helper.id, 'who': author.id},
+        );
         await acknowledge(id, _list('slugs', mode));
         expect(
           await sql(
-            'SELECT tag_slug FROM beacon_closure_acknowledgement WHERE beacon_id=@id AND evaluator_id=@who AND subject_id=@subject',
+            'SELECT tag_slug,attribution FROM beacon_closure_acknowledgement WHERE beacon_id=@id AND evaluator_id=@who AND subject_id=@subject',
             {'id': id, 'who': author.id, 'subject': helper.id},
           ),
           [
-            if (mode != 'empty')
-              {'tag_slug': mode == 'populated' ? 'pets' : 'transport'},
+            {'tag_slug': 'transport', 'attribution': 'anonymous'},
           ],
         );
       });
@@ -713,7 +722,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
       ]) {
         await replay(op, 'needs primary_need', (mode) async {
           final edit = op == 'tentura_request_edit';
-          final id = edit ? await create() : null;
+          final id = edit ? await legacy() : null;
           final result = await tool(author, op, {
             'title': 'Another dog walk',
             'description': 'In the garden',
@@ -722,13 +731,18 @@ WHERE p.owner_id=@owner AND p.id=@id''',
               'parent_request_id': await create(),
             if (op == 'tentura_post_create_request')
               'post_id': (await post()).post,
-            ..._array('needs', mode),
-            if (mode == 'populated') 'primary_need': 'pets',
+            if (mode == 'empty') 'needs': <String>[],
+            if (mode == 'populated') ...{
+              'needs': edit ? ['transport'] : ['pets', 'transport'],
+              'primary_need': edit ? 'transport' : 'pets',
+            },
           });
           await stored(
             id ?? result['request_id']! as String,
-            mode == 'populated' || edit && mode == 'omitted' ? 'pets' : '',
+            edit ? 'pets' : '',
+            description: 'In the garden',
             title: 'Another dog walk',
+            draft: op == 'tentura_request_create_child',
           );
         });
       }
@@ -752,10 +766,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             'SELECT tag_slug FROM person_capability_event WHERE forward_edge_id=@id AND deleted_at IS NULL',
             {'id': edge},
           ),
-          [
-            if (mode != 'empty')
-              {'tag_slug': mode == 'populated' ? 'pets' : 'transport'},
-          ],
+          isEmpty,
         );
       });
 
@@ -770,6 +781,13 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             'beacon_closure_acknowledgement',
             'phantom_capability_label',
             'person_capability_event',
+            'capability_evidence_edge',
+            'capability_evidence_generation',
+            'attributed_statement',
+            'beacon_activity_event',
+            'notification_outbox',
+            'beacon_room_message',
+            'inbox_item',
             'invite_seed_prompt_state',
             'phantom',
             'person_note',
@@ -823,6 +841,10 @@ WHERE p.owner_id=@owner AND p.id=@id''',
       }
 
       await check('refusal setup', () async {
+        await sql(
+          "UPDATE beacon SET created_at=now()-interval '2 days' WHERE user_id=@id",
+          {'id': author.id},
+        );
         final private = await create();
         final closed = await closing();
         final phantom = await tagged();
@@ -909,32 +931,84 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         ]) {
           await check(label, () async {
             final old = await refused(who, '$field($args $legacy)$selection');
+            // Document validation (bad attribution or missing title) may
+            // have no extensions. Domain refusals must carry a real code.
+            if (label != 'bad attribution' && label != 'missing title') {
+              expect(old.$2, isNotNull);
+            }
             expect(await refused(who, '$field($args)$selection'), old);
           });
         }
         await deliver(private);
-        for (final (label, who, mutation) in [
-          (
-            'unknown slug',
+        await check('unknown private label remains invalid', () async {
+          await refused(
             author,
             '$setLabels(phantomId:"$phantom" slugs:["unknown_capability"])',
-          ),
-          (
-            'primary not in needs',
-            author,
-            'beaconCreate(title:"Walk" description:"Outside" needs:"pets" primaryNeedSlug:"transport"){id}',
-          ),
-          (
-            'too many help types',
-            helper,
-            'beaconOfferHelp(id:"$private" message:"I can help" helpTypes:["pets","transport","storage","tools","calls"])',
-          ),
+          );
+        });
+        for (final args in [
+          '',
+          'needs:"unknown_capability"',
+          'needs:"pets" primaryNeedSlug:"transport"',
         ]) {
-          await check(label, () async {
-            await refused(who, mutation);
+          await check('category-free creation with $args', () async {
+            final result = await mutateAs<JsonObject>(
+              'beaconCreate',
+              'title:"Walk" description:"Outside" $args',
+              '{id}',
+            );
+            await stored(
+              result['id']! as String,
+              '',
+              title: 'Walk',
+              description: 'Outside',
+              draft: false,
+            );
           });
         }
-        final draft = await create(draft: true);
+        for (final args in [
+          '',
+          'helpTypes:["unknown_capability"]',
+          'helpTypes:["pets","transport","storage","tools","calls"]',
+        ]) {
+          await check('ordinary offer with $args', () async {
+            final id = await create();
+            await deliver(id);
+            expect(
+              await helper.mutate(
+                'beaconOfferHelp',
+                'id:"$id" message:"I can help" $args',
+              ),
+              isTrue,
+            );
+            expect(
+              await sql(
+                'SELECT status, message, help_type FROM beacon_help_offer WHERE beacon_id=@id AND user_id=@user',
+                {'id': id, 'user': helper.id},
+              ),
+              [
+                {'status': 0, 'message': 'I can help', 'help_type': null},
+              ],
+            );
+            expect(await events(id), isEmpty);
+          });
+        }
+        for (final args in [
+          '',
+          'reasons:["unknown_capability"]',
+          'recipientReasons:[{recipientId:"${helper.id}" slugs:["unknown_capability"]}]',
+        ]) {
+          await check('ordinary delivery with $args', () async {
+            final id = await create();
+            await forward(id, args);
+            expect(await events(id), isEmpty);
+          });
+        }
+        final draft = await legacy(draft: true);
+        await sql(
+          "UPDATE beacon SET needs='pets',primary_need_slug='pets' WHERE id=@id",
+          {'id': private},
+        );
         final source = await post();
         for (final (op, args, field) in [
           ('beaconCreate', '', 'id'),
@@ -959,12 +1033,18 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             'beaconId',
           ),
         ]) {
-          await check('$op blank primary is not a valid slug', () async {
-            final error = await refused(
-              author,
-              '$op(title:"Another walk" description:"In the garden" $args needs:"pets" primaryNeedSlug:""){$field}',
+          await check('$op ignores a blank primary', () async {
+            final result = await mutateAs<JsonObject>(
+              op,
+              'title:"Another walk" description:"In the garden" $args needs:"pets" primaryNeedSlug:""',
+              '{$field}',
             );
-            expect(error.$2, '1304');
+            await stored(
+              result[field]! as String,
+              op.startsWith('beaconUpdate') ? 'pets' : '',
+              title: 'Another walk',
+              draft: op == 'beaconUpdateDraft',
+            );
             executed.add('$op.primaryNeedSlug:empty');
           });
         }
@@ -977,16 +1057,19 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             {'post_id': source.post, 'confirm': true},
           ),
         ]) {
-          await check('$op blank primary is not a valid slug', () async {
-            await invalidTool(op, {
-              'title': 'Another walk',
-              'description': 'In the garden',
-              'needs': _pets,
-              'primary_need': '',
-              ...args,
-            });
-            executed.add('$op.primary_need:empty');
-          });
+          await check(
+            '$op blank primary is outside the advertised MCP enum',
+            () async {
+              await invalidTool(op, {
+                'title': 'Another walk',
+                'description': 'In the garden',
+                'needs': _pets,
+                'primary_need': '',
+                ...args,
+              });
+              executed.add('$op.primary_need:empty');
+            },
+          );
         }
         for (final (op, args) in <(String, JsonObject)>[
           ('tentura_request_update', {'title': 'Update title'}),

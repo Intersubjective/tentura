@@ -16,7 +16,6 @@ import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
-import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/attention_dispatch_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_notification_context_port.dart';
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart';
@@ -46,7 +45,7 @@ Future<void> main() async {
       ? false
       : 'Postgres admin database not reachable for disposable test target';
 
-  group('ForwardCase forward-reason reconciliation (C3a)', () {
+  group('forwarding preserves historical reasons', () {
     late Connection writer;
     late TenturaDb database;
     late ForwardCase forwardCase;
@@ -127,7 +126,6 @@ WHERE beacon_id = 'Bcapc3bcn001'
         senderId: _senderId,
         beaconId: _beaconId,
         recipientIds: [_recipientId],
-        sharedReasonSlugs: const ['transport'],
       );
       final edge = await forwardEdgeRepo.findActiveEdge(
         beaconId: _beaconId,
@@ -135,11 +133,25 @@ WHERE beacon_id = 'Bcapc3bcn001'
         recipientId: _recipientId,
       );
       expect(edge, isNotNull);
-      return edge!.id;
+      await writer.execute(
+        Sql.named(r'''
+INSERT INTO public.person_capability_event
+ (id,subject_user_id,observer_user_id,tag_slug,source_type,forward_edge_id,beacon_id)
+VALUES ('CEhistorical1',@recipient,@sender,'transport',1,@edge,@beacon)
+'''),
+        parameters: {
+          'recipient': _recipientId,
+          'sender': _senderId,
+          'edge': edge!.id,
+          'beacon': _beaconId,
+        },
+      );
+      expect(await _activeForwardSlugs(writer, edge.id), ['transport']);
+      return edge.id;
     }
 
     test(
-      'updateForward transport then pets leaves exactly one active reason row',
+      'editing a note with new reasons leaves only the original reason',
       () async {
         final edgeId = await createEdgeWithTransport();
         expect(await _activeForwardSlugs(writer, edgeId), ['transport']);
@@ -154,13 +166,13 @@ WHERE beacon_id = 'Bcapc3bcn001'
           isTrue,
         );
 
-        expect(await _activeForwardSlugs(writer, edgeId), ['pets']);
+        expect(await _activeForwardSlugs(writer, edgeId), ['transport']);
       },
       skip: skipReason,
     );
 
     test(
-      'cancelForward reconciles seed evidence away',
+      'cancellation leaves historical evidence active',
       () async {
         final edgeId = await createEdgeWithTransport();
         expect(await _activeForwardSlugs(writer, edgeId), isNotEmpty);
@@ -170,7 +182,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
           isTrue,
         );
 
-        expect(await _activeForwardSlugs(writer, edgeId), isEmpty);
+        expect(await _activeForwardSlugs(writer, edgeId), ['transport']);
         final edge = await forwardEdgeRepo.fetchById(edgeId);
         expect(edge?.cancelledAt, isNotNull);
       },
@@ -178,7 +190,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
     );
 
     test(
-      'updateForward explicit empty list clears reasons',
+      'empty reasons edit the note without clearing history',
       () async {
         final edgeId = await createEdgeWithTransport();
         expect(
@@ -190,13 +202,13 @@ WHERE beacon_id = 'Bcapc3bcn001'
           ),
           isTrue,
         );
-        expect(await _activeForwardSlugs(writer, edgeId), isEmpty);
+        expect(await _activeForwardSlugs(writer, edgeId), ['transport']);
       },
       skip: skipReason,
     );
 
     test(
-      'updateForward null reasonSlugs leaves existing set untouched',
+      'omitted and then empty reasons preserve history',
       () async {
         final edgeId = await createEdgeWithTransport();
 
@@ -219,13 +231,13 @@ WHERE beacon_id = 'Bcapc3bcn001'
           ),
           isTrue,
         );
-        expect(await _activeForwardSlugs(writer, edgeId), isEmpty);
+        expect(await _activeForwardSlugs(writer, edgeId), ['transport']);
       },
       skip: skipReason,
     );
 
     test(
-      'cancel then re-forward yields independent reason set on new edge',
+      're-forwarding leaves history on the old edge only',
       () async {
         final firstEdgeId = await createEdgeWithTransport();
         expect(
@@ -235,7 +247,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
           ),
           isTrue,
         );
-        expect(await _activeForwardSlugs(writer, firstEdgeId), isEmpty);
+        expect(await _activeForwardSlugs(writer, firstEdgeId), ['transport']);
 
         await forwardCase.forward(
           senderId: _senderId,
@@ -250,23 +262,20 @@ WHERE beacon_id = 'Bcapc3bcn001'
         );
         expect(secondEdge, isNotNull);
         expect(secondEdge!.id, isNot(firstEdgeId));
-        expect(await _activeForwardSlugs(writer, secondEdge.id), ['pets']);
-        expect(await _activeForwardSlugs(writer, firstEdgeId), isEmpty);
+        expect(await _activeForwardSlugs(writer, secondEdge.id), isEmpty);
+        expect(await _activeForwardSlugs(writer, firstEdgeId), ['transport']);
       },
       skip: skipReason,
     );
 
     test(
-      'invalid reason slug rolls back edge creation',
+      'unknown reason does not prevent delivery or produce evidence',
       () async {
-        await expectLater(
-          forwardCase.forward(
-            senderId: _senderId,
-            beaconId: _beaconId,
-            recipientIds: [_recipientId],
-            sharedReasonSlugs: const ['__invalid_slug__'],
-          ),
-          throwsA(isA<ExceptionBase>()),
+        await forwardCase.forward(
+          senderId: _senderId,
+          beaconId: _beaconId,
+          recipientIds: [_recipientId],
+          sharedReasonSlugs: const ['__invalid_slug__'],
         );
 
         final edge = await forwardEdgeRepo.findActiveEdge(
@@ -274,7 +283,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
           senderId: _senderId,
           recipientId: _recipientId,
         );
-        expect(edge, isNull);
+        expect(edge, isNotNull);
         expect(await _forwardReasonCountForPair(writer), 0);
       },
       skip: skipReason,

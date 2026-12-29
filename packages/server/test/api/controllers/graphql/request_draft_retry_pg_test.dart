@@ -65,16 +65,12 @@ Future<void> main() async {
     documentPath:
         '../client/lib/features/beacon/data/gql/beacon_create.graphql',
     requirements: const {},
-    expectedNeeds: '',
-    expectedPrimary: null,
   );
   _draftTests(
     target,
     client: 'legacy',
     documentPath: 'test/api/controllers/graphql/legacy_beacon_create.graphql',
     requirements: const {'needs': 'transport', 'primaryNeedSlug': 'transport'},
-    expectedNeeds: 'transport',
-    expectedPrimary: 'transport',
   );
 }
 
@@ -83,8 +79,6 @@ void _draftTests(
   required String client,
   required String documentPath,
   required Map<String, String> requirements,
-  required String expectedNeeds,
-  required String? expectedPrimary,
 }) {
   group('Preparing a Request draft for the Recipients step ($client)', () {
     late DisposablePgWriterSession session;
@@ -250,7 +244,7 @@ WHERE datname = current_database()
     // the existing client_op_id and returns the draft without the new fields.
     test(
       'a retried draft preparation with the same clientOpId keeps one draft '
-      'and persists the When range and the client’s requirement values',
+      'and persists the When range without storing categories',
       () async {
         const clientOpId = '33333333-3333-4333-8333-333333333333';
         // First save: title + description only, as ensureDraft first runs.
@@ -295,8 +289,8 @@ WHERE datname = current_database()
           3,
           startAt,
           endAt,
-          expectedNeeds,
-          expectedPrimary,
+          '',
+          null,
         ]);
       },
     );
@@ -355,8 +349,8 @@ WHERE datname = current_database()
           null,
           startAt,
           endAt,
-          expectedNeeds,
-          expectedPrimary,
+          '',
+          null,
         ]);
       },
     );

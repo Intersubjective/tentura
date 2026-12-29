@@ -21,7 +21,6 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_media_state.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
-import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
@@ -335,7 +334,7 @@ void main() {
 
   group('old documents validate: omitted vs explicit primaryNeedSlug', () {
     test(
-      'create without primaryNeedSlug key derives it (legacy compatibility)',
+      'create without primaryNeedSlug does not derive one',
       () async {
         final field = mutation.all.singleWhere((f) => f.name == 'beaconCreate');
         final result =
@@ -346,12 +345,12 @@ void main() {
                   'needs': 'food',
                 })
                 as Map;
-        expect(result['primaryNeedSlug'], 'food');
+        expect(result, containsPair('primaryNeedSlug', isNull));
       },
     );
 
     test(
-      'create with an explicit null primaryNeedSlug and non-empty needs is rejected',
+      'create accepts explicit null primaryNeedSlug with non-empty needs',
       () async {
         final field = mutation.all.singleWhere((f) => f.name == 'beaconCreate');
         await expectLater(
@@ -362,7 +361,7 @@ void main() {
             'needs': 'food',
             'primaryNeedSlug': null,
           }),
-          throwsA(isA<BeaconPrimaryNeedNotInNeedsException>()),
+          completion(containsPair('primaryNeedSlug', isNull)),
         );
       },
     );

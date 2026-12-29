@@ -757,9 +757,8 @@ void main() {
     // ClosureCase is final. Exercise it and observe the transaction and the
     // write it sends to the repository, rather than mocking the resolver.
     for (final choice in [null, 'anonymous']) {
-      final expected = choice ?? 'named';
       test(
-        'the resolver forwards ${choice ?? 'an omitted choice'} as $expected',
+        'the resolver accepts ${choice ?? 'an omitted choice'} without saving tags',
         () async {
           final fx = _Fixture();
           final field = MutationClosure(
@@ -775,16 +774,7 @@ void main() {
           });
           expect(result, isTrue);
           expect(fx.uow.calls, 1);
-          expect(fx.repo.acknowledgements, [
-            {
-              'beaconId': _beaconId,
-              'epoch': 1,
-              'evaluatorId': _authorId,
-              'subjectId': _voterId,
-              'slugs': {'plumbing', 'legal'},
-              'attribution': expected,
-            },
-          ]);
+          expect(fx.repo.acknowledgements, isEmpty);
         },
       );
     }
@@ -815,7 +805,7 @@ mutation {
       // An unknown argument or malformed mutation must not pass as validation.
       expect(await save('named'), {'closureSaveAcknowledgements': true});
       expect(fx.uow.calls, 1);
-      expect(fx.repo.acknowledgements.single['attribution'], 'named');
+      expect(fx.repo.acknowledgements, isEmpty);
     });
   });
 

@@ -19,8 +19,6 @@ final _childFields = {
 typedef _NewRequest = ({
   String title,
   String description,
-  String? needs,
-  String? primary,
   BeaconHeroPatch hero,
   DateTime? startAt,
   DateTime? endAt,
@@ -30,7 +28,9 @@ typedef _NewRequest = ({
 _NewRequest _readNewRequest(_Json args) {
   final title = _title(args['title']);
   final description = args['description'];
-  final (:needs, :primary) = _readNeeds(args);
+  if (!_validCategoryInputs(args)) {
+    throw const FormatException('Invalid Request needs');
+  }
   final timing = _readTiming(args);
   if (description is! String) {
     throw const FormatException('Expected description');
@@ -38,8 +38,6 @@ _NewRequest _readNewRequest(_Json args) {
   return (
     title: title,
     description: description,
-    needs: needs,
-    primary: primary,
     hero: readMcpHero(args),
     startAt: timing?.startAt,
     endAt: timing?.endAt,
@@ -87,9 +85,6 @@ extension _ChildWrites on McpRequestWrites {
         title: request.title,
         description: request.description,
         hero: request.hero,
-        needs: request.needs,
-        primaryNeedSlug: request.primary,
-        primaryNeedSlugProvided: request.primary != null,
         startAt: request.startAt,
         endAt: request.endAt,
         factIds: request.facts,
@@ -117,20 +112,23 @@ extension _ChildWrites on McpRequestWrites {
       tool: tool,
       operationId: operation,
     );
-    final result = await runMcpPrivateWrite(_operations, key, args, (
-      claim,
-    ) async {
-      try {
-        final draft = await save(_commandId(key));
-        return AgentOperationResult({
-          'request_id': draft.id,
-          'copied_fact_ids': draft.facts,
-        });
-      } catch (_) {
-        await _operations.withdraw(key, claim.fence);
-        rethrow;
-      }
-    });
+    final result = await runMcpPrivateWrite(
+      _operations,
+      key,
+      _requestCommand(args),
+      (claim) async {
+        try {
+          final draft = await save(_commandId(key));
+          return AgentOperationResult({
+            'request_id': draft.id,
+            'copied_fact_ids': draft.facts,
+          });
+        } catch (_) {
+          await _operations.withdraw(key, claim.fence);
+          rethrow;
+        }
+      },
+    );
     // JSONB does not preserve key order. Render the same text on replay.
     return {
       for (final field in const ['request_id', 'copied_fact_ids'])

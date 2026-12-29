@@ -114,7 +114,8 @@ Future<void> main() => RequestPgFixture.register('request_close', (fixture) {
     ]) {
       final foreign = status == BeaconStatus.open;
       final target = foreign ? 'another author’s' : 'an already ${status.name}';
-      test('refuses to close $target Request without changing it', () async {
+      final result = status == BeaconStatus.closed ? 'confirms' : 'refuses';
+      test('$result closing $target Request without changing it', () async {
         final data = fixture();
         final id = await data.seed(published: true, foreign: foreign);
         if (status == BeaconStatus.cancelled) {
@@ -129,14 +130,18 @@ Future<void> main() => RequestPgFixture.register('request_close', (fixture) {
         expect(before['status'], status.smallintValue);
         final epochs = await data.epochs(id);
         final args = {'request_id': id};
-        var response = await data.call(closeTool, 'refuse-close', args);
+        var response = await data.call(closeTool, 'check-close', args);
         // Authorization may reject the call before issuing a challenge.
         if (asksConfirmation(requireResult(response))) {
           final pending = expectConfirmationRequired(response);
           expect(await data.row(id), before);
           response = await data.call(closeTool, pending, args, confirm: true);
         }
-        expectRequestRefused(response);
+        if (status == BeaconStatus.closed) {
+          expectReportedStatus(response, BeaconStatus.closed);
+        } else {
+          expectRequestRefused(response);
+        }
         expect(await data.row(id), before);
         expect(await data.epochs(id), epochs);
       });

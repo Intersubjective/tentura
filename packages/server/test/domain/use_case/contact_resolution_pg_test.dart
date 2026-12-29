@@ -389,13 +389,14 @@ WHERE id = '$edgeId'
       tags: ['multi-connection'],
     );
 
-    group('a late answer by engaging', () {
+    group('engaging with optional categories', () {
       for (final (route, engage) in [
         (
           'offering help',
           () => helpOfferCase.offerHelp(
             beaconId: _beaconId,
             userId: _recipientId,
+            helpTypes: const ['pets'],
           ),
         ),
         (
@@ -404,6 +405,7 @@ WHERE id = '$edgeId'
             senderId: _recipientId,
             beaconId: _beaconId,
             recipientIds: [_thirdId],
+            sharedReasonSlugs: const ['pets'],
           ),
         ),
       ]) {
@@ -419,6 +421,7 @@ WHERE id = '$edgeId'
             final edgeId = await createEdge();
             await seedContactOutcome(writer, edgeId, outcome);
             final seeded = await readContact(writer, edgeId);
+            final before = await _capabilityEvidence(writer);
 
             await engage();
 
@@ -428,6 +431,7 @@ WHERE id = '$edgeId'
             expect(await _liveContactEvidence(writer), [
               ('contact:$edgeId:engaged', _recipientId, _senderId, 6),
             ]);
+            expect(await _capabilityEvidence(writer), before);
           }, skip: skipReason);
         }
 
@@ -435,11 +439,13 @@ WHERE id = '$edgeId'
           final edgeId = await createEdge();
           await seedContactOutcome(writer, edgeId, outcomeCantHelp);
           final seeded = await readContact(writer, edgeId);
+          final before = await _capabilityEvidence(writer);
 
           await engage();
 
           expect(await readContact(writer, edgeId), seeded);
           expect(await _liveContactEvidence(writer), isEmpty);
+          expect(await _capabilityEvidence(writer), before);
         }, skip: skipReason);
       }
     });
@@ -1122,8 +1128,11 @@ RETURNING id
         for (final (route, engage) in [
           (
             'a help offer',
-            (String beacon, String user) =>
-                helpOfferCase.offerHelp(beaconId: beacon, userId: user),
+            (String beacon, String user) => helpOfferCase.offerHelp(
+              beaconId: beacon,
+              userId: user,
+              helpTypes: const ['pets'],
+            ),
           ),
           (
             'an onward forward',
@@ -1131,6 +1140,7 @@ RETURNING id
               senderId: user,
               beaconId: beacon,
               recipientIds: [_otherSenderId],
+              sharedReasonSlugs: const ['pets'],
             ),
           ),
         ]) {
@@ -1138,7 +1148,9 @@ RETURNING id
             '$route after the sweep turns 6, 7 and 8 on a Request into engaged',
             () async {
               final edges = await oneOfEach();
+              final before = await _capabilityEvidence(writer);
               await sweep.runDue();
+              expect(await _capabilityEvidence(writer), before);
               for (final MapEntry(key: edgeId, value: outcome)
                   in edges.entries) {
                 expect((await _contact(writer, edgeId)).outcome, outcome);
@@ -1169,6 +1181,7 @@ RETURNING id
                 ));
               }
               expect(await _noisyEvidenceCount(writer), 0);
+              expect(await _capabilityEvidence(writer), before);
             },
             skip: skipReason,
           );
@@ -1258,7 +1271,8 @@ Future<int> _contactEvidenceCount(Connection writer) async {
 Future<List<Object?>> _capabilityEvidence(Connection writer) async =>
     (await writer.execute(
       'SELECT (SELECT count(*) FROM public.person_capability_event), '
-      '(SELECT count(*) FROM public.capability_evidence_edge)',
+      '(SELECT count(*) FROM public.capability_evidence_edge), '
+      '(SELECT count(*) FROM public.capability_evidence_generation)',
     )).single.toList();
 
 Future<int> _noisyEvidenceCount(Connection writer) async =>

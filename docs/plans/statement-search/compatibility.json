@@ -15,10 +15,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
-      "null": "Store needs '' and primary NULL.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
+      "null": "Accepted and ignored. Store needs '' and primary NULL.",
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "beaconCreate",
@@ -26,10 +26,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
-      "null": "NULL with no needs; rejected with nonempty needs.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
+      "null": "Accepted and ignored. Store needs '' and primary NULL.",
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "beaconUpdate",
@@ -37,10 +37,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
-      "null": "Store needs '' and primary NULL.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "omitted": "Preserve stored categories.",
+      "null": "Accepted and ignored. Preserve stored categories.",
+      "empty": "Accepted and ignored. Preserve stored categories.",
+      "populated": "Accepted and ignored. Preserve stored categories."
     },
     {
       "operation": "beaconUpdate",
@@ -48,10 +48,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
-      "null": "NULL with no needs; rejected with nonempty needs.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "omitted": "Preserve stored categories.",
+      "null": "Accepted and ignored. Preserve stored categories.",
+      "empty": "Accepted and ignored. Preserve stored categories.",
+      "populated": "Accepted and ignored. Preserve stored categories."
     },
     {
       "operation": "beaconUpdateDraft",
@@ -59,10 +59,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
-      "null": "Store needs '' and primary NULL.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "omitted": "Preserve stored categories.",
+      "null": "Accepted and ignored. Preserve stored categories.",
+      "empty": "Accepted and ignored. Preserve stored categories.",
+      "populated": "Accepted and ignored. Preserve stored categories."
     },
     {
       "operation": "beaconUpdateDraft",
@@ -70,10 +70,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
-      "null": "NULL with no needs; rejected with nonempty needs.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "omitted": "Preserve stored categories.",
+      "null": "Accepted and ignored. Preserve stored categories.",
+      "empty": "Accepted and ignored. Preserve stored categories.",
+      "populated": "Accepted and ignored. Preserve stored categories."
     },
     {
       "operation": "beaconBudFromPost",
@@ -81,10 +81,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
-      "null": "Store needs '' and primary NULL.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
+      "null": "Accepted and ignored. Store needs '' and primary NULL.",
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "beaconBudFromPost",
@@ -92,10 +92,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
-      "null": "NULL with no needs; rejected with nonempty needs.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
+      "null": "Accepted and ignored. Store needs '' and primary NULL.",
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "beaconChildCreate",
@@ -103,10 +103,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
-      "null": "Store needs '' and primary NULL.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
+      "null": "Accepted and ignored. Store needs '' and primary NULL.",
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "beaconChildCreate",
@@ -114,10 +114,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
-      "null": "NULL with no needs; rejected with nonempty needs.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
+      "null": "Accepted and ignored. Store needs '' and primary NULL.",
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "tentura_request_draft",
@@ -125,10 +125,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "On edit keep needs and primary. On creation store no needs or primary.",
+      "omitted": "Store needs '' and primary NULL on creation; preserve stored categories on edit.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "empty": "Accepted and ignored. Store needs '' and primary NULL on creation; preserve stored categories on edit.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL on creation; preserve stored categories on edit."
     },
     {
       "operation": "tentura_request_draft",
@@ -136,10 +136,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Keep on edit if needs also omitted. Use the first canonical need, or NULL for no needs.",
+      "omitted": "Store needs '' and primary NULL on creation; preserve stored categories on edit.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "empty": "Blank slug outside MCP enum; omit for no effect.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL on creation; preserve stored categories on edit."
     },
     {
       "operation": "tentura_request_edit",
@@ -147,10 +147,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "On edit keep needs and primary.",
+      "omitted": "Preserve stored categories.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "empty": "Accepted and ignored. Preserve stored categories.",
+      "populated": "Accepted and ignored. Preserve stored categories."
     },
     {
       "operation": "tentura_request_edit",
@@ -158,10 +158,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Keep on edit if needs also omitted. Use the first canonical need, or NULL for no needs.",
+      "omitted": "Preserve stored categories.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "empty": "Blank slug outside MCP enum; omit for no effect.",
+      "populated": "Accepted and ignored. Preserve stored categories."
     },
     {
       "operation": "tentura_post_create_request",
@@ -169,10 +169,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "tentura_post_create_request",
@@ -180,10 +180,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "empty": "Blank slug outside MCP enum; omit for no effect.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "tentura_request_create_child",
@@ -191,10 +191,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store needs '' and primary NULL.",
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Store needs '' and primary NULL.",
-      "populated": "Store the supplied needs in order."
+      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "tentura_request_create_child",
@@ -202,10 +202,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Use the first canonical need, or NULL for no needs.",
+      "omitted": "Category input ignored. Store needs '' and primary NULL.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Reject blank slug.",
-      "populated": "Store the specified member of needs."
+      "empty": "Blank slug outside MCP enum; omit for no effect.",
+      "populated": "Accepted and ignored. Store needs '' and primary NULL."
     },
     {
       "operation": "beaconOfferHelp",
@@ -213,10 +213,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Store NULL, even on edit; retain past events.",
-      "null": "Store NULL, even on edit; retain past events.",
-      "empty": "Store NULL; retain past events.",
-      "populated": "Store types and record commit evidence."
+      "omitted": "Store NULL on creation; preserve any existing help type on edit.",
+      "null": "Accepted and ignored. Store NULL on creation; preserve any existing help type on edit.",
+      "empty": "Accepted and ignored. Store NULL on creation; preserve any existing help type on edit.",
+      "populated": "Accepted and ignored. Store NULL on creation; preserve any existing help type on edit."
     },
     {
       "operation": "beaconForward",
@@ -224,10 +224,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Deliver without adding reasons.",
-      "null": "Deliver without adding reasons.",
-      "empty": "Deliver without adding reasons.",
-      "populated": "Record reasons for the addressed recipients."
+      "omitted": "Category input ignored. Deliver without adding reasons.",
+      "null": "Accepted and ignored. Deliver without adding reasons.",
+      "empty": "Accepted and ignored. Deliver without adding reasons.",
+      "populated": "Accepted and ignored. Deliver without adding reasons."
     },
     {
       "operation": "beaconForward",
@@ -235,10 +235,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Deliver without adding reasons.",
-      "null": "Deliver without adding reasons.",
-      "empty": "Deliver without adding reasons.",
-      "populated": "Record reasons for the addressed recipients."
+      "omitted": "Category input ignored. Deliver without adding reasons.",
+      "null": "Accepted and ignored. Deliver without adding reasons.",
+      "empty": "Accepted and ignored. Deliver without adding reasons.",
+      "populated": "Accepted and ignored. Deliver without adding reasons."
     },
     {
       "operation": "beaconForward",
@@ -246,10 +246,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Deliver without adding reasons.",
+      "omitted": "Category input ignored. Deliver without adding reasons.",
       "null": "Literal null rejected in nested input.",
-      "empty": "Deliver without adding reasons.",
-      "populated": "Record reasons for the addressed recipients."
+      "empty": "Accepted and ignored. Deliver without adding reasons.",
+      "populated": "Accepted and ignored. Deliver without adding reasons."
     },
     {
       "operation": "beaconForwardUpdate",
@@ -257,10 +257,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Keep reasons; update note.",
-      "null": "Keep reasons; update note.",
-      "empty": "Clear reasons.",
-      "populated": "Replace reasons."
+      "omitted": "Category input ignored. Update the note only.",
+      "null": "Accepted and ignored. Update the note only.",
+      "empty": "Accepted and ignored. Update the note only.",
+      "populated": "Accepted and ignored. Update the note only."
     },
     {
       "operation": "tentura_share_update",
@@ -268,10 +268,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Keep reasons; update note.",
+      "omitted": "Category input ignored. Update the note only.",
       "null": "Not in MCP schema; omit the property.",
-      "empty": "Clear reasons.",
-      "populated": "Replace reasons."
+      "empty": "Accepted and ignored. Update the note only.",
+      "populated": "Accepted and ignored. Update the note only."
     },
     {
       "operation": "closureSaveAcknowledgements",
@@ -279,10 +279,10 @@
       "required": false,
       "workedBefore": false,
       "owner": "X02",
-      "omitted": "Keep selection; add no acknowledgement.",
-      "null": "Keep selection; add no acknowledgement.",
-      "empty": "Clear selection.",
-      "populated": "Replace selection for finalization."
+      "omitted": "Preserve any existing acknowledgements.",
+      "null": "Accepted and ignored. Preserve any existing acknowledgements.",
+      "empty": "Accepted and ignored. Preserve any existing acknowledgements.",
+      "populated": "Accepted and ignored. Preserve any existing acknowledgements."
     },
     {
       "operation": "phantomCreate",

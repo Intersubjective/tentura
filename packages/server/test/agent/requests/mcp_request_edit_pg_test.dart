@@ -28,7 +28,7 @@ JsonObject _fields(BeaconEntity row) => {
 
 Future<void> main() => lifecycleTests('edit', (fixture) {
   test(
-    'each patch preserves other app fields and replaces needs and timing as groups',
+    'each patch preserves other app fields and ignores needs and replaces timing as a group',
     () async {
       final f = fixture();
       final id = await f.seed();
@@ -50,10 +50,7 @@ Future<void> main() => lifecycleTests('edit', (fixture) {
       );
       await patch({'lat': 52.5, 'long': 13.25, 'address_label': 'South gate'});
       await patch({'is_discoverable': !(expected['is_discoverable']! as bool)});
-      await patch(draftRequirements, {
-        'needs': {'transport', 'physical_help'},
-        'primary_need': 'physical_help',
-      });
+      await patch(draftRequirements, {});
       await patch(windowTiming, {
         'start_at': DateTime.parse(windowTiming['start_at']!),
         'end_at': DateTime.parse(windowTiming['end_at']!),
@@ -68,10 +65,7 @@ Future<void> main() => lifecycleTests('edit', (fixture) {
           'needs': ['writing'],
           'primary_need': 'writing',
         },
-        {
-          'needs': {'writing'},
-          'primary_need': 'writing',
-        },
+        {},
       );
       await patch(deadlineTiming, {
         'start_at': null,

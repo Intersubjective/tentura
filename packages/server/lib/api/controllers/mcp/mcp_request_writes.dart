@@ -884,9 +884,9 @@ final class McpRequestWrites {
     final title = _title(args['title']);
     final description = args['description'];
     final hero = readMcpHero(args, editable: true);
-    final (:needs, :primary) = _readNeeds(args);
     final timing = _readTiming(args);
-    if (!args.keys.every(_draftFields.containsKey) ||
+    if (!_validCategoryInputs(args) ||
+        !args.keys.every(_draftFields.containsKey) ||
         operation is! String ||
         id is! String? ||
         description is! String?) {
@@ -901,41 +901,41 @@ final class McpRequestWrites {
     // Commit the draft and the replayable ID together, including in-place edits.
     final result = await _work.run(
       actorUserId: owner,
-      action: () => runMcpPrivateWrite(_operations, key, args, (_) async {
-        final draft = id == null
-            ? await _beacons.create(
-                userId: owner,
-                title: title,
-                description: description,
-                hero: hero,
-                needs: needs,
-                primaryNeedSlug: primary,
-                primaryNeedSlugProvided: primary != null,
-                startAt: timing?.startAt,
-                endAt: timing?.endAt,
-                deadlineDate: timing?.deadlineDate,
-                draft: true,
-                clientOpId: deriveAgentOperationKey(
-                  key.grantId,
-                  key.tool,
-                  operation,
-                  0,
-                  64,
-                ),
-              )
-            : await _edit(
-                owner,
-                id,
-                title,
-                description,
-                draft: true,
-                hero: hero,
-                needs: needs,
-                primary: primary,
-                timing: timing,
-              );
-        return AgentOperationResult({'request_id': draft.id});
-      }),
+      action: () => runMcpPrivateWrite(
+        _operations,
+        key,
+        _requestCommand(args),
+        (_) async {
+          final draft = id == null
+              ? await _beacons.create(
+                  userId: owner,
+                  title: title,
+                  description: description,
+                  hero: hero,
+                  startAt: timing?.startAt,
+                  endAt: timing?.endAt,
+                  deadlineDate: timing?.deadlineDate,
+                  draft: true,
+                  clientOpId: deriveAgentOperationKey(
+                    key.grantId,
+                    key.tool,
+                    operation,
+                    0,
+                    64,
+                  ),
+                )
+              : await _edit(
+                  owner,
+                  id,
+                  title,
+                  description,
+                  draft: true,
+                  hero: hero,
+                  timing: timing,
+                );
+          return AgentOperationResult({'request_id': draft.id});
+        },
+      ),
     );
     return result.fields;
   }
@@ -982,8 +982,6 @@ final class McpRequestWrites {
     String? description, {
     required bool draft,
     BeaconHeroPatch hero = const BeaconHeroPatch(),
-    String? needs,
-    String? primary,
     _Timing? timing,
     String? context,
     String? tags,
@@ -1003,16 +1001,13 @@ final class McpRequestWrites {
         title: title ?? before.title,
         description: description ?? before.description,
         hero: hero,
-        needs: needs ?? before.needs.join(','),
-        primaryNeedSlug: needs == null ? before.primaryNeedSlug : primary,
-        primaryNeedSlugProvided: needs == null || primary != null,
         context: context ?? before.context,
         tags: tags ?? before.tags?.join(','),
         coordinates: coordinates ?? before.coordinates,
         addressLabel: addressLabel ?? before.addressLabel,
         isDiscoverable: discoverable,
         isDiscoverableProvided: discoverable != null,
-        // Timing is replaced as a whole, like needs with their primary need.
+        // Timing is replaced as a whole, including the deadline day.
         startAt: timing == null ? before.startAt : timing.startAt,
         endAt: timing == null ? before.endAt : timing.endAt,
         deadlineDate: timing == null
@@ -1032,18 +1027,20 @@ String _title(Object? value) {
   return value.trim();
 }
 
-/// The needs of [args] as the app stores them, with their primary need.
-({String? needs, String? primary}) _readNeeds(Map<String, Object?> args) {
+/// Keep the advertised enum checks, but exclude categories from command identity.
+bool _validCategoryInputs(_Json args) {
   final needs = args['needs'];
   final primary = args['primary_need'];
-  if (primary is! String? ||
-      needs is! List<Object?>? ||
-      (needs != null && !needs.every(kAllowedCapabilitySlugs.contains)) ||
-      (primary != null && (needs == null || !needs.contains(primary)))) {
-    throw const FormatException('Invalid Request needs');
-  }
-  return (needs: needs?.join(','), primary: primary);
+  return (!args.containsKey('primary_need') ||
+          kAllowedCapabilitySlugs.contains(primary)) &&
+      (!args.containsKey('needs') ||
+          (needs is List<Object?> &&
+              needs.every(kAllowedCapabilitySlugs.contains)));
 }
+
+_Json _requestCommand(_Json args) => {...args}
+  ..remove('needs')
+  ..remove('primary_need');
 
 /// The timing fields of [args], or null when none was sent. A malformed value
 /// is refused here; the shape rule is BeaconCase's.

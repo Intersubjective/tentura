@@ -185,7 +185,7 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
       ]) {
         test(
           'a retried publication of a draft with $shape keeps one publication, '
-          'its timing and requirements, and forwards it to no one',
+          'its timing and no categories, and forwards it to no one',
           () async {
             final data = fixture();
             final id = await saveDraft(
@@ -210,7 +210,7 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
             expect(row['status'], BeaconStatus.open.smallintValue);
             expect(row['published_at'], published['published_at']);
             expectStoredTiming(row, timing);
-            expectStoredRequirements(row, draftRequirements);
+            expectNoStoredRequirements(row);
 
             Future<int> count(String sql) async =>
                 (await data.mcp.oauth.query(sql, {'id': id})).single.single!

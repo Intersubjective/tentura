@@ -43,7 +43,7 @@ extension _LifecycleWrites on McpRequestWrites {
       respond: _setMedia,
     ),
     'tentura_request_edit': _tool(
-      'Edit my published Request; replace needs and timing as groups',
+      'Edit my published Request; replace timing as a group',
       _editFields,
       const ['request_id'],
       _patch,
@@ -215,8 +215,6 @@ extension _LifecycleWrites on McpRequestWrites {
     final lat = args['lat'];
     final long = args['long'];
     final discoverable = args['is_discoverable'];
-    final primary = args['primary_need'];
-    final needs = args['needs'];
     final tags = args['tags'];
     if (id is! String ||
         args.length < 2 ||
@@ -228,10 +226,7 @@ extension _LifecycleWrites on McpRequestWrites {
         (lat != null && lat.abs() > 90) ||
         (long != null && long.abs() > 180) ||
         discoverable is! bool? ||
-        primary is! String? ||
-        needs is! List<Object?>? ||
-        (needs != null && !needs.every(kAllowedCapabilitySlugs.contains)) ||
-        (primary != null && (needs == null || !needs.contains(primary))) ||
+        !_validCategoryInputs(args) ||
         tags is! List<Object?>? ||
         (tags != null &&
             !tags.every((tag) => tag is String && !tag.contains(',')))) {
@@ -250,8 +245,6 @@ extension _LifecycleWrites on McpRequestWrites {
       context: text('context'),
       tags: tags?.join(','),
       hero: readMcpHero(args, editable: true),
-      needs: needs?.join(','),
-      primary: primary,
       timing: _readTiming(args),
       coordinates: lat == null || long == null
           ? null

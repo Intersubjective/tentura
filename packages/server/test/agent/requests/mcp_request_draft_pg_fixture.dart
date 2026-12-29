@@ -103,12 +103,9 @@ void expectStoredTiming(JsonObject row, JsonObject timing) {
   );
 }
 
-void expectStoredRequirements(JsonObject row, JsonObject requirements) {
-  expect(
-    (row['needs']! as String).split(','),
-    unorderedEquals(requirements['needs']! as List<Object?>),
-  );
-  expect(row['primary_need_slug'], requirements['primary_need']);
+void expectNoStoredRequirements(JsonObject row) {
+  expect(row['needs'], '');
+  expect(row, containsPair('primary_need_slug', isNull));
 }
 
 /// A `tentura.read` token for [user], independent of the agent's write grant.

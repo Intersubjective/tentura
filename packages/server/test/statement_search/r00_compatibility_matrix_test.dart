@@ -253,6 +253,54 @@ void main() {
       );
       expect(flags, expected);
       expect(flags.values, everyElement(isFalse));
+      // Private labels and invitation seeding still support real writes. Check
+      // their documented effects separately from the transport replay.
+      for (final row in matrix.where((r) => r['owner'] == 'X03')) {
+        final effects = switch (row['operation']) {
+          'phantomCreate' || 'phantomCreateBatch' || 'tentura_people_add' => [
+            'Create without labels.',
+            'Create without labels.',
+            'Store private labels on the new person.',
+          ],
+          'phantomCapabilityLabelsSet' || 'tentura_person_update' => [
+            'Keep labels.',
+            'Clear labels.',
+            'Replace labels.',
+          ],
+          'inviteSeedPromptAnswer' || 'tentura_invite_seed_prompt_answer' => [
+            'Mark answered; keep attestation.',
+            'Mark answered; withdraw attestation.',
+            'Mark answered; replace attestation.',
+          ],
+          _ => [
+            'Keep prompt state; keep attestation.',
+            'Keep prompt state; withdraw attestation.',
+            'Keep prompt state; replace attestation.',
+          ],
+        };
+        expect(
+          [row['omitted'], row['empty'], row['populated']],
+          effects,
+          reason: key(row),
+        );
+      }
+      // A nonempty description isn't enough: stale instructions to replace
+      // or clear stored categories would mislead callers of optional inputs.
+      final inert = RegExp(
+        r'ignor|inert|no[- ]?op|no effect|unchanged|discard|not stored|no change|preserv|without (adding|saving|storing)|leav.*alone|no writes?|unused|no impact|does not (write|change|store)',
+        caseSensitive: false,
+      );
+      expect(
+        [
+          for (final row in matrix.where((r) => r['owner'] == 'X02'))
+            for (final mode in ['omitted', 'empty', 'populated'])
+              if (!inert.hasMatch(row[mode]! as String))
+                '${key(row)} $mode: ${row[mode]}',
+        ],
+        isEmpty,
+        reason:
+            'Request category inputs must be documented as accepted and ignored within the published types',
+      );
       for (final row in matrix) {
         final rest = matrix.where((item) => item != row).toList();
         expect(valid(rest), isFalse);
