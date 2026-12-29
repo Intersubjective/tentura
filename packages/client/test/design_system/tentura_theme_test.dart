@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../support/expansion_panel_expectations.dart';
 import '../support/phone_surface.dart';
 import '../support/typography_expectations.dart';
 
@@ -29,6 +30,17 @@ void main() {
       final scheme = theme.colorScheme;
       final tokens = theme.extension<TenturaTokens>()!;
       final card = scheme.surfaceContainerLowest;
+
+      test('$mode expansion panel theme uses 16 px divider frames', () {
+        expect(TenturaRadii.inset, 16);
+        final style = theme.expansionTileTheme;
+        final frame = insetDividerFrame(tokens.divider);
+        expect(
+          [style.collapsedShape, style.shape],
+          orderedEquals([frame, frame]),
+          reason: 'collapsed and expanded theme shapes, respectively',
+        );
+      });
 
       test('$mode Material cards have a borderless 24 px card surface', () {
         final style = theme.cardTheme;

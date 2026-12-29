@@ -44,7 +44,7 @@ abstract final class TenturaTheme {
     );
 
     final expansionTileShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(TenturaRadii.button),
+      borderRadius: BorderRadius.circular(TenturaRadii.inset),
       side: BorderSide(color: tokens.divider),
     );
 
