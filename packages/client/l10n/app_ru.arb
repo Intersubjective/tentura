@@ -1524,7 +1524,7 @@
   },
   "constellationViewModeOverview": "Обзор",
   "dashboardEmpty": "В вашей сети пока нет открытых запросов",
-  "dashboardNews": "Новое",
+  "dashboardNews": "События",
   "dashboardNewRequest": "Новый запрос",
   "dashboardAll": "Все",
   "dashboardMarkRead": "Отметить прочитанным",
@@ -1579,7 +1579,7 @@
       }
     }
   },
-  "dashboardNetwork": "В моей сети",
+  "dashboardNetwork": "Запросы",
   "dashboardOpen": "Открыто",
   "dashboardWeek": "На неделе",
   "dashboardWeekend": "В выходные",

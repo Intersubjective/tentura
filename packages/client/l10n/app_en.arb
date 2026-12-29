@@ -1756,7 +1756,7 @@
   },
   "constellationViewModeOverview": "Overview",
   "dashboardEmpty": "No open requests in your network yet",
-  "dashboardNews": "New",
+  "dashboardNews": "Events",
   "dashboardNewRequest": "New request",
   "dashboardAll": "All",
   "dashboardMarkRead": "Mark as read",
@@ -1811,7 +1811,7 @@
       }
     }
   },
-  "dashboardNetwork": "In my network",
+  "dashboardNetwork": "Requests",
   "dashboardOpen": "Open",
   "dashboardWeek": "This week",
   "dashboardWeekend": "This weekend",

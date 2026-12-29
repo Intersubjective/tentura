@@ -2,12 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
-import '../../../domain/constellation_request_identity.dart';
 import '../../bloc/field_dashboard_cubit.dart';
 
 /// TenturaListRow with a separate dismiss action. Dismissible would animate
@@ -50,17 +48,6 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
     widget.dismiss();
   }
 
-  String _metadata() {
-    final entry = widget.entry;
-    final locale = Localizations.localeOf(context).toString();
-    final address = entry.request.addressLabel?.trim();
-    return [
-      if (entry.start case final start?)
-        DateFormat.MMMEd(locale).add_Hm().format(start),
-      if (address != null && address.isNotEmpty) address,
-    ].join(' · ');
-  }
-
   void _reset() {
     if (_dx != 0) setState(() => _dx = 0);
   }
@@ -76,56 +63,32 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final request = widget.entry.request;
+    final entry = widget.entry;
+    final request = entry.request;
+    final author = entry.author;
     final full = widget.fullPage;
-    final prefix = l10n.dashboardNewRequest;
     final title = request.title;
-    final metadata = full ? _metadata() : '';
-    final strong = TenturaText.titleSmall(tt.text);
-    final label = [
-      prefix,
-      title,
-      if (metadata.isNotEmpty) metadata,
-    ].join(' · ');
     final row = TenturaListRow(
       inset: TenturaListRowInset.none,
-      verticalPadding: full ? tt.iconTextGap : tt.tightGap,
       onTap: widget.open,
-      semanticsLabel: label,
+      semanticsLabel: '${l10n.dashboardNewRequest} · $title',
       leading: Padding(
         padding: EdgeInsetsDirectional.only(start: tt.avatarTextGap),
-        child: full
-            ? BeaconIdentityTile(
-                beacon: constellationRequestAsIdentityBeacon(request),
-                semanticsIncludeTitle: false,
-              )
-            : Icon(
-                Icons.assignment_outlined,
-                size: tt.iconSize,
-                color: tt.info,
-              ),
+        child: TenturaAvatar(
+          sizeBucket: TenturaAvatarSize.compact,
+          profile: Profile(
+            id: request.authorId,
+            displayName: author?.displayName ?? '',
+            image: author?.image,
+          ),
+        ),
       ),
-      title: full
-          ? Row(
-              children: [
-                const TenturaUnreadDot(),
-                SizedBox(width: tt.iconTextGap),
-                Expanded(child: Text(title, style: strong)),
-              ],
-            )
-          : Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: prefix, style: strong),
-                  TextSpan(text: ' · $title', style: TenturaText.body(tt.text)),
-                ],
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-      subtitle: metadata.isEmpty
-          ? null
-          : Text(metadata, style: TenturaText.bodySmall(tt.textMuted)),
+      title: Text(
+        title,
+        style: TenturaText.titleSmall(tt.text),
+        maxLines: full ? null : 2,
+        overflow: full ? null : TextOverflow.ellipsis,
+      ),
       trailing: TenturaDismissButton(
         label: '${l10n.dashboardMarkRead}: $title',
         focusNode: _close,
