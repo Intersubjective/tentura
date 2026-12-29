@@ -18,6 +18,7 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
     required this.authorDisplayName,
     required this.onOpen,
     required this.onClose,
+    this.stackSecondaryActions = false,
     this.onOpenParticipants,
     this.onOpenForwardedThrough,
     super.key,
@@ -27,6 +28,7 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
   final String authorDisplayName;
   final VoidCallback onOpen;
   final VoidCallback onClose;
+  final bool stackSecondaryActions;
   final VoidCallback? onOpenParticipants;
   final VoidCallback? onOpenForwardedThrough;
 
@@ -47,6 +49,7 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
         ConstellationFieldItemFooterActions(
           targetKind: ConstellationFieldTargetKind.post,
           beaconId: post.id,
+          stack: stackSecondaryActions,
         ),
       ],
     );

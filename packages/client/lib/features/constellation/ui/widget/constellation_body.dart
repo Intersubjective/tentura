@@ -1637,6 +1637,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         cubit,
         ConstellationPostPreviewSheet(
           post: post,
+          stackSecondaryActions: context.windowClass != WindowClass.compact,
           authorDisplayName:
               cubit.profileForPersonId(post.authorId)?.shownName ?? '',
           onOpen: () => _openBeacon(context, post.id),
