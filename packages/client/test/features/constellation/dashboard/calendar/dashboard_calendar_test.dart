@@ -44,7 +44,7 @@ Future<void> _pump(
                   : Scaffold(
                       body: SingleChildScrollView(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: TenturaSpacing.screenHPadding,
                           child: calendar,
                         ),
                       ),
@@ -121,6 +121,27 @@ void main() {
   );
 
   for (final month in [false, true]) {
+    testWidgets('adjacent dates use the whole touch area, month=$month', (
+      tester,
+    ) async {
+      final cubit = dashboardCubit();
+      await _pump(tester, cubit, month: month);
+      Finder target(String day) => find
+          .ancestor(
+            of: find.text(day),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      final today = tester.getRect(target('11'));
+      final tomorrow = tester.getRect(target('12'));
+      expect(today.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+      expect(today.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+      expect(today.right, closeTo(tomorrow.left, 0.01));
+      await tester.tapAt(tomorrow.centerLeft + const Offset(1, 0));
+      await tester.pumpAndSettle();
+      expect(cubit.state.selectedDay, DateTime(2028, 9, 12));
+    });
+
     testWidgets('start tint and weight survive reading, month=$month', (
       tester,
     ) async {
@@ -134,16 +155,15 @@ void main() {
       await _pump(tester, cubit, month: month);
       final context = tester.element(find.text('11'));
       TextStyle style(String day) => tester.widget<Text>(find.text(day)).style!;
-      Color? fill(String day) => tester
-          .widget<Material>(
-            find
-                .ancestor(
-                  of: find.text(day),
-                  matching: find.byType(Material),
-                )
-                .first,
-          )
-          .color;
+      Color? fill(String day) {
+        final tile = find.ancestor(
+          of: find.text(day),
+          matching: find.byType(Ink),
+        );
+        return (tester.widget<Ink>(tile.first).decoration! as BoxDecoration)
+            .color;
+      }
+
       expect(fill('12'), Theme.of(context).colorScheme.primary);
       expect(fill('13'), context.tt.card);
       expect(style('12').fontWeight, FontWeight.w400);

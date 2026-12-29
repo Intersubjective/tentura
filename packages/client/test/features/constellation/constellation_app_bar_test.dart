@@ -607,6 +607,42 @@ void main() {
       });
     }
 
+    for (final size in [kNarrowPhoneSurface, kPhoneSurface]) {
+      testWidgets('Overview gives the scaled RU title priority at $size', (
+        tester,
+      ) async {
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        cubit.setViewMode(ConstellationViewMode.overview);
+        await _pumpAppBar(
+          tester,
+          cubit: cubit,
+          size: size,
+          locale: const Locale('ru'),
+          textScaler: const TextScaler.linear(1.3),
+          account: IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.account_circle),
+          ),
+        );
+        final switchWidth = tester.getSize(_tool('view_mode')).width;
+        if (size == kNarrowPhoneSurface) {
+          // With wide test glyphs, leave all but the two tap targets to the title.
+          expect(switchWidth, 2 * kMinInteractiveDimension);
+        } else {
+          final title = tester.renderObject<RenderParagraph>(
+            find.text('Поле').first,
+          );
+          expect(title.didExceedMaxLines, isFalse);
+          expect(
+            switchWidth,
+            greaterThanOrEqualTo(2 * kMinInteractiveDimension),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     // A larger system text size is the reader's choice: the title keeps it
     // (and ellipsizes) instead of being scaled back down to fit.
     testWidgets('at text scale 2.0 the title is not shrunk', (tester) async {

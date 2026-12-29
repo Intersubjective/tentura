@@ -200,6 +200,18 @@ class ConstellationAppBarRow extends StatelessWidget {
             ),
           );
     if (!showLegend && !arranging) {
+      // Let the switch drop its labels before the scaled title ellipsizes.
+      final titleWidth = _measureTextWidth(
+        title,
+        theme.textTheme.titleLarge,
+        MediaQuery.textScalerOf(context),
+        Directionality.of(context),
+      ).ceilToDouble();
+      final switchWidth =
+          constraints.maxWidth -
+          kMinInteractiveDimension -
+          tt.iconTextGap -
+          titleWidth;
       return Row(
         children: [
           Expanded(
@@ -214,11 +226,10 @@ class ConstellationAppBarRow extends StatelessWidget {
                 ),
                 SizedBox(width: tt.iconTextGap),
                 SizedBox(
-                  width: (constraints.maxWidth - 2.5 * kMinInteractiveDimension)
-                      .clamp(
-                        2 * kMinInteractiveDimension,
-                        6 * kMinInteractiveDimension,
-                      ),
+                  width: switchWidth.clamp(
+                    2 * kMinInteractiveDimension,
+                    6 * kMinInteractiveDimension,
+                  ),
                   child: _ConstellationViewModeToggle(
                     viewMode: state.viewMode,
                     onChanged: cubit.setViewMode,

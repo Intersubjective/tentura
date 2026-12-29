@@ -28,6 +28,7 @@ class FieldOverview extends StatelessWidget {
           );
         }
         final left = Column(
+          spacing: tt.cardGap,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (state.news.isNotEmpty)
@@ -61,6 +62,7 @@ class FieldOverview extends StatelessWidget {
                       ],
                     )
                   : Column(
+                      spacing: tt.cardGap,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [left, calendar],
                     ),
