@@ -8,7 +8,7 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'room_cubit_fakes.dart';
 
-/// #513 (QA on 7.41.30): when a send fails on a connection failure, the
+/// #513 (QA on 7.41.30): when a send fails while offline, the
 /// inline «Not sent — you're offline» notice with Retry is the feedback; the
 /// red «No Internet connection» snackbar must not also show on top of it.
 /// A refusal from the server, or a request timeout (the message may have
@@ -16,8 +16,9 @@ import 'room_cubit_fakes.dart';
 void main() {
   group('issue #513 offline send shows no snackbar', () {
     test(
-      'a connection failure shows the inline notice and no snackbar',
+      'an offline connection failure shows the inline notice and no snackbar',
       () async {
+        registerOfflineRoomReachability();
         registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
         final fakeRoom = FakeBeaconThreadsRepository(
           userId: kRoomCubitFakeMyUserId,
