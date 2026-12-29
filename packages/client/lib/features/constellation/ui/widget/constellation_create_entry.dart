@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -29,29 +31,35 @@ List<PopupMenuEntry<ConstellationCreateAction>> constellationCreateMenuItems(
   L10n l10n, {
   required bool phantomsEnabled,
   bool fromCanvas = false,
-}) => [
-  if (kPostsEnabled)
-    _CreateMenuItem(
-      key: const Key('constellation.canvas.create_menu.post'),
-      value: ConstellationCreateAction.post,
-      autofocus: true,
-      child: Text(l10n.postCreateMenuPost),
-    ),
-  _CreateMenuItem(
-    key: const Key('constellation.canvas.create_menu.request'),
-    value: ConstellationCreateAction.request,
-    autofocus: !kPostsEnabled,
-    child: Text(l10n.postCreateMenuRequest),
-  ),
-  if (phantomsEnabled)
-    _CreateMenuItem(
-      value: ConstellationCreateAction.person,
-      autofocus: false,
-      child: Text(
-        fromCanvas ? l10n.personCreateCanvasAction : l10n.personCreateAction,
+}) {
+  const request = ConstellationCreateAction.request;
+  const post = ConstellationCreateAction.post;
+  const person = ConstellationCreateAction.person;
+  final actions = [
+    if (fromCanvas && kPostsEnabled) post,
+    request,
+    if (!fromCanvas && kPostsEnabled) post,
+    if (phantomsEnabled) person,
+  ];
+  return [
+    for (final (index, action) in actions.indexed)
+      _CreateMenuItem(
+        key: switch (action) {
+          request => const Key('constellation.canvas.create_menu.request'),
+          post => const Key('constellation.canvas.create_menu.post'),
+          person => null,
+        },
+        value: action,
+        autofocus: index == 0,
+        child: Text(switch (action) {
+          request => fromCanvas ? l10n.postCreateMenuRequest : l10n.newBeacon,
+          post => fromCanvas ? l10n.postCreateMenuPost : l10n.postsTabNewPost,
+          person =>
+            fromCanvas ? l10n.personCreateCanvasAction : l10n.personCreateEntry,
+        }),
       ),
-    ),
-];
+  ];
+}
 
 /// Extends Material's PopupMenuItem so both Field triggers keep the existing
 /// popup route, pointer placement, and menu-item semantics. The app maps
@@ -115,14 +123,14 @@ Future<void> startConstellationCreate(
   switch (action) {
     case ConstellationCreateAction.request:
     case ConstellationCreateAction.post:
-      final point = scenePosition ?? _viewportCentre(cubit);
-      if (point == null) return;
-      composer.start(
-        action == ConstellationCreateAction.request
-            ? BeaconKind.request
-            : BeaconKind.post,
-        point,
-      );
+      final isRequest = action == ConstellationCreateAction.request;
+      if (scenePosition == null &&
+          cubit.state.viewMode == ConstellationViewMode.overview) {
+        final navigator = GetIt.I<AppNavigator>();
+        await (isRequest ? navigator.createBeacon() : navigator.createPost());
+      } else if ((scenePosition ?? _viewportCentre(cubit)) case final point?) {
+        composer.start(isRequest ? BeaconKind.request : BeaconKind.post, point);
+      }
     case ConstellationCreateAction.person:
       await showConstellationAddPerson(
         context,
@@ -170,13 +178,13 @@ Future<void> showConstellationAddPerson(
   );
 }
 
-/// Opens the create menu at the pointer or beside its app-bar trigger.
+/// Opens the contextual create menu at the canvas pointer.
 Future<void> showConstellationCreateMenu(
   BuildContext context, {
   required ConstellationCubit cubit,
   required ConstellationComposerCubit composer,
   required Offset globalPosition,
-  Offset? scenePosition,
+  required Offset scenePosition,
 }) async {
   final action = await showPointerPopupMenu<ConstellationCreateAction>(
     context: context,
@@ -184,7 +192,7 @@ Future<void> showConstellationCreateMenu(
     items: constellationCreateMenuItems(
       L10n.of(context)!,
       phantomsEnabled: cubit.phantomsEnabled,
-      fromCanvas: scenePosition != null,
+      fromCanvas: true,
     ),
     popUpAnimationStyle: AnimationStyle.noAnimation,
   );

@@ -23,6 +23,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/fake_app_navigator.dart';
+import '../../support/field_toolbar_checks.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_create/fake_beacon_ports.dart';
@@ -190,13 +192,101 @@ List<String> _segmentTooltips(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  group('Field creation', () {
+    for (final (locale, size, scaler, labels) in [
+      (
+        const Locale('ru'),
+        kPhoneSurface,
+        const TextScaler.linear(1.3),
+        ['Новый запрос', 'Новый чат', 'Добавить человека'],
+      ),
+      (
+        const Locale('en'),
+        const Size(1280, 800),
+        TextScaler.noScaling,
+        ['New request', 'New chat', 'Add person'],
+      ),
+    ]) {
+      for (final mode in ConstellationViewMode.values) {
+        testWidgets(
+          'the ${mode.name} toolbar fits and opens the ordered $locale menu at $size',
+          (tester) async {
+            final cubit = await _loadCubit();
+            final composer = _buildComposerCubit();
+            addTearDown(cubit.close);
+            addTearDown(composer.close);
+            cubit.setViewMode(mode);
+            await _pumpAppBar(
+              tester,
+              cubit: cubit,
+              size: size,
+              locale: locale,
+              textScaler: scaler,
+              composer: composer,
+              account: const IconButton(
+                onPressed: _noop,
+                icon: Icon(Icons.account_circle),
+              ),
+            );
+            if (mode == ConstellationViewMode.overview) {
+              expect(cubit.graphController.viewportSize, isNull);
+            }
+            expectFieldCreationTargets(tester, find.byType(TenturaTopBar));
+            await tester.tap(_tool('create_here'));
+            await tester.pumpAndSettle();
+            expect(fieldCreationMenuLabels(tester), labels);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+
+    for (final (label, method) in [
+      ('New request', 'createBeacon'),
+      ('New chat', 'createPost'),
+    ]) {
+      testWidgets(
+        'cold Overview starts $label once without a graph viewport or preselection',
+        (tester) async {
+          final nav = registerFakeAppNavigator();
+          final cubit = await _loadCubit();
+          final composer = _buildComposerCubit();
+          addTearDown(cubit.close);
+          addTearDown(composer.close);
+          cubit.setViewMode(ConstellationViewMode.overview);
+          await _pumpAppBar(
+            tester,
+            cubit: cubit,
+            size: const Size(1280, 800),
+            composer: composer,
+          );
+          expect(cubit.graphController.viewportSize, isNull);
+          final plus = _tool('create_here').hitTestable();
+          expect(plus, findsOneWidget);
+          await tester.tap(plus);
+          await tester.pumpAndSettle();
+          expect(nav.intents, isEmpty);
+          final item = find.text(label).hitTestable();
+          expect(item, findsOneWidget);
+          await tester.tap(item);
+          await tester.pumpAndSettle();
+          expect(nav.intents, [NavIntent(method)]);
+          expect(cubit.state.viewMode, ConstellationViewMode.overview);
+          expect(cubit.state.isComposing, isFalse);
+          expect(composer.createCubit, isNull);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
   group('Field chrome', () {
     for (final (mode, theme) in [
       ('light', TenturaTheme.light()),
       ('dark', TenturaTheme.dark()),
     ]) {
       for (final (window, size) in [
-        ('phone', const Size(390, 844)),
+        ('phone', const Size(440, 844)),
         ('desktop', const Size(1440, 900)),
       ]) {
         testWidgets('$window $mode tools are neutral except Create', (
@@ -625,6 +715,7 @@ void main() {
 
     Future<(ConstellationCubit, ConstellationSelectionCubit)> pumpPhone(
       WidgetTester tester, {
+      Size size = phone,
       Locale locale = const Locale('en'),
       TextScaler textScaler = TextScaler.noScaling,
     }) async {
@@ -637,7 +728,7 @@ void main() {
       await _pumpAppBar(
         tester,
         cubit: cubit,
-        size: phone,
+        size: size,
         locale: locale,
         textScaler: textScaler,
         composer: composer,
@@ -723,7 +814,7 @@ void main() {
     testWidgets('both Overview/Field segments are full 48 dp targets', (
       tester,
     ) async {
-      await pumpPhone(tester);
+      await pumpPhone(tester, size: const Size(440, 844));
       final segments = find.descendant(
         of: find.byKey(const Key('constellation.app_bar.view_mode')),
         matching: find.byType(TextButton),
@@ -738,26 +829,56 @@ void main() {
       expect(find.byIcon(Icons.grid_view_outlined), findsOneWidget);
     });
 
-    testWidgets('legend, select, create and filters move into a menu', (
+    testWidgets(
+      'Field creation leaves both views reachable on the tight phone bar',
+      (
+        tester,
+      ) async {
+        final (cubit, _) = await pumpPhone(tester);
+        for (final (target, mode) in [
+          ('overview', ConstellationViewMode.overview),
+          ('map', ConstellationViewMode.map),
+        ]) {
+          final switchTo = _tool('view_mode.$target').hitTestable();
+          expect(switchTo, findsOneWidget);
+          expect(
+            tester.getSize(_tool('view_mode')).shortestSide,
+            greaterThanOrEqualTo(kMinInteractiveDimension),
+          );
+          await tester.tap(switchTo);
+          await tester.pumpAndSettle();
+          expect(cubit.state.viewMode, mode);
+          expectFieldCreationTargets(tester, find.byType(TenturaTopBar));
+        }
+      },
+    );
+
+    testWidgets(
+      'Field creation stays inline while legend, select and filters move into More',
+      (
+        tester,
+      ) async {
+        await pumpPhone(tester);
+        expectFieldCreationTargets(tester, find.byType(TenturaTopBar));
+        for (final key in ['legend', 'select', 'filters']) {
+          expect(find.byKey(Key('constellation.app_bar.$key')), findsNothing);
+        }
+        expect(find.byKey(const Key('constellation.app_bar.search')), findsOne);
+
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        for (final key in ['legend', 'select', 'filters']) {
+          expect(
+            find.byKey(Key('constellation.app_bar.more.$key')),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets('Field creation and More actions remain usable', (
       tester,
     ) async {
-      await pumpPhone(tester);
-      for (final key in ['legend', 'select', 'create_here', 'filters']) {
-        expect(find.byKey(Key('constellation.app_bar.$key')), findsNothing);
-      }
-      expect(find.byKey(const Key('constellation.app_bar.search')), findsOne);
-
-      await tester.tap(more);
-      await tester.pumpAndSettle();
-      for (final key in ['legend', 'select', 'createHere', 'filters']) {
-        expect(
-          find.byKey(Key('constellation.app_bar.more.$key')),
-          findsOneWidget,
-        );
-      }
-    });
-
-    testWidgets('the menu items act', (tester) async {
       final (_, selection) = await pumpPhone(tester);
 
       await tester.tap(more);
@@ -773,16 +894,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(selection.state.arranging, isFalse);
 
-      await tester.tap(more);
+      final create = _tool('create_here').hitTestable();
+      expect(create, findsOneWidget);
+      await tester.tap(create);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('constellation.app_bar.more.createHere')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('constellation.canvas.create_menu.request')),
-        findsOneWidget,
-      );
+      expect(find.text('New request').hitTestable(), findsOneWidget);
       await tester.tapAt(Offset.zero);
       await tester.pumpAndSettle();
 

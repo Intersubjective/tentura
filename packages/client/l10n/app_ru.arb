@@ -6924,7 +6924,6 @@
   "personEmojiRemove": "Удалить эмодзи",
   "personPhotoDimensionsTooLarge": "Фото слишком большое. Выберите фото меньшего размера.",
   "personPhotoInvalidFormat": "Формат фото не поддерживается или файл повреждён. Выберите другое фото.",
-  "personCreateAction": "+ Человек",
   "contactImportEntry": "Импорт из контактов",
   "contactImportAction": "Импортировать",
   "contactImportSearch": "Поиск по контактам",

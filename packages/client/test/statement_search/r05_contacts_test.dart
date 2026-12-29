@@ -531,20 +531,11 @@ class _Owner {
   // ---------------------------------------------------------------- import
 
   Future<void> openAddPerson() async {
-    // A narrow bar keeps it among the other actions.
-    final create = find.byKey(const Key('constellation.app_bar.create_here'));
-    if (create.evaluate().isNotEmpty) {
-      await press(create);
-    } else {
-      await press(find.byKey(const Key('constellation.app_bar.more')));
-      await press(
-        find.byKey(const Key('constellation.app_bar.more.createHere')),
-      );
-    }
+    await press(find.byKey(const Key('constellation.app_bar.create_here')));
     await press(
       find.descendant(
         of: find.bySubtype<PopupMenuItem<Object?>>(),
-        matching: find.text(l10n.personCreateAction),
+        matching: find.text(l10n.personCreateEntry),
       ),
     );
     expect(find.text(l10n.personCreateTitle), findsOneWidget);

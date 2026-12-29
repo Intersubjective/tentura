@@ -11025,10 +11025,6 @@
   "personEmojiRemove": "Remove emoji",
   "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
   "personPhotoInvalidFormat": "This photo has an invalid or unsupported format. Choose another photo.",
-  "personCreateAction": "+ Person",
-  "@personCreateAction": {
-    "description": "Short add-person action in the Field app bar and empty banner."
-  },
   "contactImportEntry": "Import from contacts",
   "contactImportAction": "Import",
   "contactImportSearch": "Search contacts",

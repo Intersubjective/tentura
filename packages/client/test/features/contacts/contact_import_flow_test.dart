@@ -3102,7 +3102,7 @@ class _ImportFlow {
   List<Map<String, Object?>> get rows => _submittedRows(batches.single);
 
   Future<void> openAddPerson() async {
-    final label = lookupL10n(locale).personCreateAction;
+    final label = lookupL10n(locale).personCreateEntry;
     final item = find.descendant(
       of: find.byWidgetPredicate((widget) => widget is PopupMenuItem<Object?>),
       matching: find.text(label),

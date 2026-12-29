@@ -55,6 +55,7 @@ import '../../../../support/remote_wire_harness.dart';
 import '../../../../support/root_title_expectations.dart';
 import '../../../../support/typography_expectations.dart';
 import '../../../my_work/my_work_test_support.dart';
+import '../../../constellation/dashboard/dashboard_fixture.dart';
 
 class _Accounts implements AttentionAccountPort {
   @override
@@ -189,6 +190,9 @@ class _HomeRouter extends RootStackRouter {
       key: ValueKey(current.field.viewerId),
       providers: [
         BlocProvider.value(value: current.field),
+        BlocProvider(
+          create: (_) => dashboardCubit(field: current.field.state.field),
+        ),
         if (composer case final value?) BlocProvider.value(value: value),
         BlocProvider(create: (_) => ConstellationSelectionCubit()),
         BlocProvider<GraphPersonContextCubit>(
@@ -245,6 +249,7 @@ Future<ValueNotifier<_Session>> _pump(
   bool toolbar = false,
   bool noAccounts = false,
   bool overflow = false,
+  TextScaler? textScaler,
 }) async {
   tester.view
     ..devicePixelRatio = 1
@@ -309,7 +314,9 @@ Future<ValueNotifier<_Session>> _pump(
       supportedLocales: L10n.supportedLocales,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
-          textScaler: size.width == 320 ? const TextScaler.linear(2) : null,
+          textScaler:
+              textScaler ??
+              (size.width == 320 ? const TextScaler.linear(2) : null),
           padding: EdgeInsets.only(bottom: inset),
           viewPadding: EdgeInsets.only(bottom: inset),
         ),
@@ -1369,6 +1376,39 @@ void main() {
       _expectNav(tester, _fieldIndex);
     },
   );
+
+  for (final size in [kPhoneSurface, _wide]) {
+    testWidgets(
+      'Field creation stays in the Home toolbar in both views at $size',
+      (tester) async {
+        final session = await _pump(
+          tester,
+          size: size,
+          toolbar: true,
+          textScaler: size == kPhoneSurface
+              ? const TextScaler.linear(1.3)
+              : null,
+        );
+        final context = tester.element(_body);
+        expect(
+          Localizations.localeOf(context),
+          Locale(size == kPhoneSurface ? 'ru' : 'en'),
+        );
+        expect(
+          MediaQuery.textScalerOf(context).scale(10),
+          closeTo(size == kPhoneSurface ? 13 : 10, 0.01),
+        );
+        final field = session.value.field;
+        expectFieldCreationTargets(tester, rootToolbar(_screen));
+        await _tap(tester, fieldButton('view_mode.overview'));
+        expect(field.state.viewMode, ConstellationViewMode.overview);
+        expectFieldCreationTargets(tester, rootToolbar(_screen));
+        await _tap(tester, fieldButton('view_mode.map'));
+        expect(field.state.viewMode, ConstellationViewMode.map);
+        expectFieldCreationTargets(tester, rootToolbar(_screen));
+      },
+    );
+  }
 
   group('no-accounts banner', () {
     setUpAll(loadBundledBodyFont);

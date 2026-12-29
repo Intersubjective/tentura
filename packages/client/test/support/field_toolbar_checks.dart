@@ -11,6 +11,39 @@ import 'package:tentura/ui/test_ids.dart';
 
 Finder fieldButton(String name) =>
     find.byKey(Key('constellation.app_bar.$name'));
+
+/// The top bar itself (not an opened overflow menu) offers creation alongside
+/// search and the switch to the other view.
+void expectFieldCreationTargets(WidgetTester tester, Finder toolbar) {
+  expect(tester.takeException(), isNull);
+  for (final name in ['create_here', 'search', 'view_mode']) {
+    final control = find.descendant(of: toolbar, matching: fieldButton(name));
+    final target = control.hitTestable();
+    expect(target, findsOneWidget, reason: name);
+    if (name == 'create_here') {
+      expect(
+        tester.getSize(target).shortestSide,
+        greaterThanOrEqualTo(kMinInteractiveDimension),
+      );
+    }
+  }
+}
+
+/// The visible actions in reading order; count all entries, not only the
+/// expected labels, so accidental extra or duplicated actions fail.
+List<String> fieldCreationMenuLabels(WidgetTester tester) {
+  final items = find.bySubtype<PopupMenuItem<dynamic>>().hitTestable();
+  final ordered = [
+    for (var i = 0; i < items.evaluate().length; i++) items.at(i),
+  ]..sort((a, b) => tester.getTopLeft(a).dy.compareTo(tester.getTopLeft(b).dy));
+  return [
+    for (final item in ordered)
+      tester
+          .widget<Text>(find.descendant(of: item, matching: find.byType(Text)))
+          .data!,
+  ];
+}
+
 final fieldExit = find.byKey(const Key('constellation.arranging.close'));
 final fieldArrange = find.byKey(const Key('constellation.camera.arrange'));
 final fieldAccount = find.byKey(const Key('home-account-avatar'));
