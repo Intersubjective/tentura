@@ -1178,7 +1178,7 @@
   "@graphLegendSelf": {
     "context": "GraphScreen"
   },
-  "graphLegendHiddenNeighbors": "Count badge — more neighbors not yet loaded (tap to explore)",
+  "graphLegendHiddenNeighbors": "Count badge — more neighbors not yet loaded (select to explore)",
   "@graphLegendHiddenNeighbors": {
     "context": "GraphScreen"
   },
@@ -1345,7 +1345,7 @@
   "@graphEdgeSemanticsOneWay": {
     "description": "Screen-reader: connection goes one way"
   },
-  "forwardsGraphMenuTitle": "Track of forwards",
+  "forwardsGraphMenuTitle": "Forwarding map",
   "@forwardsGraphMenuTitle": {
     "context": "BeaconOverflowMenu"
   },
@@ -9998,7 +9998,7 @@
   "@notificationPromptTitle": {
     "description": "Notification setup row when permission is still undecided."
   },
-  "notificationPromptBody": "So you don’t miss the moment someone needs you. Tap “Turn on” and follow your device’s permission prompt.",
+  "notificationPromptBody": "So you don’t miss the moment someone needs you. Select “Turn on” and follow your device’s permission prompt.",
   "@notificationPromptBody": {
     "description": "Notification explanation: why the app wants permission and how to follow the device prompt."
   },
@@ -10030,7 +10030,7 @@
   "@notificationPermissionDeviceTitle": {
     "description": "Notification settings: browser permission row."
   },
-  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on” and follow your device’s permission prompt.",
+  "notificationPermissionDeviceOff": "Not turned on yet. Select “Turn on” and follow your device’s permission prompt.",
   "@notificationPermissionDeviceOff": {
     "description": "Notification settings: permission not asked yet."
   },

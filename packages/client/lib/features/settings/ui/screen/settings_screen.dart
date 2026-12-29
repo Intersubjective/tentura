@@ -214,19 +214,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               final enabled = snapshot.data;
               final saving = snapshot.connectionState != ConnectionState.done;
               void change(bool value) => unawaited(_setMapsChoice(geo, value));
-              return Semantics(
-                identifier: 'privacy-maps-and-location',
-                child: TenturaMenuTile(
-                  icon: Icons.location_on_outlined,
-                  title: l10n.settingsMapsChoice,
-                  opensPage: false,
-                  enabled: enabled == null ? true : null,
-                  onTap: saving || enabled == null
-                      ? null
-                      : () => change(!enabled),
-                  trailing: TenturaMenuSwitch(
-                    value: enabled,
-                    onChanged: saving ? null : change,
+              return MergeSemantics(
+                child: Semantics(
+                  identifier: 'privacy-maps-and-location',
+                  child: TenturaMenuTile(
+                    icon: Icons.location_on_outlined,
+                    title: l10n.settingsMapsChoice,
+                    opensPage: false,
+                    canRequestFocus: false,
+                    enabled: enabled == null ? true : null,
+                    onTap: saving || enabled == null
+                        ? null
+                        : () => change(!enabled),
+                    trailing: TenturaMenuSwitch(
+                      value: enabled,
+                      onChanged: saving ? null : change,
+                    ),
                   ),
                 ),
               );

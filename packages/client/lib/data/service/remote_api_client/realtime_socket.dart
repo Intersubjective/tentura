@@ -33,7 +33,17 @@ final class WebSocketClientRealtimeSocketFactory
 }
 
 final class _WebSocketClientRealtimeSocket implements RealtimeSocket {
-  _WebSocketClientRealtimeSocket(Uri uri) : _socket = web_socket.WebSocket(uri);
+  _WebSocketClientRealtimeSocket(Uri uri)
+    : _socket = web_socket.WebSocket(
+        uri,
+        // Bound both the time spent in a stalled dial and the gap between
+        // retries without cutting short the socket's reconnect budget.
+        connectTimeout: const Duration(seconds: 8),
+        backoff: web_socket.BinaryExponentialBackoff(
+          initial: const Duration(milliseconds: 250),
+          maximumStep: 4,
+        ),
+      );
 
   final web_socket.WebSocket _socket;
 

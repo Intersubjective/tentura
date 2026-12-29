@@ -1899,11 +1899,10 @@ Future<void> _findPrivatePerson(
   String id,
 ) async {
   await _tap(tester, find.byKey(const Key('constellation.app_bar.search')));
-  final input = find.byWidgetPredicate(
-    (widget) =>
-        widget is TextField && widget.decoration?.hintText == 'Поиск по «Полю»',
-  );
-  await tester.enterText(input, name);
+  await tester.pumpAndSettle();
+  final searchField = find.byType(TenturaSearchField);
+  expect(searchField, findsOneWidget);
+  await tester.enterText(searchField, name);
   await tester.pumpAndSettle();
   final result = find.byKey(Key('constellation.field_search.phantom.$id'));
   expect(

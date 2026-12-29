@@ -18,3 +18,7 @@ test/features/post_view/post_view_screen_test.dart
 test/features/beacon_threads/room_file_attachment_open_test.dart
 test/features/beacon_threads/room_file_attachment_open_entry_points_test.dart
 test/features/beacon_threads/room_file_open_support_isolation_test.dart
+
+# dart:io WebSocket caches its HttpClient on first use. The loopback peer
+# must not inherit the 400-only HttpClient from a widget test in a bundle.
+test/data/service/realtime_socket_retry_test.dart

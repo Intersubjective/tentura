@@ -778,15 +778,13 @@ void _hiddenItemsOnTheFieldTests() {
       );
       await tester.pumpAndSettle();
       final clear = find.byTooltip(
-        MaterialLocalizations.of(
-          tester.element(find.byType(TextField).last),
-        ).clearButtonTooltip,
+        lookupL10n(const Locale('ru')).capabilitySearchClear,
       );
       expect(clear.hitTestable(), findsOneWidget);
       await tester.tap(clear);
       await _settleSearchCamera(tester);
       final input = find.descendant(
-        of: find.byType(SearchBar),
+        of: find.byType(TenturaSearchField),
         matching: find.byType(TextField),
       );
       if (input.evaluate().isNotEmpty) {
@@ -1074,6 +1072,54 @@ void main() {
 
       await cubit.searchField('a');
       expect(port.queries, isEmpty);
+    });
+
+    testWidgets('Field search ignores IME composition until commit (#1482)', (
+      tester,
+    ) async {
+      final port = _FakeSearchPort(emptyConstellationFieldSearchResult);
+      final cubit = await _loadCubit(
+        field: _fieldWithFilteredRequest(),
+        searchCase: _searchCase(port),
+      );
+      addTearDown(cubit.close);
+
+      await tester.pumpPeopleTagsWidget(
+        _app(
+          BlocProvider.value(
+            value: cubit,
+            child: const ConstellationFieldSearchLayout(
+              child: Scaffold(body: ConstellationPersonSearchButton()),
+            ),
+          ),
+        ),
+      );
+
+      await _openFieldSearchOverlay(tester);
+      final searchField = find.byType(TenturaSearchField);
+      expect(searchField, findsOneWidget);
+      await tester.showKeyboard(searchField);
+      for (final text in ['m', 'mo']) {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+            composing: TextRange(start: 0, end: text.length),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+      expect(port.queries, isEmpty);
+
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'move',
+          selection: TextSelection.collapsed(offset: 4),
+        ),
+      );
+      await _waitFieldSearchSettle(tester);
+      expect(port.queries, ['move']);
     });
 
     test('searchField trims the query before calling the port', () async {

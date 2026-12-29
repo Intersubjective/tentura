@@ -259,6 +259,73 @@ void main() {
     );
 
     test(
+      'trust set elsewhere replaces an open profile’s pending withdrawal',
+      () => _inFakeTime((async, harness) {
+        final trusted = _profile(myVote: 1, score: 1, rScore: 1);
+        final stale = trusted.copyWith(myVote: 0);
+        harness
+          ..profiles.result = trusted
+          ..profiles.refetchResult = stale
+          ..start();
+        async.flushMicrotasks();
+        unawaited(harness.cubit.removeFriend());
+        async.flushMicrotasks();
+
+        harness.profiles.result = stale;
+        harness.realtimePort.emitCatchUp();
+        async.elapse(_pastRefreshDebounce);
+        expect(harness.cubit.state.profile.viewerCanSeeSubject, isFalse);
+
+        // The score has not changed but another session has vouched again.
+        harness.profiles.result = trusted;
+        harness.realtimePort.emitCatchUp();
+        async.elapse(_pastRefreshDebounce);
+        expect(
+          harness.cubit.state.profile.viewerExplicitlyTrustsSubject,
+          isTrue,
+        );
+        expect(harness.cubit.state.profile.isMutuallyVisible, isTrue);
+      }),
+    );
+
+    test(
+      'an external withdrawal supersedes an unconfirmed unblock restoration',
+      () => _inFakeTime((async, harness) {
+        harness
+          ..profiles.result = _profile(myVote: 1, score: 1)
+          ..start();
+        async.flushMicrotasks();
+        harness.blockCase.emitBlock(objectId: 'U-target');
+        async.flushMicrotasks();
+        expect(harness.cubit.state.isBlockedFallback, isTrue);
+
+        // An external withdrawal before we observe convergence is represented
+        // by the same no-vote snapshot as the lagging unblock read.
+        harness.profiles.result = _profile();
+        unawaited(harness.cubit.unblockBlockedProfile());
+        async.flushMicrotasks();
+        expect(
+          harness.cubit.state.profile.viewerExplicitlyTrustsSubject,
+          isTrue,
+        );
+        harness.realtimePort.emitCatchUp();
+        async.elapse(_pastRefreshDebounce);
+        expect(
+          harness.cubit.state.profile.viewerExplicitlyTrustsSubject,
+          isTrue,
+        );
+
+        // Advance well past the recovery window without another server hint.
+        async.elapse(const Duration(minutes: 1));
+        expect(
+          harness.cubit.state.profile.viewerExplicitlyTrustsSubject,
+          isFalse,
+        );
+        expect(harness.cubit.state.profile.viewerCanSeeSubject, isFalse);
+      }),
+    );
+
+    test(
       'subject-only trust transition enables Send primary in policy',
       () async {
         harness
@@ -457,7 +524,7 @@ final class _ProfileViewHarness {
   late final _FakeProfileRepository profiles;
   late final _FakeLikeRepository likes;
   final effects = FakeUiEffectPort();
-  final blockCase = ControllableBlockCase();
+  final blockCase = _ProfileBlockCase();
 
   late final AuthCase authCase;
   late final TestRealtimeSyncPort realtimePort;
@@ -509,6 +576,11 @@ final class _ProfileViewHarness {
     await authLocal.dispose();
     await blockCase.dispose();
   }
+}
+
+final class _ProfileBlockCase extends ControllableBlockCase {
+  @override
+  Future<void> unblock({required String objectId}) async {}
 }
 
 final class _FakeProfileRepository implements ProfileRepositoryPort {

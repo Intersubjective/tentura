@@ -29,11 +29,10 @@ class PostLifetimePlateMetadata {
 bool postLifetimeShowsWarn(Duration remaining) =>
     remaining > Duration.zero && remaining < kPostLifetimeWarnThreshold;
 
-/// Countdown with unified buckets (#1081, #1448): whole days use ceiling only when the
-/// remainder is at least 24h (so composer/detail agree on day boundaries); below
-/// that, hours use ceiling for fractional wall time (5 h 59 min → 6 h) except the
-/// hour before the day bucket (23 h 59 min stays 23 h); minutes use
-/// [Duration.inMinutes] (at least one minute when time is left).
+/// Countdown with unified buckets (#1081, #1448): hours round up and enter the
+/// day bucket when they reach 24 (23 h 59 min → 1 d). Days round up from the
+/// actual remainder. Minutes use [Duration.inMinutes] (at least one minute
+/// when time is left).
 /// Feed warnings round to the nearest hour, with half hours rounded down to
 /// avoid overstating the remaining time on the card.
 String postRemainingLabel(
@@ -49,17 +48,16 @@ String postRemainingLabel(
   if (remaining.inMicroseconds <= 0) {
     return minutesLabel(1);
   }
-  const day = Duration(days: 1);
-  if (remaining >= day) {
+  final hours = _displayHours(
+    remaining,
+    roundToNearest: forFeed && postLifetimeShowsWarn(remaining),
+  );
+  if (hours >= Duration.hoursPerDay) {
     final days = (ceilDays ?? _defaultCeilDays)(remaining);
     return spoken
         ? l10n.postRemainingSpokenDays(days)
         : l10n.postRemainingDays(days);
   }
-  final hours = _displayHours(
-    remaining,
-    roundToNearest: forFeed && postLifetimeShowsWarn(remaining),
-  );
   if (hours >= 1) {
     return spoken
         ? l10n.postRemainingSpokenHours(hours)
@@ -83,8 +81,7 @@ int _displayHours(Duration remaining, {bool roundToNearest = false}) {
       Duration(hours: truncated, minutes: roundToNearest ? 30 : 0)) {
     return truncated;
   }
-  final ceiled = truncated + 1;
-  return ceiled >= 24 ? truncated : ceiled;
+  return truncated + 1;
 }
 
 /// Stable 3 d / 2 d boundary for tests and golden-less regression checks.

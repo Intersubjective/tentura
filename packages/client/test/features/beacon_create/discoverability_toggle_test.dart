@@ -15,6 +15,7 @@ import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/settings_switch_semantics_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fake_beacon_ports.dart';
 
@@ -192,6 +193,29 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'assistive technology sees one named switch for discoverability',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          _controlHarness(isAuthor: true, isDiscoverable: true),
+        );
+        await tester.pumpAndSettle();
+        final row = find.byKey(TestIds.key(TestIds.requestDiscoverableToggle));
+        expectSingleNamedSwitch(
+          tester,
+          control: find.descendant(of: row, matching: find.byType(Switch)),
+          label: find.text(_l10n.requestDiscoverableLabel),
+          name: _l10n.requestDiscoverableLabel,
+          value: true,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 
   testWidgets('control is absent for non-authors', (tester) async {
     await tester.pumpWidget(

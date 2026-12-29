@@ -10,6 +10,7 @@ import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_viewer_slice.dart';
@@ -133,8 +134,11 @@ class MyWorkCubit extends Cubit<MyWorkState> {
   final _pendingDeskBeaconIds = <String>{};
 
   Timer? _pendingRetryTimer;
+  Timer? _busyRefreshRetry;
   late final _hintRefreshRequests = BurstCoalescer<void>((_) {
-    if (!isClosed) unawaited(fetch(showLoading: false));
+    if (!isClosed && _busyRefreshRetry == null) {
+      unawaited(fetch(showLoading: false));
+    }
   });
 
   bool _fetchInFlight = false;
@@ -173,6 +177,7 @@ class MyWorkCubit extends Cubit<MyWorkState> {
 
   @override
   Future<void> close() async {
+    _busyRefreshRetry?.cancel();
     _pendingRetryTimer?.cancel();
     await _reloadWhenOnline.close();
     _hintRefreshRequests.dispose();
@@ -200,7 +205,7 @@ class MyWorkCubit extends Cubit<MyWorkState> {
     }
     if (_fetchInFlight) {
       _fetchQueued = true;
-    } else {
+    } else if (_busyRefreshRetry == null) {
       _hintRefreshRequests.request(null);
     }
   }
@@ -248,6 +253,8 @@ class MyWorkCubit extends Cubit<MyWorkState> {
   }
 
   Future<void> _runFetch({required bool showLoading}) async {
+    _busyRefreshRetry?.cancel();
+    _busyRefreshRetry = null;
     _fetchInFlight = true;
     _fetchQueued = false;
     try {
@@ -350,6 +357,22 @@ class MyWorkCubit extends Cubit<MyWorkState> {
         }
       } catch (e) {
         if (isClosed || seq != _fetchSeq || decisionEpoch != _decisionEpoch) {
+          return;
+        }
+        if (!firstLoad &&
+            !showLoading &&
+            e is RemoteApiRetryLaterException &&
+            e.retryAfter > Duration.zero) {
+          // Admission rejected the read, not the invalidation. Keep the
+          // projection dirty (and its decisions unavailable) until a fresh
+          // snapshot lands. Later hints share the pending refresh.
+          final delay = e.retryAfter > BurstCoalescer.window
+              ? e.retryAfter
+              : BurstCoalescer.window;
+          _busyRefreshRetry = Timer(delay, () {
+            _busyRefreshRetry = null;
+            if (!isClosed) unawaited(fetch(showLoading: false));
+          });
           return;
         }
         final retainedCards =

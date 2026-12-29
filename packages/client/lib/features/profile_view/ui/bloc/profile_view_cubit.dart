@@ -83,8 +83,10 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   Timer? _refreshTimer;
   int _fetchSequence = 0;
   Profile? _profileBeforeBlock;
+  ({Profile before, bool restoresVouch, Timer expiry})? _pendingRelationship;
 
   static const _refreshDebounce = Duration(milliseconds: 100);
+  static const _relationshipProjectionWindow = Duration(seconds: 10);
 
   void _showSnackError(Object error) {
     _effects.emit(ShowError(error));
@@ -96,6 +98,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   @override
   Future<void> close() async {
     _refreshTimer?.cancel();
+    _clearPendingRelationship();
     await _projectionSub?.cancel();
     await _blockChangesSub?.cancel();
     return super.close();
@@ -112,17 +115,19 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
     try {
       final snapshot = await _case.load(_profileId);
       if (isClosed || sequence != _fetchSequence) return;
+      final profile = _reconcileRelationship(snapshot.profile);
       emit(
         ProfileViewState(
           trustWritePending: state.trustWritePending,
           preferLiveTrust:
               state.preferLiveTrust ||
+              !identical(profile, snapshot.profile) ||
               (state.hasLoadedIdentity &&
                   (state.profile.viewerExplicitlyTrustsSubject !=
-                          snapshot.profile.viewerExplicitlyTrustsSubject ||
+                          profile.viewerExplicitlyTrustsSubject ||
                       state.profile.subjectExplicitlyTrustsViewer !=
-                          snapshot.profile.subjectExplicitlyTrustsViewer)),
-          profile: snapshot.profile,
+                          profile.subjectExplicitlyTrustsViewer)),
+          profile: profile,
           sharedContexts: snapshot.sharedContexts,
         ),
       );
@@ -149,6 +154,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
           );
         } else {
           // A definitive miss invalidates any previously loaded identity.
+          _clearPendingRelationship();
           emit(
             ProfileViewState(
               trustWritePending: state.trustWritePending,
@@ -166,6 +172,53 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
         emit(state.copyWith(loadError: e, status: const StateIsSuccess()));
       }
     }
+  }
+
+  Profile _reconcileRelationship(Profile fetched) {
+    final pending = _pendingRelationship;
+    if (pending == null) return fetched;
+    final (:before, :restoresVouch, expiry: _) = pending;
+    if (restoresVouch) {
+      final restored = reconcileAfterUnblock(
+        beforeBlock: before,
+        fetched: fetched,
+      );
+      if (!identical(restored, fetched)) return restored;
+    } else if (!fetched.viewerExplicitlyTrustsSubject &&
+        fetched.forwardMeritRankPositive &&
+        fetched.score == before.score) {
+      // The vote comes from the write table, not MeritRank: a positive vote
+      // means the viewer vouched again elsewhere. Only the score can lag.
+      return reconcileAfterViewerTrustWrite(
+        before: before,
+        fetched: fetched,
+        myVote: 0,
+      );
+    }
+    _clearPendingRelationship();
+    return fetched;
+  }
+
+  void _trackRelationship(Profile before, {required bool restoresVouch}) {
+    _clearPendingRelationship();
+    // The profile response has no projection revision. An unchanged score or
+    // a missing restored vouch cannot justify overriding the server forever.
+    final expiry = Timer(_relationshipProjectionWindow, () {
+      _pendingRelationship = null;
+      if (!state.trustWritePending) {
+        unawaited(fetch(showLoading: false, showError: false));
+      }
+    });
+    _pendingRelationship = (
+      before: before,
+      restoresVouch: restoresVouch,
+      expiry: expiry,
+    );
+  }
+
+  void _clearPendingRelationship() {
+    _pendingRelationship?.expiry.cancel();
+    _pendingRelationship = null;
   }
 
   Future<Profile?> _blockedProfileForFetchFailure() async {
@@ -191,6 +244,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
     if (event is RepositoryEventCreate<BlockIntent>) {
       _refreshTimer?.cancel();
       _fetchSequence++;
+      _clearPendingRelationship();
       _profileBeforeBlock = state.profile;
       final current = state.profile;
       final blocked = Profile(
@@ -221,6 +275,10 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
     try {
       await _blockCase.unblock(objectId: blocked.id);
       if (isClosed) return;
+      if (beforeBlock != null && beforeBlock.viewerExplicitlyTrustsSubject) {
+        _trackRelationship(beforeBlock, restoresVouch: true);
+      }
+      _profileBeforeBlock = null;
       emit(
         state.copyWith(
           blockedProfile: null,
@@ -229,14 +287,6 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       );
       await fetch(showLoading: false, showError: false);
       if (isClosed) return;
-      final reconciled = reconcileAfterUnblock(
-        beforeBlock: beforeBlock,
-        fetched: state.profile,
-      );
-      _profileBeforeBlock = null;
-      if (!identical(reconciled, state.profile)) {
-        emit(state.copyWith(profile: reconciled));
-      }
       _scheduleSilentFetch();
     } catch (e) {
       _showSnackError(e);
@@ -254,10 +304,16 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       state.copyWith(trustWritePending: true, status: StateStatus.isSuccess),
     );
     try {
+      final before = state.profile;
       final profile = add
-          ? await _case.addFriend(state.profile)
-          : await _case.removeFriend(state.profile);
+          ? await _case.addFriend(before)
+          : await _case.removeFriend(before);
       if (isClosed || sequence != _fetchSequence) return;
+      if (!add && before.viewerExplicitlyTrustsSubject) {
+        _trackRelationship(before, restoresVouch: false);
+      } else {
+        _clearPendingRelationship();
+      }
       // Connection facts are fetched separately and can lag this write.
       emit(state.copyWith(profile: profile, preferLiveTrust: true));
     } catch (e) {

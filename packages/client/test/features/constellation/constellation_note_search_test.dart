@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
@@ -430,7 +431,7 @@ Future<void> _pick(
 
   final beside = phone ? findsNothing : findsOneWidget;
   expect(
-    find.byType(SearchBar),
+    find.byType(TenturaSearchField),
     beside,
     reason: 'The search gives way to the preview only where both do not fit',
   );

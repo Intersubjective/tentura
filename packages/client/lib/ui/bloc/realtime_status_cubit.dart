@@ -15,7 +15,7 @@ export 'package:flutter_bloc/flutter_bloc.dart';
 
 export 'realtime_status_state.dart';
 
-/// How long the socket may stay out before the one-time paused notice (#1061).
+/// How long the socket may stay out before showing the paused notice (#1061).
 const kRealtimePausedNoticeDelay = Duration(seconds: 10);
 
 /// Offline must persist this long before the banner appears (#1371).

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_control.dart';
@@ -126,7 +127,7 @@ Future<void> leaveFieldSearch(WidgetTester tester) async {
   }
   await tester.tap(
     find.descendant(
-      of: find.byType(SearchBar),
+      of: find.byType(TenturaSearchField),
       matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
     ),
   );

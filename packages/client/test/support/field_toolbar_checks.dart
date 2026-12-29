@@ -167,10 +167,11 @@ Future<void> typeFieldQuery(WidgetTester tester) async {
   await tester.enterText(fieldSearchInput, 'a');
   await tester.pump(const Duration(milliseconds: 600));
   expect(tester.widget<EditableText>(fieldSearchInput).controller.text, 'a');
-  final clear = MaterialLocalizations.of(
-    tester.element(fieldSearchInput),
-  ).clearButtonTooltip;
-  expect(find.byTooltip(clear).hitTestable(), findsOneWidget);
+  final l10n = L10n.of(tester.element(fieldSearchInput))!;
+  expect(
+    find.byTooltip(l10n.capabilitySearchClear).hitTestable(),
+    findsOneWidget,
+  );
 }
 
 Future<void> dragFieldPerson(WidgetTester tester, String id) async {

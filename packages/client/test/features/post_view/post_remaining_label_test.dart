@@ -30,15 +30,6 @@ void main() {
         6,
       );
     });
-
-    test('23 h 59 min stays 23 h before the day bucket', () {
-      expect(
-        postRemainingDisplayHoursForTests(
-          const Duration(hours: 23, minutes: 59),
-        ),
-        23,
-      );
-    });
   });
 
   group('fresh lifetime buckets (EN)', () {
@@ -52,6 +43,14 @@ void main() {
       expect(
         postRemainingLabel(l10n, const Duration(hours: 5, minutes: 59)),
         '6 h left',
+      );
+    });
+
+    test('a fractional hour above 23 h reads 1 d', () {
+      expect(postRemainingLabel(l10n, const Duration(hours: 23)), '23 h left');
+      expect(
+        postRemainingLabel(l10n, const Duration(hours: 23, seconds: 1)),
+        '1 d left',
       );
     });
 
@@ -96,7 +95,7 @@ void main() {
       const Duration(hours: 72): 'осталось 3 д',
       const Duration(hours: 47, minutes: 59): 'осталось 2 д',
       const Duration(hours: 24): 'осталось 1 д',
-      const Duration(hours: 23, minutes: 59): 'осталось 23 ч',
+      const Duration(hours: 23, minutes: 59): 'осталось 1 д',
       const Duration(hours: 6): 'осталось 6 ч',
       const Duration(hours: 5, minutes: 59): 'осталось 6 ч',
       const Duration(hours: 1): 'осталось 1 ч',

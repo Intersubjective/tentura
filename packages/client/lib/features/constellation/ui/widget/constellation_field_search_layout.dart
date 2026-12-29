@@ -122,14 +122,14 @@ class _SearchPaneState extends State<_SearchPane> {
   KeyEventResult _editShortcut(KeyEvent event) =>
       handleFieldSearchEditShortcut(event, _controller);
 
+  void _onQueryChanged(String text) {
+    _cubit.fieldSearch.search(text);
+    if (text.isEmpty) _cubit.clearFieldSearchBeaconPick();
+  }
+
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() {
-      if (_controller.value.committedSearchText case final text?) {
-        _cubit.fieldSearch.search(text);
-      }
-    });
     FocusManager.instance.addEarlyKeyEventHandler(_editShortcut);
     // Not autofocus: beside the map, a Field control may hold the focus.
     if (_cubit.fieldSearch.query.isEmpty) _input.requestFocus();
@@ -164,29 +164,16 @@ class _SearchPaneState extends State<_SearchPane> {
                     horizontal: tt.screenHPadding,
                     vertical: tt.rowGap,
                   ),
-                  child: ValueListenableBuilder(
-                    valueListenable: _controller,
-                    builder: (context, value, _) => SearchBar(
-                      controller: _controller,
-                      focusNode: _input,
-                      hintText: L10n.of(context)!.constellationFieldSearchHint,
-                      leading: IconButton(
-                        icon: const Icon(Icons.arrow_back),
-                        tooltip: copy.backButtonTooltip,
-                        onPressed: search.close,
-                      ),
-                      trailing: [
-                        if (value.text.isNotEmpty)
-                          IconButton(
-                            icon: const Icon(Icons.close),
-                            tooltip: copy.clearButtonTooltip,
-                            onPressed: () {
-                              _controller.clear();
-                              _cubit.clearFieldSearchBeaconPick();
-                            },
-                          ),
-                      ],
+                  child: TenturaSearchField(
+                    controller: _controller,
+                    focusNode: _input,
+                    hintText: L10n.of(context)!.constellationFieldSearchHint,
+                    leading: IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: copy.backButtonTooltip,
+                      onPressed: search.close,
                     ),
+                    onChanged: _onQueryChanged,
                   ),
                 ),
                 Expanded(child: ConstellationFieldSearchResults(input: _input)),

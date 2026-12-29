@@ -40,6 +40,14 @@ final class FakeRealtimeSocket implements RealtimeSocket {
   /// The connection dropped; the socket itself has not given up.
   void drop() => _connections.add(RealtimeSocketConnectionState.disconnected);
 
+  /// A replacement transport is being negotiated by the socket client.
+  void reconnecting() =>
+      _connections.add(RealtimeSocketConnectionState.reconnecting);
+
+  /// The server accepted a replacement transport. It still needs to auth.
+  void reconnect() =>
+      _connections.add(RealtimeSocketConnectionState.reconnected);
+
   /// The socket gave up for good.
   void terminate() => unawaited(_connections.close());
 
