@@ -158,11 +158,14 @@ class FieldViewerSession {
     this.overview = false,
     this.presence,
     this.fieldResponse,
+    this.fieldResponseForVariables,
   });
   final WidgetTester tester;
   final bool overview;
   final PresenceRepository? presence;
   final Map<String, dynamic> Function()? fieldResponse;
+  final Map<String, dynamic> Function(Map<String, dynamic> variables)?
+  fieldResponseForVariables;
   final _profile = _Profile();
   final remote = RemoteApiService(
     const Env(),
@@ -224,6 +227,9 @@ class FieldViewerSession {
       case 'ConstellationFieldFetch':
         final variables = payload['variables'] as Map<String, dynamic>;
         if (variables['projection'] == 'FULL') fullFieldReads++;
+        if (fieldResponseForVariables case final respond?) {
+          return json({'data': respond(variables)});
+        }
         if (fieldResponse case final respond?) return json({'data': respond()});
         final now = _clock.now();
         return json({

@@ -3900,7 +3900,18 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (viewMode == ConstellationViewMode.overview && state.hasContextPanel) {
       clearInspection();
     }
-    emit(state.copyWith(viewMode: viewMode));
+    // Overview reads the shared Field snapshot, so restore the default
+    // membership before loading it rather than inheriting the map's scope.
+    final membershipFilters = viewMode == ConstellationViewMode.overview
+        ? ConstellationFieldMembershipFilters.defaults
+        : state.membershipFilters;
+    final membershipChanged = membershipFilters != state.membershipFilters;
+    emit(
+      state.copyWith(viewMode: viewMode, membershipFilters: membershipFilters),
+    );
+    if (membershipChanged) {
+      unawaited(load());
+    }
     // A visit that started in Overview is framed on its first switch to map.
     if (viewMode == ConstellationViewMode.map) {
       _scheduleAutomaticFieldFraming();
