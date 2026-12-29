@@ -13,4 +13,4 @@ export 'src/connection_state.dart'
         Disconnecting,
         Reconnected,
         Reconnecting;
-export 'src/web_socket.dart' show WebSocket;
+export 'src/web_socket.dart' show WebSocket, WebSocketConnector;

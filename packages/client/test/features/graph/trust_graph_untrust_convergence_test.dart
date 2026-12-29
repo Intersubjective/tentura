@@ -876,6 +876,8 @@ final class _Socket implements RealtimeSocket {
   @override
   void send(Object message) {}
   @override
+  void nudgeReconnect() {}
+  @override
   Future<void> close() async {
     await connections.close();
     await frames.close();

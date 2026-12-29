@@ -24,7 +24,7 @@ import '../../support/phone_surface.dart';
 
 // A generous recovery budget compared with the reported ~40 s; it does not
 // prescribe the individual dial timeout or retry intervals.
-const _recoveryLimit = Duration(seconds: 15);
+const _recoveryLimit = Duration(seconds: 5);
 const _accountId = 'Uviewer000001';
 
 enum _ServerState { accepting, refusing, stalled }

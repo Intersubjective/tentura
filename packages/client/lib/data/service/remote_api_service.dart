@@ -38,7 +38,13 @@ final class RemoteApiService extends RemoteApiClient
          apiEndpointUrlV2: kServerName + kPathGraphQLEndpointV2,
          requestTimeout: const Duration(seconds: kRequestTimeout),
          authJwtExpiresIn: const Duration(seconds: kAuthJwtExpiresIn),
-       );
+       ) {
+    _reachabilityOnlineSub = reachability?.onlineChanges
+        .where((online) => online)
+        .listen((_) => checkRealtimeNow());
+  }
+
+  StreamSubscription<bool>? _reachabilityOnlineSub;
 
   /// The app's instance, reporting reachability to the offline banner (#513).
   @factoryMethod
@@ -63,6 +69,7 @@ final class RemoteApiService extends RemoteApiClient
   @override
   @disposeMethod
   Future<void> close() async {
+    await _reachabilityOnlineSub?.cancel();
     await super.close();
   }
 }
