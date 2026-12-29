@@ -28,6 +28,7 @@ import '../../support/disposable_pg_target.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
+import '../../support/post_pending_forward_pg_fixture.dart';
 
 const _owner = 'U0f04d0000002';
 const _joiner = 'U0f04d0000003';
@@ -182,6 +183,46 @@ Future<void> main() async {
           },
         );
       }
+    });
+
+    group('Posts pending for saved people', () {
+      test(
+        'an accepted personal link assigns both kinds of pending delivery at merge commit',
+        () async {
+          final request = await fixture.pending();
+          final postId = await seedPendingPost(
+            fixture._writer,
+            owner: _owner,
+            phantoms: [request.person],
+          );
+          final postRow = (await fixture.rows(
+            'SELECT id, state FROM public.phantom_pending_forward WHERE beacon_id = @post',
+            {'post': postId},
+          )).single;
+          expect(postRow['state'], 'pending');
+          final post = (
+            id: postRow['id']! as String,
+            request: postId,
+            person: request.person,
+            invite: request.invite,
+          );
+          await fixture.captureAtMergeCommit();
+          await fixture.accept(request);
+          final mergeId = await fixture.runMerge(request);
+
+          for (final share in [request, post]) {
+            expect(
+              await fixture.commitSnapshot(share),
+              _hasFields({
+                'state': 'claimed',
+                'merge_id': mergeId,
+                'recipient_id': _joiner,
+              }),
+              reason: 'Delivery ${share.request} at merge commit',
+            );
+          }
+        },
+      );
     });
 
     test(

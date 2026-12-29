@@ -32,6 +32,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
+import '../../support/post_pending_forward_pg_fixture.dart';
 
 const _origin = 'http://127.0.0.1:2080';
 const _sender = 'U806d29daebbd';
@@ -917,6 +918,40 @@ mutation CopyContactInvite($person: String!) {
           );
           expect(callback.headers['set-cookie'], contains(kCookieSessionName));
           expectInviteReturn(Uri.parse(callback.headers['location']!));
+        },
+      );
+    });
+
+    group('Posts pending for saved people', () {
+      test(
+        'anonymous invite preview hides a pending Post but still shows a pending Request',
+        () async {
+          await fixtures.forward(person, requestId);
+          final post = await seedPendingPost(
+            fixtures.writer,
+            owner: _sender,
+            phantoms: [person],
+          );
+          final uri = Uri.parse(
+            '$_origin/api/v2/invite/$code/preview',
+          ).replace(queryParameters: {'r': post});
+          final reply = await handler(Request('GET', uri));
+          final body = await reply.readAsString();
+          expect(reply.statusCode, 200, reason: body);
+          expect(body, isNot(anyOf(contains(post), contains(pendingPostBody))));
+          expect(
+            jsonDecode(body),
+            allOf(
+              containsPair('codeStatus', 'available'),
+              containsPair('callerStatus', 'anonymous'),
+              containsPair('suggestedAction', 'accept-as-new'),
+              isNot(contains('beacon')),
+            ),
+          );
+          expect(
+            await preview(requestContext: requestId),
+            _requestPreview(requestId),
+          );
         },
       );
     });

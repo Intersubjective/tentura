@@ -28,6 +28,7 @@ import '../../support/link_proposal_confirm.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
+import '../../support/post_pending_forward_pg_fixture.dart';
 
 const _owner = 'U0a1100000001';
 const _joiner = 'U0a1100000002';
@@ -96,6 +97,74 @@ Future<void> main() async {
     Future<_Pending> shareRequest() async => fixture.pending(
       request: await fixture.request(title: title, description: excerpt),
     );
+
+    group('Posts pending for saved people', () {
+      test(
+        'a blocked caller cannot distinguish an invite scoped to a pending Post from an unknown code',
+        () async {
+          final share = await shareRequest();
+          final post = await seedPendingPost(
+            fixture._writer,
+            owner: _owner,
+            phantoms: [share.person],
+          );
+          await fixture.insertBlock(_owner, _joiner);
+
+          Future<_Row> read(String code, String id) =>
+              _inviteRequest(api, 'GET', _previewPath(code, id), _joiner);
+          final unknown = await read(generateId('I'), post);
+          expect(unknown, _unknownInvitePreview);
+          expect(
+            await read(share.invite, share.request),
+            _blockedRequestPreview,
+          );
+          expect(await read(share.invite, post), unknown);
+        },
+      );
+
+      for (final requestEdge in [false, true]) {
+        test(
+          requestEdge
+              ? 'a live Request edge preserves the blocked recipient’s plain invite preview'
+              : 'a live Post edge alone grants no plain invite preview to a blocked recipient',
+          () async {
+            final share = await shareRequest();
+            final post = await seedPendingPost(
+              fixture._writer,
+              owner: _owner,
+              phantoms: [share.person],
+            );
+            await fixture.addLiveForward(
+              requestEdge ? share.request : post,
+              _joiner,
+            );
+            await fixture.insertBlock(_owner, _joiner);
+
+            Future<_Row> read(String code) => _inviteRequest(
+              api,
+              'GET',
+              '/api/v2/invite/$code/preview',
+              _joiner,
+            );
+            final actual = await read(share.invite);
+            if (requestEdge) {
+              expect(
+                actual,
+                _hasFields({
+                  'inviter': null,
+                  'codeStatus': 'available',
+                  'callerStatus': 'existing-user',
+                }),
+              );
+            } else {
+              final unknown = await read(generateId('I'));
+              expect(unknown, _unknownInvitePreview);
+              expect(actual, unknown);
+            }
+          },
+        );
+      }
+    });
 
     group('Placeholder forwards after a block', () {
       test(
