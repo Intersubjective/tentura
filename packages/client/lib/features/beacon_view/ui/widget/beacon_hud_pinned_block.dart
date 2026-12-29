@@ -231,12 +231,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           ),
           trailing: onForward == null
               ? null
-              : state.hasUnansweredOrdinaryOffers
-              ? FilledButton.tonal(
-                  onPressed: onForward,
-                  child: Text(l10n.labelForward),
-                )
-              : FilledButton(
+              : FilledButton.tonal(
                   onPressed: onForward,
                   child: Text(l10n.labelForward),
                 ),
@@ -244,7 +239,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
       if (onOpenFacts case final open?)
         if (activePinnedFacts(state.factCards) case final facts
             when facts.isNotEmpty)
-          _factCarousel(facts, l10n, open),
+          Padding(
+            padding: EdgeInsets.only(top: tt.cardGap),
+            child: _factCarousel(facts, l10n, open),
+          ),
     ];
     return [
       if (gist case final gist?) ...[

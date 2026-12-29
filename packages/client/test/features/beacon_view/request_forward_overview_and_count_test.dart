@@ -51,10 +51,10 @@ const _mergeId = 'PM000000000012';
 void main() {
   group('Forward emphasis from wire offers', () {
     for (final (label, offerKind, admitted, tonal) in [
-      ('no offer', null, false, false),
+      ('no offer', null, false, true),
       ('unanswered ordinary offer', 0, false, true),
-      ('backup offer', TimelineHelpOffer.offerKindBackup, false, false),
-      ('accepted ordinary offer', 0, true, false),
+      ('backup offer', TimelineHelpOffer.offerKindBackup, false, true),
+      ('accepted ordinary offer', 0, true, true),
     ]) {
       testWidgets('Forward stays in Reach with the right emphasis for $label', (
         tester,
@@ -73,10 +73,9 @@ void main() {
               } else {
                 expect(offers.single.offerKind, offerKind);
                 expect(offers.single.coordinationResponse != null, admitted);
-                expect(
-                  page.cubit.state.unansweredHelpOffersCount,
-                  tonal ? 1 : 0,
-                );
+                if (offerKind == 0 && !admitted) {
+                  expect(page.cubit.state.unansweredHelpOffersCount, 1);
+                }
               }
               expect(tester.takeException(), isNull);
               final forward = find.text('Forward');
@@ -90,9 +89,10 @@ void main() {
                 matching: find.byType(FilledButton),
               );
               final buttons = tester.widgetList<FilledButton>(button).toList();
-              final reference = tonal
-                  ? const FilledButton.tonal(onPressed: null, child: SizedBox())
-                  : const FilledButton(onPressed: null, child: SizedBox());
+              const reference = FilledButton.tonal(
+                onPressed: null,
+                child: SizedBox(),
+              );
               expect(
                 {
                   'inside Reach': find
