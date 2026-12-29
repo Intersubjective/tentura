@@ -1,5 +1,6 @@
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -198,6 +199,32 @@ Future<void> _pumpPhoneLegend(
 }
 
 void main() {
+  testWidgets(
+    'the trust graph legend does not tell desktop users to tap',
+    (tester) async {
+      await _pumpGraphBody(tester, size: const Size(1440, 900));
+      final toggle = find.byIcon(Icons.legend_toggle);
+      expect(toggle.hitTestable(), findsOneWidget);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.down(tester.getCenter(toggle));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      final legend = find.byType(GraphLegendContent);
+      expect(legend, findsOneWidget);
+      final text = tester
+          .widgetList<RichText>(
+            find.descendant(of: legend, matching: find.byType(RichText)),
+          )
+          .map((paragraph) => paragraph.text.toPlainText())
+          .join('\n');
+      expect(text.trim(), isNotEmpty);
+      expect(text, isNot(matches(RegExp(r'\btap\b', caseSensitive: false))));
+    },
+  );
+
   testWidgets('legend control expands and collapses', (tester) async {
     await _pumpGraphBody(tester);
 

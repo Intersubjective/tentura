@@ -94,6 +94,43 @@ final _notNow = find.text('Not now');
 final _title = find.text('Turn on notifications?');
 
 void main() {
+  for (final (surface, settingsTile, opensExplanation, scope) in [
+    ('setup banner', false, false, find.byType(NotificationPermissionBanner)),
+    (
+      'device settings row',
+      true,
+      false,
+      find.byType(NotificationPermissionDeviceTile),
+    ),
+    ('permission explanation', true, true, explainSheet),
+  ]) {
+    testWidgets(
+      'the $surface does not tell desktop users to tap',
+      (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(requestsDesktop);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const locale = Locale('en');
+        await _pump(
+          tester,
+          NotificationPermissionStatus.notDetermined,
+          settingsTile: settingsTile,
+          inBrowserTab: true,
+        );
+        if (opensExplanation) await _openSheetFromRow(tester, locale);
+
+        expect(scope, findsOneWidget);
+        expect(descendantOf(scope, _allow).hitTestable(), findsOneWidget);
+        final text = tester
+            .widgetList<RichText>(descendantOf(scope, find.byType(RichText)))
+            .map((paragraph) => paragraph.text.toPlainText())
+            .join('\n');
+        expect(text, isNot(matches(RegExp(r'\btap\b', caseSensitive: false))));
+      },
+    );
+  }
+
   group('Setup notification permission', () {
     setUpRequestsTitleTests();
     final l10n = lookupL10n(const Locale('en'));

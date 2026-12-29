@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:clock/clock.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,6 +282,66 @@ Future<void> withOfferedRequest(
 void main() {
   setUpRequestsTitleTests();
   setUpAll(loadBundledBodyFont);
+
+  testWidgets(
+    'the Request forwarding menu item replaces the old label on desktop',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final now = DateTime.utc(2026, 9, 10, 12);
+      for (final (size, locale, pointer) in [
+        (kPhoneSurface, const Locale('ru'), PointerDeviceKind.touch),
+        (requestsDesktop, const Locale('en'), PointerDeviceKind.mouse),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await _withRequestCard(
+          tester,
+          _request(now: now),
+          (card) async {
+            final more = descendantOf(card, find.byIcon(Icons.more_vert));
+            expect(more.hitTestable(), findsOneWidget);
+            await tester.tap(more, kind: pointer);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+
+            final forwardItem = find.ancestor(
+              of: find.byIcon(TenturaIcons.graph),
+              matching: find.byType(TenturaMenuItemLabel),
+            );
+            expect(forwardItem, findsOneWidget);
+            final labelFinder = descendantOf(forwardItem, find.byType(Text));
+            expect(labelFinder, findsOneWidget);
+            await tester.ensureVisible(labelFinder);
+            await tester.pumpAndSettle();
+            expect(labelFinder.hitTestable(), findsOneWidget);
+            final label = tester.widget<Text>(labelFinder);
+            final text = (label.data ?? label.textSpan?.toPlainText() ?? '')
+                .trim();
+            expect(text, isNotEmpty);
+            if (locale.languageCode == 'ru') {
+              expect(text, contains(RegExp('[А-Яа-яЁё]')));
+            } else {
+              expect(
+                text,
+                isNot(
+                  matches(
+                    RegExp(
+                      r'\btrack(?:\s+of)?\s+forwards\b',
+                      caseSensitive: false,
+                    ),
+                  ),
+                ),
+              );
+            }
+            expect(tester.takeException(), isNull);
+          },
+          now: now,
+          locale: locale,
+          size: size,
+        );
+      }
+    },
+  );
+
   group('Requests toolbar follows accessibility text size', () {
     for (final (surface, size, locale) in [
       ('desktop', requestsDesktop, const Locale('en')),
