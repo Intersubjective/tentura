@@ -237,12 +237,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
   // The screen's single zoom-level owner, shared with the viewport overlay.
   late final ConstellationZoomLevelController _zoom;
   ConstellationZoomLevelController? _ownZoom;
-  // Outlives the minimap widget so expand/collapse survives visibility changes.
-  // FCP §C: compact surfaces start with the minimap collapsed; width is read
-  // in didChangeDependencies (first pass) so MediaQuery is available before
-  // the first build.
+  // The default follows window size until the viewer chooses a setting.
   final _minimapExpanded = ValueNotifier<bool>(false);
-  bool _minimapExpandedInitialized = false;
+  bool? _minimapExpandedOverride;
   final _minimapChromeVisible = ValueNotifier<bool>(false);
   bool _minimapChromeVisibleInitialized = false;
   int _pointersDown = 0;
@@ -658,14 +655,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_minimapExpandedInitialized) {
-      _minimapExpandedInitialized = true;
-      // A wide but short window cannot spare the expanded minimap's
-      // vertical band any more than a narrow phone can.
-      _minimapExpanded.value =
-          windowClassForWidth(MediaQuery.sizeOf(context).shortestSide) !=
-          WindowClass.compact;
-    }
+    // A wide but short window cannot spare the expanded minimap's
+    // vertical band any more than a narrow phone can.
+    _minimapExpanded.value =
+        _minimapExpandedOverride ??
+        (windowClassForWidth(MediaQuery.sizeOf(context).shortestSide) !=
+            WindowClass.compact);
     if (!_minimapChromeVisibleInitialized) {
       _minimapChromeVisibleInitialized = true;
       _minimapChromeVisible.value =
@@ -3408,6 +3403,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
                       controller: cubit.graphController,
                       viewerGraphId: 'fp:${cubit.viewerId}',
                       expanded: _minimapExpanded,
+                      onExpansionChanged: (expanded) {
+                        _minimapExpandedOverride = expanded;
+                        _minimapExpanded.value = expanded;
+                      },
                       viewportInsets: _cameraViewportInsets(
                         context,
                         panelVisible,
