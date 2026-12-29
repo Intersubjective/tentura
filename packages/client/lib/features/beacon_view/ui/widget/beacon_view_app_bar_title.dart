@@ -21,6 +21,7 @@ class BeaconDetailHeader extends StatelessWidget {
     this.showAuthor = false,
     this.onAuthorTap,
     this.titleInToolbar = false,
+    this.lifecycleInAppBar = false,
     super.key,
   });
 
@@ -34,6 +35,9 @@ class BeaconDetailHeader extends StatelessWidget {
   /// In member Overview the title expands, the gallery follows the HUD and the
   /// status stands in the toolbar above, see [BeaconViewToolbarTitle].
   final bool singlePaneOverview;
+
+  /// Outsider compact views carry [TenturaStatusPill] in the app bar only.
+  final bool lifecycleInAppBar;
   final bool showAuthor;
   final VoidCallback? onAuthorTap;
 
@@ -104,7 +108,7 @@ class BeaconDetailHeader extends StatelessWidget {
       spacing: tt.iconTextGap,
       runSpacing: tt.tightGap,
       children: [
-        if (!singlePaneOverview && !titleInToolbar)
+        if (!singlePaneOverview && !titleInToolbar && !lifecycleInAppBar)
           TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
         ?cue,
       ],

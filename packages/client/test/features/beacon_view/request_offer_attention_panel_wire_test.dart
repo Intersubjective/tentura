@@ -686,6 +686,22 @@ void _expectPrimaryAction(WidgetTester tester, Finder surface, String label) {
   );
 }
 
+void _expectTonalAction(WidgetTester tester, Finder surface, String label) {
+  final button = find.descendant(
+    of: surface,
+    matching: find.widgetWithText(FilledButton, label),
+  );
+  expect(button, findsOneWidget);
+  const tonal = FilledButton.tonal(onPressed: null, child: SizedBox());
+  expect(
+    filledButtonEmphasis(
+      tester.widget<FilledButton>(button),
+      tester.element(button),
+    ),
+    filledButtonEmphasis(tonal, tester.element(button)),
+  );
+}
+
 void main() {
   group('Request structural sweep', () {
     setUpAll(loadBundledBodyFont);
@@ -734,7 +750,11 @@ void main() {
                     );
                     await tester.pumpAndSettle();
                   }
-                  _expectPrimaryAction(tester, overview, label);
+                  if (pending) {
+                    _expectPrimaryAction(tester, overview, label);
+                  } else {
+                    _expectTonalAction(tester, overview, label);
+                  }
                   expect(tester.takeException(), isNull);
                   if (!pending) return;
 
