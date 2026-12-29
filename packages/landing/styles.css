@@ -89,6 +89,8 @@ body {
 #app {
   min-height: 100%;
   display: grid;
+  /* A long preview URL must not size the centered column. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 24px;
 }
@@ -96,11 +98,17 @@ body {
 .card {
   width: 100%;
   max-width: 420px;
+  overflow-wrap: anywhere;
   background: var(--card);
   border-radius: var(--radius);
   padding: 28px 24px 24px;
   text-align: center;
   box-shadow: var(--shadow);
+}
+
+@media (max-width: 360px) {
+  #app { padding: 12px; }
+  .card { padding: 16px; }
 }
 
 .avatar {
