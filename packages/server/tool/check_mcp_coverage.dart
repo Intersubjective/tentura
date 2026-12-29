@@ -59,7 +59,22 @@ const _exclusions = {
 };
 
 Future<void> main(List<String> args) async {
-  final server = File.fromUri(Platform.script).parent.parent;
+  exitCode = await runCoverageAudit(
+    args,
+    server: File.fromUri(Platform.script).parent.parent,
+    stdout: stdout,
+    stderr: stderr,
+  );
+}
+
+/// The CLI audit without process-global output or exit status. Static fixtures
+/// can run it repeatedly without starting a new Dart VM for every mutation.
+Future<int> runCoverageAudit(
+  List<String> args, {
+  required Directory server,
+  required StringSink stdout,
+  required StringSink stderr,
+}) async {
   final repo = server.parent.parent;
   String option(String name, String fallback) =>
       args
@@ -88,16 +103,14 @@ Future<void> main(List<String> args) async {
   final staticOnly = args.contains('--static-only');
   if (check && refresh) {
     stderr.writeln('$checkFlag cannot be combined with $writeFlag');
-    exitCode = 2;
-    return;
+    return 2;
   }
   if ((refresh || check) && staticOnly) {
     stderr.writeln('${check ? checkFlag : writeFlag} needs the live probe');
-    exitCode = 2;
-    return;
+    return 2;
   }
 
-  final live = staticOnly ? null : await _liveToolsList(server);
+  final live = staticOnly ? null : await _liveToolsList(server, stderr);
   final snapshotFile = File(snapshotPath);
   final audit =
       _Audit(
@@ -145,9 +158,8 @@ Future<void> main(List<String> args) async {
       );
     }
   }
-  audit
-    ..checkLegacySchemas(snapshot, snapshotPath, live?.legacySchemas)
-    ..report();
+  audit.checkLegacySchemas(snapshot, snapshotPath, live?.legacySchemas);
+  return audit.report(stdout, stderr);
 }
 
 final class _Audit {
@@ -594,7 +606,7 @@ final class _Audit {
     }
   }
 
-  void report() {
+  int report(StringSink stdout, StringSink stderr) {
     stderr.writeAll(problems.map((p) => '$p\n'));
     stdout.writeln('rows: ${rows.length}');
     for (final status in _statuses) {
@@ -605,7 +617,7 @@ final class _Audit {
       stdout.writeln('unlisted $key: $value');
     }
     stdout.writeln('problems: ${problems.length}');
-    exitCode = problems.isEmpty ? 0 : 1;
+    return problems.isEmpty ? 0 : 1;
   }
 }
 
@@ -619,7 +631,7 @@ typedef _LiveTools = ({
 });
 
 /// Runs the production tools/list probe against a disposable database.
-Future<_LiveTools> _liveToolsList(Directory server) async {
+Future<_LiveTools> _liveToolsList(Directory server, StringSink stderr) async {
   final scratch = Directory.systemTemp.createTempSync('mcp-coverage-');
   try {
     final out = '${scratch.path}/tools.json';
