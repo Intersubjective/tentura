@@ -1,9 +1,15 @@
 import 'package:meta/meta.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_owner_summary.dart';
 import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'constellation_anchor_projection.dart';
 import 'gql_public/image_public_record.dart';
+
+typedef ConstellationAdmittedHelpers = ({
+  int total,
+  List<BeaconHierarchyOwnerSummary> people,
+});
 
 typedef ConstellationLinkHint = ({String phantomId, String userId});
 
@@ -17,6 +23,7 @@ class ConstellationFieldSnapshot {
     required this.requests,
     required this.peersCapped,
     required this.requestsCapped,
+    this.admittedHelpers = const {},
     this.peerPopulation = 0,
     this.posts = const [],
     this.memberWebs = const [],
@@ -35,6 +42,9 @@ class ConstellationFieldSnapshot {
   final List<ConstellationPeerRecord> peers;
   final List<ConstellationEdgeRecord> edges;
   final List<ConstellationRequestRecord> requests;
+
+  /// Viewer-visible summaries keyed by live Request ID, never by pin.
+  final Map<String, ConstellationAdmittedHelpers> admittedHelpers;
   final bool peersCapped;
 
   /// Distinct peers before the Field budget is applied, excluding the viewer.
@@ -409,18 +419,18 @@ class ConstellationRequestRecord {
     required this.title,
     required this.status,
     required this.needs,
-    this.primaryNeedSlug,
-    this.startAt,
-    this.endAt,
-    this.deadlineDate,
-    this.addressLabel,
     required this.hasCoordinates,
     required this.isMine,
     required this.viewerHasActiveHelpOffer,
     required this.viewerIsRoomParticipant,
     required this.viewerHasForwardEdge,
-    this.forwardedBy,
     required this.helpOfferCount,
+    this.primaryNeedSlug,
+    this.startAt,
+    this.endAt,
+    this.deadlineDate,
+    this.addressLabel,
+    this.forwardedBy,
     this.pendingHelpOfferUserIds = const [],
     this.kind = 0,
     this.coverSource = 0,

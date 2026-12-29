@@ -141,6 +141,14 @@ abstract class ConstellationTrustEdgeEntity
   }) = _ConstellationTrustEdgeEntity;
 }
 
+/// Bounded, viewer-specific preview, not a count of help offers.
+typedef FieldAdmittedHelpers = ({
+  String first,
+  String? second,
+  String? third,
+  int total,
+});
+
 @freezed
 abstract class ConstellationRequest with _$ConstellationRequest {
   const factory ConstellationRequest({
@@ -162,6 +170,7 @@ abstract class ConstellationRequest with _$ConstellationRequest {
     @Default(false) bool viewerIsRoomParticipant,
     @Default(false) bool viewerHasForwardEdge,
     ({String id, String? displayName})? forwardedBy,
+    FieldAdmittedHelpers? admittedHelpers,
     @Default(0) int helpOfferCount,
     @Default(BeaconCoverSource.photo) BeaconCoverSource coverSource,
     ImageEntity? coverThumb,

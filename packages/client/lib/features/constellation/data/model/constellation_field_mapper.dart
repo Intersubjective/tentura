@@ -330,6 +330,7 @@ ConstellationRequest _mapRequestFields({
   required bool viewerHasForwardEdge,
   required String? forwardedById,
   required String? forwardedByName,
+  FieldAdmittedHelpers? admittedHelpers,
   required int helpOfferCount,
   required int coverSource,
   String? pinState,
@@ -370,6 +371,7 @@ ConstellationRequest _mapRequestFields({
     (null, null) => null,
     _ => throw const FormatException('Missing incoming-forward sender id'),
   },
+  admittedHelpers: admittedHelpers,
   helpOfferCount: helpOfferCount,
   coverSource: BeaconCoverSource.fromWireOrPhoto(coverSource),
   coverThumb: coverThumb?.asEntity,
@@ -400,6 +402,19 @@ ConstellationRequest _mapFieldFetchRequest(
   viewerHasForwardEdge: request.viewerHasForwardEdge,
   forwardedById: request.forwardedById,
   forwardedByName: request.forwardedByName,
+  admittedHelpers: switch (request.admittedHelpers) {
+    final helpers?
+        when helpers.total > 0 &&
+            helpers.people.isNotEmpty &&
+            helpers.people.first.displayName.trim().isNotEmpty =>
+      (
+        first: helpers.people.first.displayName.trim(),
+        second: helpers.people.elementAtOrNull(1)?.displayName.trim(),
+        third: helpers.people.elementAtOrNull(2)?.displayName.trim(),
+        total: helpers.total,
+      ),
+    _ => null,
+  },
   helpOfferCount: request.helpOfferCount,
   coverSource: request.coverSource,
   coverThumb: request.coverThumb as ImageModelV2?,

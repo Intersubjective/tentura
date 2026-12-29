@@ -90,6 +90,7 @@ Widget _networkList(
                           const TenturaHairlineDivider(),
                       itemBuilder: (context, index) {
                         final entry = rows[index];
+                        final participants = entry.participants(l10n);
                         final meta = [
                           entry.when(context),
                           entry.address,
@@ -110,7 +111,17 @@ Widget _networkList(
                                   meta,
                                   style: TenturaText.meta(tt.textMuted),
                                 ),
-                          supporting: largeText ? entry.badge(l10n) : null,
+                          supporting: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (participants != null)
+                                Text(
+                                  participants,
+                                  style: TenturaText.meta(tt.textMuted),
+                                ),
+                              if (largeText && entry.isNew) entry.badge(l10n)!,
+                            ],
+                          ),
                           trailing: largeText ? null : entry.badge(l10n),
                           onTap: () => actions.open(entry),
                         );

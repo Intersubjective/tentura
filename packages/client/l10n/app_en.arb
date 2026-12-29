@@ -1767,6 +1767,50 @@
   "dashboardRetry": "Retry",
   "dashboardNoNews": "No new requests",
   "dashboardBack": "Back to overview",
+  "dashboardParticipant": "{name} is participating",
+  "@dashboardParticipant": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipants": "{name} and {count} more are participating",
+  "@dashboardParticipants": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardParticipantsPair": "{first} and {second} are participating",
+  "@dashboardParticipantsPair": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipantsTrio": "{first}, {second}, and {third} are participating",
+  "@dashboardParticipantsTrio": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      },
+      "third": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNetwork": "In my network",
   "dashboardOpen": "Open",
   "dashboardWeek": "This week",

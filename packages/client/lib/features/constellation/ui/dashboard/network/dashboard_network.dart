@@ -12,6 +12,7 @@ import 'package:tentura/ui/widget/one_node_button.dart';
 import '../../../domain/constellation_request_identity.dart';
 import '../../bloc/field_dashboard_cubit.dart';
 import '../dashboard_actions.dart';
+import '../dashboard_participants.dart';
 
 part 'network_carousel.dart';
 part 'network_list.dart';

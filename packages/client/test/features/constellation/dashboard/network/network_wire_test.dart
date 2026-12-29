@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
+import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
 import 'package:tentura/features/constellation/ui/screen/field_dashboard_screen.dart';
 
@@ -46,6 +47,80 @@ void main() {
         expect(inNetwork(find.textContaining('731')), findsNothing);
         expect(tester.takeException(), isNull);
       }, compact: true);
+    },
+  );
+
+  fieldTest(
+    'RU phone: the viewer’s admitted helpers reach the card, day and All',
+    (field) async {
+      final tester = field.tester;
+      await field.showOverview();
+      final network = find.byType(DashboardNetwork);
+      final cubit = tester.element(network).read<FieldDashboardCubit>();
+      cubit.selectDay(dashboardMonday);
+      await field.app.settle();
+      const line = 'Илья и ещё 3 участвуют';
+      expect(
+        find.descendant(of: network, matching: find.text(line)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CalendarAgenda),
+          matching: find.text(line),
+        ),
+        findsOneWidget,
+      );
+      final all = find.text('Все 4');
+      await tester.ensureVisible(all);
+      await field.app.settle();
+      await tester.tap(all);
+      await field.app.settle();
+      expect(find.text(line), findsOneWidget);
+      expect(find.text('София участвует'), findsOneWidget);
+      expect(find.textContaining('731'), findsNothing);
+      expect(find.text('Илья и Аня участвуют'), findsOneWidget);
+      expect(find.textContaining('участву'), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    },
+    locale: const Locale('ru'),
+    window: const Size(375, 667),
+    arrange: (server) {
+      Map<String, dynamic> helpers(int total, List<String> names) => {
+        '__typename': 'v2_ConstellationAdmittedHelpers',
+        'total': total,
+        'people': [
+          for (final name in names)
+            {
+              '__typename': 'v2_BeaconHierarchyOwnerSummary',
+              'id': 'id-$name',
+              'displayName': name,
+              'avatarImageId': null,
+            },
+        ],
+      };
+      server.parts = {
+        'requests': [
+          {
+            ...fieldRequest('B-move', 'Субботник'),
+            'startAt': dashboardMonday.toUtc().toIso8601String(),
+            'admittedHelpers': helpers(4, ['Илья', 'Катя', 'Нина']),
+          },
+          {
+            ...fieldRequest('B-one', 'Сад'),
+            'admittedHelpers': helpers(1, ['София']),
+          },
+          {
+            ...fieldRequest('B-pair', 'Парк'),
+            'admittedHelpers': helpers(2, ['Илья', 'Аня']),
+          },
+          {
+            ...fieldRequest('B-none', 'Лес'),
+            'admittedHelpers': null,
+            'helpOfferCount': 731,
+          },
+        ],
+      };
     },
   );
 

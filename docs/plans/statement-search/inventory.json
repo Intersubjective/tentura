@@ -10,7 +10,6 @@
       "packages/client/lib/features/constellation/ui/screen/constellation_screen.dart",
       "packages/client/lib/features/constellation/ui/widget/constellation_app_bar.dart",
       "packages/client/lib/features/constellation/ui/widget/constellation_body.dart",
-      "packages/client/lib/features/constellation/ui/dashboard/field_overview.dart",
       "packages/client/lib/features/my_work/ui/widget/my_work_cards.dart",
       "packages/client/lib/features/people_tags/ui/screen/people_tags_screen.dart",
       "packages/client/lib/features/phantoms/ui/widget/phantom_context_panel.dart",

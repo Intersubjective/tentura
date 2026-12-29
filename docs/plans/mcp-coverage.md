@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 329 |
+| full | 330 |
 | partial | 60 |
 | missing | 0 |
 | excluded | 145 |
 
-Total rows: 534.
+Total rows: 535.
 
 By surface:
 
 - GraphQL: full 297, partial 40, missing 0, excluded 32
 - REST/media: full 10, partial 0, missing 0, excluded 52
-- non-GQL: full 17, partial 20, missing 0, excluded 51
+- non-GQL: full 18, partial 20, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -269,6 +269,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart`
 - `gql.PersonTags` full: Person Tags (query, people_tags) — `tentura_tags_list`
 - `gql.PersonTagsOf` full: Person Tags Of (query, people_tags) — `tentura_person_tags_of`
 - `screen.ConstellationScreen` full: Open Constellation Screen (navigation) — `tentura_field_get`
+- `screen.FieldDashboardScreen` full: Open Field dashboard section (navigation) — `tentura_field_get` lists Field nodes; participant summaries stay in the app.
 - `screen.PeopleAutoTagScreen` full: Open People Auto Tag Screen (navigation) — `tentura_person_auto_tags`
 - `screen.PeopleTagScreen` full: Open People Tag Screen (navigation) — `tentura_tags_list`, `tentura_person_tag_memberships`
 - `screen.PeopleTagsScreen` full: Open People Tags Screen (navigation) — `tentura_tags_list`

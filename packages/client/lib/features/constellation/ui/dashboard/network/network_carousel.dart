@@ -133,9 +133,11 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
         2 * tt.tightGap;
     // At fractional scales the two author lines can outgrow the avatar.
     // The hero already includes one tightGap of line-rounding allowance.
+    final twoLines =
+        !largeText || cards.any((e) => e.request.admittedHelpers != null);
     final authorHeight =
         line(TenturaText.titleSmall(tt.text)) +
-        (largeText ? 0 : line(TenturaText.meta(tt.textMuted)));
+        (twoLines ? line(TenturaText.meta(tt.textMuted)) : 0);
     final footer =
         math.max(tt.avatarSize, authorHeight - tt.tightGap) +
         2 * tt.iconTextGap;
@@ -197,12 +199,23 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
     final l10n = L10n.of(context)!;
     final when = entry.when(context);
     final author = entry.author;
+    final participants = entry.participants(l10n, compact: true);
+    final role = l10n.updatesForwardHelpedAuthorFallback;
+    final title = entry.name.isEmpty
+        ? participants ?? ''
+        : participants == null
+        ? entry.name
+        : '${entry.name} · $role';
+    final subtitle = entry.name.isEmpty
+        ? null
+        : participants ?? (largeText ? null : role);
     void open() => widget.actions.open(entry);
     final label = [
       entry.request.title,
       when,
       entry.address,
       entry.name,
+      if (participants != null) participants,
       if (entry.isNew) l10n.dashboardNew,
     ].where((s) => s.isNotEmpty).join(', ');
     return OneNodeButton(
@@ -259,7 +272,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
                 ),
               ),
             ),
-            if (entry.name.isNotEmpty || entry.isNew)
+            if (title.isNotEmpty || entry.isNew)
               TenturaListRow(
                 inset: TenturaListRowInset.card,
                 minHeight: tt.avatarSize + 2 * tt.iconTextGap,
@@ -275,14 +288,14 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
                         ),
                       ),
                 title: Text(
-                  entry.name,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TenturaText.titleSmall(tt.text),
                 ),
-                subtitle: entry.name.isNotEmpty && !largeText
+                subtitle: subtitle != null
                     ? Text(
-                        l10n.updatesForwardHelpedAuthorFallback,
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TenturaText.meta(tt.textMuted),

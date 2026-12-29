@@ -6,6 +6,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../bloc/field_dashboard_cubit.dart';
+import '../dashboard_participants.dart';
 
 /// The selected day's rows, shared by the week card and the month page.
 /// TenturaListRow supplies the interaction; the Request tile supplies its cover.
@@ -46,7 +47,8 @@ class CalendarAgenda extends StatelessWidget {
           ? '${clock.format(start)}–${clock.format(end)}'
           : clock.format(start);
       final address = request.addressLabel?.trim() ?? '';
-      final author = entry.author?.displayName?.trim() ?? '';
+      final detail =
+          entry.participants(l10n) ?? entry.author?.displayName?.trim() ?? '';
       return TenturaListRow(
         key: ValueKey(entry.id),
         inset: TenturaListRowInset.card,
@@ -65,7 +67,7 @@ class CalendarAgenda extends StatelessWidget {
         supporting: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (author.isNotEmpty) Text(author, style: meta),
+            if (detail.isNotEmpty) Text(detail, style: meta),
             if (entry.isNew && stackBadge) badge,
           ],
         ),

@@ -1535,6 +1535,50 @@
   "dashboardRetry": "Повторить",
   "dashboardNoNews": "Нет новых запросов",
   "dashboardBack": "Вернуться к обзору",
+  "dashboardParticipant": "{name} участвует",
+  "@dashboardParticipant": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipants": "{name} и ещё {count} участвуют",
+  "@dashboardParticipants": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardParticipantsPair": "{first} и {second} участвуют",
+  "@dashboardParticipantsPair": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipantsTrio": "{first}, {second} и {third} участвуют",
+  "@dashboardParticipantsTrio": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      },
+      "third": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNetwork": "В моей сети",
   "dashboardOpen": "Открыто",
   "dashboardWeek": "На неделе",

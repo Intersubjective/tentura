@@ -83,6 +83,7 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationPeer,
   gqlTypeConstellationTrustChainPerson,
   gqlTypeConstellationEdge,
+  gqlTypeConstellationAdmittedHelpers,
   gqlTypeConstellationRequest,
   gqlTypeConstellationActivity,
   gqlTypeConstellationActivityEvent,
@@ -1380,6 +1381,18 @@ final gqlTypeConstellationActivity =
         ),
       ]);
 
+final gqlTypeConstellationAdmittedHelpers =
+    GraphQLObjectType('ConstellationAdmittedHelpers', null)
+      ..fields.addAll([
+        field('total', graphQLInt.nonNullable()),
+        field(
+          'people',
+          GraphQLListType(
+            gqlTypeBeaconHierarchyOwnerSummary.nonNullable(),
+          ).nonNullable(),
+        ),
+      ]);
+
 /// Authorized request row in the constellation field.
 final gqlTypeConstellationRequest =
     GraphQLObjectType(
@@ -1409,6 +1422,7 @@ final gqlTypeConstellationRequest =
         field('viewerHasForwardEdge', graphQLBoolean),
         field('forwardedById', graphQLString),
         field('forwardedByName', graphQLString),
+        field('admittedHelpers', gqlTypeConstellationAdmittedHelpers),
         field('helpOfferCount', graphQLInt),
         field(
           'pendingHelpOfferUserIds',

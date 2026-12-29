@@ -63,6 +63,12 @@ query ConstellationFieldFetch(
       forwardedById
       forwardedByName
       parentBeaconId
+      admittedHelpers {
+        total
+        people {
+          displayName
+        }
+      }
       helpOfferCount
       coverSource
       coverThumb {
