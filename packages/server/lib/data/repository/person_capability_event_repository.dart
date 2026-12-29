@@ -405,12 +405,25 @@ class PersonCapabilityEventRepository
           r'''
           SELECT observer_user_id, subject_user_id,
                  array_agg(DISTINCT tag_slug ORDER BY tag_slug) AS slugs
-          FROM public.person_capability_event
-          WHERE beacon_id    = $1
-            AND source_type  = $2
-            AND deleted_at  IS NULL
-            AND is_negative  = false
-            AND (observer_user_id = $3 OR subject_user_id = $3)
+          FROM public.person_capability_event reason
+          WHERE reason.beacon_id = $1
+            AND reason.source_type = $2
+            AND reason.deleted_at IS NULL
+            AND reason.is_negative = false
+            AND (reason.observer_user_id = $3 OR reason.subject_user_id = $3)
+            AND public.beacon_can_read_content($1, $3)
+            AND NOT public.block_hides(reason.observer_user_id, reason.subject_user_id)
+            AND EXISTS (
+              SELECT 1 FROM public.beacon_forward_edge edge
+              WHERE edge.beacon_id = reason.beacon_id
+                AND edge.sender_id = reason.observer_user_id
+                AND edge.recipient_id = reason.subject_user_id
+                AND edge.cancelled_at IS NULL
+                -- An unlinked legacy reason cannot belong to a later resend.
+                AND (edge.id = reason.forward_edge_id OR (
+                  reason.forward_edge_id IS NULL AND edge.created_at <= reason.created_at
+                ))
+            )
           GROUP BY observer_user_id, subject_user_id
           ''',
           variables: [

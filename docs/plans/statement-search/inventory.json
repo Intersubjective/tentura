@@ -4378,6 +4378,14 @@
     },
     {
       "category": "tests",
+      "path": "packages/server/test/agent/requests/forward_reason_visibility_pg_test.dart",
+      "symbol": "forwardReasonsByBeacon",
+      "owner": "X04",
+      "decision": "remove",
+      "hits": 11
+    },
+    {
+      "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_share_update_pg_test.dart",
       "symbol": "forwardReasonsByBeacon",
       "owner": "X04",
