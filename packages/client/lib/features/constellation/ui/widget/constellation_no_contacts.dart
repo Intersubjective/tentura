@@ -108,26 +108,3 @@ class ConstellationNoContactsBanner extends StatelessWidget {
     );
   }
 }
-
-/// List-view empty state for a field with nobody on it but the viewer.
-class ConstellationNoContactsEmptyState extends StatelessWidget {
-  const ConstellationNoContactsEmptyState({super.key});
-
-  static const emptyKey = Key('constellation.text.no_contacts');
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final cubit = context.read<ConstellationCubit>();
-    return TenturaEmptyState(
-      key: emptyKey,
-      icon: Icons.group_add_outlined,
-      title: l10n.constellationNoContactsTitle,
-      body: l10n.trustWidensReachHint,
-      actionLabel: l10n.personCreateEntry,
-      onAction: cubit.phantomsEnabled
-          ? () => unawaited(showConstellationAddPerson(context, cubit: cubit))
-          : null,
-    );
-  }
-}

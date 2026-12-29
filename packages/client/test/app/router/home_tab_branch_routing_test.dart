@@ -192,7 +192,7 @@ void main() {
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
       PostJoinNavigationCubit(),
-    );
+    )..fieldShellOverride = constellationTabShell.page;
   });
 
   tearDown(() => router.dispose());

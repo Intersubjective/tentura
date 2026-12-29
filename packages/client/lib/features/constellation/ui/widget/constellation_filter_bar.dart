@@ -293,8 +293,6 @@ class _FieldLevelNotices extends StatelessWidget {
         _NoticeCard(
           key: const Key('constellation.notice.peers_capped'),
           message: l10n.constellationPathOmittedByCap,
-          actionLabel: l10n.constellationFallbackListLink,
-          onAction: () => cubit.setViewMode(ConstellationViewMode.text),
         ),
       );
     }
@@ -340,27 +338,14 @@ class _FieldLevelNotices extends StatelessWidget {
 class _NoticeCard extends StatelessWidget {
   const _NoticeCard({
     required this.message,
-    this.actionLabel,
-    this.onAction,
     super.key,
   });
 
   final String message;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
   @override
   Widget build(BuildContext context) => TenturaNotice.inset(
     message: message,
     padding: context.tt.cardPadding,
-    child: switch ((actionLabel, onAction)) {
-      (final label?, final action?) => TextButton(
-        key: const Key('constellation.notice.fallback_list'),
-        onPressed: action,
-        child: Text(label),
-      ),
-      _ => null,
-    },
   );
 }
 

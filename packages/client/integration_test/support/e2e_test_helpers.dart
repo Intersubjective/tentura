@@ -1505,6 +1505,7 @@ Future<void> openConstellation(WidgetTester tester) async {
     label: 'constellation view mode toggle',
   );
   await waitForConstellationLoaded(tester);
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
 }
 
 Future<void> waitForConstellationLoaded(WidgetTester tester) async {
@@ -1695,48 +1696,21 @@ Future<void> pinConstellationPersonFromMap(
   );
 }
 
-Future<void> ensureConstellationTextRequestVisible(
-  WidgetTester tester,
-  String requestId,
-) async {
-  await pumpUntil(
-    tester,
-    () {
-      final field = readConstellationCubit(tester).state.field;
-      return field?.requests.any((request) => request.id == requestId) ?? false;
-    },
-    label: 'request present in constellation field',
-    timeout: const Duration(seconds: 45),
-  );
-  await setConstellationViewMode(tester, ConstellationViewMode.text);
-  final cubit = readConstellationCubit(tester);
-  final authorId = cubit.state.field!.requests
-      .firstWhere((request) => request.id == requestId)
-      .authorId;
-  final hidden = cubit.overflowHiddenCountByAuthor[authorId] ?? 0;
-  if (hidden > 0 && !cubit.isSatelliteOverflowExpanded(authorId)) {
-    final overflow = find.byKey(Key('constellation.overflow.$authorId'));
-    if (finderHasMatch(overflow)) {
-      await tapConstellationControl(tester, overflow);
-    } else {
-      cubit.toggleSatelliteOverflow(authorId);
-      await pumpBounded(tester, frames: 12);
-    }
-  }
-  final requestRow = find.byKey(Key('constellation.text.request.$requestId'));
+Future<void> openRequestPreview(WidgetTester tester, String requestId) async {
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  readConstellationCubit(tester).selectRequest(requestId);
   await pumpUntilVisible(
     tester,
-    requestRow,
-    label: 'constellation text request',
+    find.byKey(const Key('constellation.request_preview')),
   );
 }
 
-Future<void> pinConstellationRequestFromText(
+Future<void> pinConstellationRequestFromPreview(
   WidgetTester tester,
   String requestId,
 ) async {
-  await ensureConstellationTextRequestVisible(tester, requestId);
-  final requestRow = find.byKey(Key('constellation.text.request.$requestId'));
+  await openRequestPreview(tester, requestId);
+  final requestRow = find.byKey(const Key('constellation.request_preview'));
   final pinButton = find.descendant(
     of: requestRow,
     matching: find.byKey(TestIds.key(TestIds.constellationPinTarget)),
@@ -1781,9 +1755,8 @@ Future<void> unpinConstellationTarget(
       await selectConstellationPersonNode(tester, target.id);
       controls = find.byKey(TestIds.key(TestIds.graphPersonContextPanel));
     case ConstellationAnchorTargetKind.beacon:
-      await ensureConstellationTextRequestVisible(tester, target.id);
-      controls = find.byKey(Key('constellation.text.request.${target.id}'));
-      await tapConstellationControl(tester, controls);
+      await openRequestPreview(tester, target.id);
+      controls = find.byKey(const Key('constellation.request_preview'));
     case ConstellationAnchorTargetKind.phantom:
       throw StateError('The helper unpins people and Requests');
   }
@@ -2282,6 +2255,7 @@ Future<void> reloadConstellation(WidgetTester tester) async {
   }
   await readConstellationCubit(tester).load();
   await waitForConstellationLoaded(tester);
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
 }
 
 /// `beacon_participant.room_access` of [userId] on [beaconId], read through

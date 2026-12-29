@@ -5,6 +5,7 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide ConstellationAnchor, isNotNull, isNull;
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
@@ -263,11 +264,19 @@ VALUES ('$viewer', '$blockedAuthor', '$viewer')
       'a FULL read checks content readability once per pinned beacon',
       () async {
         const pinned = allPinned;
-
-        final calls = await readabilityCallsDuring(
-          pinned,
-          () => readSnapshot(projection: ConstellationProjection.full),
-        );
+        await db.customStatement('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES ('$ownRequest', '$bystander', ${BeaconParticipantRoleBits.helper}, 0, 3)
+''');
+        final calls = await readabilityCallsDuring(pinned, () async {
+          final snapshot = await readSnapshot(
+            projection: ConstellationProjection.full,
+          );
+          expect(
+            snapshot.admittedHelpers[ownRequest]?.people.single.id,
+            bystander,
+          );
+        });
 
         expect(calls, {for (final id in pinned) id: 1});
       },

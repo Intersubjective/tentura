@@ -1,3 +1,5 @@
+import 'package:tentura/features/constellation/domain/use_case/field_dashboard_case.dart';
+import '../dashboard/dashboard_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -151,8 +153,14 @@ class _DelayedField implements ConstellationRepositoryPort {
 /// The same account-owned store and placement case stay mounted on both
 /// sides. Route all requests by the actual bearer, not the current profile.
 class FieldViewerSession {
-  FieldViewerSession(this.tester, {this.presence, this.fieldResponse});
+  FieldViewerSession(
+    this.tester, {
+    this.overview = false,
+    this.presence,
+    this.fieldResponse,
+  });
   final WidgetTester tester;
+  final bool overview;
   final PresenceRepository? presence;
   final Map<String, dynamic> Function()? fieldResponse;
   final _profile = _Profile();
@@ -303,6 +311,10 @@ class FieldViewerSession {
   Future<void> mount() async {
     await tester.pumpPeopleTagsWidget(_app);
     await pump();
+    if (!overview) {
+      field.setViewMode(ConstellationViewMode.map);
+      await pump();
+    }
   }
 
   Future<void> unmount() async {
@@ -327,6 +339,10 @@ class FieldViewerSession {
     _trust.account.add(id);
     _profile.show(id, name);
     await pump();
+    if (!overview) {
+      field.setViewMode(ConstellationViewMode.map);
+      await pump();
+    }
   }
 
   Future<void> refreshField() async {
@@ -386,6 +402,7 @@ class FieldViewerSession {
     addTearDown(placement.dispose);
     get
       ..registerSingleton<ProfileCubit>(_profile)
+      ..registerSingleton(FieldDashboardCase(DashboardMemoryStore()))
       ..registerSingleton(buildTestForwardCase(_Audience(this)))
       ..registerSingleton<PresenceRepository>(presence ?? _Presence())
       ..registerSingleton<ClockPort>(_clock)

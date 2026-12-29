@@ -451,7 +451,7 @@ void main() {
               _RouteAuth(screen.viewer),
               _RouteSettings(),
               join,
-            );
+            )..fieldShellOverride = constellationTabShell.page;
             final homePage = HomeRoute.page;
             final fieldPage = ConstellationRoute.page;
             HomeRoute.page = PageInfo(

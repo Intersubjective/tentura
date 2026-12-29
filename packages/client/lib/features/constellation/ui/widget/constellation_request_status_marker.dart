@@ -192,7 +192,7 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
   }
 }
 
-/// Semantics fragments for text/list rows (status + optional pin).
+/// Semantics fragments for map nodes (status + optional pin).
 List<String> constellationRequestMarkerSemantics({
   required L10n l10n,
   required TenturaTokens tt,

@@ -54,18 +54,21 @@ final class ConstellationStoreFixture {
 
   ConstellationCubit createCubit({
     required Profile viewer,
+    ConstellationViewMode initialViewMode = ConstellationViewMode.map,
     ForwardCase? forwardCase,
     ConstellationPresentationComposer? composePresentation,
   }) {
     final cubit = composePresentation == null
         ? ConstellationCubit(
             case_: store,
+            initialViewMode: initialViewMode,
             viewer: viewer,
             loadOnCreate: false,
             forwardCase: forwardCase,
           )
         : ConstellationCubit(
             case_: store,
+            initialViewMode: initialViewMode,
             viewer: viewer,
             loadOnCreate: false,
             forwardCase: forwardCase,

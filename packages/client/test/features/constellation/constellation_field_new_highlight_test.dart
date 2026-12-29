@@ -14,7 +14,6 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_new
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_new_ring_layer.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/graph_mode.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_cubit.dart';
@@ -23,10 +22,14 @@ import 'package:tentura/features/graph/ui/widget/graph_legend_mode.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_store_fixture.dart';
-import '../../support/phone_surface.dart';
 import '../graph/scene_layout_test_support.dart';
 
-const _legendViewer = Profile(id: 'Uviewer', displayName: 'Viewer', score: 3, rScore: 3);
+const _legendViewer = Profile(
+  id: 'Uviewer',
+  displayName: 'Viewer',
+  score: 3,
+  rScore: 3,
+);
 
 class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
   _StubGraphCubit()
@@ -130,8 +133,7 @@ class _StubRepository implements ConstellationRepositoryPort {
     ConstellationFieldMembershipFilters membershipFilters =
         ConstellationFieldMembershipFilters.defaults,
     ConstellationProjection projection = ConstellationProjection.full,
-  }) async =>
-      field;
+  }) async => field;
 }
 
 ConstellationField _fieldWithNewPeer({required bool isNew}) =>
@@ -188,39 +190,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('New on your Field'), findsOneWidget);
-  });
-
-  testWidgets('375×667 RU: list row shows Новый chip without overflow', (
-    tester,
-  ) async {
-    await usePhoneSurface(tester);
-    final field = _fieldWithNewPeer(isNew: true);
-    final fixture = ConstellationStoreFixture(
-      _StubRepository(field),
-      accountId: 'ego',
-    );
-    final cubit = fixture.createCubit(
-      viewer: const Profile(id: 'ego', displayName: 'Viewer'),
-    );
-    await cubit.load();
-    cubit.emit(cubit.state.copyWith(viewMode: ConstellationViewMode.text));
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        locale: const Locale('ru'),
-        home: BlocProvider<ConstellationCubit>.value(
-          value: cubit,
-          child: const Scaffold(body: ConstellationTextView()),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Новый'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 
   test('selectPerson clears isNew and calls acknowledge mutation', () async {

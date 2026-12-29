@@ -31,6 +31,7 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/data/repository/contacts_repository.dart';
+import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -417,20 +418,14 @@ class _Owner {
     expect(condition(), isTrue, reason: 'Never happened: $what');
   }
 
-  Finder listRow(String id) =>
-      find.byKey(Key('constellation.text.phantom.$id'));
+  Finder privateNode(String id) => mapNode(FieldPhantomNode.graphIdFor(id));
 
-  Future<void> openInList(String id) async {
-    if (field.isMap) await field.showList();
+  Future<void> openOnMap(String id) async {
     await eventually(
-      '$id is in the list',
-      () => listRow(id).evaluate().isNotEmpty,
+      '$id is on the map',
+      () => privateNode(id).hitTestable().evaluate().isNotEmpty,
     );
-    await tester.ensureVisible(listRow(id));
-    await app.settle(rounds: 1);
-    await tester.tap(
-      find.descendant(of: listRow(id), matching: find.byType(RichText)).first,
-    );
+    await tester.tap(privateNode(id));
     await eventually('the panel opens', () => panel.evaluate().isNotEmpty);
     await app.settle();
   }
@@ -609,23 +604,29 @@ class _Owner {
     await app.settle();
   }
 
+  Future<void> checkPrivateName() async {
+    await field.tapNode(FieldItem.person, _lena.id);
+    expect(
+      find.descendant(
+        of: previewOf(FieldItem.person),
+        matching: find.text(_lenaPrivately),
+      ),
+      findsOneWidget,
+    );
+    await field.closePreview(FieldItem.person);
+  }
+
   /// Lena took the place of Anna, with all the owner had written down.
   Future<void> expectJoined() async {
     await eventually(
-      'the private entry leaves the list',
-      () => listRow(_anna).evaluate().isEmpty && panel.evaluate().isEmpty,
-    );
-    final row = find.byKey(
-      const Key('constellation.text.person_row.Ulena00000001'),
+      'the private entry leaves the map',
+      () => privateNode(_anna).evaluate().isEmpty && panel.evaluate().isEmpty,
     );
     await eventually(
-      'the registered person has the private name',
-      () => find
-          .descendant(of: row, matching: find.text(_annaName))
-          .evaluate()
-          .isNotEmpty,
+      'the registered person appears on the map',
+      () => mapNode(_lena.id).hitTestable().evaluate().isNotEmpty,
     );
-    await field.tapListRow(FieldItem.person, _lena.id);
+    await field.tapNode(FieldItem.person, _lena.id);
     final joined = previewOf(FieldItem.person);
     Finder shown(String text) =>
         find.descendant(of: joined, matching: find.text(text));
@@ -697,7 +698,7 @@ void main() {
       },
       (owner) async {
         final (:l10n, :server) = (l10n: owner.l10n, server: owner.server);
-        await owner.openInList(_anna);
+        await owner.openOnMap(_anna);
         owner.expectPanel();
 
         await owner.press(owner.inPanel(l10n.renameContactMenuItem));
@@ -760,7 +761,7 @@ void main() {
       'is invited only by the invite action, which copies the link',
       arrange: (server) => server.addAnna(),
       (owner) async {
-        await owner.openInList(_anna);
+        await owner.openOnMap(_anna);
         owner.expectPanel();
         expect(owner.server.variablesOf('PhantomInviteEnsure'), isEmpty);
 
@@ -825,7 +826,7 @@ void main() {
         expect(note['body'], _note);
 
         await owner.press(find.text(l10n.personCreateNotNow));
-        await owner.openInList(id);
+        await owner.openOnMap(id);
         owner.expectPanel();
       },
     );
@@ -837,7 +838,7 @@ void main() {
         window: smallPhone,
         arrange: (server) => server.addAnna(),
         (owner) async {
-          await owner.openInList(_anna);
+          await owner.openOnMap(_anna);
           expect(
             MediaQuery.sizeOf(owner.tester.element(_Owner.panel)),
             smallPhone,
@@ -894,9 +895,9 @@ void main() {
         // The people of before keep what was written down about them.
         final added = owner.server.people.keys.last;
         expect(added, isNot(_anna));
-        await owner.openInList(added);
+        await owner.openOnMap(added);
         owner.expectPanel(tag: null, note: null);
-        await owner.openInList(_anna);
+        await owner.openOnMap(_anna);
         owner.expectPanel();
       },
     );
@@ -1011,19 +1012,9 @@ void main() {
       },
       device: (app) => app.restoreDevice = _restoreOldDatabase,
       (owner) async {
-        await owner.field.showList();
-        expect(find.text(_lenaPrivately), findsOneWidget);
-        expect(find.text(_lena.displayName), findsNothing);
-
+        expect(GetIt.I<ContactNameStore>().nameOf(_lena.id), _lenaPrivately);
         owner.server.offline = true;
-        await owner.field.tapListRow(FieldItem.person, _lena.id);
-        expect(
-          find.descendant(
-            of: previewOf(FieldItem.person),
-            matching: find.text(_lenaPrivately),
-          ),
-          findsOneWidget,
-        );
+        await owner.checkPrivateName();
         owner.server.offline = false;
       },
     );
@@ -1037,8 +1028,7 @@ void main() {
       },
       device: (app) => app.restoreDevice = _restoreOldDatabase,
       (owner) async {
-        await owner.field.showList();
-        expect(find.text(_lenaPrivately), findsOneWidget);
+        await owner.checkPrivateName();
         const saved = 'import-of-the-earlier-version';
         final key = _pendingImportKey(accountA.id, _annaRow);
         final preferences = await SharedPreferences.getInstance();
@@ -1088,7 +1078,7 @@ void main() {
         ..addAnna()
         ..registered[_lena.id] = _lena.displayName,
       (owner) async {
-        await owner.openInList(_anna);
+        await owner.openOnMap(_anna);
         owner.expectPanel();
         await owner.press(owner.inPanel(owner.l10n.personPanelLinkExisting));
         await owner.press(
@@ -1106,7 +1096,7 @@ void main() {
       'keeps the private name, tags and note when the server reports that they joined',
       arrange: (server) => server.addAnna(),
       (owner) async {
-        await owner.openInList(_anna);
+        await owner.openOnMap(_anna);
         owner.expectPanel();
         owner.server.join(_anna, _lena.id);
         await owner.hearAboutContacts();
@@ -1125,8 +1115,7 @@ void main() {
       'are gone after signing out, also for the next account',
       arrange: arrange,
       (owner) async {
-        await owner.field.showList();
-        expect(find.text(_lenaPrivately), findsOneWidget);
+        await owner.checkPrivateName();
 
         await owner.app.signOut();
         expect(GetIt.I<ContactNameStore>().all, isEmpty);
@@ -1139,14 +1128,19 @@ void main() {
           () => GetIt.I<ContactNameStore>().nameOf(maria.id) == 'Aunt Masha',
         );
         await owner.press(
-          find.descendant(
-            of: find.byKey(const Key('constellation.app_bar.view_mode')),
-            matching: find.byIcon(Icons.view_list_outlined),
-          ),
+          find.byKey(TestIds.key(TestIds.constellationAppBarViewModeMap)),
         );
         await owner.eventually(
           'the next account sees the same person',
-          () => find.text(_lena.displayName).evaluate().isNotEmpty,
+          () => mapNode(_lena.id).hitTestable().evaluate().isNotEmpty,
+        );
+        await owner.field.tapNode(FieldItem.person, _lena.id);
+        expect(
+          find.descendant(
+            of: previewOf(FieldItem.person),
+            matching: find.text(_lena.displayName),
+          ),
+          findsOneWidget,
         );
         expect(GetIt.I<ContactNameStore>().nameOf(_lena.id), isNull);
         expect(

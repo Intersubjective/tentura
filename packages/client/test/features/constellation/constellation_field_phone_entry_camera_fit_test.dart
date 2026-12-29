@@ -17,13 +17,14 @@
 // kept for the rest of the visit, also through server refreshes that carry a
 // new load time (one or several, with or without new people; an untouched
 // camera still re-frames for new people); a return to the Field tab starting
-// fitted again; and a visit that starts in text view fitting on its first
-// switch to map, then keeping the user's camera across later text/map
-// switches and refreshes that arrive while text is showing.
+// fitted again; and a visit that starts in overview fitting on its first
+// switch to map, then keeping the user's camera across later Overview/map
+// switches and refreshes that arrive while Overview is showing.
 @TestOn('vm')
 library;
 
 import 'dart:async';
+import 'dashboard/dashboard_fixture.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
@@ -324,6 +325,7 @@ Future<RootStackRouter> _mountHome(
     MultiBlocProvider(
       providers: [
         BlocProvider<ConstellationCubit>.value(value: cubit),
+        BlocProvider(create: (_) => dashboardCubit(field: cubit.state.field)),
         BlocProvider<ConstellationSelectionCubit>.value(value: selection),
         BlocProvider<HomeTabReselectCubit>.value(value: reselect),
         BlocProvider<GraphPersonContextCubit>(
@@ -1118,9 +1120,9 @@ void main() {
     );
   });
 
-  group('A Field visit that starts in text view fits on the first switch to '
+  group('A Field visit that starts in overview fits on the first switch to '
       'map', () {
-    /// Enters the Field with the text view already chosen on the cubit.
+    /// Enters the Field with the overview already chosen on the cubit.
     Future<
       ({
         RootStackRouter router,
@@ -1128,15 +1130,15 @@ void main() {
         ({ConstellationCubit cubit, ConstellationStoreFixture store}) field,
       })
     >
-    enterInTextView(WidgetTester tester) async {
+    enterInOverview(WidgetTester tester) async {
       final repository = await _repository();
       final field = _fieldCubit(repository);
       await field.cubit.stream.firstWhere((s) => s.status is StateIsSuccess);
       final router = await _mountHome(tester, field.cubit);
-      field.cubit.setViewMode(ConstellationViewMode.text);
+      field.cubit.setViewMode(ConstellationViewMode.overview);
       _chooseTab(router, HomeTab.constellation);
       await _pumpFrames(tester, 60);
-      expect(field.cubit.state.viewMode, ConstellationViewMode.text);
+      expect(field.cubit.state.viewMode, ConstellationViewMode.overview);
       return (router: router, repository: repository, field: field);
     }
 
@@ -1144,7 +1146,7 @@ void main() {
       'switching to map the first time shows every node inside the viewport '
       'at the fit-all camera',
       (tester) async {
-        final visit = await enterInTextView(tester);
+        final visit = await enterInOverview(tester);
 
         await _tapMapSegment(tester);
 
@@ -1158,7 +1160,7 @@ void main() {
     );
 
     testWidgets(
-      'a visit that began in text view after leaving and returning to the tab '
+      'a visit that began in overview after leaving and returning to the tab '
       'fits on the first switch to map',
       (tester) async {
         final repository = await _repository();
@@ -1169,13 +1171,13 @@ void main() {
         await _pumpFrames(tester, 60);
         await _panAndPinch(tester);
 
-        field.cubit.setViewMode(ConstellationViewMode.text);
+        field.cubit.setViewMode(ConstellationViewMode.overview);
         await _pumpFrames(tester, 10);
         _chooseTab(router, HomeTab.inbox);
         await _pumpFrames(tester, 20);
         _chooseTab(router, HomeTab.constellation);
         await _pumpFrames(tester, 60);
-        expect(field.cubit.state.viewMode, ConstellationViewMode.text);
+        expect(field.cubit.state.viewMode, ConstellationViewMode.overview);
 
         await _tapMapSegment(tester);
 
@@ -1191,7 +1193,7 @@ void main() {
       'the first switch to map records a programmatic frame, and with the '
       'camera untouched a later refresh with a new person re-frames',
       (tester) async {
-        final visit = await enterInTextView(tester);
+        final visit = await enterInOverview(tester);
         final cubit = visit.field.cubit;
         expect(cubit.fieldInitialFrameCompletedForTest, isFalse);
 
@@ -1223,7 +1225,7 @@ void main() {
     );
 
     testWidgets(
-      'a second visit that starts in text view records a programmatic frame '
+      'a second visit that starts in overview records a programmatic frame '
       'on its first switch to map, and the framing state of the earlier visit '
       'is not reused',
       (tester) async {
@@ -1237,13 +1239,13 @@ void main() {
         expect(cubit.fieldInitialFrameCompletedForTest, isTrue);
         await _panAndPinch(tester);
 
-        cubit.setViewMode(ConstellationViewMode.text);
+        cubit.setViewMode(ConstellationViewMode.overview);
         await _pumpFrames(tester, 10);
         _chooseTab(router, HomeTab.inbox);
         await _pumpFrames(tester, 20);
         _chooseTab(router, HomeTab.constellation);
         await _pumpFrames(tester, 60);
-        expect(cubit.state.viewMode, ConstellationViewMode.text);
+        expect(cubit.state.viewMode, ConstellationViewMode.overview);
 
         await _tapMapSegment(tester);
 
@@ -1258,10 +1260,10 @@ void main() {
     );
 
     testWidgets(
-      'a refresh with a new load time that arrives while text view is showing '
+      'a refresh with a new load time that arrives while overview is showing '
       'is part of the fit on the first switch to map',
       (tester) async {
-        final visit = await enterInTextView(tester);
+        final visit = await enterInOverview(tester);
         final cubit = visit.field.cubit;
 
         await _refresh(
@@ -1271,7 +1273,7 @@ void main() {
           extraContact: 'nikita',
         );
         await _pumpFrames(tester, 30);
-        expect(cubit.state.viewMode, ConstellationViewMode.text);
+        expect(cubit.state.viewMode, ConstellationViewMode.overview);
         expect(cubit.state.field!.peers.map((p) => p.id), contains('nikita'));
 
         await _tapMapSegment(tester);
@@ -1283,9 +1285,9 @@ void main() {
 
     testWidgets(
       'only the first switch to map fits: after the user moves the camera, '
-      'text and back to map keep it',
+      'Overview and back to map keep it',
       (tester) async {
-        final visit = await enterInTextView(tester);
+        final visit = await enterInOverview(tester);
         final cubit = visit.field.cubit;
         await _tapMapSegment(tester);
         _expectWholeFieldInView(tester, cubit, when: 'first switch');
@@ -1293,7 +1295,7 @@ void main() {
         await _panAndPinch(tester);
         final user = _cameraNow(tester, cubit);
 
-        cubit.setViewMode(ConstellationViewMode.text);
+        cubit.setViewMode(ConstellationViewMode.overview);
         await _pumpFrames(tester, 20);
         await _tapMapSegment(tester);
 
@@ -1303,10 +1305,10 @@ void main() {
     );
   });
 
-  group('A refresh that arrives while text view is showing keeps the camera '
+  group('A refresh that arrives while overview is showing keeps the camera '
       'the user set on the map', () {
     testWidgets(
-      'moving the camera on the map, switching to text, a refresh with a new '
+      'moving the camera on the map, switching to Overview, a refresh with a new '
       'load time, then back to map keeps the user’s camera',
       (tester) async {
         final repository = await _repository();
@@ -1319,14 +1321,14 @@ void main() {
         await _panAndPinch(tester);
         final user = _cameraNow(tester, field.cubit);
 
-        field.cubit.setViewMode(ConstellationViewMode.text);
+        field.cubit.setViewMode(ConstellationViewMode.overview);
         await _pumpFrames(tester, 20);
         await _refresh(repository, field, loadedAt: _laterLoadedAt(1));
         await _pumpFrames(tester, 60);
         expect(
           field.cubit.state.field!.loadedAt,
           DateTime.utc(2026, 11, 8, 12, 1),
-          reason: 'the refresh reached the Field while text view was showing',
+          reason: 'the refresh reached the Field while overview was showing',
         );
         await _tapMapSegment(tester);
 
@@ -1337,9 +1339,9 @@ void main() {
   });
 
   group('A visit that starts in map view keeps the user’s camera across the '
-      'text view', () {
+      'overview', () {
     testWidgets(
-      'moving the camera, then text and back to map without leaving the tab, '
+      'moving the camera, then Overview and back to map without leaving the tab, '
       'does not refit',
       (tester) async {
         final repository = await _repository();
@@ -1352,7 +1354,7 @@ void main() {
         await _panAndPinch(tester);
         final user = _cameraNow(tester, field.cubit);
 
-        field.cubit.setViewMode(ConstellationViewMode.text);
+        field.cubit.setViewMode(ConstellationViewMode.overview);
         await _pumpFrames(tester, 20);
         await _tapMapSegment(tester);
 

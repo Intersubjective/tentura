@@ -780,19 +780,6 @@ void main() {
       expect(pinned.dy, closeTo(drop.dy, 1));
     });
 
-    testWidgets('text-first pin submits one upsert', (tester) async {
-      final harness = await _harness();
-      addTearDown(harness.cubit.close);
-      harness.cubit.setViewMode(ConstellationViewMode.text);
-      await _pumpShell(tester, harness.cubit);
-
-      await tester.tap(find.byKey(TestIds.key(TestIds.constellationPinTarget)));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(harness.anchorRepo.upsertCount, 1);
-    });
-
     test('hidden pin count unions server and local filter ids', () async {
       final harness = await _harness(
         fields: [
@@ -916,19 +903,6 @@ void main() {
         await tester.pump();
         expect(find.byIcon(entry.value), findsOneWidget);
         expect(find.byIcon(Icons.push_pin), findsOneWidget);
-      }
-    });
-
-    testWidgets('semantics at text scale 1 and 2', (tester) async {
-      for (final scale in [1.0, 2.0]) {
-        final harness = await _harness();
-        addTearDown(harness.cubit.close);
-        harness.cubit.setViewMode(ConstellationViewMode.text);
-        await _pumpShell(tester, harness.cubit, textScale: scale);
-        final semantics = tester.getSemantics(
-          find.byKey(const Key('constellation.text.request.req-1')),
-        );
-        expect(semantics.label, contains('Open'));
       }
     });
 

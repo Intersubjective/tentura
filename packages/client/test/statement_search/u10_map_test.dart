@@ -1,4 +1,4 @@
-// One search over the map and the list of the Field, the previews it opens
+// One search over the map and Overview, the previews it opens
 // and the way back to its results, from the server's raw answers through the
 // whole production app to what is drawn, spoken and focused.
 //
@@ -219,14 +219,14 @@ void main() {
       );
     },
   );
-  group('Searching from the map and from the list', () {
+  group('Searching from the map and from Overview', () {
     fieldTest(
       'shows the same groups, rows and quote, and opens a preview in the view it started from',
       arrange: _arrange,
       (field) async {
         final seen = <(List<String>, List<String>)>[];
         for (final map in [true, false]) {
-          if (!map) await field.showList();
+          if (!map) await field.showOverview();
           for (final (kind, id) in const [
             (FieldItem.person, 'Ualex00000001'),
             (FieldItem.request, _onField),
@@ -273,55 +273,6 @@ void main() {
           expect(other.$1, seen.first.$1);
           expect(other.$2, seen.first.$2);
         }
-      },
-    );
-
-    fieldTest(
-      'leaves the list with its people, sections and grouping by tags once the search is over',
-      arrange: (server) {
-        _arrange(server);
-        server.contacts = {...server.contacts, _dina.id: _dina.displayName};
-      },
-      before: (app) => app.peer.surroundings.addAll(_personalTag),
-      (field) async {
-        await field.showList();
-        List<String> list() => [
-          for (final widget in field.tester.widgetList(
-            find.byWidgetPredicate(
-              (widget) => switch (widget.key) {
-                ValueKey<String>(:final value) => value.startsWith(
-                  RegExp(r'constellation\.text\.(person|request|post)\.'),
-                ),
-                _ => false,
-              },
-            ),
-          ))
-            (widget.key! as ValueKey<String>).value,
-        ];
-        final before = list();
-        expect(
-          before,
-          containsAll([
-            for (final id in [alex.id, _boris.id, _dina.id])
-              'constellation.text.person.$id',
-            'constellation.text.request.$_onField',
-            'constellation.text.post.$_post',
-          ]),
-        );
-        final group = find.byKey(const Key('constellation.text.group_by_tags'));
-        expect(group, findsOneWidget);
-
-        await field.search(_query);
-        expect(field.showsResults, isTrue);
-        await field.backToField();
-        expect(list(), before);
-
-        await field.tester.tap(group);
-        await field.app.settle();
-        expect(
-          find.byKey(const Key('constellation.text.tag_section.none')),
-          findsOneWidget,
-        );
       },
     );
   });
@@ -529,27 +480,10 @@ void main() {
             'expiresAt': null,
           },
         ]);
-        await field.showList();
-        Finder card(String id) =>
-            find.byKey(Key('constellation.text.request.$id'));
-        final plain = textsWithin(card('B-plain'));
-        final day = RegExp(
-          '\\b${soon.day}\\b|\\b${soon.toLocal().day}\\b|days',
-        );
-        expect(plain, contains('Fix the roof'));
-        expect(
-          plain.join('\n'),
-          allOf(contains('Needs more help'), matches(day)),
-        );
-        expect(textsWithin(card('B-needy')), plain);
-        expect(
-          textsWithin(card('B-untitled')).join('\n'),
-          allOf(contains('Unspecified need'), silentOnNeeds()),
-        );
 
         final previews = <List<String>>[];
         for (final id in ['B-plain', 'B-needy', 'B-untitled']) {
-          await field.tapListRow(FieldItem.request, id);
+          await field.tapNode(FieldItem.request, id);
           previews.add(textsWithin(previewOf(FieldItem.request)));
           await field.closePreview(FieldItem.request);
         }
@@ -567,7 +501,7 @@ void main() {
           allOf(contains('Unspecified need'), silentOnNeeds()),
         );
 
-        await field.tapListRow(FieldItem.person, alex.id);
+        await field.tapNode(FieldItem.person, alex.id);
         await field.app.until(
           'the panel lists what its person asks for',
           () => _textOf(
@@ -694,10 +628,8 @@ void main() {
         window: window,
         locale: locale,
         (field) async {
-          final phone = window == smallPhone;
-          if (phone) await field.showList();
           for (final (kind, id) in items) {
-            await (phone ? field.tapListRow : field.tapNode)(kind, id);
+            await field.tapNode(kind, id);
             expect(onScreen, isNot(contains(name)), reason: '${kind.name} tap');
             final others = field.actionsIn(previewOf(kind));
             expect(others, isNotEmpty);

@@ -45,10 +45,11 @@ Future<void> main() async {
       b.login(fixture.helperEmail),
     ]);
     await b.open('/home/constellation');
-    await b.clickTestId('constellation.app_bar.view_mode.text');
-    final rowId = 'constellation.text.request.$beaconId';
+    await b.clickTestId('constellation.app_bar.view_mode.map');
+    final rowId = 'constellation.mapNode:fr:$beaconId';
     await b.waitForTestId(rowId);
-    final unreadLabel = '$title, unread';
+    const unreadLabel = ', unread';
+    await b.waitForTestIdText(rowId, title);
     await b.waitForTestIdText(rowId, unreadLabel);
 
     final marker = 'field-open-$runId';

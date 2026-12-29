@@ -17,8 +17,8 @@ export 'package:tentura/ui/bloc/state_base.dart';
 part 'constellation_state.freezed.dart';
 
 enum ConstellationViewMode {
+  overview,
   map,
-  text,
 }
 
 enum ConstellationPlacementPhase {
@@ -65,7 +65,7 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
     String? selectedPersonId,
     String? selectedRequestId,
     String? selectedPhantomId,
-    @Default(ConstellationViewMode.map) ConstellationViewMode viewMode,
+    @Default(ConstellationViewMode.overview) ConstellationViewMode viewMode,
     @Default(0) int graphRevision,
     Object? loadError,
     @Default(0) int loadGeneration,

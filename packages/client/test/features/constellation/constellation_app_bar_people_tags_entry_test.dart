@@ -363,54 +363,6 @@ void main() {
         expect(selection.state.arranging, isTrue);
       },
     );
-
-    testWidgets(
-      'phone list overflow follows the People tags gate and omits map actions',
-      (tester) async {
-        final cubit = await _loadCubit();
-        addTearDown(cubit.close);
-        final selection = constellationSelectionForFieldBodyTests();
-        addTearDown(selection.close);
-        final router = _RecordingRouter();
-        final navigator = registerFakeAppNavigator();
-        cubit.setViewMode(ConstellationViewMode.text);
-        Future<void> openListOverflow({required bool gate}) async {
-          await _pumpAppBar(
-            tester,
-            cubit: cubit,
-            router: router,
-            gate: gate,
-            size: phone,
-            selection: selection,
-          );
-          final navigator = Navigator.of(tester.element(more));
-          while (navigator.canPop()) {
-            navigator.pop();
-            await tester.pumpAndSettle();
-          }
-          await openOverflow(tester);
-        }
-
-        final tags = find.text('People tags');
-        await openListOverflow(gate: false);
-        expect(tags, findsNothing);
-        await tester.tapAt(const Offset(10, 800));
-        await tester.pumpAndSettle();
-
-        await openListOverflow(gate: true);
-        expect(find.text('Select several'), findsNothing);
-        for (final action in ['legend', 'select']) {
-          expect(legacyItem(action), findsNothing);
-        }
-        expect(tags, findsOneWidget);
-        await tester.ensureVisible(tags);
-        await tester.pumpAndSettle();
-        await tester.tap(tags);
-        await tester.pumpAndSettle();
-        expect(navigator.intents, [const NavIntent('openPeopleTags')]);
-        expect(router.pushed, isEmpty);
-      },
-    );
   });
 
   testWidgets(

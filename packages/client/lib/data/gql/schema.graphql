@@ -8758,7 +8758,13 @@ enum v2_ConstellationProjection {
   FULL
 }
 
+type v2_ConstellationAdmittedHelpers {
+  total: Int!
+  people: [v2_BeaconHierarchyOwnerSummary!]!
+}
+
 type v2_ConstellationRequest {
+  admittedHelpers: v2_ConstellationAdmittedHelpers
   has_unread: Boolean
   addressLabel: String
   authorId: String!

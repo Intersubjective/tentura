@@ -1627,10 +1627,6 @@
     "description": "Restores pre-overlay positions after tree layout (#774).",
     "context": "ConstellationField"
   },
-  "constellationLayersOff": "All layers are off",
-  "@constellationLayersOff": {
-    "context": "ConstellationTextView"
-  },
   "constellationEmptyFiltered": "No requests match these filters",
   "@constellationEmptyFiltered": {
     "context": "ConstellationFilterBar"
@@ -1653,10 +1649,6 @@
   },
   "constellationRenderBudgetCapped": "Some people were omitted to keep the map readable",
   "@constellationRenderBudgetCapped": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationFallbackListLink": "View plain list",
-  "@constellationFallbackListLink": {
     "context": "ConstellationFilterBar"
   },
   "constellationMoreRequests": "+{count} more",
@@ -1762,21 +1754,104 @@
     },
     "context": "ConstellationFilterBar"
   },
-  "constellationViewModeMap": "Map",
+  "constellationViewModeOverview": "Overview",
+  "dashboardEmpty": "No open requests in your network yet",
+  "dashboardNews": "New",
+  "dashboardNewRequest": "New request",
+  "dashboardAll": "All",
+  "dashboardMarkRead": "Mark as read",
+  "dashboardMarkAll": "Mark all as read",
+  "dashboardRead": "Marked as read",
+  "dashboardUndo": "Undo",
+  "dashboardReadError": "Could not save read marks",
+  "dashboardRetry": "Retry",
+  "dashboardNoNews": "No new requests",
+  "dashboardBack": "Back to overview",
+  "dashboardParticipant": "{name} is participating",
+  "@dashboardParticipant": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipants": "{name} and {count} more are participating",
+  "@dashboardParticipants": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardParticipantsPair": "{first} and {second} are participating",
+  "@dashboardParticipantsPair": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipantsTrio": "{first}, {second}, and {third} are participating",
+  "@dashboardParticipantsTrio": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      },
+      "third": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardNetwork": "In my network",
+  "dashboardOpen": "Open",
+  "dashboardWeek": "This week",
+  "dashboardWeekend": "This weekend",
+  "dashboardNew": "New",
+  "dashboardNoMatches": "No requests for these dates",
+  "dashboardNextCard": "Next request",
+  "dashboardPreviousCard": "Previous request",
+  "dashboardCalendar": "Calendar",
+  "dashboardMonth": "Month",
+  "dashboardToday": "Today",
+  "dashboardNoDay": "No requests start on this day",
+  "dashboardNextWeek": "Next week",
+  "dashboardPreviousWeek": "Previous week",
+  "dashboardNextMonth": "Next month",
+  "dashboardPreviousMonth": "Previous month",
+  "dashboardStarts": "Requests start on this day",
+  "dashboardNewOnDay": "New requests on this day",
+  "dashboardAllCount": "All {count}",
+  "@dashboardAllCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardNewCount": "{count} new",
+  "@dashboardNewCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "constellationViewModeMap": "Field",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
   },
   "constellationSelectionUnavailable": "The selected request is no longer in this snapshot.",
   "@constellationSelectionUnavailable": {
     "context": "ConstellationBody"
-  },
-  "constellationTextEmptyField": "No active requests in this snapshot.",
-  "@constellationTextEmptyField": {
-    "context": "ConstellationTextView"
-  },
-  "constellationPlainListNotice": "Connection paths are not shown in this list because the field is too large for reliable paths.",
-  "@constellationPlainListNotice": {
-    "context": "ConstellationTextView"
   },
   "constellationFilterShowClosed": "Show closed",
   "@constellationFilterShowClosed": {
@@ -1873,7 +1948,7 @@
   },
   "graphLegendConstellationPinMarker": "Pinned target",
   "@graphLegendConstellationPinMarker": {
-    "description": "Constellation legend: pin marker on map and text views"
+    "description": "Constellation legend: pin marker on the map"
   },
   "profile": "Profile",
   "@profile": {
@@ -10589,10 +10664,6 @@
   "@helpOfferAcceptSharedChatHint": {
     "description": "#268: one line above the offers waiting for the author's answer, explaining the shared-discussion-only model."
   },
-  "constellationViewModeList": "List",
-  "@constellationViewModeList": {
-    "context": "Field view switch: the list of people on the field (#253)"
-  },
   "constellationSearchBackToResults": "Back to results",
   "@constellationSearchBackToResults": {
     "context": "Field preview opened from a search result: returns to the results"
@@ -10603,11 +10674,7 @@
   },
   "constellationSearchClear": "Clear search",
   "@constellationSearchClear": {
-    "context": "Field list: tooltip of the button that clears the name search (#253)"
-  },
-  "constellationSearchNoMatch": "No one on the field has this name.",
-  "@constellationSearchNoMatch": {
-    "context": "Field: the name search found nobody (#253)"
+    "context": "Field: tooltip of the button that clears the name search (#253)"
   },
   "constellationFieldSearchHint": "Search the Field",
   "@constellationFieldSearchHint": {
@@ -10687,34 +10754,6 @@
   "@constellationFieldSearchStatusClosed": {
     "description": "Status suffix on a closed Field search hit",
     "context": "ConstellationField"
-  },
-  "constellationListDirectContacts": "People you trust",
-  "@constellationListDirectContacts": {
-    "context": "Field list: section of the people the viewer trusts directly (#253)"
-  },
-  "constellationListOthers": "Others on the field",
-  "@constellationListOthers": {
-    "context": "Field list: section of everyone else on the field (#253)"
-  },
-  "constellationListGroupByTags": "By tags",
-  "@constellationListGroupByTags": {
-    "context": "Field list: toggle that groups people into a section per own tag"
-  },
-  "constellationListWithoutOwnTags": "Without own tags",
-  "@constellationListWithoutOwnTags": {
-    "context": "Field list, grouped by tags: last section, people who carry none of the viewer's own tags"
-  },
-  "constellationListSemantics": "People on the field with their Requests and Posts",
-  "@constellationListSemantics": {
-    "context": "Field list: screen-reader name of the list (#253)"
-  },
-  "constellationListPostLabel": "Post",
-  "@constellationListPostLabel": {
-    "context": "Field list: screen-reader prefix of a Post row (#253)"
-  },
-  "constellationContactOnlyNote": "You trust them. They are outside your visible Field.",
-  "@constellationContactOnlyNote": {
-    "context": "Field list: under a person the viewer trusts who is outside the viewer's visible set, so the field shows nothing of theirs (#246)"
   },
   "constellationResetPositions": "Reset positions",
   "@constellationResetPositions": {
@@ -10837,13 +10876,9 @@
   "@constellationPresenceOnline": {
     "context": "Field legend: the soft green pulsing halo around a person who is online now"
   },
-  "constellationPresenceOnlineHint": "A soft green pulse means this person is online. Text view and the person panel also show Online.",
+  "constellationPresenceOnlineHint": "A soft green pulse means this person is online. The person panel also shows Online.",
   "@constellationPresenceOnlineHint": {
-    "context": "Field legend: how to spot online status on the map, in Text view, and in the person panel"
-  },
-  "constellationFieldNewChip": "New",
-  "@constellationFieldNewChip": {
-    "context": "Field list: chip on a person who is new on your Field until you open them (#898)"
+    "context": "Field legend: how to spot online status on the map, and in the person panel"
   },
   "constellationFieldNewLegend": "New on your Field",
   "@constellationFieldNewLegend": {
@@ -11086,7 +11121,7 @@
   },
   "constellationPhantomStatus": "Not on Tentura yet",
   "@constellationPhantomStatus": {
-    "context": "Status of a person without an account in the Field List and search"
+    "context": "Status of a person without an account in Field search"
   },
   "suggestedTieHeading": "Ties",
   "suggestedTieExisting": "Already tied",

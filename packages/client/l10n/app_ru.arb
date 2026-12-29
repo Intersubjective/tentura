@@ -1395,10 +1395,6 @@
   "constellationForwardTreeReplay": "Повторить",
   "constellationForwardTreeArrangeAsTree": "Расположить как дерево",
   "constellationForwardTreeRestoreLayout": "Восстановить расположение",
-  "constellationLayersOff": "Все слои выключены",
-  "@constellationLayersOff": {
-    "context": "ConstellationTextView"
-  },
   "constellationEmptyFiltered": "Нет запросов по этим фильтрам",
   "@constellationEmptyFiltered": {
     "context": "ConstellationFilterBar"
@@ -1421,10 +1417,6 @@
   },
   "constellationRenderBudgetCapped": "Некоторые люди скрыты, чтобы карта оставалась читаемой",
   "@constellationRenderBudgetCapped": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationFallbackListLink": "Показать простой список",
-  "@constellationFallbackListLink": {
     "context": "ConstellationFilterBar"
   },
   "constellationMoreRequests": "ещё {count}",
@@ -1530,21 +1522,104 @@
     },
     "context": "ConstellationFilterBar"
   },
-  "constellationViewModeMap": "Карта",
+  "constellationViewModeOverview": "Обзор",
+  "dashboardEmpty": "В вашей сети пока нет открытых запросов",
+  "dashboardNews": "Новое",
+  "dashboardNewRequest": "Новый запрос",
+  "dashboardAll": "Все",
+  "dashboardMarkRead": "Отметить прочитанным",
+  "dashboardMarkAll": "Отметить всё прочитанным",
+  "dashboardRead": "Отмечено прочитанным",
+  "dashboardUndo": "Отменить",
+  "dashboardReadError": "Не удалось сохранить отметки",
+  "dashboardRetry": "Повторить",
+  "dashboardNoNews": "Нет новых запросов",
+  "dashboardBack": "Вернуться к обзору",
+  "dashboardParticipant": "{name} участвует",
+  "@dashboardParticipant": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipants": "{name} и ещё {count} участвуют",
+  "@dashboardParticipants": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardParticipantsPair": "{first} и {second} участвуют",
+  "@dashboardParticipantsPair": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardParticipantsTrio": "{first}, {second} и {third} участвуют",
+  "@dashboardParticipantsTrio": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      },
+      "third": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardNetwork": "В моей сети",
+  "dashboardOpen": "Открыто",
+  "dashboardWeek": "На неделе",
+  "dashboardWeekend": "В выходные",
+  "dashboardNew": "Новое",
+  "dashboardNoMatches": "На эти даты нет запросов",
+  "dashboardNextCard": "Следующий запрос",
+  "dashboardPreviousCard": "Предыдущий запрос",
+  "dashboardCalendar": "Календарь",
+  "dashboardMonth": "Месяц",
+  "dashboardToday": "Сегодня",
+  "dashboardNoDay": "В этот день нет запланированных запросов",
+  "dashboardNextWeek": "Следующая неделя",
+  "dashboardPreviousWeek": "Предыдущая неделя",
+  "dashboardNextMonth": "Следующий месяц",
+  "dashboardPreviousMonth": "Предыдущий месяц",
+  "dashboardStarts": "В этот день начинаются запросы",
+  "dashboardNewOnDay": "В этот день есть новые запросы",
+  "dashboardAllCount": "Все {count}",
+  "@dashboardAllCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardNewCount": "Новых: {count}",
+  "@dashboardNewCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "constellationViewModeMap": "Поле",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
   },
   "constellationSelectionUnavailable": "Выбранного запроса больше нет в этом снимке.",
   "@constellationSelectionUnavailable": {
     "context": "ConstellationBody"
-  },
-  "constellationTextEmptyField": "В этом снимке нет активных запросов.",
-  "@constellationTextEmptyField": {
-    "context": "ConstellationTextView"
-  },
-  "constellationPlainListNotice": "Пути связи в этом списке не показаны — поле слишком велико для надёжных путей.",
-  "@constellationPlainListNotice": {
-    "context": "ConstellationTextView"
   },
   "constellationFilterShowClosed": "Показывать закрытые",
   "@constellationFilterShowClosed": {
@@ -6757,14 +6832,12 @@
   "declineRemainingOffersConfirm": "Отклонить все",
   "helpOfferSheetClose": "Закрыть",
   "helpOfferAcceptSharedChatHint": "Принятые помощники попадают в общее обсуждение запроса. Личных чатов нет.",
-  "constellationViewModeList": "Список",
   "constellationSearchBackToResults": "Назад к результатам",
   "@constellationSearchBackToResults": {
     "context": "Field preview opened from a search result: returns to the results"
   },
   "constellationSearchPeople": "Найти человека на поле",
   "constellationSearchClear": "Очистить поиск",
-  "constellationSearchNoMatch": "На поле нет никого с таким именем.",
   "constellationFieldSearchHint": "Поиск по «Полю»",
   "constellationFieldSearchPeople": "Люди",
   "constellationFieldSearchRequests": "Запросы",
@@ -6788,13 +6861,6 @@
   "constellationFieldSearchMoreFailed": "Не удалось загрузить продолжение.",
   "constellationFieldSearchStatusHidden": "Скрыто",
   "constellationFieldSearchStatusClosed": "Закрыто",
-  "constellationListDirectContacts": "Кому вы доверяете",
-  "constellationListOthers": "Остальные на поле",
-  "constellationListGroupByTags": "По тегам",
-  "constellationListWithoutOwnTags": "Без своих тегов",
-  "constellationListSemantics": "Люди на поле, их запросы и посты",
-  "constellationListPostLabel": "Пост",
-  "constellationContactOnlyNote": "Вы доверяете. Контакт вне видимого поля.",
   "constellationResetPositions": "Сбросить позиции",
   "constellationResetPositionsTitle": "Сбросить все позиции?",
   "constellationResetPositionsBody": "Все люди, запросы и посты, которые вы переместили на поле, вернутся на свои автоматические места — в том числе скрытые фильтрами и те, что за краем экрана, — на всех ваших устройствах.",
@@ -6821,8 +6887,7 @@
   "constellationTrustContactOnly": "Вы доверяете · Вне вашего видимого поля",
   "constellationTrustContactOnlyHint": "Вы доверяете этому человеку, но контакт вне вашего видимого поля.",
   "constellationPresenceOnline": "Сейчас в сети",
-  "constellationPresenceOnlineHint": "Мягкое зелёное свечение означает, что человек в сети. Статус «В сети» также виден в текстовом виде и в карточке человека.",
-  "constellationFieldNewChip": "Новый",
+  "constellationPresenceOnlineHint": "Мягкое зелёное свечение означает, что человек в сети. Статус «В сети» также виден в карточке человека.",
   "constellationFieldNewLegend": "Новый на вашем поле",
   "constellationFieldNewLegendHint": "Человек, который появился на вашем поле за последнюю неделю и которого вы ещё не открывали.",
   "constellationFieldNewSemantics": "{name}, новый на вашем поле",

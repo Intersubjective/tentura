@@ -522,26 +522,6 @@ Future<void> _inspectReloadedField() async {
       'Field search dismissed',
       () => fieldSearchInput.evaluate().isEmpty,
     );
-    final viewSwitch = fieldButton('view_mode');
-    await tap(
-      live.widget(viewSwitch) is IconButton
-          ? viewSwitch
-          : find.byWidgetPredicate(
-              (widget) =>
-                  widget is Semantics &&
-                  widget.properties.identifier ==
-                      TestIds.constellationAppBarViewModeText,
-              description: 'the List segment of the Field view switch',
-            ),
-      'List view',
-    );
-    final listSearch = find.byKey(const Key('constellation.text.search'));
-    final listEditor = find.descendant(
-      of: listSearch,
-      matching: find.byType(EditableText),
-    );
-    await tap(listEditor, 'List search');
-    await checkTextOnly(listEditor, 'List search');
     expectUnselected();
     result['finished'] = true;
   } on Object catch (error, stack) {

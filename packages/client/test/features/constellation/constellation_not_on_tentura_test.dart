@@ -34,7 +34,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.d
 import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_unread_glow_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -86,18 +85,6 @@ Finder _chipCount(String kind) =>
     find.byKey(Key('constellation.show.$kind.count'));
 Finder _inside(Finder parent, Finder child) =>
     find.descendant(of: parent, matching: child);
-Finder _listText(String text) =>
-    _inside(find.byType(ConstellationTextView), find.text(text));
-
-Future<void> _switchView(WidgetTester tester, String identifier) async {
-  await tester.tap(
-    find.byWidgetPredicate(
-      (widget) =>
-          widget is Semantics && widget.properties.identifier == identifier,
-    ),
-  );
-  await tester.pumpAndSettle();
-}
 
 Map<String, dynamic> _peer(
   String id,
@@ -944,10 +931,7 @@ void main() {
       .toSet();
   final anna = _peopleNotOnTentura.first;
   final annaNode = _tile('fh:${anna.$1}');
-  final names = _peopleNotOnTentura.map((person) => person.$2).toList();
   final privateTerms = RegExp('phantom|фантом', caseSensitive: false);
-  const listMode = TestIds.constellationAppBarViewModeText;
-  const mapMode = TestIds.constellationAppBarViewModeMap;
   const fieldCopy = [
     (Locale('en'), 'Not on Tentura yet', ['Not here yet']),
     (
@@ -966,7 +950,6 @@ void main() {
         locale: const Locale('ru'),
         presentationFrameHolder: holder,
       );
-      expect(find.byType(ConstellationTextView), findsNothing);
       expect(_mapCanvas, findsOneWidget);
       final scale = cubit.graphController.cameraScale;
       final expectedIds = {..._otherGraphIds, ...phantoms};
@@ -1051,10 +1034,6 @@ void main() {
         await tester.tap(closePanel);
         await tester.pumpAndSettle();
       }
-      await _switchView(tester, listMode);
-      expect(find.byType(ConstellationTextView), findsOneWidget);
-      await _switchView(tester, mapMode);
-      expect(find.byType(ConstellationTextView), findsNothing);
       expect(_mapCanvas, findsOneWidget);
       expect(cubit.graphController.cameraScale, scale);
       expect(failures, isEmpty);
@@ -1066,7 +1045,7 @@ void main() {
     () {
       final forbidden = <String>[];
       final missing = <String>[];
-      for (final (locale, status, chipLabels) in fieldCopy) {
+      for (final (locale, _, chipLabels) in fieldCopy) {
         final path = 'l10n/app_${locale.languageCode}.arb';
         final catalog =
             jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>;
@@ -1078,9 +1057,6 @@ void main() {
           for (final MapEntry(:key, :value) in messages.entries)
             if (privateTerms.hasMatch(value)) '$path $key',
         ]);
-        if (!messages.containsValue(status)) {
-          missing.add('$path needs the List status «$status»');
-        }
         if (!chipLabels.any(messages.containsValue)) {
           missing.add('$path needs a filter label from $chipLabels');
         }
@@ -1141,9 +1117,9 @@ void main() {
     },
   );
 
-  for (final (locale, status, chipLabels) in fieldCopy) {
+  for (final (locale, _, chipLabels) in fieldCopy) {
     testWidgets(
-      'Field records appear on the map, List and count chip in ${locale.languageCode}',
+      'Field records appear on the map, and count chip in ${locale.languageCode}',
       (
         tester,
       ) async {
@@ -1160,34 +1136,8 @@ void main() {
         final tooltip = find.ancestor(of: chip, matching: find.byType(Tooltip));
         final count = _count(tester, 'phantoms');
 
-        await _switchView(tester, listMode);
-        expect(find.byType(ConstellationTextView), findsOneWidget);
-        expect(_listText('Annabel Reed'), findsOneWidget);
-        for (final (id, _) in _peopleNotOnTentura) {
-          expect(
-            find.byKey(Key('constellation.text.person_row.$id')),
-            findsNothing,
-          );
-        }
-        expect(tester.takeException(), isNull);
-
         expect(onMap, unorderedEquals(phantoms));
         expect(count, '3');
-        for (final name in names) {
-          await tester.scrollUntilVisible(
-            _listText(name),
-            120,
-            scrollable: find.descendant(
-              of: find.byKey(
-                const PageStorageKey<String>('constellation.text.list'),
-              ),
-              matching: find.byType(Scrollable),
-            ),
-          );
-          await tester.pumpAndSettle();
-          expect(_listText(name), findsOneWidget);
-        }
-        expect(_listText(status), findsNWidgets(3));
         expect(_graphIds(cubit), containsAll(phantoms));
         expect(tester.widget<FilterChip>(chip).selected, isTrue);
         expect(label, isIn(chipLabels));
@@ -1232,23 +1182,10 @@ void main() {
         for (final kind in _otherChips) kind: _count(tester, kind),
       }, counts);
 
-      await _switchView(tester, listMode);
-      for (final text in ['Annabel Reed', 'Borrow a ladder', 'Garden meetup']) {
-        expect(_listText(text), findsOneWidget);
-      }
-      for (final name in names) {
-        expect(_listText(name), findsNothing);
-      }
-      expect(_count(tester, 'phantoms'), '3');
-
       await tester.tap(chip);
       await tester.pumpAndSettle();
       expect(tester.widget<FilterChip>(chip).selected, isTrue);
       expect(cubit.state.visibility.toJson()['phantoms'], isTrue);
-      for (final name in names) {
-        expect(_listText(name), findsOneWidget);
-      }
-      await _switchView(tester, mapMode);
       expect(_graphIds(cubit), allIds);
       expect(_renderedIds(allIds), allIds);
       expect({
@@ -1292,7 +1229,7 @@ void main() {
         find.byKey(const Key('constellation.field_search.empty')),
         findsOneWidget,
       );
-      for (final name in names) {
+      for (final (_, name) in _peopleNotOnTentura) {
         expect(find.text(name).hitTestable(), findsNothing);
       }
       for (final query in ['ann', 'aNN']) {

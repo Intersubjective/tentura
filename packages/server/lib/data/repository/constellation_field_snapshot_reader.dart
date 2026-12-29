@@ -4,6 +4,7 @@ import 'dart:math' show max;
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart'
     show ConstellationAnchorPhantomTarget;
+import 'package:tentura_root/domain/entity/beacon_hierarchy_owner_summary.dart';
 import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
@@ -292,6 +293,7 @@ final class ConstellationFieldSnapshotReader {
       peers: fieldPeers,
       edges: edges,
       requests: requests,
+      admittedHelpers: await _admittedHelpers(viewerId, requests),
       peersCapped: kept.capped,
       peerPopulation: population.length,
       requestsCapped: requestsCapped,
@@ -319,6 +321,71 @@ final class ConstellationFieldSnapshotReader {
           ? anchorProjection
           : _withPinnedContactNodes(anchorProjection, contactOnlyIds),
     );
+  }
+
+  /// Mirror the preview's Hasura permissions on the final, capped rows.
+  /// Filter before both windows so even the total cannot reveal hidden people.
+  Future<Map<String, ConstellationAdmittedHelpers>> _admittedHelpers(
+    String viewerId,
+    List<ConstellationRequestRecord> requests,
+  ) async {
+    // beacon_can_read_admitted_helpers delegates to beacon_can_read_content.
+    // Reuse that exact decision for pins in this snapshot, including denials.
+    final known = _anchors.pinnedBeaconReadability;
+    final ids = [
+      for (final r in requests)
+        if (!r.isPlaceholder && known[r.id] != false) r.id,
+    ];
+    final checked = [
+      for (final id in ids)
+        if (known[id] == true) id,
+    ];
+    if (ids.isEmpty) return const {};
+    final rows = await _database
+        .customSelect(
+          r'''
+WITH readable AS MATERIALIZED (
+  SELECT id FROM public.beacon
+  WHERE id = ANY($2::text[]) AND kind = 0
+    AND CASE WHEN id = ANY($3::text[]) THEN true
+             ELSE public.beacon_can_read_admitted_helpers(id, $1) END
+), ranked AS (
+  SELECT h.beacon_id, h.user_id, u.display_name, u.image_id::text AS avatar,
+         count(*) OVER (PARTITION BY h.beacon_id)::int AS total,
+         row_number() OVER (PARTITION BY h.beacon_id ORDER BY h.user_id) AS rn
+  FROM readable b
+  JOIN public.beacon_admitted_helper h ON h.beacon_id = b.id
+  JOIN public."user" u ON u.id = h.user_id
+  WHERE NOT public.user_hidden_for_viewer(u, json_build_object('x-hasura-user-id', $1::text))
+    AND u.display_name ~ '[^[:space:]]'
+)
+SELECT * FROM ranked WHERE rn <= 3 ORDER BY beacon_id, rn
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(TypedValue(Type.textArray, ids)),
+            Variable(TypedValue(Type.textArray, checked)),
+          ],
+        )
+        .get();
+    final result = <String, ConstellationAdmittedHelpers>{};
+    for (final row in rows) {
+      final summary = result.putIfAbsent(
+        row.read<String>('beacon_id'),
+        () => (
+          total: row.read<int>('total'),
+          people: <BeaconHierarchyOwnerSummary>[],
+        ),
+      );
+      summary.people.add(
+        BeaconHierarchyOwnerSummary(
+          id: row.read<String>('user_id'),
+          displayName: row.read<String>('display_name'),
+          avatarImageId: row.readNullable<String>('avatar'),
+        ),
+      );
+    }
+    return result;
   }
 
   /// Reads contacts, active entries and candidate ties in one statement.

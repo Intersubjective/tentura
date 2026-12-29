@@ -3,8 +3,6 @@ import 'fixtures/field_layout_recovery_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
-    show ConstellationViewMode;
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -113,17 +111,6 @@ void main() {
         await checkTextOnly(fieldSearchInput);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
-        h.cubit.setViewMode(ConstellationViewMode.text);
-        await tester.pumpAndSettle();
-        final listSearch = find.byKey(const Key('constellation.text.search'));
-        await tapLayoutControl(tester, listSearch);
-        await checkTextOnly(
-          find.descendant(of: listSearch, matching: find.byType(EditableText)),
-        );
-        h.cubit.setViewMode(ConstellationViewMode.map);
-        await tester.pumpAndSettle();
-        // A keyboard round trip through both searches must leave the empty
-        // selection able to reach the new menu as before.
         await openAutomaticLayoutActions(tester);
       },
       variant: TargetPlatformVariant.only(platform),
@@ -219,63 +206,6 @@ void main() {
           name == 'Cmd' ? TargetPlatform.macOS : TargetPlatform.linux,
         ),
       );
-      testWidgets(
-        'List undo and redo edit only the query, which survives Map',
-        (
-          tester,
-        ) async {
-          final harness = await arrangeHarness();
-          final cubit = harness.cubit;
-          await pumpArrangeBody(tester, cubit, arrangeV2Enabled: true);
-          await _dragPersonOne(tester, harness);
-          expect(cubit.canUndoArrangement, isTrue);
-          expect(cubit.canRedoArrangement, isFalse);
-          final history = harness.placement.history;
-          final entry = history.nextUndo;
-          final moved = fieldPositions(cubit);
-          final anchors = {...harness.anchors.anchors};
-          void expectArrangementUntouched() {
-            expect(fieldPositions(cubit), moved);
-            expect(harness.anchors.anchors, anchors);
-            expect(harness.anchors.applies, hasLength(1));
-            expect(history.length, 1);
-            expect(history.nextUndo, same(entry));
-            expect(cubit.canRedoArrangement, isFalse);
-          }
-
-          cubit.setViewMode(ConstellationViewMode.text);
-          await tester.pumpAndSettle();
-          final search = find.byKey(const Key('constellation.text.search'));
-          String query() => tester.widget<SearchBar>(search).controller!.text;
-          // Flush the initial caret entry separately from the first edit:
-          // Flutter coalesces changes within a 500 ms undo window.
-          await tester.tap(search);
-          await tester.pumpAndSettle();
-          await tester.pump(const Duration(milliseconds: 600));
-          await tester.enterText(search, 'one');
-          await tester.pump(const Duration(milliseconds: 600));
-          expect(query(), 'one');
-
-          await _press(tester, modifier);
-          expect(query(), isEmpty);
-          expectArrangementUntouched();
-          await _press(tester, modifier, shift: true);
-          expect(query(), 'one');
-          expectArrangementUntouched();
-
-          cubit.setViewMode(ConstellationViewMode.map);
-          await tester.pumpAndSettle();
-          expect(search, findsNothing);
-          cubit.setViewMode(ConstellationViewMode.text);
-          await tester.pumpAndSettle();
-          expect(query(), 'one');
-          expectArrangementUntouched();
-        },
-        variant: TargetPlatformVariant.only(
-          name == 'Cmd' ? TargetPlatform.macOS : TargetPlatform.linux,
-        ),
-      );
-
       testWidgets('Nested Field Back survives undo and redo', (
         tester,
       ) async {

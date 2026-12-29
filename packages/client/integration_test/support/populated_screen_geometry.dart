@@ -8,7 +8,6 @@ import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dar
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_filter_bar.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/inbox/ui/widget/post_feed_card.dart';
 import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
@@ -163,19 +162,11 @@ Future<List<String>> populatedScreenGeometry(
   final preview = find.descendant(of: pin, matching: find.byType(Row)).first;
   await widths('Post', pin, (w) => gutters('Post', w, preview, pin));
   await openConstellation(tester);
-  await setConstellationViewMode(tester, ConstellationViewMode.text);
-  final person = find.byKey(
-    Key('constellation.text.person.${fixture.helperUserId}'),
-  );
-  await widths(
-    'Field list',
-    person,
-    (w) => gutters('Field list', w, person, parent(person, ListView)),
-  );
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
   final cubit = readConstellationCubit(tester);
   unawaited(
     showConstellationFilterSheet(
-      tester.element(find.byType(ConstellationTextView)),
+      tester.element(find.byKey(const Key('constellation.app_bar.view_mode'))),
       cubit: cubit,
     ),
   );

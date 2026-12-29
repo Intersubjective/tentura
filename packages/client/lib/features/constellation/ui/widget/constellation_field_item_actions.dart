@@ -16,7 +16,7 @@ import '../../domain/entity/constellation_field_target_kind.dart';
 import '../bloc/constellation_cubit.dart';
 import 'constellation_anchor_controls.dart';
 
-/// Pin and «Hide from Field» actions shared by preview sheets and list rows.
+/// Pin and «Hide from Field» actions in preview sheets.
 class ConstellationFieldItemFooterActions extends StatelessWidget {
   const ConstellationFieldItemFooterActions({
     required this.targetKind,
@@ -211,7 +211,7 @@ Future<void> _undoHideForCubit(
 }
 
 /// Secondary tap opens Pin / Hide menu; actions also live on preview sheets
-/// and list overflow (#255, #1154 — no hover toolbar on map nodes).
+/// (#255, #1154 — no hover toolbar on map nodes).
 class ConstellationFieldBeaconMapChrome extends StatelessWidget {
   const ConstellationFieldBeaconMapChrome({
     required this.targetKind,
@@ -276,61 +276,6 @@ class ConstellationFieldBeaconMapChrome extends StatelessWidget {
             ),
       },
       child: child,
-    );
-  }
-}
-
-/// List row overflow with Pin and Hide (#255).
-class ConstellationFieldItemOverflowMenu extends StatelessWidget {
-  const ConstellationFieldItemOverflowMenu({
-    required this.targetKind,
-    required this.beaconId,
-    super.key,
-  });
-
-  final ConstellationFieldTargetKind targetKind;
-  final String beaconId;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final cubit = context.read<ConstellationCubit>();
-    final target = ConstellationAnchorTarget.beacon(beaconId);
-    return PopupMenuButton<int>(
-      key: Key('constellation.field_item.menu.$beaconId'),
-      icon: const Icon(Icons.more_vert),
-      tooltip: l10n.beaconHudOverflowMore,
-      onSelected: (index) {
-        switch (index) {
-          case 0:
-            unawaited(cubit.pinFromText(target: target));
-          case 1:
-            unawaited(
-              _hideFromField(
-                context,
-                targetKind: targetKind,
-                beaconId: beaconId,
-              ),
-            );
-        }
-      },
-      itemBuilder: (context) {
-        final anchored = cubit.isAnchored(target);
-        return [
-          PopupMenuItem(
-            value: 0,
-            child: Text(
-              anchored
-                  ? l10n.constellationUnpinTarget
-                  : l10n.constellationPinTarget,
-            ),
-          ),
-          PopupMenuItem(
-            value: 1,
-            child: Text(l10n.constellationHideFromField),
-          ),
-        ];
-      },
     );
   }
 }

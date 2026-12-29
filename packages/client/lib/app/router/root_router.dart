@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart'
     show
         BuildContext,
+        Builder,
         DialogRoute,
         Route,
         RouteInformation,
@@ -22,6 +23,7 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/app/platform/landing_redirect.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back.dart';
 import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
@@ -148,6 +150,11 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     builder: (_) => child,
   );
 
+  /// Routing-only tests replace the entire branch, including its session,
+  /// when they substitute a label page for the Field screen.
+  @visibleForTesting
+  PageInfo? fieldShellOverride;
+
   @override
   List<AutoRoute> get routes => [
     // Home
@@ -183,10 +190,23 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         ),
         // Constellation (discoverable request field map)
         AutoRoute(
-          page: constellationTabShell.page,
+          page:
+              fieldShellOverride ??
+              PageInfo(
+                constellationTabShell.name,
+                builder: (_) => Builder(
+                  // Tabs create page descriptors eagerly, even for an unopened Field.
+                  builder: (_) =>
+                      ConstellationScreen.session(const AutoRouter()),
+                ),
+              ),
           path: kPathConstellation.split('/').last,
           children: [
             AutoRoute(initial: true, page: ConstellationRoute.page, path: ''),
+            AutoRoute(
+              page: FieldDashboardRoute.page,
+              path: 'overview/:section',
+            ),
           ],
         ),
         // Network (Friends)
@@ -685,17 +705,37 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     _logger.info('DeepLinkBuilder: ${deepLink.uri}');
     final transformed = _transformDeepLink(deepLink.uri);
     if (!deepLink.initial &&
-        transformed.path == kPathConstellation &&
         transformed.query.isEmpty &&
-        current.name != HomeRoute.name &&
-        innerRouterOf<TabsRouter>(HomeRoute.name)?.activeIndex ==
-            HomeTabSpec.forTab(HomeTab.constellation).index) {
-      // The browser has already traversed history. Remove the covered
-      // pages from the declarative stack without asking the Navigator to
-      // traverse history again or replacing the mounted Field branch.
-      markUrlStateForReplace();
-      removeUntil((route) => route.name == HomeRoute.name);
-      return DeepLink.none;
+        (transformed.path == kPathConstellation ||
+            transformed.path.startsWith('$kPathConstellation/overview/'))) {
+      final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
+      final field = tabs?.innerRouterOf<StackRouter>(
+        constellationTabShell.name,
+      );
+      if (tabs?.activeIndex ==
+              HomeTabSpec.forTab(HomeTab.constellation).index &&
+          field != null) {
+        final section = field.current.name == FieldDashboardRoute.name
+            ? field.current.pathParams.optString('section')
+            : null;
+        final toOverview = transformed.path == kPathConstellation;
+        final uncoverSection =
+            section != null &&
+            transformed.path == '$kPathConstellation/overview/$section';
+        // Browser Back already traversed history. Uncover the mounted Field
+        // session, including its selected day, filter and scroll position,
+        // instead of replaying the Home link and constructing another one.
+        if ((toOverview &&
+                (section != null || current.name != HomeRoute.name)) ||
+            (uncoverSection && current.name != HomeRoute.name)) {
+          markUrlStateForReplace();
+          if (current.name != HomeRoute.name) {
+            removeUntil((route) => route.name == HomeRoute.name);
+          }
+          if (toOverview && section != null) field.removeLast();
+          return DeepLink.none;
+        }
+      }
     }
     final browseStack = buildBrowseDeepLinkStack(transformed);
     if (browseStack != null) {
@@ -1195,6 +1235,17 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   Future<void> openPath(String path) async {
     // Pushing the absolute Field path builds a second Home. Switch the
     // existing branch instead so the caller's selection and camera survive.
+    if (path.startsWith('$kPathConstellation/overview/')) {
+      final branch = innerRouterOf<TabsRouter>(
+        HomeRoute.name,
+      )?.innerRouterOf<StackRouter>(constellationTabShell.name);
+      if (branch != null) {
+        await branch.push(
+          FieldDashboardRoute(section: Uri.parse(path).pathSegments.last),
+        );
+        return;
+      }
+    }
     if (path == kPathConstellation) {
       final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
       if (tabs != null) {

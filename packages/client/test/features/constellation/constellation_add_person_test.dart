@@ -33,7 +33,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_body.dart
 import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_create_entry.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
@@ -437,44 +436,42 @@ void main() {
       ('ru', 'В «Поле» пока никого нет', 'Добавить человека'),
       ('en', 'No one is on your Field yet', 'Add person'),
     ]) {
-      testWidgets('a map with nobody on it offers only Add person in $language', (
-        tester,
-      ) async {
-        final locale = Locale(language);
-        await _withField(tester, (field) async {
-          final nav = _recordNavigation();
-          expect(_inBanner(find.text(title)), findsOneWidget);
-          expect(field.cubit.state.field!.phantoms, isEmpty);
+      testWidgets(
+        'a map with nobody on it offers only Add person in $language',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          await _withField(tester, (field) async {
+            final nav = _recordNavigation();
+            expect(_inBanner(find.text(title)), findsOneWidget);
+            expect(field.cubit.state.field!.phantoms, isEmpty);
 
-          // List and tag views use their own content in place of the map banner.
-          field.cubit.setViewMode(ConstellationViewMode.text);
-          await tester.pumpAndSettle();
-          expect(_banner.hitTestable(), findsNothing);
-          field.cubit.setViewMode(ConstellationViewMode.map);
-          await tester.pumpAndSettle();
-          expect(_banner.hitTestable(), findsOneWidget);
-          field.cubit.enterTagView(
-            filter: const ConstellationTagFilter(selectedOwn: {'Tneighbours'}),
-            ownTagIdsOf: (_) => const {},
-          );
-          await tester.pumpAndSettle();
-          expect(field.cubit.state.tagView, isNotNull);
-          expect(_banner.hitTestable(), findsNothing);
-          field.cubit.exitTagView();
-          await tester.pumpAndSettle();
+            field.cubit.enterTagView(
+              filter: const ConstellationTagFilter(
+                selectedOwn: {'Tneighbours'},
+              ),
+              ownTagIdsOf: (_) => const {},
+            );
+            await tester.pumpAndSettle();
+            expect(field.cubit.state.tagView, isNotNull);
+            expect(_banner.hitTestable(), findsNothing);
+            field.cubit.exitTagView();
+            await tester.pumpAndSettle();
 
-          final add = _inBanner(find.text(action));
-          expect(_inBanner(_enabledButtons), findsOneWidget);
-          expect(add.hitTestable(), findsOneWidget);
-          await tester.tap(add);
-          await tester.pumpAndSettle();
-          expect(
-            find.text(lookupL10n(locale).personCreateTitle),
-            findsOneWidget,
-          );
-          expect(nav.calls, isEmpty);
-        }, locale: locale);
-      });
+            final add = _inBanner(find.text(action));
+            expect(_inBanner(_enabledButtons), findsOneWidget);
+            expect(add.hitTestable(), findsOneWidget);
+            await tester.tap(add);
+            await tester.pumpAndSettle();
+            expect(
+              find.text(lookupL10n(locale).personCreateTitle),
+              findsOneWidget,
+            );
+            expect(nav.calls, isEmpty);
+          }, locale: locale);
+        },
+      );
     }
 
     for (final (language, title, addLabel, inviteLabel, storedInviteLabel) in [
@@ -560,36 +557,6 @@ void main() {
         },
       );
     }
-
-    testWidgets('the empty Field list opens Add person directly', (
-      tester,
-    ) async {
-      await _withField(
-        tester,
-        (_) async {
-          final nav = _recordNavigation();
-          final empty = find.byKey(ConstellationNoContactsEmptyState.emptyKey);
-          final add = find.descendant(
-            of: empty,
-            matching: find.text('Добавить человека'),
-          );
-          expect(empty, findsOneWidget);
-          final action = find.descendant(of: empty, matching: _enabledButtons);
-          expect(action.hitTestable(), findsOneWidget);
-          await tester.tap(action);
-          await tester.pumpAndSettle();
-          expect(
-            nav.calls,
-            isEmpty,
-            reason: 'Adding someone does not open Invitations',
-          );
-          expect(find.text('Новый человек'), findsOneWidget);
-          expect(add, findsOneWidget);
-        },
-        locale: const Locale('ru'),
-        listWithoutMap: true,
-      );
-    });
 
     test(
       'the Field uses the shared add flow and leaves trust-invite copy to forwarding',
@@ -952,7 +919,7 @@ void main() {
     );
 
     testWidgets(
-      'at minimum zoom the Map saves an in-bounds person visible on Map and List',
+      'at minimum zoom the Map saves an in-bounds person visible on Map',
       (
         tester,
       ) async {
@@ -978,19 +945,9 @@ void main() {
             expect(units, initialPin);
 
             // Deliver the normal invalidation against the wire snapshot updated
-            // by the create mutation, then check both user-facing surfaces.
+            // by the create mutation, then check the map.
             await field.deliverPersonChange(tester);
             field.expectPersonOnMap(_scenePoint(units));
-            await _tap(tester, find.byIcon(Icons.view_list_outlined));
-            final row = find.byKey(
-              const ValueKey('constellation.text.phantom.$_newPerson'),
-            );
-            expect(
-              find
-                  .descendant(of: row, matching: find.text('Anna'))
-                  .hitTestable(),
-              findsOneWidget,
-            );
           },
           contacts: const {'Umarina000001': 'Marina'},
           desktopSize: const Size(1280, 800),
@@ -1021,44 +978,6 @@ void main() {
       },
       tags: const ['add-person-lifecycle'],
     );
-
-    testWidgets(
-      'the List menu opens and saves before any Map viewport exists',
-      (
-        tester,
-      ) async {
-        await _withField(
-          tester,
-          (field) async {
-            expect(find.text('Marina'), findsOneWidget);
-            expect(field.cubit.graphController.viewportSize, isNull);
-            final pin = await _openPlacementSheet(tester, field);
-            expect(
-              pin,
-              Offset.zero,
-              reason: 'The Field centre has no occupied pin',
-            );
-            expect(await _saveAndExpectInBoundsPin(tester, field, 'Anna'), pin);
-          },
-          listWithoutMap: true,
-          contacts: const {'Umarina000001': 'Marina'},
-        );
-      },
-      tags: const ['add-person-lifecycle'],
-    );
-
-    testWidgets('the List menu still works after leaving the Map off-centre', (
-      tester,
-    ) async {
-      await _withField(tester, (field) async {
-        await _setCameraCentre(tester, field, const Offset(60, 0));
-        await _tap(tester, find.byIcon(Icons.view_list_outlined));
-        expect(find.byType(ConstellationTextView), findsOneWidget);
-        expect(_canvas, findsNothing);
-        await _openPlacementSheet(tester, field);
-        await _saveAndExpectInBoundsPin(tester, field, 'Anna');
-      }, contacts: const {'Umarina000001': 'Marina'});
-    }, tags: const ['add-person-lifecycle']);
 
     testWidgets(
       'a freshly opened Map can add a person with an off-centre starting camera',
@@ -1224,26 +1143,6 @@ void main() {
             saved.singleWhere((person) => person.id == invitedId).displayName,
             people.keys.last,
           );
-
-          // The Field's list presents the status as visible text for each row.
-          await _tap(tester, find.byIcon(Icons.view_list_outlined));
-          _expectPublicCopy();
-          for (final person in saved) {
-            final row = find.byKey(
-              ValueKey('constellation.text.phantom.${person.id}'),
-            );
-            expect(
-              find.descendant(of: row, matching: find.text(person.displayName)),
-              findsOneWidget,
-            );
-            expect(
-              find.descendant(
-                of: row,
-                matching: find.text('Not on Tentura yet'),
-              ),
-              findsOneWidget,
-            );
-          }
         }, enabled: null);
       },
       tags: const ['add-person-lifecycle'],
@@ -2242,7 +2141,6 @@ Future<void> _withField(
   bool? enabled = true,
   Locale locale = const Locale('en'),
   Map<String, String> contacts = const {},
-  bool listWithoutMap = false,
   Offset? initialCameraCentre,
   int peopleAtViewportCentre = 0,
   bool withPlaceholder = false,
@@ -2291,7 +2189,6 @@ Future<void> _withField(
       await field.mount(
         tester,
         enabled: enabled,
-        listWithoutMap: listWithoutMap,
         webKeyboard: webKeyboard,
         homeRail: homeRail,
         desktopSize: desktopSize,
@@ -2347,7 +2244,6 @@ class _FieldHarness {
   Future<void> mount(
     WidgetTester tester, {
     required bool? enabled,
-    bool listWithoutMap = false,
     bool webKeyboard = false,
     bool homeRail = false,
     Size desktopSize = const Size(1200, 900),
@@ -2399,9 +2295,6 @@ class _FieldHarness {
       reason: 'the Field loaded its wire snapshot',
     );
 
-    if (listWithoutMap) {
-      cubit.setViewMode(ConstellationViewMode.text);
-    }
     final phone = locale.languageCode == 'ru';
     if (phone) await usePhoneSurface(tester);
     final composer = buildComposerHarnessComposer(eligible: const {});
@@ -2433,11 +2326,7 @@ class _FieldHarness {
                     onToggleLegend: () {},
                   ),
                   Expanded(
-                    // The normal body keeps its Map laid out behind the List.
-                    // Mount the production List alone to exercise an absent viewport.
-                    child: listWithoutMap
-                        ? const ConstellationTextView()
-                        : body,
+                    child: body,
                   ),
                 ],
               ),
@@ -2457,7 +2346,7 @@ class _FieldHarness {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(_canvas, listWithoutMap ? findsNothing : findsOneWidget);
+    expect(_canvas, findsOneWidget);
   }
 
   Offset sceneAt(WidgetTester tester, Offset global) => cubit.graphController

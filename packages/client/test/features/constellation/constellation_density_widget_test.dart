@@ -503,7 +503,7 @@ void main() {
       );
     });
 
-    testWidgets('peersCapped alone shows path notice and fallback link', (
+    testWidgets('peersCapped alone shows path notice', (
       tester,
     ) async {
       final cubit = await _loadCubit(
@@ -538,10 +538,6 @@ void main() {
       );
       expect(find.textContaining('field too large'), findsNothing);
       expect(find.textContaining('requests are hidden'), findsNothing);
-      expect(
-        find.byKey(const Key('constellation.notice.fallback_list')),
-        findsOneWidget,
-      );
       expect(cubit.displayedRequestIds, contains('req-ego'));
       expect(
         find.text('Path not shown'),

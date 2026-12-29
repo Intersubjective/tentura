@@ -587,6 +587,54 @@ VALUES (@id, @id, @key)
     );
   });
 
+  group('Field admitted helpers', () {
+    Map<String, dynamic> preview(List<String> users) => {
+      'total': users.length,
+      'people': [
+        for (final id in users.take(3))
+          {'id': id, 'displayName': id, 'avatarImageId': null},
+      ],
+    };
+
+    test(
+      'a forwarded non-member sees only their visible helpers before ranking and counting',
+      () async {
+        await forward(_request, to: _reader);
+        for (final id in [_ann, _bob, _cat, _dan]) {
+          await participantRow(id, roomAccess: 3);
+        }
+        await block(by: _reader, who: _ann);
+        await block(by: _bob, who: _reader);
+        expect(
+          (await fullRow())['admittedHelpers'],
+          preview([_ann, _bob, _cat, _dan]),
+        );
+        expect(
+          (await fullRow(as: _reader))['admittedHelpers'],
+          preview([_cat, _dan]),
+        );
+        await block(by: _author, who: _reader);
+        expect((await field(as: _reader))['requests'], isEmpty);
+      },
+    );
+
+    test(
+      'no hidden name, author-blocked helper or applicant leaks into the total',
+      () async {
+        await participantRow(_ann, roomAccess: 3);
+        await participantRow(_bob, roomAccess: 3);
+        await block(by: _author, who: _ann);
+        await sql(
+          'UPDATE public."user" SET display_name = @name WHERE id = @id',
+          {'id': _bob, 'name': '   '},
+        );
+        await offerRow(_cat);
+        await participantRow(_dan, roomAccess: 1);
+        expect(await fullRow(), containsPair('admittedHelpers', isNull));
+      },
+    );
+  });
+
   group('Only the author learns who is waiting', () {
     for (final (name, viewer) in [
       ('the offerer', _ann),
@@ -734,6 +782,7 @@ VALUES (@id, @id, @key)
     'reading waiting offers takes as many statements for 13 own Requests as for one',
     () async {
       Future<void> twoOffers(String id) async {
+        await participantRow(_cat, on: id, roomAccess: 3);
         await offerRow(_bob, on: id, day: 1);
         await offerRow(_ann, on: id, day: 2);
       }
@@ -761,6 +810,7 @@ VALUES (@id, @id, @key)
       expect(many, one);
       for (final row in [...oneRow, ...manyRows]) {
         expect(row, containsPair(_pendingKey, [_bob, _ann]));
+        expect(row['admittedHelpers'], containsPair('total', 1));
       }
     },
   );

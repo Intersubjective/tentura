@@ -120,8 +120,8 @@ void main() {
       );
 
       final before = cubit.state.loadedAt;
-      cubit.setViewMode(ConstellationViewMode.text);
-      expect(cubit.state.viewMode, ConstellationViewMode.text);
+      cubit.setViewMode(ConstellationViewMode.overview);
+      expect(cubit.state.viewMode, ConstellationViewMode.overview);
       expect(cubit.state.loadedAt, before);
       expect(cubit.state.loadedAt, _loadedAt);
 

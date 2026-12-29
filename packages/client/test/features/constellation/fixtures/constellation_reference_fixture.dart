@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../dashboard/dashboard_fixture.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -286,6 +287,9 @@ Future<FakeUiEffectPort> pumpConstellationBody(
             child: MultiBlocProvider(
               providers: [
                 BlocProvider<ConstellationCubit>.value(value: cubit),
+                BlocProvider(
+                  create: (_) => dashboardCubit(field: cubit.state.field),
+                ),
                 if (withSelectionCubit)
                   BlocProvider(
                     create: (_) {

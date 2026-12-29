@@ -1392,7 +1392,11 @@ void main() {
       ) async {
         await _pumpNoAccounts(tester, size);
         final l10n = L10n.of(tester.element(_body))!;
-        final title = titleIn(rootToolbar(_screen), l10n.constellationTitle);
+        // The graph segment and the app bar title both say “Field”.
+        final title = titleIn(
+          rootToolbar(_screen),
+          l10n.constellationTitle,
+        ).first;
         final rect = _expectInView(tester, title);
         expect(rect.overlaps(tester.getRect(_banner)), isFalse);
         final paragraph = tester.renderObject<RenderParagraph>(title);

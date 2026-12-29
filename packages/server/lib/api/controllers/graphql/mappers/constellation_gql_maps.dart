@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart'
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 
 import 'gql_public_user_maps.dart';
+import 'gql_v2_dto_maps.dart' show beaconHierarchyOwnerSummaryToGqlMap;
 
 Map<String, Object> phantomTieToGqlMap(PhantomTie tie, {bool isMine = true}) =>
     {
@@ -27,7 +28,21 @@ Map<String, dynamic> constellationFieldToGqlMap(
   'context': snapshot.context,
   'peers': snapshot.peers.map(_peerToGqlMap).toList(growable: false),
   'edges': snapshot.edges.map(_edgeToGqlMap).toList(growable: false),
-  'requests': snapshot.requests.map(_requestToGqlMap).toList(growable: false),
+  'requests': [
+    for (final request in snapshot.requests)
+      {
+        ..._requestToGqlMap(request),
+        'admittedHelpers': switch (snapshot.admittedHelpers[request.id]) {
+          final helpers? when !request.isPlaceholder => {
+            'total': helpers.total,
+            'people': helpers.people
+                .map(beaconHierarchyOwnerSummaryToGqlMap)
+                .toList(growable: false),
+          },
+          _ => null,
+        },
+      },
+  ],
   'peersCapped': snapshot.peersCapped,
   'requestsCapped': snapshot.requestsCapped,
   'directContactIds': List<String>.from(

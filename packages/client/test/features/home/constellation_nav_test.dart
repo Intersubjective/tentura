@@ -536,7 +536,7 @@ void main() {
         _FakeAuthCubit(),
         _FakeSettingsCubit(),
         PostJoinNavigationCubit(),
-      );
+      )..fieldShellOverride = constellationTabShell.page;
       addTearDown(router.dispose);
 
       GetIt.I.registerSingleton<ProfileCubit>(_FakeProfileCubit());

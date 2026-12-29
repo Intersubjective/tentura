@@ -15,7 +15,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
-import 'fixtures/constellation_list_surface_fixture.dart';
+import 'fixtures/field_surface_fixture.dart';
 import 'fixtures/floating_field_test_harness.dart';
 
 void main() {

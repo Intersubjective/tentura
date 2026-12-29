@@ -45,23 +45,6 @@ String? constellationCoverageSnippet(L10n l10n, ConstellationRequest request) {
   };
 }
 
-/// Text view card (#352): the title as the primary line, then timing ·
-/// coverage.
-({String title, String? meta}) constellationRequestCardText(
-  L10n l10n,
-  ConstellationRequest request, {
-  DateTime? now,
-}) {
-  final meta = <String>[
-    ?constellationTimingSnippet(l10n, request, now: now),
-    ?constellationCoverageSnippet(l10n, request),
-  ];
-  return (
-    title: constellationTitleText(l10n, request),
-    meta: meta.isEmpty ? null : meta.join(' · '),
-  );
-}
-
 /// UX1 satellite label: title · timing · coverage (unknown parts omitted).
 String constellationRequestLabelText(
   L10n l10n,

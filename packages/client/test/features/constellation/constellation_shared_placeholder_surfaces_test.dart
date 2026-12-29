@@ -382,7 +382,7 @@ void main() {
     (_ru, '375×667 Russian', 'Пока не здесь', 'Ещё не в Тентуре'),
   ]) {
     testWidgets(
-      'a Field with shared placeholders shows their chip, list rows and search match in $layout',
+      'a Field with shared placeholders shows their chip, nodes and search match in $layout',
       (tester) async {
         await _withField(tester, (cubit, _) async {
           expect(cubit.state.field!.phantoms, isEmpty);
@@ -403,19 +403,6 @@ void main() {
               .map((text) => text.data)
               .toList();
 
-          await _switchView(tester, TestIds.constellationAppBarViewModeText);
-          final rows = [
-            for (final entry in [_anna, _tess])
-              _entryCopy(_row(entry), entry, status),
-          ];
-          final empty = find.byKey(const Key('constellation.text.empty'));
-          final noContacts = find.byKey(
-            const Key('constellation.text.no_contacts'),
-          );
-          expect(empty, findsNothing);
-          expect(noContacts, findsNothing);
-
-          await _switchView(tester, TestIds.constellationAppBarViewModeMap);
           await _openSearch(tester, 'Ree');
           final result = _entryCopy(_suggestion(_anna), _anna, status);
           expect(_suggestion(_tess), findsNothing);
@@ -424,13 +411,11 @@ void main() {
             {
               'chip label': labelCount,
               'chip count': chipCounts,
-              'list rows': rows,
               'search result': result,
             },
             {
               'chip label': 1,
               'chip count': ['2'],
-              'list rows': [_completeEntry, _completeEntry],
               'search result': _completeEntry,
             },
             reason: 'Shared placeholders reach every Field surface',
@@ -441,7 +426,7 @@ void main() {
   }
 
   testWidgets(
-    'a hidden placeholder layer can be restored on the map and list',
+    'a hidden placeholder layer can be restored on the map',
     (
       tester,
     ) async {
@@ -453,12 +438,6 @@ void main() {
         expect(_suggestion(_anna), findsNothing);
         await tester.pageBack();
         await _settle(tester);
-
-        await _switchView(tester, TestIds.constellationAppBarViewModeText);
-        for (final entry in [_anna, _tess]) {
-          expect(_row(entry), findsNothing);
-        }
-        await _switchView(tester, TestIds.constellationAppBarViewModeMap);
 
         expect(
           _chip,
@@ -480,48 +459,9 @@ void main() {
         for (final entry in [_anna, _tess]) {
           expect(_node('fh:${entry.id}'), findsOneWidget);
         }
-
-        await _switchView(tester, TestIds.constellationAppBarViewModeText);
-        for (final entry in [_anna, _tess]) {
-          expect(_row(entry), findsOneWidget);
-        }
       }, visibility: const ConstellationVisibility(phantoms: false));
     },
   );
-
-  testWidgets('the list filters shared placeholders by display name', (
-    tester,
-  ) async {
-    await _withField(tester, (_, _) async {
-      await _switchView(tester, TestIds.constellationAppBarViewModeText);
-      final query = find.descendant(
-        of: find.byKey(const Key('constellation.text.search')),
-        matching: find.byType(TextField),
-      );
-      await tester.enterText(query, 'eed');
-      await _settle(tester);
-      // The list shows the same results as the map's search.
-      final matching = _suggestion(_anna).evaluate().length;
-      expect(_suggestion(_tess), findsNothing);
-      expect(_row(_tess), findsNothing);
-      expect(
-        find.byKey(Key('constellation.text.person_row.${_owner.id}')),
-        findsNothing,
-      );
-
-      await tester.enterText(query, 'No matching name');
-      await _settle(tester);
-      for (final entry in [_anna, _tess]) {
-        expect(_row(entry), findsNothing);
-        expect(_suggestion(entry), findsNothing);
-      }
-      expect(
-        find.byKey(const Key('constellation.field_search.empty')),
-        findsOneWidget,
-      );
-      expect(matching, 1, reason: 'A partial name keeps the shared row');
-    });
-  });
 
   testWidgets(
     'choosing a shared search result focuses its node and opens its panel',
@@ -551,31 +491,20 @@ void main() {
   );
 
   testWidgets(
-    'the list and Field search each show owned and shared entries once',
+    'Field search each show owned and shared entries once',
     (
       tester,
     ) async {
       await _withField(
         tester,
         (_, _) async {
-          await _switchView(tester, TestIds.constellationAppBarViewModeText);
-          final rows = [
-            for (final entry in [_robin, _anna]) _row(entry).evaluate().length,
-          ];
-          await _switchView(tester, TestIds.constellationAppBarViewModeMap);
           // Both names match "an" (Banks and Anna).
           await _openSearch(tester, 'an');
           final suggestions = [
             for (final entry in [_robin, _anna])
               _suggestion(entry).evaluate().length,
           ];
-          expect(
-            {'list': rows, 'search': suggestions},
-            {
-              'list': [1, 1],
-              'search': [1, 1],
-            },
-          );
+          expect(suggestions, [1, 1]);
         },
         shared: [_anna],
         owned: [_robin],
@@ -722,9 +651,6 @@ const _completeEntry = (row: 1, name: 1, status: 1);
 
 Finder get _chip => find.byKey(const Key('constellation.show.phantoms'));
 
-Finder _row(_Entry entry) =>
-    find.byKey(Key('constellation.text.phantom.${entry.id}'));
-
 Finder _suggestion(_Entry entry) =>
     find.byKey(Key('constellation.field_search.phantom.${entry.id}'));
 
@@ -738,14 +664,6 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await _settle(tester);
 }
-
-Future<void> _switchView(WidgetTester tester, String identifier) => _tap(
-  tester,
-  find.byWidgetPredicate(
-    (widget) =>
-        widget is Semantics && widget.properties.identifier == identifier,
-  ),
-);
 
 Future<void> _openSearch(WidgetTester tester, String query) async {
   await _tap(tester, find.byKey(const Key('constellation.app_bar.search')));

@@ -21,7 +21,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_body.dart
 import 'package:tentura/features/constellation/ui/widget/constellation_pin_placeholder_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_preview_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_status_marker.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -613,16 +612,6 @@ void main() {
       );
       expect(cubit.discoverableRequestsForPerson('old-author'), isEmpty);
       expect(cubit.requestById(_id)?.isPlaceholder, isTrue);
-      cubit.setViewMode(ConstellationViewMode.text);
-      await _pump(tester, cubit, const ConstellationTextView());
-      expect(find.byType(ConstellationTextView), findsOneWidget);
-      expect(
-        find.byKey(const Key('constellation.text.request.$_id')),
-        findsNothing,
-      );
-      expect(find.text(_id), findsNothing);
-      expect(find.text('Private old title'), findsNothing);
-      expect(find.text('Visible Request'), findsOneWidget);
     },
   );
 }

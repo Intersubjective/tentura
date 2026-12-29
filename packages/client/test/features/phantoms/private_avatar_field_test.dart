@@ -707,34 +707,6 @@ void main() {
     },
   );
 
-  testWidgets('the Field List shows the same private photos as the map', (
-    tester,
-  ) async {
-    final wire = PrivateAvatarWire(
-      savedAvatars: [accountHolderId, accountlessId],
-    );
-    await _withField(tester, wire, _en, (_) async {
-      await _tap(tester, find.byIcon(Icons.view_list_outlined));
-      final anna = find.byKey(
-        const ValueKey('constellation.text.person_row.$accountHolderId'),
-      );
-      final amira = find.byKey(
-        const ValueKey('constellation.text.phantom.$accountlessId'),
-      );
-      expect(_in(anna, find.text('Anna')), findsOneWidget);
-      expect(_in(amira, find.text(accountlessName)), findsOneWidget);
-      expect(
-        [
-          _privatePhoto(anna, wire, accountHolderId).evaluate().length,
-          _privatePhoto(amira, wire, accountlessId).evaluate().length,
-        ],
-        [1, 1],
-        reason: 'The rows for both people show their private photos',
-      );
-      expect(_publicPhoto(anna, wire, accountHolderId), findsNothing);
-    });
-  });
-
   for (final (id, name, description, rowKey) in const [
     (
       accountHolderId,

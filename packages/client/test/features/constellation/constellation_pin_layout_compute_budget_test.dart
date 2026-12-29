@@ -35,7 +35,6 @@ import 'package:tentura/features/constellation/domain/port/constellation_anchor_
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_anchor_controls.dart';
 
 import '../../support/constellation_apply_via_writes.dart';
 import '../../support/constellation_composer_screen_harness.dart';
@@ -203,18 +202,6 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-Future<void> _showTextView(
-  WidgetTester tester,
-  ConstellationCubit cubit,
-) async {
-  cubit.setViewMode(ConstellationViewMode.text);
-  await tester.pumpAndSettle();
-  expect(
-    find.byType(ConstellationAnchorTargetButton),
-    findsAtLeastNWidgets(_ids.length),
-  );
-}
-
 void main() {
   group('layout runs for pin availability', () {
     testWidgets(
@@ -275,27 +262,9 @@ void main() {
     );
 
     testWidgets(
-      'mounting the text view runs at most one layout for all of its Pin '
-      'buttons',
-      (tester) async {
-        final (:cubit, server: _) = await _pumpScreen(tester);
-        final runs = constellationPinLayoutRunCount;
-
-        await _showTextView(tester, cubit);
-
-        expect(
-          constellationPinLayoutRunCount - runs,
-          lessThanOrEqualTo(1),
-          reason: 'per-tile buttons must not each lay out the composition',
-        );
-      },
-    );
-
-    testWidgets(
       'grabbing a node rebuilds the Pin buttons without a layout run',
       (tester) async {
         final (:cubit, server: _) = await _pumpScreen(tester);
-        await _showTextView(tester, cubit);
         final composition = cubit.state.composition;
         final warmed = constellationPinLayoutRunCount;
 
@@ -326,7 +295,6 @@ void main() {
       'composition the buttons see',
       (tester) async {
         final (:cubit, :server) = await _pumpScreen(tester);
-        await _showTextView(tester, cubit);
         for (final t in [..._people, ..._requests]) {
           expect(cubit.canPinTarget(t), isTrue);
         }
@@ -388,7 +356,6 @@ void main() {
       'pins and a drop',
       (tester) async {
         final (:cubit, :server) = await _pumpScreen(tester);
-        await _showTextView(tester, cubit);
 
         // Pins one target: the position sent is what a fresh, uncached
         // layout of the composition at the moment of the press yields.

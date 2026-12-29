@@ -575,10 +575,11 @@ SET mr_epoch = EXCLUDED.mr_epoch,
                 )
               : await field();
           final largeCount = counter.count;
-          // Frozen on the pre-unread implementation with this exact fixture.
+          // Full snapshots add one admitted-helper batch to the original 22
+          // statements. Targeted unread refreshes still need just one.
           // Counting BEGIN/COMMIT as well as reads prevents moving work to an
           // extra transaction from escaping the statement budget.
-          final baselineStatements = refresh ? 1 : 22;
+          final baselineStatements = refresh ? 1 : 23;
           expect(smallCount, baselineStatements);
           expect(largeCount, baselineStatements);
           final smallRows = refresh

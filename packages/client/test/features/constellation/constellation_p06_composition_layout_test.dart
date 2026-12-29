@@ -329,7 +329,7 @@ void main() {
       expect(composed.labelPlan.overflowHiddenCountByAuthor['zzz-author'], 1);
     });
 
-    test('Map/Text eligible request IDs stay aligned', () {
+    test('Eligible request IDs match drawn map labels when all fit', () {
       final projection = ConstellationAnchorProjection(
         revision: ConstellationAnchorRevision.zero,
         anchors: [_beaconAnchor('B1', 0, 0)],
