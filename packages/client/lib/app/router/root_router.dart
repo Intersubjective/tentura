@@ -553,6 +553,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         AutoRouteGuard.simple((resolver, router) {
           final id = resolver.route.params.getString('id');
           if (!isSubstitutedEntityIdPathParam(id)) {
+            UnknownHashRouteNotice.instance.schedule();
             resolver.next(false);
             unawaited(router.replacePath(kPathHome));
             return;
@@ -578,6 +579,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         AutoRouteGuard.simple((resolver, router) {
           final id = resolver.route.params.getString('id');
           if (!isSubstitutedEntityIdPathParam(id)) {
+            UnknownHashRouteNotice.instance.schedule();
             resolver.next(false);
             unawaited(router.replacePath(kPathHome));
             return;
