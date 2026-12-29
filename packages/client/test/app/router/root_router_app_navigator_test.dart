@@ -24,6 +24,25 @@ void main() {
 
   String push(PageRouteInfo route) => 'push ${_describe(route)}';
 
+  test(
+    'Profile management intents open their respective Friends destinations without Home tabs',
+    () async {
+      String destination(FriendsRoute friends) =>
+          'navigate ${_describe(HomeRoute(children: [
+            networkTabShell(children: [friends]),
+          ]))}';
+
+      final invitationsRouter = _RecordingRootRouter();
+      addTearDown(invitationsRouter.dispose);
+      await invitationsRouter.openInvitations();
+      expect(invitationsRouter.calls, [
+        destination(FriendsRoute(initialTab: 'invitations')),
+      ]);
+      await navigator.openMyPeople();
+      expect(router.calls, [destination(FriendsRoute())]);
+    },
+  );
+
   test('openBeacon pushes BeaconViewRoute with every arg', () async {
     await navigator.openBeacon(
       'B1',

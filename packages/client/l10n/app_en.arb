@@ -2053,6 +2053,10 @@
   "@profileSectionNetwork": {
     "context": "ProfileScreen"
   },
+  "profileMyPeople": "My People",
+  "@profileMyPeople": {
+    "context": "ProfileScreen"
+  },
   "showInviteGenealogy": "Invite tree",
   "@showInviteGenealogy": {
     "context": "Profile"

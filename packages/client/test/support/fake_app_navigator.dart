@@ -190,6 +190,9 @@ class FakeAppNavigator implements AppNavigator {
   }
 
   @override
+  Future<void> openMyPeople() async => _record('openMyPeople');
+
+  @override
   Future<void> openInvitations() async => _record('openInvitations');
 
   @override

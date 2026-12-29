@@ -1815,6 +1815,10 @@
   "@profileSectionNetwork": {
     "context": "ProfileScreen"
   },
+  "profileMyPeople": "Мои люди",
+  "@profileMyPeople": {
+    "context": "ProfileScreen"
+  },
   "showInviteGenealogy": "Дерево приглашений",
   "@showInviteGenealogy": {
     "context": "Profile"

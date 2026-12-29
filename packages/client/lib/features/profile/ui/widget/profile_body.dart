@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
@@ -8,6 +10,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
@@ -200,6 +203,18 @@ class ProfileBody extends StatelessWidget {
               child: TenturaMenuGroup(
                 title: l10n.profileSectionNetwork,
                 children: [
+                  TenturaMenuTile(
+                    icon: Icons.people_outline,
+                    title: l10n.profileMyPeople,
+                    onTap: () =>
+                        unawaited(GetIt.I<AppNavigator>().openMyPeople()),
+                  ),
+                  TenturaMenuTile(
+                    icon: Icons.mail_outline,
+                    title: l10n.invitationScreenTitle,
+                    onTap: () =>
+                        unawaited(GetIt.I<AppNavigator>().openInvitations()),
+                  ),
                   TenturaMenuTile(
                     icon: Icons.device_hub_outlined,
                     title: l10n.showInviteGenealogy,

@@ -1,9 +1,13 @@
+@Tags(['repo-files'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/profile/ui/widget/profile_body.dart';
+import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/share_code_icon_button.dart';
@@ -11,44 +15,95 @@ import 'package:tentura/ui/widget/share_code_icon_button.dart';
 import '../../../support/popup_menu_geometry.dart';
 import '../../../support/profile_screen_harness.dart';
 import '../../../ui/effect/fake_ui_effect_port.dart';
+import '../profile_people_test_fixture.dart';
 import 'own_profile_screen_fixture.dart';
 
 void main() {
-  testWidgets(
-    'the profile toolbar offers only QR sharing and the Rating and Log out menu',
-    (
-      tester,
-    ) async {
-      await mountOwnProfileScreen(tester, viewer: registerOwnProfile());
-      final l10n = lookupL10n(const Locale('en'));
-      final bar = find.byType(TenturaTopBar);
-      final share = inside(bar, find.byType(ShareCodeIconButton));
-      final overflow = inside(bar, overflowMenuButton);
-      expect(share, findsOneWidget);
-      expect(overflow, findsOneWidget);
+  for (final (locale, addLabel) in const [
+    (Locale('en'), 'Add person'),
+    (Locale('ru'), 'Добавить человека'),
+  ]) {
+    testWidgets(
+      'Profile management toolbar opens the add-person sheet directly and keeps sharing, Rating and Log out ($locale)',
+      (tester) async {
+        await withWireOwnProfile(tester, (viewer, _) async {
+          final effects = FakeUiEffectPort();
+          await mountOwnProfileScreen(
+            tester,
+            viewer: viewer,
+            locale: locale,
+            effects: effects,
+          );
+          final l10n = lookupL10n(locale);
+          final bar = find.byType(TenturaTopBar);
+          final share = inside(
+            inside(bar, find.byType(ShareCodeIconButton)),
+            find.byType(IconButton),
+          );
+          final overflow = inside(bar, overflowMenuButton);
+          expect(share, findsOneWidget);
+          expect(overflow, findsOneWidget);
 
-      await tester.tap(overflow);
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.rating), findsOneWidget);
-      expect(find.text(l10n.logout), findsOneWidget);
-      await tester.tapAt(const Offset(20, 200));
-      await tester.pumpAndSettle();
+          await tester.tap(share);
+          await tester.pumpAndSettle();
+          final shareDialog = find.byType(ShareCodeDialog);
+          expect(
+            inside(shareDialog, find.text(wireProfileName)),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<ShareCodeDialog>(shareDialog).link,
+            endsWith('$kPathProfileView/${viewer.state.profile.id}'),
+          );
+          Navigator.of(tester.element(shareDialog)).pop();
+          await tester.pumpAndSettle();
 
-      final sizes = [
-        tester.getSize(inside(share, find.byType(IconButton))),
-        tester.getSize(overflow),
-      ];
-      expect(
-        inside(bar, find.byTooltip(l10n.profileOverflowEdit)),
-        findsNothing,
-      );
-      expect(tester.widget<TenturaTopBar>(bar).actions, hasLength(2));
-      for (final size in sizes) {
-        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
-        expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
-      }
-    },
-  );
+          await tapOverflowMenuTrigger(tester, overflow);
+          expect(
+            openOverflowMenuLabels(tester),
+            unorderedEquals([l10n.rating, l10n.logout]),
+          );
+          await tapOverflowMenuLabel(tester, l10n.rating);
+          expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
+            kPathRating,
+          ]);
+          await tapOverflowMenuTrigger(tester, overflow);
+          await tapOverflowMenuLabel(tester, l10n.logout);
+          final confirmation = find.byType(TenturaConfirmDialog);
+          expect(
+            inside(confirmation, find.text(l10n.logoutConfirmTitle)),
+            findsOneWidget,
+          );
+          expect(
+            inside(confirmation, find.text(l10n.logoutConfirmBody)),
+            findsOneWidget,
+          );
+          await tester.tap(inside(confirmation, find.text(l10n.buttonCancel)));
+          await tester.pumpAndSettle();
+          expect(confirmation, findsNothing);
+
+          expect(
+            inside(bar, find.byTooltip(l10n.profileOverflowEdit)),
+            findsNothing,
+          );
+          final add = inside(
+            bar,
+            find.widgetWithIcon(IconButton, Icons.person_add),
+          );
+          expect(add, findsOneWidget);
+          expect(tester.widget<IconButton>(add).tooltip, addLabel);
+          expect(tester.widget<TenturaTopBar>(bar).actions, hasLength(3));
+          for (final action in [share, overflow, add]) {
+            final size = tester.getSize(action);
+            expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+            expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+          }
+          await openProfileAddPerson(tester, l10n);
+          expectNoFriendsMounted();
+        });
+      },
+    );
+  }
 
   for (final (locale, label) in const [
     (Locale('en'), 'Edit profile'),
