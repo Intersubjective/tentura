@@ -547,7 +547,7 @@ class _PollResultRow extends StatelessWidget {
         // Always a decoration: adding or removing one would rebuild the bar.
         decoration: BoxDecoration(
           color: isMine ? cs.primaryContainer.withValues(alpha: 0.4) : null,
-          borderRadius: BorderRadius.circular(tt.buttonRadius),
+          borderRadius: BorderRadius.circular(TenturaRadii.inset),
         ),
         padding: EdgeInsets.all(padding),
         child: Row(

@@ -225,7 +225,7 @@ class PostAttentionRow extends StatelessWidget {
                         authorId: photo.authorId,
                         imageId: photo.id,
                       ),
-                      radius: tt.buttonRadius,
+                      radius: TenturaRadii.thumbnail,
                       background: const BeaconImagePlaceholder(),
                       frameBuilder: beaconImageFadeInOverPlaceholder,
                       errorBuilder: (_, _, _) => const BeaconImagePlaceholder(),

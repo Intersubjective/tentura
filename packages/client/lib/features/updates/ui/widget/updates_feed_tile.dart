@@ -474,7 +474,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                   dimension: tt.activityRowThumbnailSize,
                   child: TenturaPhoto.network(
                     url: serverImageUrl(authorId: authorId, imageId: imageId),
-                    radius: tt.buttonRadius,
+                    radius: TenturaRadii.thumbnail,
                   ),
                 )
               : null,
