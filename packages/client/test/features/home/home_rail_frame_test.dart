@@ -11,17 +11,20 @@ import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'ui/rail_expectations.dart' show expandedWindow, railFab;
+
 Future<void> _pump(
   WidgetTester tester, {
   required HomeTab selectedTab,
   Size size = const Size(1280, 800),
+  Locale locale = const Locale('en'),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -54,6 +57,54 @@ String _webRole(SemanticsNode node) {
 const _destinationLabels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
 
 void main() {
+  group('Root route rail composer accessibility', () {
+    for (final (language, name) in [
+      ('en', 'New request'),
+      ('ru', 'Новый запрос'),
+    ]) {
+      testWidgets('the create button beside a root route is named $name', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          selectedTab: HomeTab.work,
+          size: expandedWindow,
+          locale: Locale(language),
+        );
+        expect(
+          tester.getSemantics(railFab),
+          isSemantics(
+            label: name,
+            isButton: true,
+            isFocusable: true,
+            hasTapAction: true,
+          ),
+        );
+      });
+    }
+
+    testWidgets('accessibility focus keeps the create button name', (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.work, size: expandedWindow);
+
+      final button = tester.getSemantics(railFab);
+      final buttonId = button.id;
+      final name = button.getSemanticsData().label;
+      expect(button, isSemantics(isFocused: false));
+      button.owner!.performAction(buttonId, SemanticsAction.focus);
+      await tester.pump();
+
+      final focused = tester.getSemantics(railFab);
+      expect(focused.id, buttonId);
+      expect(focused, isSemantics(isFocused: true));
+      expect(
+        [name, focused.getSemanticsData().label],
+        ['New request', 'New request'],
+      );
+    });
+  });
+
   testWidgets('rail: Work, Conversations, Activity, Field, People', (
     tester,
   ) async {
