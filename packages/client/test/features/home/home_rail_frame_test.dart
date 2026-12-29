@@ -11,7 +11,7 @@ import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import 'ui/rail_expectations.dart' show expandedWindow, railFab;
+import 'ui/rail_expectations.dart' show expandedWindow, expectRailFab, railFab;
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -184,10 +184,22 @@ void main() {
     expect(_avatar(tester).selected, isTrue);
   });
 
+  for (final tab in HomeTab.values) {
+    testWidgets('a root route with $tab selected keeps the rail FAB', (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: tab, size: expandedWindow);
+      expect(find.text('route'), findsOneWidget);
+      expectRailFab(tester);
+      expect(railFab.hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('compact windows get no rail', (tester) async {
     await _pump(tester, selectedTab: HomeTab.work, size: const Size(390, 800));
 
     expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('route'), findsOneWidget);
   });
 

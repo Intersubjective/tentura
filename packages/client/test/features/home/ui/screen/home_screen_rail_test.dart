@@ -211,7 +211,7 @@ void main() {
       ('en', 'New request'),
       ('ru', 'Новый запрос'),
     ]) {
-      testWidgets('exposes one focusable create button named $name', (
+      testWidgets('the rail exposes one focusable create button named $name', (
         tester,
       ) async {
         tester.platformDispatcher.textScaleFactorTestValue = 1;
@@ -337,33 +337,67 @@ void main() {
     expectRailSelection(tester);
   });
 
+  for (final size in [regularWindow, expandedWindow]) {
+    testWidgets(
+      '$size Requests has its own add action alongside the working rail FAB',
+      (tester) async {
+        final navigator = registerFakeAppNavigator();
+        await _pump(tester, size: size);
+        final topBar = find.byType(TenturaTopBar);
+        expect(topBar, findsOneWidget);
+        expectRailFab(tester);
+        final addInRail = railCreate('New request');
+        expect(addInRail.hitTestable(), findsOneWidget);
+        await tester.tap(addInRail);
+        await tester.pump();
+        expect(navigator.intents, [const NavIntent('createBeacon')]);
+        final addInBar = find.descendant(
+          of: topBar,
+          matching: find.byTooltip('New request'),
+        );
+        expect(addInBar, findsOneWidget);
+        expect(find.byTooltip('New request'), findsNWidgets(2));
+        expect(addInBar.hitTestable(), findsOneWidget);
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets(
-    'expanded Requests opens the composer from its only New request action',
+    'switching Home destinations keeps one global create action in the rail',
     (tester) async {
-      final navigator = registerFakeAppNavigator();
       await _pump(tester);
-      final create = find.bySemanticsLabel('New request');
-      final topBar = find.byType(TenturaTopBar);
-      expect(topBar, findsOneWidget);
-      final tapTargets = find.byWidgetPredicate(
-        (widget) => switch (widget) {
-          GestureDetector() => widget.onTap != null,
-          InkResponse() => widget.onTap != null,
-          Semantics() => widget.properties.onTap != null,
-          _ => false,
-        },
-        description: 'enabled tap target',
-      );
-      expect(
-        find.descendant(of: topBar, matching: tapTargets),
-        findsNothing,
-        reason: 'desktop sort is in the page title and create is in the rail',
-      );
-      expect(create, findsOneWidget);
-      expect(inRail(create), findsOneWidget);
-      await tester.tap(create);
-      await tester.pump();
-      expect(navigator.intents, [const NavIntent('createBeacon')]);
+      final l10n = L10n.of(tester.element(rail))!;
+      for (final (index, label) in railLabels(l10n).indexed.skip(1)) {
+        final destination = inRail(find.text(label));
+        expect(destination.hitTestable(), findsOneWidget);
+        await tester.tap(destination);
+        await tester.pumpAndSettle();
+        expect(tester.widget<NavigationRail>(rail).selectedIndex, index);
+        expect(railFab, findsOneWidget);
+        expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
+        expect(find.bySemanticsLabel(l10n.newBeacon), findsOneWidget);
+        expectRailFab(tester);
+        expect(find.byType(MyWorkScreen), findsNothing);
+      }
+      await tester.tap(find.byKey(HomeRailAccountFooter.footerKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_mePage), findsOneWidget);
+      expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.newBeacon), findsOneWidget);
+      expectRailFab(tester);
+    },
+  );
+
+  testWidgets(
+    'compact Home leaves creation to Requests and adds no shell FAB',
+    (tester) async {
+      await _pump(tester, size: const Size(390, 800));
+      expect(find.byType(MyWorkScreen), findsOneWidget);
+      expect(rail, findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byTooltip('New request').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
@@ -393,6 +427,22 @@ void main() {
       // The selected tab mounts its nested route on the following frame.
       await tester.pump();
       expect(find.byKey(_mePage), findsOneWidget);
+
+      // Return to Requests after testing the footer with the rail scrolled.
+      final requests = inRail(find.text('Запросы'));
+      await tester.ensureVisible(requests);
+      await tester.pump();
+      await tester.tap(requests.hitTestable());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(MyWorkScreen), findsOneWidget);
+      final add = find.descendant(
+        of: find.byType(TenturaTopBar),
+        matching: find.byTooltip('Новый запрос'),
+      );
+      expect(add, findsOneWidget);
+      expect(add.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

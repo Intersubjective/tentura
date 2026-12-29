@@ -53,9 +53,13 @@ void main() {
       'pushed route has a styled New request FAB at ${size.width.toInt()} pixels',
       (tester) async {
         final navigator = registerFakeAppNavigator();
-        await _pump(tester, size: size);
+        final locale = extended ? const Locale('ru') : const Locale('en');
+        await _pump(tester, size: size, locale: locale);
         expectRailFab(tester);
-        await tester.tap(inRail(find.bySemanticsLabel('New request')));
+        final name = lookupL10n(locale).newBeacon;
+        expect(find.bySemanticsLabel(name), findsOneWidget);
+        expect(railCreate(name).hitTestable(), findsOneWidget);
+        await tester.tap(railCreate(name));
         await tester.pump();
         expect(navigator.intents, [const NavIntent('createBeacon')]);
       },
