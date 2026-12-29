@@ -453,6 +453,23 @@ void main() {
     );
   });
 
+  test('malformed Request detail paths schedule the unknown-link notice', () async {
+    UnknownHashRouteNotice.instance.resetForTest();
+    expect(
+      router.pathResolvesThroughWildcardFallback('$kPathBeaconView/'),
+      isTrue,
+    );
+    await router.deepLinkTransformer(Uri.parse('$kPathBeaconView/'));
+    expect(UnknownHashRouteNotice.instance.takePending(), isTrue);
+    UnknownHashRouteNotice.instance.resetForTest();
+    expect(
+      router.pathResolvesThroughWildcardFallback('$kPathPostView/'),
+      isTrue,
+    );
+    await router.deepLinkTransformer(Uri.parse('$kPathPostView/'));
+    expect(UnknownHashRouteNotice.instance.takePending(), isTrue);
+  });
+
   test('unknown hash deep link schedules a one-time notice', () async {
     UnknownHashRouteNotice.instance.resetForTest();
     await router.deepLinkTransformer(Uri.parse('/doesnotexist'));

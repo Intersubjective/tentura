@@ -39,6 +39,9 @@ final class RoomTypingWireSocket implements RealtimeSocket {
   void send(Object message) => sent.add(message);
 
   @override
+  void nudgeReconnect() {}
+
+  @override
   Future<void> close() async {
     await connections.close();
     await frames.close();

@@ -30,6 +30,7 @@ final class RemoteApiService extends RemoteApiClient
     Env env,
     this.realtimeSocketFactory, {
     super.reachability,
+    bool wakeRealtimeWhenOnline = false,
   }) : wsPingInterval = env.wsPingInterval,
        wsEndpointUrl = kWsServerName + kPathWebSocketEndpoint,
        super(
@@ -38,7 +39,11 @@ final class RemoteApiService extends RemoteApiClient
          apiEndpointUrlV2: kServerName + kPathGraphQLEndpointV2,
          requestTimeout: const Duration(seconds: kRequestTimeout),
          authJwtExpiresIn: const Duration(seconds: kAuthJwtExpiresIn),
-       );
+       ) {
+    if (wakeRealtimeWhenOnline) {
+      reachability?.onBecameOnline = checkRealtimeNow;
+    }
+  }
 
   /// The app's instance, reporting reachability to the offline banner (#513).
   @factoryMethod
@@ -46,7 +51,12 @@ final class RemoteApiService extends RemoteApiClient
     Env env,
     RealtimeSocketFactory realtimeSocketFactory,
     NetworkReachability reachability,
-  ) : this(env, realtimeSocketFactory, reachability: reachability);
+  ) : this(
+        env,
+        realtimeSocketFactory,
+        reachability: reachability,
+        wakeRealtimeWhenOnline: true,
+      );
 
   @override
   final String wsEndpointUrl;
@@ -63,6 +73,7 @@ final class RemoteApiService extends RemoteApiClient
   @override
   @disposeMethod
   Future<void> close() async {
+    reachability?.onBecameOnline = null;
     await super.close();
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_client/src/_web_socket_channel/_web_socket_channel.dart'
     if (dart.library.io) 'package:web_socket_client/src/_web_socket_channel/_web_socket_channel_io.dart'
@@ -19,6 +20,15 @@ final _defaultBackoff = BinaryExponentialBackoff(
 /// The default connection timeout duration.
 const _defaultTimeout = Duration(seconds: 60);
 
+/// Handshake hook for tests. Production code uses the platform `connect`.
+typedef WebSocketConnector = Future<Object?> Function(
+  String url, {
+  Iterable<String>? protocols,
+  Map<String, dynamic>? headers,
+  Duration? pingInterval,
+  String? binaryType,
+});
+
 /// {@template web_socket}
 /// A reusable WebSocket client for Dart.
 /// {@endtemplate}
@@ -27,6 +37,9 @@ class WebSocket {
   ///
   /// [connectTimeout] limits each handshake independently of the cumulative
   /// retry backoff limit [timeout]. If omitted, both use [timeout].
+  ///
+  /// [reconnectDelayCap] limits the pause between attempts while offline
+  /// without shrinking [timeout], the cumulative retry budget.
   WebSocket(
     Uri uri, {
     Iterable<String>? protocols,
@@ -35,7 +48,11 @@ class WebSocket {
     Backoff? backoff,
     Duration? timeout,
     Duration? connectTimeout,
+    Duration? reconnectDelayCap,
     String? binaryType,
+    @visibleForTesting WebSocketConnector? connect,
+    @visibleForTesting WebSocketChannel Function(Object transport)?
+        channelFactory,
   })  : _uri = uri,
         _protocols = protocols,
         _pingInterval = pingInterval,
@@ -43,8 +60,11 @@ class WebSocket {
         _backoff = backoff ?? _defaultBackoff,
         _timeout = timeout ?? _defaultTimeout,
         _connectTimeout = connectTimeout ?? timeout ?? _defaultTimeout,
-        _binaryType = binaryType {
-    _connect();
+        _reconnectDelayCap = reconnectDelayCap,
+        _binaryType = binaryType,
+        _connectOverride = connect,
+        _channelFactory = channelFactory {
+    _connect(_connectGeneration);
   }
 
   final Uri _uri;
@@ -54,7 +74,10 @@ class WebSocket {
   final Backoff _backoff;
   final Duration _timeout;
   final Duration _connectTimeout;
+  final Duration? _reconnectDelayCap;
   final String? _binaryType;
+  final WebSocketConnector? _connectOverride;
+  final WebSocketChannel Function(Object transport)? _channelFactory;
 
   final _messageController = StreamController<dynamic>.broadcast();
   final _connectionController = ConnectionController();
@@ -62,7 +85,7 @@ class WebSocket {
 
   Timer? _backoffTimer;
   Duration _backoffDuration = Duration.zero;
-
+  var _connectGeneration = 0;
   WebSocketChannel? _channel;
 
   bool get _isConnected {
@@ -82,10 +105,46 @@ class WebSocket {
 
   bool _isClosedByClient = false;
 
-  Future<void> _connect() async {
-    if (_isConnected) return;
+  /// While disconnected, skip an in-flight dial and the retry timer and dial
+  /// again now (for example when the network probe reports online).
+  void nudgeReconnect() {
+    if (_isClosedByClient || _isConnected) return;
+    _backoffTimer?.cancel();
+    _backoffTimer = null;
+    unawaited(_reconnect());
+  }
 
+  bool _connectStillCurrent(int generation) =>
+      !_isClosedByClient && generation == _connectGeneration;
+
+  Future<Object?> _openTransport(int generation) {
+    final connectFn = _connectOverride ?? connect;
+    return connectFn(
+      _uri.toString(),
+      protocols: _protocols,
+      headers: _headers,
+      pingInterval: _pingInterval,
+      binaryType: _binaryType,
+    ).timeout(_connectTimeout).onError((Object error, StackTrace stackTrace) {
+      if (!_connectStillCurrent(generation)) {
+        throw _StaleConnectAttempt();
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+  }
+
+  WebSocketChannel _wrapTransport(Object? transport) {
+    final resolved = transport;
+    if (resolved == null) {
+      throw StateError('connect returned null');
+    }
+    return _channelFactory?.call(resolved) ??
+        getWebSocketChannel(resolved as dynamic);
+  }
+
+  Future<void> _connect(int generation) async {
     void attemptToReconnect([Object? error, StackTrace? stackTrace]) {
+      if (!_connectStillCurrent(generation)) return;
       if (_isClosedByClient || _isReconnecting || _isDisconnecting) return;
       if (_backoffDuration >= _timeout) return _closeWithTimeout();
       _connectionController.add(
@@ -101,13 +160,11 @@ class WebSocket {
     }
 
     try {
-      final ws = await connect(
-        _uri.toString(),
-        protocols: _protocols,
-        headers: _headers,
-        pingInterval: _pingInterval,
-        binaryType: _binaryType,
-      ).timeout(_connectTimeout);
+      final ws = await _openTransport(generation);
+      if (!_connectStillCurrent(generation)) {
+        _discardLateHandshake(ws);
+        return;
+      }
 
       final connectionState = _connectionController.state;
       if (connectionState is Reconnecting) {
@@ -116,7 +173,7 @@ class WebSocket {
         _connectionController.add(const Connected());
       }
 
-      _channel = getWebSocketChannel(ws);
+      _channel = _wrapTransport(ws);
       _subscription?.cancel().ignore();
       // Tentura workaround (beyond PR #87) — remove with packages/web_socket_client
       // override when upstream also handles channel errors:
@@ -132,6 +189,8 @@ class WebSocket {
         onDone: attemptToReconnect,
         cancelOnError: true,
       );
+    } on _StaleConnectAttempt {
+      return;
     } on Object catch (error, stackTrace) {
       // Tentura workaround — pair with Completer guards in
       // https://github.com/felangel/web_socket_client/pull/87:
@@ -141,15 +200,33 @@ class WebSocket {
     }
   }
 
+  void _discardLateHandshake(Object? transport) {
+    if (transport == null) return;
+    try {
+      if (_channelFactory != null) {
+        _wrapTransport(transport).sink.close();
+      } else {
+        final dynamic socket = transport;
+        socket.close?.call();
+      }
+    } on Object {
+      // Best effort — the attempt is already abandoned.
+    }
+  }
+
   Future<void> _reconnect() async {
     if (_backoffDuration >= _timeout) return _closeWithTimeout();
     if (_isClosedByClient || _isConnected) return;
 
     _connectionController.add(const Reconnecting());
 
-    await _connect();
+    // A nudge can supersede a stalled handshake. Only the newest dial may
+    // install a channel or schedule the next retry.
+    final generation = ++_connectGeneration;
+    await _connect(generation);
+    if (!_connectStillCurrent(generation)) return;
 
-    if (_isClosedByClient || _isConnected) {
+    if (_isConnected) {
       _backoff.reset();
       _backoffTimer?.cancel();
       _backoffDuration = Duration.zero;
@@ -157,9 +234,15 @@ class WebSocket {
     }
 
     _backoffTimer?.cancel();
-    final next = _backoff.next();
+    final next = _cappedBackoff(_backoff.next());
     _backoffDuration = _backoffDuration + next;
     _backoffTimer = Timer(next, _reconnect);
+  }
+
+  Duration _cappedBackoff(Duration next) {
+    final cap = _reconnectDelayCap;
+    if (cap == null || next <= cap) return next;
+    return cap;
   }
 
   void _closeWithTimeout() => close(1006, 'connection timeout');
@@ -185,6 +268,7 @@ class WebSocket {
   void close([int? code, String? reason]) {
     if (_isClosedByClient) return;
     _isClosedByClient = true;
+    _connectGeneration++;
     _backoffTimer?.cancel();
     _backoffDuration = Duration.zero;
     if (_isConnected) _connectionController.add(const Disconnecting());
@@ -198,3 +282,5 @@ class WebSocket {
     });
   }
 }
+
+final class _StaleConnectAttempt implements Exception {}

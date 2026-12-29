@@ -42,5 +42,12 @@ Future<WebSocket> connect(
     }),
   );
 
+  unawaited(
+    socket.onClose.first.then((_) {
+      if (completer.isCompleted) return;
+      completer.completeError(StateError('closed before open'));
+    }),
+  );
+
   return completer.future;
 }
