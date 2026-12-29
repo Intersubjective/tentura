@@ -38,6 +38,7 @@ class DashboardCalendar extends StatelessWidget {
     if (!fullPage) {
       var distance = 0.0;
       return Column(
+        spacing: TenturaSpacing.headingGap,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _heading(context),

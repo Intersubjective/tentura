@@ -67,64 +67,70 @@ class CalendarDays extends StatelessWidget {
           if (starts) l10n.dashboardStarts,
           if (unread) l10n.dashboardNewOnDay,
         ].join(', '),
-        child: Material(
-          color: active
-              ? scheme.primary
-              : starts
-              ? tt.selection
-              : tt.card,
+        child: InkWell(
+          onTap: () => onSelect(date),
           borderRadius: BorderRadius.circular(TenturaRadii.thumbnail),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => onSelect(date),
-            child: ExcludeSemantics(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: tt.iconTextGap),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!month) name(date, color),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${date.day}',
-                            style:
-                                TenturaText.bodyMedium(
-                                  color,
-                                  fontWeight: starts
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                ).copyWith(
-                                  decoration: today
-                                      ? TextDecoration.underline
-                                      : null,
-                                  decorationColor: color,
-                                ),
+          // Keep the gutters inside the target, including between month rows.
+          child: Padding(
+            padding: const EdgeInsets.all(TenturaSpacing.photoGap / 2),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: active
+                    ? scheme.primary
+                    : starts
+                    ? tt.selection
+                    : tt.card,
+                borderRadius: BorderRadius.circular(TenturaRadii.thumbnail),
+              ),
+              child: ExcludeSemantics(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: tt.iconTextGap),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!month) name(date, color),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${date.day}',
+                              style:
+                                  TenturaText.bodyMedium(
+                                    color,
+                                    fontWeight: starts
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                  ).copyWith(
+                                    decoration: today
+                                        ? TextDecoration.underline
+                                        : null,
+                                    decorationColor: color,
+                                  ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (unread)
-                    PositionedDirectional(
-                      top: tt.tightGap,
-                      end: tt.tightGap,
-                      child: SizedBox.square(
-                        dimension: TenturaSpacing.statusPillDot,
-                        child: active
-                            ? DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: color,
-                                ),
-                              )
-                            : const TenturaUnreadDot(),
+                        ],
                       ),
                     ),
-                ],
+                    if (unread)
+                      PositionedDirectional(
+                        top: tt.tightGap,
+                        end: tt.tightGap,
+                        child: SizedBox.square(
+                          dimension: TenturaSpacing.statusPillDot,
+                          child: active
+                              ? DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: color,
+                                  ),
+                                )
+                              : const TenturaUnreadDot(),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -133,27 +139,29 @@ class CalendarDays extends StatelessWidget {
     }
 
     return Padding(
-      padding: EdgeInsets.all(tt.iconTextGap),
+      padding: EdgeInsets.symmetric(vertical: tt.iconTextGap),
       child: Column(
-        spacing: TenturaSpacing.photoGap,
         children: [
           if (month)
             Row(
-              spacing: TenturaSpacing.photoGap,
               children: [
                 for (final date in state.week)
                   Expanded(child: Center(child: name(date, tt.textMuted))),
               ],
             ),
           for (var row = 0; row < rows; row++)
-            IntrinsicHeight(
-              child: Row(
-                spacing: TenturaSpacing.photoGap,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Expanded(child: day(dashboardDay(start, row * 7 + i))),
-                ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < 7; i++)
+                      Expanded(child: day(dashboardDay(start, row * 7 + i))),
+                  ],
+                ),
               ),
             ),
         ],

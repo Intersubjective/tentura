@@ -142,6 +142,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
         math.max(tt.avatarSize, authorHeight - tt.tightGap) +
         2 * tt.iconTextGap;
     return Column(
+      spacing: TenturaSpacing.headingGap,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(context),

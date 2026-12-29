@@ -1,4 +1,6 @@
+import 'package:flutter/widgets.dart' show PageView;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/dashboard_calendar.dart';
@@ -31,16 +33,26 @@ void main() {
           final network = find.byType(DashboardNetwork);
           final calendar = find.byType(DashboardCalendar);
           expect(
-            tester.getTopLeft(news).dy,
-            lessThan(tester.getTopLeft(network).dy),
+            tester.getTopLeft(network).dy - tester.getBottomLeft(news).dy,
+            greaterThanOrEqualTo(tester.element(network).tt.cardGap),
           );
+          final weekCard = find.descendant(
+            of: calendar,
+            matching: find.byType(TenturaTechCard),
+          );
+          final weekTop = tester.getTopLeft(weekCard.first).dy;
           if (compact) {
             expect(find.bySemanticsLabel('Обзор'), findsOneWidget);
             expect(
-              tester.getTopLeft(calendar).dy,
-              greaterThan(tester.getTopLeft(network).dy),
+              tester.getTopLeft(calendar).dy - tester.getBottomLeft(network).dy,
+              greaterThanOrEqualTo(tester.element(network).tt.cardGap),
             );
           } else {
+            final newsCard = find.descendant(
+              of: news,
+              matching: find.byType(TenturaTechCardStatic),
+            );
+            expect(weekTop, tester.getTopLeft(newsCard.first).dy);
             expect(
               tester.getTopLeft(calendar).dx,
               greaterThan(tester.getTopLeft(network).dx),
@@ -56,6 +68,14 @@ void main() {
           await dashboard.markAll();
           await session.pump();
           expect(news, findsNothing);
+          if (!compact) {
+            final carousel = find.descendant(
+              of: network,
+              matching: find.byType(PageView),
+            );
+            expect(tester.getTopLeft(weekCard.first).dy, weekTop);
+            expect(tester.getTopLeft(carousel).dy, weekTop);
+          }
           await dashboard.undo();
           await session.pump();
           expect(news, findsOneWidget);
