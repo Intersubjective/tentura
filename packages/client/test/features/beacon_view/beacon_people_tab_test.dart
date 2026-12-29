@@ -22,7 +22,6 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart'
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_hud_metadata_entries.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/beacon/beacon_surface.dart';
@@ -1894,13 +1893,11 @@ void main() {
   });
 
   group('admitted helpers have no offer categories', () {
-    const offered = '["transport","support"]';
     final admitted = TimelineHelpOffer(
       user: const Profile(id: 'h1', displayName: 'Dave'),
       message: 'I have a truck',
       createdAt: _t,
       updatedAt: _t,
-      helpType: offered,
       coordinationResponse: CoordinationResponseType.useful,
       roomAccess: RoomAccessBits.admitted,
       admissionAction: HelpOfferAdmissionAction.accept,
@@ -1928,7 +1925,12 @@ void main() {
       );
       await pump(tester);
 
-      expect(find.byType(ForwardCapabilityChips), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+        ),
+        findsNothing,
+      );
       expect(find.text('I have a truck'), findsOneWidget);
     });
 
@@ -1958,7 +1960,6 @@ void main() {
               roomAccess: RoomAccessBits.admitted,
               createdAt: _t,
               updatedAt: _t,
-              helpType: offered,
             ),
           ],
           admittedHelperRoster: const [Profile(id: 'h1', displayName: 'Dave')],
@@ -1966,7 +1967,12 @@ void main() {
         await pump(tester);
 
         expect(find.text('I have a truck'), findsOneWidget);
-        expect(find.byType(ForwardCapabilityChips), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+          ),
+          findsNothing,
+        );
       },
     );
 
@@ -1990,7 +1996,12 @@ void main() {
           matching: find.byType(TenturaListRow),
         );
         expect(row, findsOneWidget);
-        expect(find.byType(ForwardCapabilityChips), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+          ),
+          findsNothing,
+        );
         expect(
           find.descendant(of: row, matching: find.byType(RawChip)),
           findsNothing,

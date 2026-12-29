@@ -33,9 +33,6 @@ abstract class BeaconParticipant with _$BeaconParticipant {
     /// message in the Post — not only `lastSeenRoomAt`.
     @Default(false) bool opened,
 
-    /// Active help-offer capability wire (`beacon_help_offers.help_type`), when any.
-    String? helpType,
-
     /// Active help-offer role label. `null` = no active offer; `''` = offer, unset.
     String? roleLabel,
 

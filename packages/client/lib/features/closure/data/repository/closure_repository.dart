@@ -52,7 +52,6 @@ class ClosureRepository {
                 id: m.id,
                 displayName: m.displayName,
                 avatarId: m.avatarId,
-                helpTypes: m.helpTypes?.toList(),
                 offerText: m.offerText,
                 notInRequest: m.notInRequest,
                 departure: m.departure,

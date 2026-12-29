@@ -75,7 +75,8 @@ void main() {
 
       expect(model.provenance.latestNoteForward?.notePreview, 'look at this');
       expect(model.provenance.latestNoteForward?.senderId, 's1');
-      expect(model.provenance.senders.single.reasonSlugs, ['repair']);
+      expect(model.provenance.senders.single.displayName, 'Bai Yue');
+      expect(model.provenance.senders.single.notePreview, 'look at this');
       expect(model.provenance.totalDistinctSenders, 2);
     });
 
@@ -85,22 +86,24 @@ void main() {
         same(InboxProvenance.empty),
       );
       expect(
-        requestCardFromReceipt(_grouped(provenanceJson: 'not json'))!.provenance,
+        requestCardFromReceipt(
+          _grouped(provenanceJson: 'not json'),
+        )!.provenance,
         same(InboxProvenance.empty),
       );
     });
 
     test("the dot comes from the server's uncleared count (§6 M1)", () {
       expect(
-        requestCardFromReceipt(_grouped(eventUnseenCount: 2))!
-            .facts
-            .unclearedOptionalEvents,
+        requestCardFromReceipt(
+          _grouped(eventUnseenCount: 2),
+        )!.facts.unclearedOptionalEvents,
         2,
       );
       expect(
-        requestCardFromReceipt(_grouped(eventUnseenCount: 0))!
-            .facts
-            .unclearedOptionalEvents,
+        requestCardFromReceipt(
+          _grouped(eventUnseenCount: 0),
+        )!.facts.unclearedOptionalEvents,
         0,
       );
     });

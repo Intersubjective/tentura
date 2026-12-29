@@ -63,7 +63,6 @@ MyWorkHelpOfferedRow _row({required bool viewerCanForward}) => (
     author: const Profile(id: 'auth', displayName: 'Author Co'),
   ),
   offerHelpMessage: 'I can help',
-  helpType: null,
   authorResponseType: null,
   stakeState: CommitmentStakeState.none,
   forwarderSenders: const <Profile>[],

@@ -86,7 +86,6 @@ void main() {
               authorId: 'a',
               title: 'Need tools',
               status: 0,
-              needs: ['tools'],
             ),
           ],
         ),

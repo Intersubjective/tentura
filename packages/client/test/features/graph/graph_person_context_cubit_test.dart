@@ -5,12 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
@@ -78,15 +76,15 @@ EdgeDirected _e(
   branch: null,
   srcTotalNeighborCount: null,
   dstTotalNeighborCount: null,
-          forwardEdgeId: null,
-          forwardRecipientIsGhostEndpoint: null,
-          forwardOfferStatus: null,
-          forwardDeclinedInvite: null,
-          forwardReadAt: null,
-          forwardForwardedOn: null,
-          forwardSenderAnonymousCount: null,
-          forwardRecipientAnonymousCount: null,
-          forwardParentEdgeId: null,
+  forwardEdgeId: null,
+  forwardRecipientIsGhostEndpoint: null,
+  forwardOfferStatus: null,
+  forwardDeclinedInvite: null,
+  forwardReadAt: null,
+  forwardForwardedOn: null,
+  forwardSenderAnonymousCount: null,
+  forwardRecipientAnonymousCount: null,
+  forwardParentEdgeId: null,
 );
 
 Future<void> _settle() => pumpEventQueue(times: 5);
@@ -504,7 +502,6 @@ final class _Harness {
     case_ = ProfileViewCase(
       profiles,
       likes,
-      capabilities,
       contactsCase,
       realtimeCase,
       FakePersonSharedContextPort(),
@@ -519,7 +516,6 @@ final class _Harness {
   late final GraphTrustWriteFixture trustFixture;
   late final _FakeProfileRepository profiles;
   late final _ControllableLikeRepository likes;
-  final capabilities = _FakeCapabilityRepository();
   final source = _FakeGraphSource();
 
   late final AuthCase authCase;
@@ -573,7 +569,6 @@ final class _Harness {
     await contactStore.dispose();
     await profiles.dispose();
     await likes.dispose();
-    await capabilities.dispose();
     await authLocal.dispose();
   }
 }
@@ -709,23 +704,6 @@ final class _ControllableLikeRepository implements LikeRemoteRepository {
     }
     return mutationResult as T;
   }
-
-  @override
-  Future<void> dispose() => _changes.close();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  final _changes = StreamController<void>.broadcast();
-
-  @override
-  Stream<void> get changes => _changes.stream;
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
 
   @override
   Future<void> dispose() => _changes.close();

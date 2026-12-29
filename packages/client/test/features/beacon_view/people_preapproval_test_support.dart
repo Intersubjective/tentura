@@ -296,7 +296,6 @@ class _PeopleForwardRepository extends ForwardRepository {
     required String beaconId,
     required bool includePlaceholders,
   }) async => (
-    reasonsByEdge: const <String, List<String>>{},
     placeholders: const <PlaceholderForward>[],
   );
 

@@ -4,7 +4,6 @@ import 'package:tentura_root/domain/entity/beacon_status_transition.dart';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/commitment_consts.dart';
-import 'package:tentura_server/domain/capability/capability_consts.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/author_split.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
@@ -19,7 +18,6 @@ import 'package:tentura_server/domain/commitment/commitment_state.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
-import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/attention_system_settlement_port.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
@@ -136,6 +134,7 @@ final class ClosureCase extends UseCaseBase {
       if (beacon.author.id != authorId) {
         throw const ClosureException.notAuthor();
       }
+      if (beacon.status == BeaconStatus.closed) return;
       if (!beacon.status.isOpenFamily) {
         throw const ClosureException.wrongStatus();
       }
@@ -492,8 +491,8 @@ final class ClosureCase extends UseCaseBase {
     },
   );
 
-  /// ADR 0012 D8/D16/D21: draft selections belong to the evaluator, not
-  /// the author of the outcome. The epoch includes former committers too.
+  /// Compatibility mutation: authorize against the live review, but leave
+  /// historical selections untouched.
   Future<void> saveAcknowledgements({
     required String evaluatorId,
     required String subjectId,
@@ -519,54 +518,6 @@ final class ClosureCase extends UseCaseBase {
               !members.any((m) => m.userId == evaluatorId))) {
         throw const ClosureException.notMember();
       }
-
-      if (slugs == null) return;
-      var selected = slugs.toSet();
-      final candidates = {
-        ...beacon.needs,
-        ...await _helpOffers.fetchActiveHelpTypes(
-          beaconId: beaconId,
-          userId: subjectId,
-        ),
-      };
-      if (!candidates.containsAll(selected)) {
-        throw const ExceptionBase(
-          code: CapabilityExceptionCodes(CapabilityExceptionCode.invalidSlug),
-          description: 'Tag is not a request need or active offer type',
-        );
-      }
-
-      // D12: under the request lock, replace rather than count this
-      // evaluator's old set. Corroboration consumes no additional slot.
-      final others = await _repo.otherAcknowledgementTags(
-        beaconId: beaconId,
-        epoch: expectedEpoch,
-        subjectId: subjectId,
-        evaluatorId: evaluatorId,
-      );
-      if (others.union(selected).length > kCapMaxTagsPerSubjectBeacon) {
-        if (!fitTagLimit) {
-          throw const PayloadTooLargeException(
-            description:
-                'Too many distinct acknowledgement tags for this helper',
-          );
-        }
-        // Finish now uses offer order for new tags, but corroborating an
-        // existing tag never costs a slot. Fit and save under the same lock.
-        final freeSlots = kCapMaxTagsPerSubjectBeacon - others.length;
-        final fittingNewTags = selected.difference(others).take(freeSlots);
-        selected = {...selected.intersection(others), ...fittingNewTags};
-        // Nothing fits: skip this automatic save rather than clear the draft.
-        if (selected.isEmpty) return;
-      }
-      await _repo.replaceAcknowledgements(
-        beaconId: beaconId,
-        epoch: expectedEpoch,
-        subjectId: subjectId,
-        evaluatorId: evaluatorId,
-        slugs: selected,
-        attribution: attribution,
-      );
     },
   );
 

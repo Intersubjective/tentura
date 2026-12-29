@@ -126,7 +126,6 @@ void main() {
 
       expect(requests, [_request]);
       expect(requests.single.coverThumb, isNull);
-      expect(requests.single.needs, isEmpty);
       expect(requests.single.helpOfferCount, 0);
     });
 

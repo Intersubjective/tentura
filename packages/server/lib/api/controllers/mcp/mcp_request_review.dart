@@ -200,17 +200,15 @@ extension _ReviewTools on McpRequestWrites {
               ? ConfirmationAttribution.values.asNameMap()[args['attribution']]
               : ConfirmationAttribution.named;
           if (attribution == null) throw _invalidReview;
-          final slugs = <String>[];
-          for (final tag in tags) {
-            if (tag is! String) throw _invalidReview;
-            slugs.add(tag);
+          if (!tags.every(kAllowedCapabilitySlugs.contains)) {
+            throw _invalidReview;
           }
           await _closure.saveAcknowledgements(
             evaluatorId: actor,
             subjectId: helper,
             beaconId: id,
             expectedEpoch: epoch,
-            slugs: slugs,
+            slugs: null,
             attribution: attribution,
           );
         case {

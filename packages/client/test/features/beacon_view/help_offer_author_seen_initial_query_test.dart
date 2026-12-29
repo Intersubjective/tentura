@@ -15,7 +15,6 @@ FakeHelpOfferCoordinationRow _seenOfferRow(DateTime authorSeenAt) => (
   userId: kOfferer.id,
   user: kOfferer,
   message: 'I can help',
-  helpType: null,
   roleLabel: null,
   status: 0,
   withdrawReason: null,

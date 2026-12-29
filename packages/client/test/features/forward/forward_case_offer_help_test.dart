@@ -21,7 +21,6 @@ class _OfferHelpRepository implements ForwardRepository {
         ({
           String beaconId,
           String? message,
-          List<String>? helpTypes,
           int? expectedOfferKind,
           bool notifyHelpOfferListeners,
         })
@@ -32,14 +31,12 @@ class _OfferHelpRepository implements ForwardRepository {
   Future<bool> offerHelp({
     required String beaconId,
     String? message,
-    List<String>? helpTypes,
     int? expectedOfferKind,
     bool notifyHelpOfferListeners = true,
   }) {
     calls.add((
       beaconId: beaconId,
       message: message,
-      helpTypes: helpTypes,
       expectedOfferKind: expectedOfferKind,
       notifyHelpOfferListeners: notifyHelpOfferListeners,
     ));
@@ -93,43 +90,23 @@ void main() {
       );
     });
 
-    // Dynamic invocation keeps the tests executable before the method exists,
-    // so the baseline fails on the missing behavior rather than failing to load.
-    Future<bool> offerHelp({
-      required String beaconId,
-      String? message,
-      List<String>? helpTypes,
-      int? expectedOfferKind,
-    }) async =>
-        await (forwardCase as dynamic).offerHelp(
-              beaconId: beaconId,
-              message: message,
-              helpTypes: helpTypes,
-              expectedOfferKind: expectedOfferKind,
-            )
-            as bool;
-
     test(
       'forwards offer details once and returns repository success',
       () async {
-        final helpTypes = ['transport', 'translation'];
-
         expect(
-          await offerHelp(
+          await forwardCase.offerHelp(
             beaconId: 'request-a',
             message: 'I can help tomorrow',
-            helpTypes: helpTypes,
             expectedOfferKind: 2,
           ),
           isTrue,
         );
         expect(repository.calls, hasLength(1));
-      final call = repository.calls.single;
-      expect(call.beaconId, 'request-a');
-      expect(call.message, 'I can help tomorrow');
-      expect(call.helpTypes, orderedEquals(helpTypes));
-      expect(call.expectedOfferKind, 2);
-      expect(call.notifyHelpOfferListeners, isTrue);
+        final call = repository.calls.single;
+        expect(call.beaconId, 'request-a');
+        expect(call.message, 'I can help tomorrow');
+        expect(call.expectedOfferKind, 2);
+        expect(call.notifyHelpOfferListeners, isTrue);
       },
     );
 
@@ -137,14 +114,13 @@ void main() {
       'accepts omitted optional details and retains notification default',
       () async {
         expect(
-          await (forwardCase as dynamic).offerHelp(beaconId: 'request-b'),
+          await forwardCase.offerHelp(beaconId: 'request-b'),
           isTrue,
         );
         expect(repository.calls, hasLength(1));
         expect(repository.calls.single, (
           beaconId: 'request-b',
           message: null,
-          helpTypes: null,
           expectedOfferKind: null,
           notifyHelpOfferListeners: true,
         ));
@@ -154,7 +130,7 @@ void main() {
     test('returns repository rejection without retrying', () async {
       repository.response = () async => false;
 
-      expect(await offerHelp(beaconId: 'request-a'), isFalse);
+      expect(await forwardCase.offerHelp(beaconId: 'request-a'), isFalse);
       expect(repository.calls, hasLength(1));
     });
 
@@ -165,7 +141,7 @@ void main() {
         repository.response = () async => throw failure;
 
         await expectLater(
-          offerHelp(beaconId: 'request-a', expectedOfferKind: 2),
+          forwardCase.offerHelp(beaconId: 'request-a', expectedOfferKind: 2),
           throwsA(same(failure)),
         );
         expect(repository.calls, hasLength(1));
@@ -179,7 +155,7 @@ void main() {
         if (!gate.isCompleted) gate.complete(false);
       });
       var completed = false;
-      final result = offerHelp(beaconId: 'request-a').then((value) {
+      final result = forwardCase.offerHelp(beaconId: 'request-a').then((value) {
         completed = true;
         return value;
       });

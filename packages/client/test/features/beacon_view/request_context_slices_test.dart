@@ -62,7 +62,6 @@ FakeHelpOfferCoordinationRow _offer(String id) => (
   userId: id,
   user: Profile(id: id, displayName: 'Helper $id'),
   message: 'I can bring the ladder',
-  helpType: null,
   roleLabel: null,
   status: 0,
   withdrawReason: null,

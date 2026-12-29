@@ -267,7 +267,13 @@ final class BeaconCase extends UseCaseBase {
       title: title,
       description: description,
       isDiscoverable: isDiscoverable ?? kind == BeaconKind.request,
-      needs: BeaconCreationPolicy.normalizeNeeds(needs),
+      needs: kind == BeaconKind.post
+          ? needs
+                ?.split(',')
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toSet()
+          : null,
       primaryNeedSlug: primaryNeedSlug,
       startAt: startAt,
       endAt: endAt,
@@ -279,12 +285,6 @@ final class BeaconCase extends UseCaseBase {
       deadlineDate: deadlineDate,
     );
     await _enforceCreateRateLimit(userId);
-    final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
-    final resolvedPrimary = BeaconCreationPolicy.resolvePrimaryNeedSlug(
-      needs: normalizedNeeds,
-      primaryNeedSlug: primaryNeedSlug,
-      primaryNeedSlugProvided: primaryNeedSlugProvided,
-    );
     final imageIds = <String>[];
 
     try {
@@ -315,8 +315,6 @@ final class BeaconCase extends UseCaseBase {
         latitude: coordinates?.lat,
         longitude: coordinates?.long,
         tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-        needs: normalizedNeeds,
-        primaryNeedSlug: resolvedPrimary,
         hero: hero,
         startAt: startAt,
         endAt: endAt,
@@ -430,12 +428,6 @@ final class BeaconCase extends UseCaseBase {
       description,
       draft: true,
     );
-    final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
-    final resolvedPrimary = BeaconCreationPolicy.resolvePrimaryNeedSlug(
-      needs: normalizedNeeds,
-      primaryNeedSlug: primaryNeedSlug,
-      primaryNeedSlugProvided: primaryNeedSlugProvided,
-    );
     final beacon = await _beaconRepository.updateDraftBeacon(
       beaconId: beaconId,
       userId: userId,
@@ -443,8 +435,6 @@ final class BeaconCase extends UseCaseBase {
       description: desc,
       context: context,
       tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-      needs: normalizedNeeds,
-      primaryNeedSlug: resolvedPrimary,
       hero: hero,
       latitude: coordinates?.lat,
       longitude: coordinates?.long,
@@ -486,12 +476,6 @@ final class BeaconCase extends UseCaseBase {
     final desc = BeaconCreationPolicy.normalizeStandaloneDescription(
       description,
     );
-    final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
-    final resolvedPrimary = BeaconCreationPolicy.resolvePrimaryNeedSlug(
-      needs: normalizedNeeds,
-      primaryNeedSlug: primaryNeedSlug,
-      primaryNeedSlugProvided: primaryNeedSlugProvided,
-    );
     // The row is locked before the old values are read, and this enclosing
     // transaction also commits the occurrence/receipts/channel work and the
     // edit lines (#528): the observed old title and schedule are the
@@ -514,8 +498,6 @@ final class BeaconCase extends UseCaseBase {
             description: desc,
             context: context,
             tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-            needs: normalizedNeeds,
-            primaryNeedSlug: resolvedPrimary,
             hero: hero,
             latitude: coordinates?.lat,
             longitude: coordinates?.long,
@@ -1056,8 +1038,6 @@ final class BeaconCase extends UseCaseBase {
         latitude: source.coordinates?.lat,
         longitude: source.coordinates?.long,
         tags: source.tags,
-        needs: source.needs,
-        primaryNeedSlug: source.primaryNeedSlug,
         hero: BeaconHeroPatch.copy(source),
         coverImageId: mappedCoverImageId,
         coverSource: source.coverSource,

@@ -140,9 +140,6 @@ Map<String, McpPrincipalTool> mcpForwardWrites(
                   edgeId: edge.id,
                   senderId: owner,
                   note: field<String>('note'),
-                  reasonSlugs: field<List<Object?>?>(
-                    'reasons',
-                  )?.whereType<String>().toList(),
                   requestOnly: true,
                 );
           if (!changed) throw refusal;

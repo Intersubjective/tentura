@@ -63,7 +63,6 @@ Widget _wrap(Widget child, {Locale locale = const Locale('en')}) {
 
 TimelineHelpOffer _helpOffer({
   required String userId,
-  String? helpType,
   String? roleLabel,
   String message = '',
   bool isWithdrawn = false,
@@ -81,7 +80,6 @@ TimelineHelpOffer _helpOffer({
     message: message,
     createdAt: t,
     updatedAt: t,
-    helpType: helpType,
     roleLabel: roleLabel,
     isWithdrawn: isWithdrawn,
     coordinationResponse: coordinationResponse,

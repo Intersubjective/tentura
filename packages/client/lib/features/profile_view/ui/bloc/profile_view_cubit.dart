@@ -123,8 +123,6 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
                       state.profile.subjectExplicitlyTrustsViewer !=
                           snapshot.profile.subjectExplicitlyTrustsViewer)),
           profile: snapshot.profile,
-          cues: snapshot.cues,
-          subjectiveTags: snapshot.subjectiveTags,
           sharedContexts: snapshot.sharedContexts,
         ),
       );
@@ -267,14 +265,6 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
     } finally {
       if (!isClosed) emit(state.copyWith(trustWritePending: false));
     }
-  }
-
-  void updatePrivateLabels(List<String> slugs) {
-    emit(
-      state.copyWith(
-        cues: state.cues.copyWith(privateLabels: slugs),
-      ),
-    );
   }
 
   void _scheduleSilentFetch() {

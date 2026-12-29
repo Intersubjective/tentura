@@ -2382,10 +2382,6 @@
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
   "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
-  "helpTagVisibilityLink": "Who can see this",
-  "helpTagVisibilityPerson": "People who can see you will see your name.",
-  "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",
-  "helpTagVisibilityFallback": "Otherwise, people see “someone in your network” instead of your name or “a Request you cannot see” instead of the Request.",
   "forwardPreapproveOption": "Let them in when they offer help",
   "forwardPreapproved": "Pre-approved",
   "forwardPreapprovalRevoke": "Revoke pre-approval",
@@ -5817,97 +5813,14 @@
   "@profileOnlyForYouTitle": {"description": "Another person's profile: card with the viewer's private tags and note"},
   "profileTagSuggestionHint": "Select tags to add",
   "profilePrivateTagsAdd": "+ Add tag",
-  "capabilityEditorTitle": "Your tags for {name}",
-  "@capabilityEditorTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityTagsDisclosure": "Tags you give help others find {name} for requests. Others never see who gave which tag.",
-  "@capabilityTagsDisclosure": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilitySearchLabel": "Search",
-  "@capabilitySearchLabel": {
-    "description": "Label of the search box above a capability chip picker (Requirements, profile capabilities) (#741)."
-  },
   "capabilitySearchClear": "Clear search",
   "@capabilitySearchClear": {
-    "description": "Tooltip and screen-reader label of the clear (×) button in the capability search box; it empties the search (#741)."
+    "description": "Tooltip and screen-reader label of the clear (×) button in the shared search box; it empties the search (#741)."
   },
   "capabilitySearchEmpty": "Nothing found",
   "@capabilitySearchEmpty": {
     "description": "Shown in a picker when the search has no matches."
   },
-  "capabilityGroupLogistics": "Logistics",
-  "capabilityGroupCommunication": "Communication",
-  "capabilityGroupKnowledge": "Knowledge",
-  "capabilityGroupCare": "Care & support",
-  "capabilityGroupResources": "Resources",
-  "capabilityGroupTechnical": "Technical",
-  "capabilityGroupRpg": "RPG",
-  "capabilityGroupSpecial": "Other",
-  "capabilityGroupLogisticsDescription": "Moving, delivery, tools, and hands-on tasks",
-  "capabilityGroupCommunicationDescription": "Calls, writing, translation, and introductions",
-  "capabilityGroupKnowledgeDescription": "Local, legal, medical, and document guidance",
-  "capabilityGroupCareDescription": "Practical and emotional care for people or pets",
-  "capabilityGroupResourcesDescription": "Money, food, housing, equipment, or space",
-  "capabilityGroupTechnicalDescription": "Technology, repair, software, design, and admin",
-  "capabilityGroupRpgDescription": "Party roles. Be honest.",
-  "capabilityGroupSpecialDescription": "Help that does not fit another category",
-  "capabilityTagTransport": "Transport",
-  "capabilityTagStorage": "Storage",
-  "capabilityTagPickupDelivery": "Pickup / delivery",
-  "capabilityTagTools": "Tools",
-  "capabilityTagPhysicalHelp": "Physical help",
-  "capabilityTagCalls": "Calls",
-  "capabilityTagTranslation": "Translation",
-  "capabilityTagWriting": "Writing",
-  "capabilityTagNegotiation": "Negotiation",
-  "capabilityTagIntroductions": "Introductions",
-  "capabilityTagLocalKnowledge": "Local knowledge",
-  "capabilityTagLegalNavigation": "Legal navigation",
-  "capabilityTagMedicalNavigation": "Medical navigation",
-  "capabilityTagDocuments": "Documents",
-  "capabilityTagVerification": "Verification",
-  "capabilityTagPets": "Pets",
-  "capabilityTagChildcare": "Childcare",
-  "capabilityTagEldercare": "Eldercare",
-  "capabilityTagEmotionalSupport": "Emotional support",
-  "capabilityTagHosting": "Hosting",
-  "capabilityTagMoney": "Money",
-  "capabilityTagOrders": "Orders",
-  "capabilityTagGig": "Gig / temp work",
-  "capabilityTagJob": "Job",
-  "capabilityTagFood": "Food",
-  "capabilityTagHousing": "Housing",
-  "capabilityTagEquipment": "Equipment",
-  "capabilityTagWorkspace": "Workspace",
-  "capabilityTagTechHelp": "Tech help",
-  "capabilityTagRepair": "Repair",
-  "capabilityTagManualWork": "Manual work",
-  "capabilityTagSoftware": "Software",
-  "capabilityTagDesign": "Design",
-  "capabilityTagAdminPaperwork": "Admin / paperwork",
-  "capabilityTagTank": "Tank",
-  "capabilityTagHealer": "Healer",
-  "capabilityTagDps": "DPS",
-  "capabilityTagSupport": "Support",
-  "capabilityTagScout": "Scout",
-  "capabilityTagCrafter": "Crafter",
-  "capabilityTagBard": "Bard",
-  "capabilityTagSummoner": "Summoner",
-  "capabilityTagRaidLeader": "Raid Leader",
-  "capabilityTagGm": "GM",
-  "capabilityTagTime": "Time",
-  "capabilityTagContact": "Contact",
-  "capabilityTagOther": "Other",
   "helpOfferRoleLabelField": "Role",
   "@helpOfferRoleLabelField": {
     "description": "Editable short role label on People help-offer card and chat peek sheet"
@@ -6014,7 +5927,6 @@
   "composerDiscardBody": "Entered data will be lost.",
   "composerDiscardConfirm": "Leave and discard",
   "composerDiscardKeepEditing": "Return to editing",
-  "beaconRequirementsSubheading": "Looking for:",
   "coordinationItemCardTitle": "Coordination",
   "coordinationBlockerCardLabel": "Blocker",
   "coordinationItemStatusOpen": "Open",

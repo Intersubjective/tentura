@@ -34,7 +34,6 @@ class AttentionMiniCard extends StatefulWidget {
     this.actor,
     this.quotedBody,
     this.requestTitle,
-    this.capabilitySlugs = const [],
     this.onTap,
     this.onDismiss,
     this.trailing,
@@ -76,9 +75,6 @@ class AttentionMiniCard extends StatefulWidget {
   /// the event line and the quote — receipt copy is written for a push
   /// notification and leads with it.
   final String? requestTitle;
-
-  /// Legacy forward metadata, accepted for compatibility but never displayed.
-  final List<String> capabilitySlugs;
 
   final VoidCallback? onTap;
 

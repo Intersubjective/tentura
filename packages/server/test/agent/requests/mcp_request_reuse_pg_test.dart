@@ -99,8 +99,8 @@ Future<void> main() => lifecycleTests('request_reuse', (fixture) {
         expect(draft.publishedAt, isNull);
         expect(draft.title, original.title);
         expect(draft.description, original.description);
-        expect(draft.needs, {'transport', 'physical_help'});
-        expect(draft.primaryNeedSlug, 'physical_help');
+        expect(draft.needs, isEmpty);
+        expect(draft.primaryNeedSlug, isNull);
         expect(draft.tags, {'books', 'moving'});
         expect(draft.context, 'gardening');
         expect(draft.coordinates?.lat, 52.5);

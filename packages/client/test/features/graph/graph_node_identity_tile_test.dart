@@ -16,18 +16,13 @@ import 'package:tentura/ui/widget/beacon_image.dart';
 Beacon _beacon({
   ImageEntity? coverThumb,
   BeaconCoverSource coverSource = BeaconCoverSource.photo,
-  Set<String> needs = const {},
-  String? primaryNeedSlug,
-}) =>
-    Beacon.empty.copyWith(
-      id: 'B1',
-      title: 'Need a ride',
-      author: const Profile(id: 'U1'),
-      coverThumb: coverThumb,
-      coverSource: coverSource,
-      needs: needs,
-      primaryNeedSlug: primaryNeedSlug,
-    );
+}) => Beacon.empty.copyWith(
+  id: 'B1',
+  title: 'Need a ride',
+  author: const Profile(id: 'U1'),
+  coverThumb: coverThumb,
+  coverSource: coverSource,
+);
 
 Future<void> _pumpNode(WidgetTester tester, NodeDetails node) async {
   await tester.pumpWidget(
@@ -99,8 +94,6 @@ void main() {
             authorId: 'U1',
             title: 'Need tools',
             status: 0,
-            needs: ['transport'],
-            primaryNeedSlug: 'transport',
             coverSource: BeaconCoverSource.symbol,
             coverThumb: ImageEntity(id: 'img-stale', authorId: 'U1'),
           ),
@@ -108,7 +101,12 @@ void main() {
       );
 
       expect(find.byType(BeaconIdentityNeutralGlyph), findsOneWidget);
-      expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+        ),
+        findsNothing,
+      );
       expect(find.byType(Image), findsNothing);
     });
   });

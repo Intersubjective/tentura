@@ -490,7 +490,6 @@ MyWorkCardViewModel myWorkCardViewModelForBeaconView({
     final row = (
       beacon: beacon,
       offerHelpMessage: myOfferHelpMessage,
-      helpType: null,
       authorResponseType: myAuthorResponseType,
       stakeState: CommitmentStakeState.none,
       forwarderSenders: <Profile>[],

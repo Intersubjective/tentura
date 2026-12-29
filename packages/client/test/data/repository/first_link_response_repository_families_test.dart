@@ -31,7 +31,7 @@ import 'package:tentura/features/beacon_plan/data/repository/beacon_plan_reposit
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/beacon_view/data/repository/coordination_repository.dart';
 import 'package:tentura/features/block/data/repository/block_repository.dart';
-import 'package:tentura/features/capability/data/repository/capability_repository.dart';
+import 'package:tentura/features/capability/data/repository/people_context_repository.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/contacts/data/repository/contacts_repository.dart';
 import 'package:tentura/features/context/data/repository/context_repository.dart';
@@ -185,11 +185,11 @@ void main() {
     (remote) => BlockRepository(remote).unblock(objectId: 'U1'),
   );
   _family(
-    'capability',
-    'CapabilityRepository.fetchCues',
-    'Capability',
+    'people context',
+    'PeopleContextRepository.fetchInviteSeedPromptState',
+    'PeopleContext',
     (remote) =>
-        CapabilityRepository(remote, _QuietRealtimeSync()).fetchCues('U1'),
+        PeopleContextRepository(remote).fetchInviteSeedPromptState('U1'),
   );
   _family(
     'closure',

@@ -3,12 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
-import 'package:tentura/domain/port/realtime_sync_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -156,7 +152,6 @@ ProfileViewCubit createWireProfileCubit(
   String id,
   ProfileRepositoryPort profiles, {
   List<BlockIntent> Function()? blockList,
-  CapabilityRepositoryPort Function(RealtimeSyncPort)? createCapabilities,
 }) {
   final auth = StreamingAuthLocal();
   final sync = buildTestRealtimeSync();
@@ -175,7 +170,6 @@ ProfileViewCubit createWireProfileCubit(
     profileViewCase: ProfileViewCase(
       profiles,
       TrustLikeRepository(),
-      createCapabilities?.call(sync.port) ?? _EmptyCapabilities(),
       contacts,
       sync.case_,
       FakePersonSharedContextPort(),
@@ -203,16 +197,4 @@ class _ProfileBlocks extends ControllableBlockCase {
 
   @override
   Future<List<BlockIntent>> fetchMyBlocks() async => blockList?.call() ?? [];
-}
-
-class _EmptyCapabilities extends Fake implements CapabilityRepositoryPort {
-  @override
-  Stream<void> get changes => const Stream.empty();
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async => [];
 }

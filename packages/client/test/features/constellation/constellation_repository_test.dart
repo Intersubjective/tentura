@@ -196,7 +196,6 @@ void main() {
       expect(field.directContactIds, ['peer-a']);
       expect(field.edges.single.tier, 1);
       expect(field.requests.single.title, 'Need a drill');
-      expect(field.requests.single.needs, ['tools']);
       expect(field.requests.single.startAt, DateTime.utc(2026, 9, 10, 10));
       expect(field.requests.single.heldState, ConstellationHeldState.offered);
     });

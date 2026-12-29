@@ -3,12 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_attachment_preview_strip.dart';
-import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
@@ -102,35 +100,5 @@ void main() {
         reason: 'Composer file, existing fact file and pending fact file',
       );
     });
-
-    testWidgets(
-      'capability icon chips can be activated across a 48 px target',
-      (
-        tester,
-      ) async {
-        await usePhoneSurface(tester);
-        var activated = 0;
-        await _pump(
-          tester,
-          Builder(
-            builder: (context) => CapabilityTagIconChip(
-              tag: CapabilityTag.transport,
-              l10n: L10n.of(context)!,
-              onTap: () => activated++,
-            ),
-          ),
-        );
-
-        final chip = find.descendant(
-          of: find.byType(CapabilityTagIconChip),
-          matching: find.byType(InkWell),
-        );
-        expect(chip, findsOneWidget);
-        final region = tester.getRect(chip);
-        await tester.tapAt(region.topCenter + const Offset(0, 1));
-        expect(activated, 1);
-        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
-      },
-    );
   });
 }

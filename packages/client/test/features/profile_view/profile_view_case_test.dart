@@ -3,16 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/projection_tier.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
-import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -58,11 +53,8 @@ void main() {
     });
 
     test('failing fetches fall back to empty and log at FINE', () async {
-      final tagsError = StateError('tags boom');
       final contextsError = StateError('contexts boom');
-      harness
-        ..capabilities.subjectiveTagsError = tagsError
-        ..sharedContexts.error = contextsError;
+      harness.sharedContexts.error = contextsError;
       final previousLevel = Logger.root.level;
       Logger.root.level = Level.ALL;
       addTearDown(() => Logger.root.level = previousLevel);
@@ -72,66 +64,32 @@ void main() {
 
       final snapshot = await harness.case_.load('U-target');
 
-      expect(snapshot.subjectiveTags, isEmpty);
       expect(snapshot.sharedContexts, isEmpty);
       final loadRecords = records
           .where((r) => r.loggerName == harness.logger.fullName)
           .where((r) => r.message.startsWith('ProfileViewCase.load'))
           .toList();
-      expect(loadRecords, hasLength(2));
+      expect(loadRecords, hasLength(1));
       expect(loadRecords.map((r) => r.level), everyElement(Level.FINE));
       expect(
         loadRecords.map((r) => r.error),
-        containsAll([tagsError, contextsError]),
+        [contextsError],
       );
       expect(loadRecords.map((r) => r.stackTrace), everyElement(isNotNull));
     });
 
     test(
-      'failed tag lookup logs at FINE and preserves shared contexts',
-      () async {
-        expect(harness.case_, isA<UseCaseBase>());
-        final error = StateError('tags unavailable');
-        const contexts = [(beaconId: 'B1', title: 'Fix the roof')];
-        harness
-          ..capabilities.subjectiveTagsError = error
-          ..sharedContexts.contexts = contexts;
-        final records = _captureProfileViewRecords(harness.logger);
-
-        final snapshot = await harness.case_.load('U-target');
-
-        expect(snapshot.subjectiveTags, isEmpty);
-        expect(snapshot.sharedContexts, contexts);
-        expect(records, hasLength(1));
-        expect(records.single.level, Level.FINE);
-        expect(records.single.error, same(error));
-        expect(
-          records.single.message,
-          startsWith('ProfileViewCase.load: fetchSubjectiveTags failed'),
-        );
-      },
-    );
-
-    test(
-      'failed shared context lookup logs at FINE and preserves tags',
+      'failed shared context lookup logs at FINE and preserves the profile',
       () async {
         final error = StateError('shared contexts unavailable');
-        const tags = [
-          TagProjection(
-            subjectUserId: 'U-target',
-            tagSlug: 'carpentry',
-            tier: ProjectionTier.ownOutcome,
-          ),
-        ];
-        harness
-          ..capabilities.subjectiveTags = tags
-          ..sharedContexts.error = error;
+        harness.profiles.byId['U-target'] = _profile(displayName: 'Peer');
+        harness.sharedContexts.error = error;
         final records = _captureProfileViewRecords(harness.logger);
 
         final snapshot = await harness.case_.load('U-target');
 
         expect(snapshot.sharedContexts, isEmpty);
-        expect(snapshot.subjectiveTags, tags);
+        expect(snapshot.profile.displayName, 'Peer');
         expect(records, hasLength(1));
         expect(records.single.level, Level.FINE);
         expect(records.single.error, same(error));
@@ -286,7 +244,6 @@ final class _Harness {
     case_ = ProfileViewCase(
       profiles,
       likes,
-      capabilities,
       contactsCase,
       realtimeCase,
       sharedContexts,
@@ -302,7 +259,6 @@ final class _Harness {
   final sharedContexts = FakePersonSharedContextPort();
   late final _FakeProfileRepository profiles;
   late final _FakeLikeRepository likes;
-  final capabilities = _FakeCapabilityRepository();
 
   late final AuthCase authCase;
   late final TestRealtimeSyncPort realtimePort;
@@ -316,7 +272,6 @@ final class _Harness {
     await contactStore.dispose();
     await profiles.dispose();
     await likes.dispose();
-    await capabilities.dispose();
     await authLocal.dispose();
   }
 }
@@ -393,32 +348,6 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
     amounts.add(amount);
     profiles.authoritativeOnNextFetch = true;
     return mutationResult as T;
-  }
-
-  @override
-  Future<void> dispose() => _changes.close();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  final _changes = StreamController<void>.broadcast();
-
-  @override
-  Stream<void> get changes => _changes.stream;
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  List<TagProjection> subjectiveTags = const [];
-  Error? subjectiveTagsError;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async {
-    if (subjectiveTagsError case final error?) throw error;
-    return subjectiveTags;
   }
 
   @override

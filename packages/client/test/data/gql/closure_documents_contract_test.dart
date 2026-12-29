@@ -182,7 +182,6 @@ void main() {
         'id',
         'displayName',
         'avatarId',
-        'helpTypes',
         'offerText',
         'notInRequest',
         'departure',

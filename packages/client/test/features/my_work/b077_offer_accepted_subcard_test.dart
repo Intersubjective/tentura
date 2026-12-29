@@ -84,7 +84,6 @@ MyWorkHelpOfferedRow _row(
 }) => (
   beacon: beacon,
   offerHelpMessage: 'I can help',
-  helpType: null,
   authorResponseType: response,
   stakeState: CommitmentStakeState.none,
   forwarderSenders: const <Profile>[],

@@ -39,9 +39,6 @@ extension type const BeaconModel(GBeaconModel i) implements GBeaconModel {
       tags: {
         if (i.tags.isNotEmpty) ...i.tags.split(','),
       },
-      needs: {
-        if (i.needs.isNotEmpty) ...i.needs.split(','),
-      },
       startAt: i.start_at,
       endAt: i.end_at,
       deadlineDate: switch (i.deadline_date) {
@@ -54,7 +51,6 @@ extension type const BeaconModel(GBeaconModel i) implements GBeaconModel {
       ),
       unansweredHelpOfferCount: i.unanswered_help_offers.aggregate?.count ?? 0,
       admittedHelperCount: i.admitted_helpers_aggregate.aggregate?.count ?? 0,
-      primaryNeedSlug: i.primary_need_slug,
       heroIcon: CoverIcon.values.asNameMap()[i.hero_icon_id],
       heroColor: CoverColor.values.asNameMap()[i.hero_color_id],
       coverImageId: i.cover_image_id,

@@ -160,7 +160,6 @@ void main() {
               userId: myProfile.id,
               user: myProfile,
               message: 'I can help',
-              helpType: null,
               roleLabel: '',
               status: 0,
               withdrawReason: null,

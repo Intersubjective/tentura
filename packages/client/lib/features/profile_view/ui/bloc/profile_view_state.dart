@@ -1,5 +1,3 @@
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
@@ -15,8 +13,6 @@ abstract class ProfileViewState extends StateBase with _$ProfileViewState {
     @Default(false) bool trustWritePending,
     @Default(false) bool preferLiveTrust,
     @Default(StateIsSuccess()) StateStatus status,
-    @Default(PersonCapabilityCues.empty) PersonCapabilityCues cues,
-    @Default([]) List<TagProjection> subjectiveTags,
     @Default([]) List<PersonSharedContext> sharedContexts,
     Object? loadError,
     Profile? blockedProfile,

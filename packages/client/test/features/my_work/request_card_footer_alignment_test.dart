@@ -87,7 +87,6 @@ MyWorkCardViewModel _vm(
       (
         beacon: beacon,
         offerHelpMessage: 'I can bring paint',
-        helpType: null,
         authorResponseType: response,
         stakeState: CommitmentStakeState.offered,
         forwarderSenders: const <Profile>[],

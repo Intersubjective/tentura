@@ -170,7 +170,6 @@ void main() {
         expect(m1.id, 'Uhelper000001');
         expect(m1.displayName, 'Helper One');
         expect(m1.avatarId, 'Aavatar00001');
-        expect(m1.helpTypes, ['tools']);
         expect(m1.offerText, 'I can lend a ladder');
         expect(m1.notInRequest, isFalse);
         expect(m1.departure, isNull);
@@ -178,7 +177,6 @@ void main() {
         expect(m2.id, 'Uhelper000002');
         expect(m2.displayName, isNull);
         expect(m2.avatarId, isNull);
-        expect(m2.helpTypes, anyOf(isNull, isEmpty));
         expect(m2.offerText, isNull);
         expect(m2.notInRequest, isTrue);
         expect(m2.departure, 'removed');

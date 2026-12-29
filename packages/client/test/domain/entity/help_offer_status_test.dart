@@ -18,7 +18,6 @@ HelpOfferWithCoordinationRow _row(int status) => (
   userId: _offerer.id,
   user: _offerer,
   message: 'I can help',
-  helpType: null,
   roleLabel: null,
   status: status,
   withdrawReason: null,

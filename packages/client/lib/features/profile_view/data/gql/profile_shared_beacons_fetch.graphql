@@ -42,7 +42,6 @@ query ProfileCoCommitted($meId: String!, $targetId: String!) {
     help_offers(where: { user_id: { _eq: $targetId }, status: { _eq: 0 } }) {
       user_id
       message
-      help_type
     }
   }
 }

@@ -16072,6 +16072,24 @@
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
+      "id": "device.auth_local_repository.SharedPreferences.1",
+      "action": "Remove obsolete private labels from local preferences at startup",
+      "surface": "non-GQL",
+      "deviceCall": "SharedPreferences",
+      "uiEntry": "packages/client/lib/features/auth/data/repository/auth_local_repository.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/auth/data/repository/auth_local_repository.dart#AuthLocalRepository",
+      "authorization": "local device user",
+      "inputSchema": "arguments of SharedPreferences",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "This upgrade deletes a local preference without reading it. An assistant cannot access the device's preferences.",
+      "testPath": "packages/client/test/statement_search/x01_client_removal_test.dart"
+    },
+    {
       "id": "device.contact_import_operation_store.SharedPreferences.1",
       "action": "Keep state in local preferences in ContactImportOperationStore",
       "surface": "non-GQL",

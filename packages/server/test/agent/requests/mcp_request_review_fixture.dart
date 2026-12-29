@@ -241,6 +241,28 @@ closureResultForViewer(beaconId: "$id") { outcome band draftFlag marks story unj
     expect((await f.app(id)).status, BeaconStatus.closed);
   }
 
+  /// Revocation still applies to evidence recorded before closure stopped
+  /// issuing credits. Seed that history independently of the current review.
+  Future<void> seedCredit(
+    KnowledgeViewer observer, {
+    String tag = 'transport',
+  }) async {
+    await f.api.oauth.query(
+      '''
+INSERT INTO public.person_capability_event
+  (id, observer_user_id, subject_user_id, tag_slug, source_type, beacon_id)
+VALUES (@id, @observer, @subject, @tag, 3, @request)
+''',
+      {
+        'id': generateId('CE'),
+        'observer': observer.id,
+        'subject': a.id,
+        'tag': tag,
+        'request': id,
+      },
+    );
+  }
+
   Future<List<Object?>> credits(
     KnowledgeViewer viewer, {
     bool aboutMe = false,

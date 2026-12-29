@@ -7,11 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon/data/repository/post_bud_repository.dart';
-import 'package:tentura/features/capability/data/repository/capability_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -449,14 +447,8 @@ class ForwardScreenWire {
         });
         ProfileRepository? profiles;
         if (withCandidateDetails) {
-          final capabilities = CapabilityRepository(remote, realtime);
-          GetIt.I.registerSingleton<CapabilityRepositoryPort>(capabilities);
           profiles = ProfileRepository(remote);
           addTearDown(profiles.dispose);
-          addTearDown(() async {
-            await GetIt.I.unregister<CapabilityRepositoryPort>();
-            await capabilities.dispose();
-          });
         }
         forwardCase = buildTestForwardCase(
           forwards,

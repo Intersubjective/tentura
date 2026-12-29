@@ -67,7 +67,6 @@ BeaconParticipant _participant({
   updatedAt: DateTime.utc(2026),
   userTitle: 'Alex River',
   handle: 'alex',
-  helpType: helpType,
   roleLabel: roleLabel,
   offerNote: offerNote,
   nextMoveText: nextMoveText,
@@ -177,7 +176,12 @@ void main() {
         ],
       );
 
-      expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+        ),
+        findsNothing,
+      );
       expect(find.text('Transport'), findsNothing);
       expect(find.text('Storage'), findsNothing);
       expect(find.text('No role yet'), findsNothing);
@@ -215,7 +219,12 @@ void main() {
     expect(find.text('Storage'), findsNothing);
     expect(find.text('Tools'), findsNothing);
     expect(find.text('Money'), findsNothing);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
     expect(find.text('I can store the parts.'), findsOneWidget);
     expect(find.text('Confirm pickup window'), findsOneWidget);
     expect(effects.emitted, isEmpty);
@@ -259,7 +268,12 @@ void main() {
     );
 
     expect(find.text('driver'), findsNothing);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('no role slot when participant has no active offer', (
@@ -273,7 +287,12 @@ void main() {
     );
 
     expect(find.text('No role yet'), findsNothing);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
   });
 
   // One dp inside the middle of each side of a 48x48 box centred on the

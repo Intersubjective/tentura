@@ -15,11 +15,19 @@ import 'package:tentura/features/constellation/data/gql/_g/constellation_viewer_
 import 'package:tentura/features/people_tags/data/gql/_g/person_tags.req.gql.dart';
 
 import '../../../support/activity_quiet_forwards_contract.dart';
+import '../../../support/client_retirement_scan.dart';
 import '../../../support/quiet_forwards_contract.dart';
 
 // tentura-n59 landing gate acceptance (chat read receipts)
 
 void main() {
+  test(
+    'Without retired capabilities, only hierarchy permissions still route directly among these operations',
+    () {
+      expect(isTenturaDirectOperation('BeaconHierarchyCapabilities'), isTrue);
+      expect(retiredOperations.where(isTenturaDirectOperation), isEmpty);
+    },
+  );
   group('direct V2 operation routing', () {
     test('BeaconStageImage and BeaconSetMedia are routed to Tentura V2', () {
       expect(isTenturaDirectOperation('BeaconStageImage'), isTrue);
@@ -40,14 +48,10 @@ void main() {
       expect(isTenturaDirectOperation('beaconSetCover'), isFalse);
     });
 
-    test('subjective-help tag evidence operations route to Tentura V2', () {
+    test('invitation setup operations route to Tentura V2', () {
       const operationNames = [
-        'SubjectiveTags',
-        'ForwardContext',
-        'MyRoutingTags',
-        'TagExplanation',
-        'SeedRoutingAttestation',
-        'RevokeAcknowledgement',
+        'PersonFriendContextBatch',
+        'InvitePromptStates',
         'InviteSeedPromptState',
         'InviteSeedPromptAnswer',
         'InviteSeedPromptSkip',

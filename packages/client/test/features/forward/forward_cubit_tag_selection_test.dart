@@ -41,7 +41,7 @@ ForwardCubit _cubit(
   cubit.emit(
     ForwardState(
       beaconId: 'b1',
-      beacon: Beacon.empty.copyWith(id: 'b1', title: 'T', needs: needs),
+      beacon: Beacon.empty.copyWith(id: 'b1', title: 'T'),
       candidates: candidates,
       candidatesLoad: const ForwardCandidatesReady(),
     ),

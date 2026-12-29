@@ -44,7 +44,7 @@ The photo stroke uses eight-digit ARGB.
 | `attentionInset` / `attentionInsetBorder` | `#FFF1EC` / transparent | `#3D1D17` / `#7E3F31` | Recessed preview in a decision card and its optional border |
 | `attentionCounter` / `onAttentionCounter` | `#FFDAD1` / `#7C2410` | `#5A2A20` / `#FFDBD1` | Decision count |
 | `neutralCounter` / `onNeutralCounter` | `#E3E9F0` / `#40484F` | `#29333C` / `#C4CFD9` | Default counter, unread counts |
-| `finishedTile` / `onFinishedTile` | `#E3E9F0` / `#52606D` | `#313D48` / `#C0CBD4` | Finished or archived category tile |
+| `finishedTile` / `onFinishedTile` | `#E3E9F0` / `#52606D` | `#313D48` / `#C0CBD4` | Finished or archived Request tile |
 | `good` / `goodContainer` / `onGoodContainer` | `#047857` / `#B7F1C4` / `#00210C` | `#7DDB9E` / `#00522A` / `#B7F1C4` | Positive outcomes |
 | `warn` / `warnContainer` / `onWarnContainer` | `#B45309` / `#FEF3C7` / `#92400E` | `#FBBF24` / `#43300C` / `#FDE68A` | Risks and deadlines |
 | `danger` / `onDanger` / `dangerContainer` / `onDangerContainer` | `#BA1A1A` / `#FFFFFF` / `#FFDAD6` / `#410002` | `#FFB4AB` / `#690005` / `#93000A` / `#FFDAD6` | Errors and destructive actions (Material error family) |
@@ -53,7 +53,7 @@ The photo stroke uses eight-digit ARGB.
 | `info` | `brand` | `brand` | Informational tone |
 | `graphEdgePath` / `graphPhantomAccent` | `#52637A` / `#6D28D9` | `#94A3B8` / `#C4B5FD` | Field person-path ink and private-entry outline |
 | `activityGlow` | `#2A9BE0` | Midpoint of `graphEdgePath` and `brand` | Glow of recent activity on the Field (`TenturaFieldColors.activityGlow`) |
-| `avatarHues` / `capabilities` | Paired swatches | Paired swatches | Initials avatars and capability-group tints |
+| `avatarHues` | Paired swatches | Paired swatches | Initials avatars |
 | `brightness` | Light | Dark | Selects the palette and brightness-dependent colours |
 
 ### Attention semantics and tonal steps
@@ -234,7 +234,7 @@ On **Beacon view** (`features/beacon_view`), tabs are **Overview**, **Plan**, **
 | Element | Role |
 |--------|------|
 | App bar ([`BeaconViewScreen`](../packages/client/lib/features/beacon_view/ui/screen/beacon_view_screen.dart)) | While Overview shows its own title, the bar carries the lifecycle `TenturaStatusPill`. Once that title has scrolled off, and on the other tabs, the bar carries the Request title in `titleLarge` |
-| Beacon title (`BeaconDetailHeader`) | By the width of its column: `sectionTitle` (20 / 26) on compact and in a details pane under 480, `headlineSmall` 28 / 34 under 600, `detailTitle` above. It starts on the content edge, without a category tile: the symbol is the first capability tag, the photo is in the gallery. On a wide window the top bar names the Request and its status instead (`BeaconViewToolbarTitle`), and what is left of the header stands inside Overview with the gallery after the operational cards |
+| Beacon title (`BeaconDetailHeader`) | By the width of its column: `sectionTitle` (20 / 26) on compact and in a details pane under 480, `headlineSmall` 28 / 34 under 600, `detailTitle` above. The title starts at the content edge. Photos appear in the gallery. On a wide window the top bar names the Request and its status instead (`BeaconViewToolbarTitle`), and what is left of the header stands inside Overview with the gallery after the operational cards |
 | Overview order ([`BeaconNowSurface`](../packages/client/lib/features/beacon_view/ui/widget/beacon_now_surface.dart)) | Header and offers awaiting a decision first. Then by role: a finished Request shows its result and the gist, a person who can still offer help the gist, a helper the next step and right after it the gist, the author the whole status card and the gist last. Reach always follows the gist, except for the author. Until the offers, membership, next step and reach are read, one progress card stands in their place and nothing below it. Ending the Request (Close request, and while it wraps up Close & sum up / Close now) is only in ⋮ and the status sheet, never in the body. Blocks stand `cardGap` apart |
 | Operational header ([`BeaconOperationalHeaderCard`](../packages/client/lib/features/beacon_view/ui/widget/beacon_operational_header_card.dart)) — STATUS / NOW / YOU / ACT | STATUS & NOW: `TenturaText.status` (14); YOU segment: `bodySmall`; ACT buttons: `labelLarge` (14 / 600) |
 | Items tab foldable section titles | `titleSmall` (16 / 600) |
@@ -308,7 +308,7 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 
 | Area | Tokens and values |
 |---|---|
-| Corners | `TenturaRadii.card` 24, `pane` 28, `inset` 16, `thumbnail` 12, `photoInner` 4, `filterChip` / `tag` 8, `pill` / `button` / `avatar` 999. Use the scalloped `categoryTile` shape for Request categories. |
+| Corners | `TenturaRadii.card` 24, `pane` 28, `inset` 16, `thumbnail` 12, `photoInner` 4, `filterChip` / `tag` 8, `pill` / `button` / `avatar` 999. Use `TenturaIdentityTileFrame` for Request identity tiles. |
 | Page gutter and card spacing | `screenHPadding` 16 / 24 / 32 by window class. `cardPadding` 16, `cardGap` 12, `sectionGap` 24, `headingGap` and `rowGap` 12. |
 | Inline spacing | `iconTextGap` 8, `metaItemGap` and `avatarTextGap` 12, `photoGap` and `topBarToTitle` 4. |
 | Buttons and search | `buttonHeight` 40, `buttonHPadding` 24 (`buttonHPaddingCompact` 16), `searchBarHeight` 48. |
@@ -316,8 +316,8 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Navigation | `tabHeight` 48 with a 3 px label-width indicator, `bottomNavHeight` 80, `navIndicatorSize` 56 × 32, `railWidth` 88, `extendedRailWidth` 220, `railFabSize` 56. |
 | Top bar | `appBarHeight` 56 compact, 64 regular and expanded. |
 | Avatars | `avatarSize` 40 (also in Activity), `metadataAvatarSize` 24, `avatarTinySize` 18 (20 expanded), `avatarBigSize` 104 compact and 120 wider. Stacks use a 2 px card-coloured ring and 6 px overlap. |
-| Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
-| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. A card carries the same facts at every width: status, title, latest message, people, place and tag, next step, then the decision and its button. On compact, archiving a finished Request is in ⋮ only. The unread dot follows the title’s first line (`TenturaUnreadTitle`), the same on Requests, Activity and History; «N new» messages stand at the card’s top end, right before the menu. Child Requests hang on their parent by tree lines (`TenturaTreeItem`), one `screenHPadding` per level. |
+| Media and Request tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
+| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A cropped photo fills the slot. Without a photo, `BeaconIdentityNeutralGlyph` shows the chosen icon or the default campaign icon, centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. A card carries the same facts at every width: status, title, latest message, people, place and tag, next step, then the decision and its button. On compact, archiving a finished Request is in ⋮ only. The unread dot follows the title’s first line (`TenturaUnreadTitle`), the same on Requests, Activity and History; «N new» messages stand at the card’s top end, right before the menu. Child Requests hang on their parent by tree lines (`TenturaTreeItem`), one `screenHPadding` per level. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
 | Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. The Posts list (title, filters, cards, empty state) and an opened Post (text and replies) read as running text: `TenturaReadingScope` caps their column and app bar at `TenturaSpacing.readingMaxWidth` 600. `listPaneWidth` 360. Use available pane width to admit a split. A wide opened Post and Request share one centred frame, `chatPanesMaxWidth` 1008, with the top bar on its edges: the chat (`BeaconChatPane`) leads, a 12 px gap, then the details. In a Request the details open at their minimum, 440, and the handle gives them more; in a Post they are 360. Both split from the same body width, `TenturaSpacing.cardPanesMinWidth`; below it both are one column. A viewer who is not a participant yet gets the Request’s Questions in the same pane; the Questions card then leaves the details. Every chat bubble (text, photo, file, poll, fact, baton) is capped at `chatBubbleMaxWidth` 480, system lines stay centred. |
 
@@ -356,7 +356,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Room timeline system notice | `RoomSystemLine` (beacon threads) | Replaces `_CenteredSystemNotice`. `_CenteredLinkNotice`, `_CenteredTimelineBar` and `_FactSystemLine` keep their feature content/actions. |
 | Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS) | Use the status pill variant in detail headers. Profile retired `BeaconCardPill` and merged lifecycle into the Shared Requests meta line. |
 | Other person’s availability | `OtherProfileAvailabilityLine` (ui) | Replaces both `_OtherProfileAvailabilityLine` copies (profile and Field person panel). Open availability takes no space. |
-| Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with optional icon and outline. Replaces `TenturaRelationChip`, `_CapabilityHintChip` and `_LineageMemoryBadge`. |
+| Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with optional icon and outline. Replaces `TenturaRelationChip` and `_LineageMemoryBadge`. |
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
 | Fact in a list | `FactTile` (`features/beacon_threads/ui/widget/fact_tile.dart`) | Shared by the fact picker scopes and «My facts»: thumbnail, ★, ⋮ menu, unavailable state |
 | Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
@@ -372,8 +372,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Face pile | `TenturaAvatarStack` (DS); `OverlappingPeopleAvatars` (ui, presence and author markers); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | The stack replaces `CompactForwarderAvatars` and `_ReactorAvatarStrip`; the involved-people adapter replaces `_PreviewFacePile`. |
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
-| Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
-| Collapsible capability groups | `CapabilityGroupSection` (capability) | Used by the capability picker; replaces its private `_GroupSection`. |
+| Person tags | `PersonTagChip`, `AutoTagChip`, `TagGlyph` (DS) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
 | Statement with its actions | `ManagedStatementCard` (statement) | Used by both lists of the Statements page and by the review, response and feedback cards of Activity (the last with a `TenturaAvatarStack` of `people`), on `TenturaTechCardStatic`; the caller supplies the actions. |
 | Report action in a statement sheet | `StatementReportAction` (statement) | The action, its failure and its confirmation. Shared by the statement sheet of a profile and the review and response sheets of Activity. |
 | Linked Request in a statement sheet | `StatementRequestLink` (statement) | Heading and link. Shared by the statement sheet of a profile and the review in Activity. |
@@ -391,7 +390,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
 | Modal keyboard behavior | `TenturaModalKeyboard` (DS) | Shared by adaptive sheets, confirmations and inline person panels; the surface still owns layout. |
 | Confirmation | `TenturaConfirmDialog.show` (DS) | Replaces `BeaconCloseConfirmDialog`, `BeaconPublishDialog`, `ContextRemoveDialog`, `InvitationRemoveDialog`, `MyProfileDeleteDialog` and `FriendRemoveDialog`. `BeaconDeleteDialog` keeps only its blocked explanation. |
-| Search input | `TenturaSearchField` (DS) | Replaces `CapabilitySearchField` and `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
+| Search input | `TenturaSearchField` (DS) | Replaces `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns validation, asynchronous actions and inline errors. Replaces the `RenameContactDialog`, `ContextAddDialog`, `InvitationAddresseeDialog` and `_InboxNoteDialog` widget classes; callers own the action. |
 | Popup / overflow menu | `showAnchoredPopupMenu` / `showPointerPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Compact width opens the same entries in a bottom sheet (`TenturaSheetHeader` / `TenturaSheetBody`) with rows of 48, so a long menu fits a small phone; wider layouts keep an anchored popup. Long-press on touch uses the sheet at compact width; mouse secondary tap keeps the pointer popup. Prefer `IconButton` + these helpers over raw `PopupMenuButton` on phones. |
 | Layouts | `TenturaContentColumn` (DS scope), `TenturaFilterPaneLayout` with `TenturaFilterPane` (a list with its filters on the left; Activity’s sub-pages use it through `ActivityArchiveScaffold`), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui). Settings use ordinary navigation at every width: a page opens in place of the list, with Back, its content in a `TenturaContentColumn` |
@@ -409,7 +408,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Avatar ring | `TenturaAvatarRing` (DS); `TenturaAvatar.isSelf` for the self avatar | Replaces `_SelfHalo`, `_FocusRing`, `_OriginRing` and `_HelpOffererRing`. `_AvatarRinged` uses `TenturaAvatar` instead. |
 | Removable attachment thumbnail | `PendingAttachmentPreview` (ui) | Use the image slot with `TenturaPhoto` for fact thumbnails; replaces `_ExistingThumb`, `_PendingThumb` and `_RemovableThumb`. |
 | Full-screen image gallery | `TenturaFullscreenImageViewer` (ui) | Replaces `RoomAttachmentFullscreenGallery`. Room and Request media use the shared viewer with caller-supplied image descriptions. |
-| Retired without a replacement (unused) | — | `ThreadDetailColumnChrome`, `BeaconCardPillReadOnly`, `RemovableCapabilityChips`, `ConstellationRequestLabel`, `ActivityWatchingDigestRow` and `BeaconCardCategoryMeta`. |
+| Retired without a replacement (unused) | — | `ThreadDetailColumnChrome`, `BeaconCardPillReadOnly`, `ConstellationRequestLabel`, `ActivityWatchingDigestRow` and `BeaconCardCategoryMeta`. |
 
 When a theme or consolidation change adds, renames or retires a component, update this table in the same change.
 

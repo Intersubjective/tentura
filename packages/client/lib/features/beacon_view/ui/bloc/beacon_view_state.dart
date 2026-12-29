@@ -45,7 +45,6 @@ class TimelineHelpOffer {
     required this.createdAt,
     required this.updatedAt,
     this.isWithdrawn = false,
-    this.helpType,
     this.roleLabel,
     this.coordinationResponse,
     this.coordinationResponseAt,
@@ -67,7 +66,6 @@ class TimelineHelpOffer {
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isWithdrawn;
-  final String? helpType;
   final String? roleLabel;
   final CoordinationResponseType? coordinationResponse;
 
@@ -121,7 +119,6 @@ class TimelineHelpOffer {
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isWithdrawn,
-    String? helpType,
     String? roleLabel,
     CoordinationResponseType? coordinationResponse,
     DateTime? coordinationResponseAt,
@@ -142,7 +139,6 @@ class TimelineHelpOffer {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     isWithdrawn: isWithdrawn ?? this.isWithdrawn,
-    helpType: helpType ?? this.helpType,
     roleLabel: roleLabel ?? this.roleLabel,
     coordinationResponse: coordinationResponse ?? this.coordinationResponse,
     coordinationResponseAt:
@@ -169,28 +165,24 @@ class TimelineHelpOfferCreated extends TimelineEntry {
     required this.helpOfferer,
     required this.message,
     required this.createdAt,
-    this.helpType,
   });
   final Profile helpOfferer;
   final String message;
-  final String? helpType;
   final DateTime createdAt;
 
   @override
   DateTime get timestamp => createdAt;
 }
 
-/// Help offer message/help type changed ([updatedAt]).
+/// Help offer message changed ([updatedAt]).
 class TimelineHelpOfferUpdated extends TimelineEntry {
   TimelineHelpOfferUpdated({
     required this.helpOfferer,
     required this.message,
     required this.updatedAt,
-    this.helpType,
   });
   final Profile helpOfferer;
   final String message;
-  final String? helpType;
   final DateTime updatedAt;
 
   @override
@@ -410,9 +402,6 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     /// V2 metadata, loaded independently of the base trail in People.
     @Default({}) Map<String, ForwardGraphEdge> forwardPreapprovals,
     @Default([]) List<PlaceholderForward> pendingPlaceholderForwards,
-
-    /// Capability tags per forward edge, keyed by `'${senderId}__${recipientId}'`.
-    @Default({}) Map<String, List<String>> forwardReasonSlugs,
 
     /// V2 `beaconInvolvement` id sets (for recipient reaction icons on [myForwards]).
     @Default({}) Set<String> involvementHelpOfferedIds,

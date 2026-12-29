@@ -6,12 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -665,7 +662,6 @@ final class _ProfileScreen {
             profileViewCase: ProfileViewCase(
               profiles,
               likes,
-              _EmptyCapabilities(),
               contacts,
               realtime.case_,
               FakePersonSharedContextPort(),
@@ -792,17 +788,4 @@ final class _ViewerCubit extends Fake implements ProfileCubit {
 
   @override
   Stream<ProfileState> get stream => const Stream.empty();
-}
-
-final class _EmptyCapabilities extends Fake
-    implements CapabilityRepositoryPort {
-  @override
-  Stream<void> get changes => const Stream.empty();
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async => [];
 }

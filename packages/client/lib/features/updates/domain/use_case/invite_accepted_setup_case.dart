@@ -2,7 +2,7 @@ import 'package:injectable/injectable.dart';
 
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 
@@ -32,12 +32,12 @@ abstract interface class InviteAcceptedSetupPort {
 final class InviteAcceptedSetupCase implements InviteAcceptedSetupPort {
   InviteAcceptedSetupCase(
     this._profiles,
-    this._capabilities,
+    this._peopleContext,
     this._contacts,
   );
 
   final ProfileRepositoryPort _profiles;
-  final CapabilityRepositoryPort _capabilities;
+  final PeopleContextRepositoryPort _peopleContext;
   final ContactsCase _contacts;
 
   @override
@@ -51,12 +51,12 @@ final class InviteAcceptedSetupCase implements InviteAcceptedSetupPort {
 
   @override
   Future<InviteSeedPromptState> fetchPrompt(String subjectId) =>
-      _capabilities.fetchInviteSeedPromptState(subjectId);
+      _peopleContext.fetchInviteSeedPromptState(subjectId);
 
   @override
   Future<Map<String, InviteSeedPromptState>> fetchPrompts(
     Set<String> subjectIds,
-  ) => _capabilities.fetchInviteSeedPromptStates(subjectIds);
+  ) => _peopleContext.fetchInviteSeedPromptStates(subjectIds);
 
   @override
   Future<void> rename({
@@ -69,9 +69,9 @@ final class InviteAcceptedSetupCase implements InviteAcceptedSetupPort {
 
   @override
   Future<void> answer(String subjectId) =>
-      _capabilities.inviteSeedPromptAnswer(subjectId);
+      _peopleContext.inviteSeedPromptAnswer(subjectId);
 
   @override
   Future<void> skip(String subjectId) =>
-      _capabilities.inviteSeedPromptSkip(subjectId);
+      _peopleContext.inviteSeedPromptSkip(subjectId);
 }

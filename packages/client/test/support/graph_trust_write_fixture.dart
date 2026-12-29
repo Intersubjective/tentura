@@ -3,12 +3,10 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rxdart/rxdart.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/domain/port/wake_up_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
@@ -97,21 +95,6 @@ final class CountingProfileRepository implements ProfileRepositoryPort {
       throw UnimplementedError('${invocation.memberName}');
 }
 
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  @override
-  Stream<void> get changes => const Stream.empty();
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  @override
-  Future<void> dispose() async {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 /// The actual timer selected by the writer, including its R4 jitter.
 final class TrustWakeUpCall {
   TrustWakeUpCall(this.delay, this.handle);
@@ -195,7 +178,6 @@ final class GraphTrustWriteFixture {
     profileViewCase = ProfileViewCase(
       this.profileRepository,
       writeRepository,
-      _FakeCapabilityRepository(),
       contacts,
       realtime.case_,
       FakePersonSharedContextPort(),

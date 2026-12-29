@@ -508,77 +508,43 @@ void main() {
       expect(attention.recorded, isEmpty);
     });
 
-    test('rejects more than four help types', () async {
-      stubBeacon(beacon(id: 'B1', status: BeaconStatus.open));
-      when(
-        helpOfferRepo.hasActiveHelpOffer(
-          beaconId: 'B1',
-          userId: 'U1',
-        ),
-      ).thenAnswer((_) async => false);
-
-      await expectLater(
-        case_.offerHelp(
-          beaconId: 'B1',
-          userId: 'U1',
-          helpTypes: const [
-            'money',
-            'time',
-            'transport',
-            'storage',
-            'tools',
-          ],
-        ),
-        throwsA(
-          isA<HelpOfferCoordinationException>().having(
-            (e) =>
-                (e.code as HelpOfferCoordinationExceptionCodes).exceptionCode,
-            'code',
-            HelpOfferCoordinationExceptionCode.invalidHelpType,
-          ),
-        ),
+    for (final types in [
+      const ['money', 'time', 'transport', 'storage'],
+      const ['money', 'time', 'transport', 'storage', 'tools'],
+    ]) {
+      test(
+        'an offer with ${types.length} optional types records only the ordinary commitment and notification',
+        () async {
+          stubBeacon(beacon(id: 'B1', status: BeaconStatus.open));
+          when(
+            helpOfferRepo.hasActiveHelpOffer(beaconId: 'B1', userId: 'U1'),
+          ).thenAnswer((_) async => false);
+          when(
+            helpOfferRepo.upsert(
+              beaconId: 'B1',
+              userId: 'U1',
+              helpTypes: anyNamed('helpTypes'),
+              offerKind: anyNamed('offerKind'),
+            ),
+          ).thenAnswer((_) async {});
+          await case_.offerHelp(beaconId: 'B1', userId: 'U1', helpTypes: types);
+          verify(
+            helpOfferRepo.upsert(
+              beaconId: 'B1',
+              userId: 'U1',
+              helpTypes: anyNamed('helpTypes'),
+            ),
+          ).called(1);
+          expect(commitmentRepo.recordCalls.map((c) => c.kind), [
+            CommitmentEventKind.offered,
+          ]);
+          expect(attention.recorded.map((intent) => intent.eventType.name), [
+            'helpOfferSubmitted',
+          ]);
+          verifyZeroInteractions(capabilityRepo);
+        },
       );
-      verifyNever(
-        helpOfferRepo.upsert(
-          beaconId: anyNamed('beaconId'),
-          userId: anyNamed('userId'),
-        ),
-      );
-      expect(commitmentRepo.recordCalls, isEmpty);
-      expect(attention.recorded, isEmpty);
-    });
-
-    test('accepts four help types', () async {
-      stubBeacon(beacon(id: 'B1', status: BeaconStatus.open));
-      when(
-        helpOfferRepo.hasActiveHelpOffer(
-          beaconId: 'B1',
-          userId: 'U1',
-        ),
-      ).thenAnswer((_) async => false);
-      when(
-        helpOfferRepo.upsert(
-          beaconId: 'B1',
-          userId: 'U1',
-          helpTypes: anyNamed('helpTypes'),
-          offerKind: anyNamed('offerKind'),
-        ),
-      ).thenAnswer((_) async {});
-
-      await case_.offerHelp(
-        beaconId: 'B1',
-        userId: 'U1',
-        helpTypes: const ['money', 'time', 'transport', 'storage'],
-      );
-
-      verify(
-        helpOfferRepo.upsert(
-          beaconId: 'B1',
-          userId: 'U1',
-          helpTypes: ['money', 'time', 'transport', 'storage'],
-        ),
-      ).called(1);
-    });
+    }
 
     test('rejects author on initial offer', () async {
       stubBeacon(beacon(id: 'B1', status: BeaconStatus.open));

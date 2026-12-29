@@ -5,12 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:graphql_parser2/graphql_parser2.dart'
-    show
-        OperationDefinitionContext,
-        Parser,
-        TypeContext,
-        VariableDefinitionContext,
-        scan;
+    show TypeContext, VariableDefinitionContext;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
@@ -51,14 +46,6 @@ const _producer = {
   'tentura_seed_routing_attestation': 'invite_seed_attestation',
   'tentura_invite_seed_prompt_answer': 'invite_seed_attestation',
 };
-
-// Installed clients still send this document. The current client no longer
-// has it (R05), so it is kept here until the server drops the operation.
-const _retiredClientDocuments = r'''
-mutation PhantomCapabilityLabelsSet($phantomId: String!, $slugs: [String!]!) {
-  phantomCapabilityLabelsSet(phantomId: $phantomId, slugs: $slugs)
-}
-''';
 const _previouslyRejected = {
   'closureSaveAcknowledgements',
   'phantomCapabilityLabelsSet',
@@ -127,14 +114,8 @@ Map<String, bool> _graphqlFlags() {
   return flags;
 }
 
-Future<void> _validateDocuments() async {
-  final docs = ClientDocuments.read(Directory('../client/lib'));
-  for (final operation in Parser(
-    scan(_retiredClientDocuments),
-  ).parseDocument().definitions.whereType<OperationDefinitionContext>()) {
-    expect(docs.operations, isNot(contains(operation.name)));
-    docs.operations[operation.name!] = operation;
-  }
+Future<Set<String>> _validateDocuments(String path) async {
+  final docs = ClientDocuments.read(Directory(path));
   final received = <String>[];
   final schema = TenturaGraphQL(
     GraphQLSchema(
@@ -180,10 +161,7 @@ Future<void> _validateDocuments() async {
     expect(received, roots, reason: entry.key);
     seen.addAll(received);
   }
-  expect(
-    seen,
-    containsAll(_producer.keys.where((op) => !op.startsWith('tentura_'))),
-  );
+  return seen;
 }
 
 void main() {
@@ -198,7 +176,21 @@ void main() {
   test(
     'the compatibility matrix covers the served inputs and preserves shipped client operations and producer ownership',
     () async {
-      await _validateDocuments();
+      final current = await _validateDocuments('../client/lib');
+      // Replay shipped documents retired from the app against the same schema.
+      final retired = await _validateDocuments(
+        'test/statement_search/legacy_client',
+      );
+      expect(retired, {
+        'closureSaveAcknowledgements',
+        'phantomCapabilityLabelsSet',
+        'seedRoutingAttestation',
+      });
+      expect(current.intersection(retired), isEmpty);
+      expect(
+        {...current, ...retired},
+        containsAll(_producer.keys.where((op) => !op.startsWith('tentura_'))),
+      );
       final snapshot =
           jsonDecode(File('$plans/mcp-legacy-schemas.json').readAsStringSync())
               as Row;
@@ -261,6 +253,54 @@ void main() {
       );
       expect(flags, expected);
       expect(flags.values, everyElement(isFalse));
+      // Private labels and invitation seeding still support real writes. Check
+      // their documented effects separately from the transport replay.
+      for (final row in matrix.where((r) => r['owner'] == 'X03')) {
+        final effects = switch (row['operation']) {
+          'phantomCreate' || 'phantomCreateBatch' || 'tentura_people_add' => [
+            'Create without labels.',
+            'Create without labels.',
+            'Store private labels on the new person.',
+          ],
+          'phantomCapabilityLabelsSet' || 'tentura_person_update' => [
+            'Keep labels.',
+            'Clear labels.',
+            'Replace labels.',
+          ],
+          'inviteSeedPromptAnswer' || 'tentura_invite_seed_prompt_answer' => [
+            'Mark answered; keep attestation.',
+            'Mark answered; withdraw attestation.',
+            'Mark answered; replace attestation.',
+          ],
+          _ => [
+            'Keep prompt state; keep attestation.',
+            'Keep prompt state; withdraw attestation.',
+            'Keep prompt state; replace attestation.',
+          ],
+        };
+        expect(
+          [row['omitted'], row['empty'], row['populated']],
+          effects,
+          reason: key(row),
+        );
+      }
+      // A nonempty description isn't enough: stale instructions to replace
+      // or clear stored categories would mislead callers of optional inputs.
+      final inert = RegExp(
+        r'ignor|inert|no[- ]?op|no effect|unchanged|discard|not stored|no change|preserv|without (adding|saving|storing)|leav.*alone|no writes?|unused|no impact|does not (write|change|store)',
+        caseSensitive: false,
+      );
+      expect(
+        [
+          for (final row in matrix.where((r) => r['owner'] == 'X02'))
+            for (final mode in ['omitted', 'empty', 'populated'])
+              if (!inert.hasMatch(row[mode]! as String))
+                '${key(row)} $mode: ${row[mode]}',
+        ],
+        isEmpty,
+        reason:
+            'Request category inputs must be documented as accepted and ignored within the published types',
+      );
       for (final row in matrix) {
         final rest = matrix.where((item) => item != row).toList();
         expect(valid(rest), isFalse);

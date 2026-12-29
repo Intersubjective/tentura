@@ -59,7 +59,28 @@ Future<void> main() async {
     return;
   }
 
-  group('Preparing a Request draft for the Recipients step', () {
+  _draftTests(
+    target,
+    client: 'current',
+    documentPath:
+        '../client/lib/features/beacon/data/gql/beacon_create.graphql',
+    retryFields: const {'heroIconId': 'gear', 'heroColorId': 'blue'},
+  );
+  _draftTests(
+    target,
+    client: 'legacy',
+    documentPath: 'test/api/controllers/graphql/legacy_beacon_create.graphql',
+    retryFields: const {'needs': 'transport', 'primaryNeedSlug': 'transport'},
+  );
+}
+
+void _draftTests(
+  DisposablePgTarget target, {
+  required String client,
+  required String documentPath,
+  required Map<String, String> retryFields,
+}) {
+  group('Preparing a Request draft for the Recipients step ($client)', () {
     late DisposablePgWriterSession session;
     late Connection writer;
     late GraphQL schema;
@@ -67,11 +88,7 @@ Future<void> main() async {
 
     setUpAll(() async {
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-      // The exact document the client sends from `ensureDraft` (see
-      // packages/client/lib/features/beacon/data/gql/beacon_create.graphql).
-      document = File(
-        '../client/lib/features/beacon/data/gql/beacon_create.graphql',
-      ).readAsStringSync();
+      document = File(documentPath).readAsStringSync();
       session = await setUpDisposablePgWriter(target: target);
       writer = session.writer;
       // The scheduling barrier below holds a stable wait until released.
@@ -222,31 +239,35 @@ WHERE datname = current_database()
     // The path the acceptance criteria name, without concurrency: the user
     // saves a draft with title + description, then re-issues the same draft
     // (same persisted clientOpId, the way ensureDraft retries) now carrying a
-    // When range and a cover icon and color. The single saved draft must end
+    // When range and client-specific fields. The single saved draft must end
     // up with every field. Before the fix the second call short-circuits on
     // the existing client_op_id and returns the draft without the new fields.
     test(
       'a retried draft preparation with the same clientOpId keeps one draft '
-      'and persists the When range and the cover icon and color',
+      'and persists dates and cover fields without storing categories',
       () async {
         const clientOpId = '33333333-3333-4333-8333-333333333333';
         // First save: title + description only, as ensureDraft first runs.
-        final firstId = ((await create(
-          variables(clientOpId: clientOpId),
-        ))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+        final firstId =
+            ((await create(
+                      variables(clientOpId: clientOpId),
+                    ))['beaconCreate']
+                    as Map<String, dynamic>)['id']
+                as String;
         expect(firstId, isNotEmpty);
 
-        // Retry with the persisted clientOpId after the user chooses a date
-        // range and sets the cover icon and color.
+        // Only the legacy client can add a requirement on retry.
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
-        final secondId = ((await create({
-          ...variables(clientOpId: clientOpId),
-          'startAt': startAt.toIso8601String(),
-          'endAt': endAt.toIso8601String(),
-          'heroIconId': 'gear',
-          'heroColorId': 'blue',
-        }))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+        final secondId =
+            ((await create({
+                      ...variables(clientOpId: clientOpId),
+                      'startAt': startAt.toIso8601String(),
+                      'endAt': endAt.toIso8601String(),
+                      ...retryFields,
+                    }))['beaconCreate']
+                    as Map<String, dynamic>)['id']
+                as String;
         expect(secondId, firstId);
 
         final count = await writer.execute(
@@ -258,7 +279,7 @@ WHERE datname = current_database()
         final draft = await writer.execute(
           Sql.named(
             'SELECT title, description, status, start_at, end_at, hero_icon_id, '
-            'hero_color_id FROM public.beacon WHERE id = @id',
+            'hero_color_id, needs, primary_need_slug FROM public.beacon WHERE id = @id',
           ),
           parameters: {'id': firstId},
         );
@@ -268,8 +289,10 @@ WHERE datname = current_database()
           3,
           startAt,
           endAt,
-          'gear',
-          'blue',
+          retryFields['heroIconId'],
+          retryFields['heroColorId'],
+          '',
+          null,
         ]);
       },
     );
@@ -300,8 +323,8 @@ WHERE datname = current_database()
     );
 
     test(
-      'overlapping preparations retain the full When range and the cover '
-      'icon and color on one saved draft',
+      'overlapping preparations retain dates and cover fields '
+      'but not categories on one saved draft',
       () async {
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
@@ -309,13 +332,12 @@ WHERE datname = current_database()
           ...variables(clientOpId: '22222222-2222-4222-8222-222222222222'),
           'startAt': startAt.toIso8601String(),
           'endAt': endAt.toIso8601String(),
-          'heroIconId': 'gear',
-          'heroColorId': 'blue',
+          ...retryFields,
         });
         final rows = await writer.execute(
           Sql.named(
             'SELECT user_id, title, description, kind, status, published_at, '
-            'start_at, end_at, hero_icon_id, hero_color_id '
+            'start_at, end_at, hero_icon_id, hero_color_id, needs, primary_need_slug '
             'FROM public.beacon WHERE id = @id',
           ),
           parameters: {'id': id},
@@ -329,8 +351,10 @@ WHERE datname = current_database()
           null,
           startAt,
           endAt,
-          'gear',
-          'blue',
+          retryFields['heroIconId'],
+          retryFields['heroColorId'],
+          '',
+          null,
         ]);
       },
     );
@@ -342,11 +366,16 @@ WHERE datname = current_database()
       ('beaconUpdate', false),
     ]) {
       test('$mutation keeps isDiscoverable when omitted or null', () async {
-        final id = ((await create({
-          ...variables(clientOpId: '44444444-4444-4444-8444-444444444444'),
-          'draft': draft,
-          'isDiscoverable': false,
-        }))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+        final id =
+            ((await create({
+                      ...variables(
+                        clientOpId: '44444444-4444-4444-8444-444444444444',
+                      ),
+                      'draft': draft,
+                      'isDiscoverable': false,
+                    }))['beaconCreate']
+                    as Map<String, dynamic>)['id']
+                as String;
 
         Future<void> update(String title, String extraArgument) async {
           await schema.parseAndExecute(

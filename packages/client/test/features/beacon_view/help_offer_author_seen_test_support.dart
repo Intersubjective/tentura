@@ -125,7 +125,6 @@ FakeHelpOfferCoordinationRow offerRow({
   userId: offerer.id,
   user: offerer,
   message: 'I can help',
-  helpType: null,
   roleLabel: null,
   status: status,
   withdrawReason: null,

@@ -318,7 +318,6 @@ void main() {
               authorId: composerHarnessEgo.id,
               title: 'Published on the Field',
               status: 0,
-              needs: const ['tools'],
             ),
           ],
         );

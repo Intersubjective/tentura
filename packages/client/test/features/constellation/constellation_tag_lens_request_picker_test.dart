@@ -75,8 +75,6 @@ ConstellationRequest _request({
   isMine: true,
   coverThumb: coverThumb,
   coverSource: coverSource,
-  needs: needs,
-  primaryNeedSlug: primaryNeedSlug,
 );
 
 void main() {
@@ -150,7 +148,9 @@ void main() {
         );
         final symbol = find.descendant(
           of: tile,
-          matching: find.byType(TenturaCapabilityGlyph),
+          matching: find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+          ),
         );
         expect(image, request.id == 'r-cover' ? findsOneWidget : findsNothing);
         expect(

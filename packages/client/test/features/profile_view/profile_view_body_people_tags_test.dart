@@ -6,18 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
-import 'package:tentura/features/capability/data/repository/capability_repository.dart';
-import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
@@ -141,11 +136,6 @@ void main() {
       Locale locale = const Locale('en'),
       Brightness brightness = Brightness.light,
       double textScale = 1,
-      PersonCapabilityCues cues = const PersonCapabilityCues(
-        viewerVisible: [
-          CapabilityWithSource(slug: 'transport', hasManualLabel: true),
-        ],
-      ),
       bool fetch = false,
     }) async {
       harness.start(id: subject.id, autoFetch: false);
@@ -155,7 +145,7 @@ void main() {
           () => harness.cubit.fetch().timeout(const Duration(seconds: 5)),
         );
       } else {
-        harness.cubit.emit(ProfileViewState(profile: subject, cues: cues));
+        harness.cubit.emit(ProfileViewState(profile: subject));
       }
 
       await tester.pumpWidget(
@@ -394,7 +384,10 @@ void main() {
         final l10n = lookupL10n(const Locale('ru'));
         expect(find.text('Может помочь с'), findsNothing);
         expect(find.text(l10n.peopleTagsYourTags), findsNothing);
-        expect(find.text(l10n.capabilityTagTransport), findsNothing);
+        expect(
+          find.text(l10n.localeName == 'ru' ? 'Транспорт' : 'Transport'),
+          findsNothing,
+        );
         expect(find.byType(FilterChip), findsNothing);
         expect(tester.takeException(), isNull);
       },
@@ -432,7 +425,6 @@ void main() {
       await pumpBody(
         tester,
         peopleTagsEnabled: true,
-        cues: PersonCapabilityCues.empty,
       );
       expectPrivateTagsHeader(_friend);
       expect(find.text('Can help with'), findsNothing);
@@ -611,61 +603,12 @@ void main() {
     }
 
     testWidgets(
-      'a capability from the server is not shown on the profile',
-      (
-        tester,
-      ) async {
-        final sent = <WireSent>[];
-        await withRemoteWire(
-          const {
-            'PersonCapabilityCues': {
-              '__typename': 'query_root',
-              'personCapabilityCues': {
-                '__typename': 'v2_v2_PersonCapabilityCuesPayload',
-                'privateLabels': <String>[],
-                'forwardReasonsByMe': <Object>[],
-                'commitRoles': <Object>[],
-                'closeAckByMe': <Object>[],
-                'closeAckAboutMe': <Object>[],
-                'viewerVisible': [
-                  {
-                    '__typename': 'v2_v2_CapabilityForViewer',
-                    'slug': 'transport',
-                    'hasManualLabel': true,
-                  },
-                ],
-              },
-            },
-            'SubjectiveTags': {
-              '__typename': 'query_root',
-              'subjectiveTags': <Object>[],
-            },
-          },
-          sent,
-          (remote) async {
-            harness.capabilities = CapabilityRepository(
-              remote,
-              harness.realtimePort,
-            );
-            await pumpBody(tester, peopleTagsEnabled: true, fetch: true);
-            expect(
-              sent
-                  .where(
-                    (request) =>
-                        request.operationName == 'PersonCapabilityCues',
-                  )
-                  .single
-                  .variables['subjectUserId'],
-              _friend.id,
-            );
-            expect(find.byType(CapabilityTagFilterChip), findsNothing);
-            expect(
-              find.text(lookupL10n(const Locale('en')).capabilityTagTransport),
-              findsNothing,
-            );
-            expect(find.text('Can help with'), findsNothing);
-          },
-        );
+      'a fetched profile shows personal tags without capability labels',
+      (tester) async {
+        await pumpBody(tester, peopleTagsEnabled: true, fetch: true);
+        expectPrivateTagsHeader(_friend);
+        expect(find.text('Transport'), findsNothing);
+        expect(find.text('Can help with'), findsNothing);
       },
     );
 
@@ -764,24 +707,21 @@ class _Harness {
     );
   }
 
-  ProfileViewCase _buildCase(CapabilityRepositoryPort capabilities) =>
-      ProfileViewCase(
-        profiles,
-        likes,
-        capabilities,
-        contactsCase,
-        realtimeCase,
-        FakePersonSharedContextPort(),
-        env: const Env(),
-        logger: Logger('test'),
-      );
+  ProfileViewCase _buildCase() => ProfileViewCase(
+    profiles,
+    likes,
+    contactsCase,
+    realtimeCase,
+    FakePersonSharedContextPort(),
+    env: const Env(),
+    logger: Logger('test'),
+  );
 
   final authLocal = StreamingAuthLocal();
   final contactsRepository = FakeContactsRepository();
   final contactStore = ContactNameStore();
   final profiles = _FakeProfileRepository();
   final likes = _FakeLikeRepository();
-  late CapabilityRepositoryPort capabilities = _FakeCapabilityRepository();
   final blockCase = ControllableBlockCase();
 
   late final AuthCase authCase;
@@ -795,7 +735,7 @@ class _Harness {
   void start({required String id, bool autoFetch = true}) {
     _cubit = ProfileViewCubit.test(
       id: id,
-      profileViewCase: _buildCase(capabilities),
+      profileViewCase: _buildCase(),
       blockCase: blockCase,
       effects: FakeUiEffectPort(),
       autoFetch: autoFetch,
@@ -805,7 +745,6 @@ class _Harness {
   Future<void> dispose() async {
     await _cubit?.close();
     await contactsCase.dispose();
-    await capabilities.dispose();
     await realtimePort.dispose();
     await contactStore.dispose();
     await profiles.dispose();
@@ -866,28 +805,6 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
 
   @override
   Stream<RepositoryEvent<Likable>> get changes => _changes.stream;
-
-  @override
-  Future<void> dispose() => _changes.close();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  final _changes = StreamController<void>.broadcast();
-  List<TagProjection> subjectiveTags = const [];
-
-  @override
-  Stream<void> get changes => _changes.stream;
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async =>
-      subjectiveTags;
 
   @override
   Future<void> dispose() => _changes.close();

@@ -11,7 +11,6 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart'
     show InboxState;
@@ -111,7 +110,6 @@ final _pinnedForward = InboxLatestNoteForward(
   displayName: 'Bai Yue',
   notePreview: 'Ты же с этим возился, глянь',
   forwardedAt: DateTime.utc(2026, 6, 19, 14),
-  reasonSlugs: const ['transport', 'tools'],
 );
 
 Widget _host(
@@ -504,8 +502,6 @@ void main() {
         author: author,
         createdAt: requestDay,
         updatedAt: requestDay,
-        needs: const {'transport'},
-        primaryNeedSlug: 'transport',
       );
       await _pumpForwardedCard(
         tester,
@@ -791,14 +787,18 @@ void main() {
       expect(
         find.descendant(
           of: quote,
-          matching: find.byType(ForwardCapabilityChips),
+          matching: find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+          ),
         ),
         findsNothing,
       );
       expect(
         find.descendant(
           of: preview,
-          matching: find.byType(ForwardCapabilityChips),
+          matching: find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+          ),
         ),
         findsNothing,
         reason: 'the chips describe the forward, not the Request',

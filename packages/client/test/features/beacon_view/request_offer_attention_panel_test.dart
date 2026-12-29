@@ -114,7 +114,6 @@ class _DecisionRepository extends FakeBeaconViewCoordinationRepository {
              userId: _helper.id,
              user: _helper,
              message: _message,
-             helpType: null,
              roleLabel: null,
              status: 0,
              withdrawReason: null,

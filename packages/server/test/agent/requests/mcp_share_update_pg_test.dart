@@ -64,12 +64,12 @@ Future<void> main() => registerGrantTests(
     }
 
     test(
-      'the app sees the same edge with preserved, replaced and cleared reasons',
+      'the app sees the same edge without recording or changing reasons',
       () async {
         final id = (await share.edge(user))['id'];
-        await check(id, 'Original', ['transport']);
+        await check(id, 'Original', []);
         expectApplied(await actor.call(updateShare, 'edit-note', args));
-        await check(id, 'Bring a trolley', ['transport']);
+        await check(id, 'Bring a trolley', []);
         for (final slugs in [
           <String>['tools'],
           <String>[],
@@ -82,7 +82,7 @@ Future<void> main() => registerGrantTests(
               'reasons': slugs,
             }),
           );
-          await check(id, note, slugs);
+          await check(id, note, []);
         }
       },
     );
@@ -96,7 +96,7 @@ Future<void> main() => registerGrantTests(
           'reasons': ['tools', 'not_a_capability'],
         });
         expect(await controlState(fixture()), before);
-        await check((await share.edge(user))['id'], 'Original', ['transport']);
+        await check((await share.edge(user))['id'], 'Original', []);
       },
     );
 

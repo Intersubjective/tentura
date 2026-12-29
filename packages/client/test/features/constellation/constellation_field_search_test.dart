@@ -172,8 +172,6 @@ ConstellationField _fieldWithFilteredRequest() => ConstellationField(
       authorId: 'am',
       title: 'Need boxes',
       status: 0,
-      needs: const ['moving'],
-      primaryNeedSlug: 'moving',
       lastActivityAt: _loadedAt,
     ),
   ],

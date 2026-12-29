@@ -24,8 +24,6 @@ ConstellationRequestRef _request({
       authorId: 'author',
       title: id,
       status: 0,
-      needs: [...needs],
-      primaryNeedSlug: primaryNeedSlug,
       startAt: startAt,
       endAt: endAt,
       lastActivityAt: lastActivityAt,

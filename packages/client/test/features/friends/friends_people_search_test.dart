@@ -14,7 +14,7 @@ import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -90,8 +90,8 @@ Finder get _searchField => find.byKey(const Key('friends.people_search.field'));
 Finder get _searchToggle =>
     find.byKey(TestIds.key(TestIds.friendsPeopleSearch));
 
-class _FakeCapabilityRepository extends Fake
-    implements CapabilityRepositoryPort {
+class _FakePeopleContextRepository extends Fake
+    implements PeopleContextRepositoryPort {
   @override
   Future<Map<String, FriendContext>> fetchFriendContextsBatch({
     required List<String> subjectIds,
@@ -177,7 +177,7 @@ void registerFriendsScreenDeps(
     logger: Logger('friends_people_search_test'),
   );
   final friendsCase = FriendsCase(
-    _FakeCapabilityRepository(),
+    _FakePeopleContextRepository(),
     invitations,
     _FakeLikeRemoteRepository(),
     friendsRepository ?? _FakeFriendsRemoteRepository(),

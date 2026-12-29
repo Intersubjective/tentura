@@ -110,6 +110,23 @@ final class ForwardReads {
     bv = await edge(boris, vera, 1, parent: ab, prefix: 'd');
     bd = await edge(boris, dima, 4, parent: ab, prefix: '2');
     bk = await edge(boris, kim, 3, parent: ab, prefix: '3');
+    // Only historical deliveries carry reasons. Neither sending a new
+    // forward nor editing its note can create these rows anymore.
+    for (final (key, slug) in [
+      (ab, 'transport'),
+      (bk, 'transport'),
+      (bk, 'pets'),
+    ]) {
+      await db.query(
+        '''
+INSERT INTO public.person_capability_event
+  (id, subject_user_id, observer_user_id, tag_slug, source_type, forward_edge_id, beacon_id)
+SELECT @event, recipient_id, sender_id, @slug, 1, id, beacon_id
+FROM public.beacon_forward_edge WHERE id = @edge
+''',
+        {'event': generateId('CE'), 'slug': slug, 'edge': key},
+      );
+    }
     rl = await edge(raf, lena, 5, parent: ar, prefix: '1');
     cancelled = await edge(vera, chris, 6, parent: bv, cancelled: true);
     await getIt<ForwardCase>().cantHelp(beaconId: id, userId: dima);

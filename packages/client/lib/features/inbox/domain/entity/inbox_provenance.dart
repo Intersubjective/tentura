@@ -42,10 +42,6 @@ class InboxProvenance {
           final id = e['id'] as String? ?? '';
           if (id.isEmpty) continue;
           final mr = e['mr'];
-          final rawSlugs = e['reasonSlugs'];
-          final reasonSlugs = rawSlugs is List
-              ? rawSlugs.whereType<String>().toList()
-              : const <String>[];
           senders.add(
             InboxForwardSender(
               id: id,
@@ -53,7 +49,6 @@ class InboxProvenance {
               mr: mr is num ? mr.toDouble() : double.tryParse('$mr') ?? 0,
               imageId: e['imageId'] as String?,
               notePreview: e['notePreview'] as String? ?? '',
-              reasonSlugs: reasonSlugs,
             ),
           );
         }
@@ -112,7 +107,6 @@ class InboxLatestNoteForward {
     required this.notePreview,
     this.imageId,
     this.forwardedAt,
-    this.reasonSlugs = const [],
   });
 
   static InboxLatestNoteForward? _parse(Object? raw) {
@@ -123,7 +117,6 @@ class InboxLatestNoteForward {
     if (forwardId.isEmpty || senderId.isEmpty || notePreview.isEmpty) {
       return null;
     }
-    final slugs = raw['reasonSlugs'];
     return InboxLatestNoteForward(
       forwardId: forwardId,
       senderId: senderId,
@@ -133,9 +126,6 @@ class InboxLatestNoteForward {
       forwardedAt: DateTime.tryParse(
         raw['forwardedAt'] as String? ?? '',
       )?.toUtc(),
-      reasonSlugs: slugs is List
-          ? slugs.whereType<String>().toList()
-          : const <String>[],
     );
   }
 
@@ -149,9 +139,6 @@ class InboxLatestNoteForward {
 
   /// When the forward was made, for the mini-card's «<age>» (§7).
   final DateTime? forwardedAt;
-
-  /// Capability slugs this forwarder assigned — the chips belong to them.
-  final List<String> reasonSlugs;
 }
 
 class InboxForwardSender {
@@ -161,7 +148,6 @@ class InboxForwardSender {
     required this.mr,
     this.imageId,
     this.notePreview = '',
-    this.reasonSlugs = const [],
   });
 
   final String id;
@@ -171,7 +157,4 @@ class InboxForwardSender {
 
   /// Latest forward note from this sender to the viewer (trimmed server-side).
   final String notePreview;
-
-  /// Capability slugs the sender assigned when forwarding to the viewer.
-  final List<String> reasonSlugs;
 }

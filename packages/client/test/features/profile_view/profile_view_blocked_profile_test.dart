@@ -7,14 +7,11 @@ import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
@@ -538,7 +535,6 @@ class _BlockedProfileHarness {
     case_ = ProfileViewCase(
       profiles,
       likes,
-      capabilities,
       contactsCase,
       realtimeCase,
       FakePersonSharedContextPort(),
@@ -552,7 +548,6 @@ class _BlockedProfileHarness {
   final contactStore = ContactNameStore();
   final profiles = _FakeProfileRepository();
   final likes = _FakeLikeRepository();
-  final capabilities = _FakeCapabilityRepository();
   final effects = FakeUiEffectPort();
   final blockCase = FakeBlockCase();
 
@@ -598,7 +593,6 @@ class _BlockedProfileHarness {
     await contactStore.dispose();
     await profiles.dispose();
     await likes.dispose();
-    await capabilities.dispose();
     await authLocal.dispose();
   }
 }
@@ -662,27 +656,6 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
 
   @override
   Stream<RepositoryEvent<Likable>> get changes => _changes.stream;
-
-  @override
-  Future<void> dispose() => _changes.close();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  final _changes = StreamController<void>.broadcast();
-  PersonCapabilityCues cues = PersonCapabilityCues.empty;
-
-  @override
-  Stream<void> get changes => _changes.stream;
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async => cues;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async =>
-      const [];
 
   @override
   Future<void> dispose() => _changes.close();

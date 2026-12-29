@@ -456,7 +456,7 @@ void main() {
       );
     });
 
-    test('still reconciles reasons on a Request (guard)', () async {
+    test('also delivers Requests without recording reasons', () async {
       stubBeacon(
         beacon(
           kind: BeaconKind.request,
@@ -464,21 +464,15 @@ void main() {
         ),
       );
 
-      await case_.forward(
+      final result = await case_.forward(
         senderId: _forwarderId,
         beaconId: _beaconId,
         recipientIds: const [_recipientId],
         sharedReasonSlugs: const ['transport'],
       );
 
-      verify(
-        capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: 'E1',
-          observerId: _forwarderId,
-          subjectId: _recipientId,
-          slugs: ['transport'],
-        ),
-      ).called(1);
+      expect(result.deliveredRecipientIds, [_recipientId]);
+      verifyZeroInteractions(capabilityEvidence);
     });
   });
 

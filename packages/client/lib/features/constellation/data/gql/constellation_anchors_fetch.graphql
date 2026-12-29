@@ -33,8 +33,6 @@ query ConstellationAnchorsFetch(
       authorId
       title
       status
-      needs
-      primaryNeedSlug
       startAt
       endAt
       deadlineDate
@@ -85,8 +83,6 @@ query ConstellationAnchorsFetch(
         authorId
         title
         status
-        needs
-        primaryNeedSlug
         startAt
         endAt
         deadlineDate

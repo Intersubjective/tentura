@@ -120,7 +120,6 @@ ForwardState _state(BeaconKind? kind) => ForwardState(
           id: 'B1',
           title: 'Subject',
           kind: kind,
-          needs: const {'tools'},
           viewerCanForward: true,
         ),
   candidates: const [

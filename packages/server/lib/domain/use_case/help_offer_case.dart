@@ -38,7 +38,7 @@ final class HelpOfferCase extends UseCaseBase {
     this._beaconRepository,
     this._commitmentRepository,
     this._inboxRepository,
-    this._capabilityCase,
+    CapabilityCase legacyCapabilities,
     this._guard, {
     required super.env,
     required super.logger,
@@ -75,7 +75,6 @@ final class HelpOfferCase extends UseCaseBase {
   final BeaconRepositoryPort _beaconRepository;
   final CommitmentRepositoryPort _commitmentRepository;
   final InboxRepositoryPort _inboxRepository;
-  final CapabilityCase _capabilityCase;
   final AttentionIntentCase? _attentionIntents;
   final TransactionalAttentionCase? _attention;
   final AttentionSystemSettlementPort? _attentionSystemSettlement;
@@ -97,21 +96,6 @@ final class HelpOfferCase extends UseCaseBase {
     List<String>? helpTypes,
     int? expectedOfferKind,
   }) async {
-    if (helpTypes != null) {
-      if (helpTypes.length > kMaxHelpOfferHelpTypes) {
-        throw HelpOfferCoordinationException(
-          coordinationCode: HelpOfferCoordinationExceptionCode.invalidHelpType,
-        );
-      }
-      for (final type in helpTypes) {
-        if (!isAllowedHelpType(type)) {
-          throw HelpOfferCoordinationException(
-            coordinationCode:
-                HelpOfferCoordinationExceptionCode.invalidHelpType,
-          );
-        }
-      }
-    }
     if (!await _guard.canReadContent(beaconId: beaconId, viewerId: userId)) {
       throw const UnauthorizedException(
         description: 'Viewer cannot read request content',
@@ -179,13 +163,7 @@ final class HelpOfferCase extends UseCaseBase {
                 beaconId: beaconId,
                 userId: userId,
                 message: message,
-                helpTypes: helpTypes,
                 offerKind: existingOfferKind,
-              );
-              await _recordHelpTypeCapabilities(
-                userId: userId,
-                beaconId: beaconId,
-                helpTypes: helpTypes,
               );
               // #601: an offer made by link before the row existed gets it
               // on its next edit (no backfill migration).
@@ -235,7 +213,6 @@ final class HelpOfferCase extends UseCaseBase {
               beaconId: beaconId,
               userId: userId,
               message: message,
-              helpTypes: helpTypes,
               offerKind: offerKind,
             );
             await _commitmentRepository.record(
@@ -243,11 +220,6 @@ final class HelpOfferCase extends UseCaseBase {
               userId: userId,
               actorUserId: userId,
               kind: CommitmentEventKind.offered,
-            );
-            await _recordHelpTypeCapabilities(
-              userId: userId,
-              beaconId: beaconId,
-              helpTypes: helpTypes,
             );
             // #601: a helper who opened the Request by link (no forward, so
             // no inbox row) still gets an Activity row for their offer.
@@ -390,28 +362,6 @@ final class HelpOfferCase extends UseCaseBase {
     }
   }
 
-  Future<void> _recordHelpTypeCapabilities({
-    required String userId,
-    required String beaconId,
-    required List<String>? helpTypes,
-  }) async {
-    if (helpTypes == null || helpTypes.isEmpty) {
-      return;
-    }
-    for (final type in helpTypes) {
-      try {
-        await _capabilityCase.recordCommitRole(
-          observerId: userId,
-          subjectId: userId,
-          beaconId: beaconId,
-          slug: type,
-        );
-      } catch (e, st) {
-        logger.warning('recordCommitRole failed', e, st);
-      }
-    }
-  }
-
   Future<void> withdraw({
     required String beaconId,
     required String userId,
@@ -458,12 +408,16 @@ final class HelpOfferCase extends UseCaseBase {
         // The commitment event FKs to the offer row; a user who never offered
         // gets a typed error instead of a raw ForeignKeyViolation.
         final offers = await _helpOfferRepository.fetchAllByBeaconId(beaconId);
-        if (!offers.any((o) => o.userId == userId)) {
+        final offer = offers.where((o) => o.userId == userId).firstOrNull;
+        if (offer == null) {
           throw HelpOfferCoordinationException(
             coordinationCode:
                 HelpOfferCoordinationExceptionCode.helpOfferNotActive,
           );
         }
+        // Removal also deactivates the offer, but only the helper’s own
+        // withdrawal sets a reason and prevents re-admission.
+        if (offer.isWithdrawn && offer.withdrawReason != null) return;
         await _commitmentRepository.record(
           beaconId: beaconId,
           userId: userId,

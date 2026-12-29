@@ -29,12 +29,6 @@ final class MutationForward extends GqlNodeBase {
     defaultsToNull: true,
   );
 
-  static List<String>? _reasonsFromArgs(Map<String, dynamic> args) {
-    final raw = args['reasons'];
-    if (raw == null) return null;
-    return List<String>.from(raw as List);
-  }
-
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     forward,
     forwardCancel,
@@ -101,7 +95,6 @@ final class MutationForward extends GqlNodeBase {
       edgeId: InputFieldId.fromArgsNonNullable(args),
       senderId: getCredentials(args).sub,
       note: _note.fromArgs(args) ?? '',
-      reasonSlugs: _reasonsFromArgs(args),
     ),
   );
 
@@ -154,14 +147,6 @@ final class MutationForward extends GqlNodeBase {
       if (mergeId != null) {
         throw ArgumentError('A merge id requires a saved offer');
       }
-      final recipientReasonsList = InputFieldForwardRecipientReasons.fromArgs(
-        args,
-      );
-      final perRecipientReasonSlugs = recipientReasonsList == null
-          ? null
-          : {
-              for (final r in recipientReasonsList) r.recipientId: r.slugs,
-            };
       final recipientBandProvenanceList =
           InputFieldForwardRecipientBandProvenance.fromArgs(args);
       final perRecipientBandProvenance = recipientBandProvenanceList == null
@@ -184,8 +169,6 @@ final class MutationForward extends GqlNodeBase {
             parentEdgeId: _parentEdgeId.fromArgs(args),
             attributionParentEdgeIds:
                 InputFieldAttributionParentEdgeIds.fromArgs(args),
-            sharedReasonSlugs: _reasonsFromArgs(args),
-            perRecipientReasonSlugs: perRecipientReasonSlugs,
             perRecipientBandProvenance: perRecipientBandProvenance,
             perRecipientNotes: switch (_perRecipientNotes.fromArgs(args)) {
               final String s when s.isNotEmpty => Map<String, String>.from(

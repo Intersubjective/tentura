@@ -49,8 +49,6 @@ void main() {
     write.beacon = Beacon.empty.copyWith(
       id: 'b-1',
       status: BeaconStatus.open,
-      needs: needs,
-      primaryNeedSlug: needs.isEmpty ? null : needs.first,
       images: seeded,
       coverImageId: coverKey,
     );
@@ -241,8 +239,6 @@ void main() {
         write.beacon = Beacon.empty.copyWith(
           id: 'b-1',
           status: BeaconStatus.open,
-          needs: {'transport'},
-          primaryNeedSlug: 'transport',
           images: const [_serverA, _serverB],
           coverImageId: 'srv-b',
           coverSource: BeaconCoverSource.symbol,

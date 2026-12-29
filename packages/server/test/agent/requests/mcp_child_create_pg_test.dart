@@ -28,8 +28,8 @@ Future<void> main() => lifecycleTests('child_creation', (fixture) {
       expect(draft.publishedAt, isNull);
       expect(draft.title, args['title']);
       expect(draft.description, args['description']);
-      expect(draft.needs, unorderedEquals(args['needs']! as List<Object?>));
-      expect(draft.primaryNeedSlug, args['primary_need']);
+      expect(draft.needs, isEmpty);
+      expect(draft.primaryNeedSlug, isNull);
       expect(draft.startAt?.toUtc(), DateTime.parse(windowTiming['start_at']!));
       expect(draft.endAt?.toUtc(), DateTime.parse(windowTiming['end_at']!));
       expect(await helper.privateBoundary(), before);

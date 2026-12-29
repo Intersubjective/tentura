@@ -16,7 +16,7 @@ import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
@@ -304,7 +304,7 @@ class _Presence extends Fake implements PresenceRepository {
   void unwatch(String sourceKey) {}
 }
 
-class _Capabilities extends Fake implements CapabilityRepositoryPort {
+class _Capabilities extends Fake implements PeopleContextRepositoryPort {
   @override
   Future<Map<String, FriendContext>> fetchFriendContextsBatch({
     required List<String> subjectIds,

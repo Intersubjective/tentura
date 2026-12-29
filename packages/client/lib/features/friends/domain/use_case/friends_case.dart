@@ -6,7 +6,7 @@ import 'package:tentura/domain/capability/friend_context.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
@@ -26,7 +26,7 @@ typedef FriendsSnapshot = ({
 @singleton
 final class FriendsCase {
   FriendsCase(
-    this._capabilities,
+    this._peopleContext,
     this._invitations,
     this._likes,
     this._friends,
@@ -37,7 +37,7 @@ final class FriendsCase {
     this._blockCase,
   );
 
-  final CapabilityRepositoryPort _capabilities;
+  final PeopleContextRepositoryPort _peopleContext;
   final InvitationRepository _invitations;
   final LikeRemoteRepository _likes;
   final FriendsRemoteRepository _friends;
@@ -65,7 +65,6 @@ final class FriendsCase {
         .changesFor(const {
           RealtimeEntityKind.relationship,
           RealtimeEntityKind.profile,
-          RealtimeEntityKind.capability,
         })
         .map((_) {}),
     // A block made by the other person, or from another session, has no
@@ -103,7 +102,7 @@ final class FriendsCase {
     final friends = {
       for (final profile in profiles) profile.id: applyContactOverlay(profile),
     };
-    final contexts = await _capabilities.fetchFriendContextsBatch(
+    final contexts = await _peopleContext.fetchFriendContextsBatch(
       subjectIds: friends.keys.toList(growable: false),
     );
     return (

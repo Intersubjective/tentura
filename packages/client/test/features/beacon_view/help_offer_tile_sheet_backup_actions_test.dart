@@ -53,7 +53,6 @@ FakeHelpOfferCoordinationRow _row({int offerKind = 1}) {
     userId: _offerer.id,
     user: _offerer,
     message: 'I can step in',
-    helpType: null,
     roleLabel: '',
     status: 0,
     withdrawReason: null,

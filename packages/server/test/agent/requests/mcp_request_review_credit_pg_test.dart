@@ -10,10 +10,10 @@ import 'mcp_request_review_fixture.dart';
 
 Future<void> main() => lifecycleTests('review_credit', (fixture) {
   test(
-    'needs and offered skills share three slots per helper across reviewers; clearing affects only my selection',
+    'acknowledging needs or offered skills stores no selections for any reviewer',
     () async {
       final r = await Review.open(fixture());
-      Future<void> drafts(List<String> mine) async {
+      Future<void> expectNoDrafts() async {
         final rows = await r.f.api.oauth.query(
           '''
 SELECT evaluator_id,tag_slug,attribution FROM public.beacon_closure_acknowledgement
@@ -21,14 +21,7 @@ WHERE beacon_id=@id AND epoch=@epoch AND subject_id=@subject
 ''',
           {'id': r.id, 'epoch': r.epoch, 'subject': r.a.id},
         );
-        expect(
-          rows.map((row) => row.toList()),
-          unorderedEquals([
-            for (final tag in mine) [r.author.id, tag, 'named'],
-            [r.b.id, 'transport', 'anonymous'],
-            [r.b.id, 'storage', 'anonymous'],
-          ]),
-        );
+        expect(rows, isEmpty);
       }
 
       await r.act(
@@ -45,35 +38,44 @@ WHERE beacon_id=@id AND epoch=@epoch AND subject_id=@subject
           'tags': ['transport', 'repair'],
         },
       );
-      await drafts(['transport', 'repair']);
+      await expectNoDrafts();
       for (final tags in [
         ['pets'],
         ['repair', 'tools'],
       ]) {
-        await r.invalid('acknowledge', {'tags': tags});
-        await drafts(['transport', 'repair']);
+        await r.act('acknowledge', args: {'tags': tags});
+        await expectNoDrafts();
       }
       const needs = ['transport', 'storage', 'tools'];
       await r.act('acknowledge', args: {'tags': needs});
-      await drafts(needs);
+      await expectNoDrafts();
       // All four are valid for A individually, including the offered repair.
-      await r.invalid('acknowledge', {
-        'user_id': r.a.id,
-        'tags': [...needs, 'repair'],
-      });
-      await drafts(needs);
-      await r.invalid('acknowledge', {
-        'user_id': r.b.id,
-        'tags': ['repair'],
-      });
+      await r.act(
+        'acknowledge',
+        args: {
+          'user_id': r.a.id,
+          'tags': [...needs, 'repair'],
+        },
+      );
+      await expectNoDrafts();
+      await r.act(
+        'acknowledge',
+        args: {
+          'user_id': r.b.id,
+          'tags': ['repair'],
+        },
+      );
       await r.invalid('acknowledge', {}, who: r.a);
+      await r.invalid('acknowledge', {
+        'tags': ['unknown_tag'],
+      });
       await r.act('acknowledge', args: {'tags': []});
-      await drafts([]);
+      await expectNoDrafts();
     },
   );
   for (final outcome in ['done', 'notDone']) {
     test(
-      'only finalized done work earns profile credit; the helper sees $outcome and the closing story',
+      'finalization creates no profile credit; the helper sees $outcome and the closing story',
       () async {
         final r = await Review.open(fixture());
         await r.act('outcome', args: {'outcome': outcome});
@@ -91,8 +93,7 @@ WHERE beacon_id=@id AND epoch=@epoch AND subject_id=@subject
         expect(await r.result(r.a), isNull);
         expect(await r.read(r.a), containsPair('result', isNull));
         await r.finish();
-        final expected = [if (outcome == 'done') 'transport'];
-        expect(await r.credits(r.author), expected);
+        expect(await r.credits(r.author), isEmpty);
         expect(await r.credits(r.c), isEmpty);
         final rows = await r.f.api.oauth.query(
           '''
@@ -105,15 +106,7 @@ WHERE beacon_id=@id AND subject_user_id=@helper AND source_type=@source AND dele
             'source': CapabilityEventSource.closeAcknowledgement.dbValue,
           },
         );
-        expect(
-          rows.map((row) => row.toList()),
-          unorderedEquals([
-            if (outcome == 'done') ...[
-              [r.author.id, 'transport', 'named'],
-              [r.b.id, 'transport', 'anonymous'],
-            ],
-          ]),
-        );
+        expect(rows, isEmpty);
         final app = (await r.result(r.a))!;
         expect(app['outcome'], outcome);
         expect(app['story'], story);

@@ -63,7 +63,6 @@ FakeHelpOfferCoordinationRow _row() {
     userId: _offerer.id,
     user: _offerer,
     message: 'I can sew',
-    helpType: null,
     roleLabel: '',
     status: 0,
     withdrawReason: null,

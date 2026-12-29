@@ -188,7 +188,6 @@ FakeHelpOfferCoordinationRow _offerRow(Beacon beacon, Profile offerer) => (
   userId: offerer.id,
   user: offerer,
   message: _quote,
-  helpType: null,
   roleLabel: '',
   status: 0,
   withdrawReason: null,

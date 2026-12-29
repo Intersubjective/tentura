@@ -55,7 +55,6 @@ FakeHelpOfferCoordinationRow _row() {
     userId: _offerer.id,
     user: _offerer,
     message: 'I can help',
-    helpType: null,
     roleLabel: '',
     status: 0,
     withdrawReason: null,

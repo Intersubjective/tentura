@@ -281,12 +281,6 @@ final class ClosureFinalizeCase extends UseCaseBase
     ];
     await _ledger.record(evidence);
 
-    await _repo.insertCloseAcknowledgements(
-      beaconId: beaconId,
-      epoch: epoch,
-      helperIds: settlement.closeAck,
-    );
-
     final story = await _repo.story(beaconId);
     if (story != null && story.isNotEmpty) {
       await _repo.postStoryMessage(beaconId: beaconId, body: story);

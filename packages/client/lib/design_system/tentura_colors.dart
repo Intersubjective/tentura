@@ -1,9 +1,26 @@
 import 'package:flutter/material.dart';
 
-import 'tentura_capability_colors.dart';
+/// Container + on-container pair for an avatar hue.
+@immutable
+class TenturaSwatch {
+  const TenturaSwatch({
+    required this.container,
+    required this.onContainer,
+  });
 
-/// Container + on-container pair (avatar hues, capability groups, …).
-typedef TenturaSwatch = CapabilitySwatch;
+  final Color container;
+  final Color onContainer;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TenturaSwatch &&
+          container == other.container &&
+          onContainer == other.onContainer;
+
+  @override
+  int get hashCode => Object.hash(container, onContainer);
+}
 
 /// Colour choices for the area behind chat bubbles.
 enum TenturaChatTint { neutral, sand, sage, rose, lilac }
@@ -17,7 +34,7 @@ typedef TenturaChatTintColors = ({Color base, Color pattern, Color swatch});
 /// Every colour the app paints is defined once here, for light and dark.
 /// `TenturaTheme` builds the full Material [ColorScheme] from it (no
 /// `ColorScheme.fromSeed` — every role is mapped explicitly, see
-/// [toColorScheme]) and `TenturaTokens` / [TenturaCapabilityColors] read their
+/// [toColorScheme]) and `TenturaTokens` read their
 /// colours from it. Feature code never sees these hex values directly: it uses
 /// `Theme.of(context).colorScheme.*` or `context.tt.*`.
 ///
@@ -88,7 +105,6 @@ class TenturaColorPalette {
     required this.scrim,
     required this.chatTints,
     required this.avatarHues,
-    required this.capabilities,
   });
 
   final Brightness brightness;
@@ -193,9 +209,6 @@ class TenturaColorPalette {
 
   /// Deterministic per-person colours for initials avatars.
   final List<TenturaSwatch> avatarHues;
-
-  /// Capability-group tints.
-  final TenturaCapabilityColors capabilities;
 
   /// Alias: info tone == brand.
   Color get info => brand;
@@ -401,40 +414,6 @@ class TenturaColorPalette {
         onContainer: Color(0xFF001E30),
       ),
     ],
-    capabilities: TenturaCapabilityColors(
-      logistics: TenturaSwatch(
-        container: Color(0xFFEEF2FF),
-        onContainer: Color(0xFF3730A3),
-      ),
-      communication: TenturaSwatch(
-        container: Color(0xFFECFEFF),
-        onContainer: Color(0xFF155E75),
-      ),
-      knowledge: TenturaSwatch(
-        container: Color(0xFFF5F3FF),
-        onContainer: Color(0xFF5B21B6),
-      ),
-      care: TenturaSwatch(
-        container: Color(0xFFFDF4FF),
-        onContainer: Color(0xFF86198F),
-      ),
-      resources: TenturaSwatch(
-        container: Color(0xFFF0FDFA),
-        onContainer: Color(0xFF115E59),
-      ),
-      technical: TenturaSwatch(
-        container: Color(0xFFF5F5F4),
-        onContainer: Color(0xFF44403C),
-      ),
-      rpg: TenturaSwatch(
-        container: Color(0xFFFFFBEB),
-        onContainer: Color(0xFF78350F),
-      ),
-      special: TenturaSwatch(
-        container: Color(0xFFF1F5F9),
-        onContainer: Color(0xFF475569),
-      ),
-    ),
   );
 
   // ===========================================================================
@@ -544,40 +523,6 @@ class TenturaColorPalette {
         onContainer: Color(0xFFC9E6FF),
       ),
     ],
-    capabilities: TenturaCapabilityColors(
-      logistics: TenturaSwatch(
-        container: Color(0xFF252F4A),
-        onContainer: Color(0xFFA5B4FC),
-      ),
-      communication: TenturaSwatch(
-        container: Color(0xFF16323C),
-        onContainer: Color(0xFF67E8F9),
-      ),
-      knowledge: TenturaSwatch(
-        container: Color(0xFF2A2647),
-        onContainer: Color(0xFFC4B5FD),
-      ),
-      care: TenturaSwatch(
-        container: Color(0xFF3A1F3F),
-        onContainer: Color(0xFFF0ABFC),
-      ),
-      resources: TenturaSwatch(
-        container: Color(0xFF123832),
-        onContainer: Color(0xFF5EEAD4),
-      ),
-      technical: TenturaSwatch(
-        container: Color(0xFF292524),
-        onContainer: Color(0xFFD6D3D1),
-      ),
-      rpg: TenturaSwatch(
-        container: Color(0xFF3B2710),
-        onContainer: Color(0xFFFBBF24),
-      ),
-      special: TenturaSwatch(
-        container: Color(0xFF273240),
-        onContainer: Color(0xFFCBD5E1),
-      ),
-    ),
   );
 
   static TenturaColorPalette of(Brightness brightness) =>

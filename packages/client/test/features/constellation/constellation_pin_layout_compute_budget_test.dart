@@ -65,7 +65,6 @@ ConstellationField _wideField() {
           authorId: id,
           title: 'Need $id',
           status: 0,
-          needs: const ['tools'],
         ),
     ],
   );

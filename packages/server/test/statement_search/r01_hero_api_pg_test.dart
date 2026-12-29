@@ -376,10 +376,12 @@ void main() {
 
   for (final viaApi in [true, false]) {
     test(
-      'clearing legacy needs ${viaApi ? 'by edit' : 'in storage'} preserves the chosen pair',
+      '${viaApi ? 'An edit ignoring legacy needs' : 'Clearing legacy needs in storage'} preserves the chosen pair',
       () async {
-        final id = _id(
-          await create(args: 'needs:"pets" primaryNeedSlug:"pets" $_gear'),
+        final id = _id(await create(args: _gear));
+        await author.sql(
+          "UPDATE beacon SET needs='pets',primary_need_slug='pets' WHERE id=@id",
+          {'id': id},
         );
         final original = await stored(id, 'gear', 'blue');
         expect(original['needs'], 'pets');
@@ -401,8 +403,8 @@ void main() {
           );
         }
         final data = await stored(id, 'gear', 'blue');
-        expect(data['needs'], '');
-        expect(data['primary_need_slug'], isNull);
+        expect(data['needs'], viaApi ? 'pets' : '');
+        expect(data['primary_need_slug'], viaApi ? 'pets' : null);
         _pair(await readBack(id), 'gear', 'blue', snake: true);
       },
     );

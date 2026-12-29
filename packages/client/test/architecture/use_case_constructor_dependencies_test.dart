@@ -9,7 +9,7 @@ import 'package:tentura/data/service/bookkeeping_refresh_signal.dart';
 import 'package:tentura/data/service/invalidation_service.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/port/author_invite_port.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/domain/port/elapsed_clock_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
@@ -91,7 +91,7 @@ import '../support/users_fetch_by_ids_wire.dart';
 
 class _FakeAuthorInvitePort extends Fake implements AuthorInvitePort {}
 
-class _FakeCapabilities extends Fake implements CapabilityRepositoryPort {}
+class _FakeCapabilities extends Fake implements PeopleContextRepositoryPort {}
 
 class _FakeInvitationRepository extends Fake implements InvitationRepository {}
 

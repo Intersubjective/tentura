@@ -9,7 +9,7 @@ import 'package:tentura/app/platform/text_input_focus_web.dart';
 import '../test/features/beacon_threads/fact_picker_sheet_test.dart'
     show openRequestFactSearch;
 import '../test/features/capability/issue_741_search_keeps_typing_test.dart'
-    show openEditLabelsSearch;
+    show openSharedSearch;
 import '../test/features/contacts/contact_import_flow_test.dart'
     show withContactSearchField;
 import '../test/features/updates/history_read_all_search_wire_test.dart'
@@ -54,10 +54,10 @@ final _hosts =
         Future<void> Function(WidgetTester, Future<void> Function(Finder)),
       )
     >{
-      'Edit labels': (
+      'Shared search': (
         'Search',
         (tester, check) async {
-          await openEditLabelsSearch(tester, const Locale('en'), kPhoneSurface);
+          await openSharedSearch(tester, const Locale('en'), kPhoneSurface);
           await check(find.byType(TextField));
         },
       ),

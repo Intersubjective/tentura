@@ -28,7 +28,6 @@ query MyWorkInit($userId: String!, $obligationBeaconIds: [String!]!) {
   ) {
     updated_at
     message
-    help_type
     stake_state
     coordination {
       response_type
@@ -93,7 +92,6 @@ query MyWorkArchived($userId: String!) {
   ) {
     updated_at
     message
-    help_type
     stake_state
     coordination {
       response_type

@@ -8,7 +8,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/capability/prompt_state_value.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_setup_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -188,10 +187,22 @@ void main() {
           reason: copy.pattern,
         );
       }
-      expect(find.byType(CapabilityChipSet), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'CapabilityChipSet',
+        ),
+        findsNothing,
+      );
       expect(find.byType(RawChip), findsNothing);
       expect(find.text(l10n.inviteAcceptedSetupSave), findsNothing);
-      expect(find.text(l10n.capabilityTagsDisclosure('Carol')), findsNothing);
+      expect(
+        find.text(
+          l10n.localeName == 'ru'
+              ? 'Теги, которые вы ставите, помогают другим находить Carol для запросов. Никто не видит, кто какой тег поставил.'
+              : 'Tags you give help others find Carol for requests. Others never see who gave which tag.',
+        ),
+        findsNothing,
+      );
     });
   });
 

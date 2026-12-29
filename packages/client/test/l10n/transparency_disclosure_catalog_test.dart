@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/client_retirement_scan.dart';
 import '../support/transparency_hint_expectations.dart';
 
 Map<String, dynamic> _messages(String locale) {
@@ -15,6 +16,29 @@ Map<String, dynamic> _messages(String locale) {
 }
 
 void main() {
+  test(
+    'Without retired capabilities, matching catalogs keep disclosure, setup and clear-search copy',
+    () {
+      final en = _messages('en');
+      final ru = _messages('ru');
+      expect(en.keys, unorderedEquals(ru.keys));
+      for (final (english, russian) in [
+        (
+          'People who can see you and this Request will see by name that you forwarded it.',
+          'Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.',
+        ),
+        ('What can {name} help with?', 'С чем может помочь {name}?'),
+        ('Clear search', 'Очистить поиск'),
+      ]) {
+        expect(
+          en.keys.any((key) => en[key] == english && ru[key] == russian),
+          isTrue,
+          reason: english,
+        );
+      }
+      expect({...en.keys, ...ru.keys}.where(retiredMessage.hasMatch), isEmpty);
+    },
+  );
   test('offer and outcome privacy hints have English and Russian copy', () {
     final en = _messages('en');
     final ru = _messages('ru');
@@ -55,45 +79,18 @@ void main() {
     () {
       final en = _messages('en');
       final ru = _messages('ru');
-      // Whole-catalog parity also checks every additional key for the sheet,
-      // without prescribing names or how its explanation is split into keys.
-      expect(
-        en.keys.toSet().difference(ru.keys.toSet()),
-        isEmpty,
-        reason: 'English keys missing in the Russian catalog',
+      final key = en.keys.singleWhere(
+        (key) => en[key] == forwardVisibilityCopy,
       );
       expect(
-        ru.keys.toSet().difference(en.keys.toSet()),
-        isEmpty,
-        reason: 'Russian keys missing in the English catalog',
+        ru[key],
+        'Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.',
       );
-
-      final explanation = en.values.whereType<String>().where((text) {
-        final lower = text.toLowerCase();
-        return lower.contains('someone in your network') ||
-            lower.contains('a request you cannot see');
-      });
-      final sheetCopy = explanation.join(' ').toLowerCase();
-      expect(sheetCopy, contains('someone in your network'));
-      expect(sheetCopy, contains('a request you cannot see'));
-
-      for (final copy in [
-        forwardVisibilityCopy,
-        visibilityLinkEn,
-        ...explanation,
-      ]) {
-        final keys = en.keys.where((key) => en[key] == copy);
-        expect(
-          keys,
-          isNotEmpty,
-          reason: 'Missing English disclosure copy: $copy',
-        );
-        for (final key in keys) {
-          expect(ru[key], isA<String>());
-          expect((ru[key] as String).trim(), isNotEmpty, reason: key);
-          expect(ru[key], isNot(copy), reason: key);
-          if (copy == visibilityLinkEn) expect(ru[key], visibilityLinkRu);
-        }
+      expect(en.values, isNot(contains(visibilityLinkEn)));
+      expect(ru.values, isNot(contains(visibilityLinkRu)));
+      for (final text in en.values.whereType<String>()) {
+        expect(text.toLowerCase(), isNot(contains('someone in your network')));
+        expect(text.toLowerCase(), isNot(contains('a request you cannot see')));
       }
     },
   );

@@ -4,37 +4,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../../support/search_field_expectations.dart';
 
-// #741 (ichorid 2026-11-02): typing was still lost after the search's clear ×
-// in Edit labels. It needs these
-// guarantees:
-// 1. the × stays mounted, disabled, while the field is empty (a pointer left
-//    on it keeps its tooltip and the typing focus);
-// 2. the field is its own semantics node (Semantics(container: true)).
-// Each screen: type, clear via ×, type again with no click on the field →
-// the field keeps focus and the query filters the chips. 375×667 and desktop,
-// RU and EN.
-
 const _sizes = {'375x667': Size(375, 667), 'desktop': Size(1280, 800)};
 const _locales = [Locale('ru'), Locale('en')];
-
-Finder _chip(CapabilityTag tag) =>
-    find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug)));
-
-Finder capabilitySearchField(L10n l10n) => find.byWidgetPredicate(
-  (widget) =>
-      widget is TextField &&
-      (widget.decoration?.labelText == l10n.capabilitySearchLabel ||
-          widget.decoration?.hintText == l10n.capabilitySearchLabel),
-  description: 'the capability search editor',
-);
 
 bool _fieldHasFocus(WidgetTester tester, Finder field) =>
     tester.widget<EditableText>(searchEditable(field)).focusNode.hasFocus;
@@ -69,32 +44,21 @@ Future<void> _typeClearType(
   required L10n l10n,
   required PointerDeviceKind pointer,
 }) async {
-  final field = capabilitySearchField(l10n);
+  final field = find.byType(TextField);
   final clear = l10n.capabilitySearchClear;
   final journey = SearchClearJourney(tester, field, label: clear);
-  Set<CapabilityTag> visibleChips() => {
-    for (final tag in CapabilityTag.values)
-      if (_chip(tag).evaluate().isNotEmpty) tag,
-  };
-  final initialChips = visibleChips();
-  expect(
-    initialChips,
-    contains(CapabilityTag.transport),
-  );
-  expectSearchLabel(tester, field, l10n.capabilitySearchLabel);
+  expectSearchLabel(tester, field, 'Search');
 
   // Empty: the × is there, disabled, with its label.
   expect(find.byTooltip(clear), findsOneWidget);
   expect(_clearButton(tester, clear).onPressed, isNull);
 
   await tester.showKeyboard(field);
-  tester.testTextInput.enterText(CapabilityTag.calls.labelOf(l10n));
+  tester.testTextInput.enterText('Calls');
   await tester.pumpAndSettle();
-  expect(_chip(CapabilityTag.calls), findsOneWidget);
-  expect(_chip(CapabilityTag.transport), findsNothing);
   expect(_clearButton(tester, clear).onPressed, isNotNull);
 
-  expectSearchLabel(tester, field, l10n.capabilitySearchLabel);
+  expectSearchLabel(tester, field, 'Search');
   await journey.tap(kind: pointer);
   await tester.pumpAndSettle();
   expect(tester.widget<TextField>(field).controller!.text, isEmpty);
@@ -103,25 +67,22 @@ Future<void> _typeClearType(
   expect(_clearButton(tester, clear).onPressed, isNull);
   expect(_fieldHasFocus(tester, field), isTrue);
 
-  expect(visibleChips(), initialChips);
   final reset = journey.resetExpectation();
 
   // Typing again reaches the field with no click on it.
-  tester.testTextInput.enterText(CapabilityTag.money.labelOf(l10n));
+  tester.testTextInput.enterText('Money');
   await tester.pumpAndSettle();
   expect(_fieldHasFocus(tester, field), isTrue);
   expect(
     tester.widget<TextField>(field).controller!.text,
-    CapabilityTag.money.labelOf(l10n),
+    'Money',
   );
-  expect(_chip(CapabilityTag.money), findsOneWidget);
-  expect(_chip(CapabilityTag.transport), findsNothing);
   expect(tester.takeException(), isNull);
   reset();
 }
 
 Future<void> _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) async {
-  final field = capabilitySearchField(l10n);
+  final field = find.byType(TextField);
   final clearGlyph = find.descendant(
     of: field,
     matching: find.byIcon(Icons.clear),
@@ -165,7 +126,7 @@ Future<void> _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) async {
   );
 
   await tester.showKeyboard(field);
-  tester.testTextInput.enterText(CapabilityTag.calls.labelOf(l10n));
+  tester.testTextInput.enterText('Calls');
   await tester.pumpAndSettle();
   final clear = find.ancestor(
     of: clearGlyph,
@@ -185,7 +146,7 @@ Future<void> _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) async {
   expectSharedSearch(field);
 }
 
-Future<void> openEditLabelsSearch(
+Future<void> openSharedSearch(
   WidgetTester tester,
   Locale locale,
   Size size,
@@ -194,26 +155,14 @@ Future<void> openEditLabelsSearch(
   await tester.pumpWidget(
     _app(
       locale,
-      Builder(
-        builder: (context) => TextButton(
-          onPressed: () => EditCapabilitiesDialog.show(
-            context,
-            subjectId: 'U1',
-            subjectName: 'Alice',
-            currentVisible: const [],
-            onSaved: (_, _) {},
-          ),
-          child: const Text('open'),
-        ),
-      ),
+      TenturaSearchField(hintText: 'Search', onChanged: (_) {}),
     ),
   );
-  await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  group('Edit labels', () {
+  group('Shared search', () {
     for (final locale in _locales) {
       for (final size in _sizes.entries) {
         final l10n = lookupL10n(locale);
@@ -223,9 +172,9 @@ void main() {
             : PointerDeviceKind.touch;
 
         testWidgets('$tag: type, clear via ×, type again keeps focus and '
-            'filters', (tester) async {
+            'accepts the new query', (tester) async {
           final semantics = tester.ensureSemantics();
-          await openEditLabelsSearch(tester, locale, size.value);
+          await openSharedSearch(tester, locale, size.value);
           await _typeClearType(tester, l10n: l10n, pointer: pointer);
           semantics.dispose();
         });
@@ -234,7 +183,7 @@ void main() {
           tester,
         ) async {
           final semantics = tester.ensureSemantics();
-          await openEditLabelsSearch(tester, locale, size.value);
+          await openSharedSearch(tester, locale, size.value);
           await _expectOwnSemanticsNode(tester, l10n);
           semantics.dispose();
         });

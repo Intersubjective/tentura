@@ -12,7 +12,7 @@ import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
@@ -72,7 +72,7 @@ class _People extends Fake implements FriendsRemoteRepository {
   Future<Map<String, PersonListMeta>> fetchPeopleListMeta() async => {};
 }
 
-class _Capabilities extends Fake implements CapabilityRepositoryPort {
+class _Capabilities extends Fake implements PeopleContextRepositoryPort {
   @override
   Future<Map<String, FriendContext>> fetchFriendContextsBatch({
     required List<String> subjectIds,

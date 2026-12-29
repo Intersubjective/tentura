@@ -16,6 +16,8 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
       await r.act('acknowledge');
       await r.act('acknowledge', who: r.b, args: {'attribution': 'named'});
       await r.finish();
+      await r.seedCredit(r.author);
+      await r.seedCredit(r.b);
       for (final viewer in [r.author, r.b]) {
         expect(await r.credits(viewer), ['transport']);
       }
@@ -30,6 +32,7 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
       final r = await Review.open(fixture());
       await r.act('acknowledge');
       await r.finish();
+      await r.seedCredit(r.author);
       expect(await r.credits(r.author), ['transport']);
       final before = await r.snapshot(r.author);
       const key = 'unknown-tag';
@@ -65,6 +68,7 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
       final r = await Review.open(fixture());
       await r.act('acknowledge', who: r.b);
       await r.finish();
+      await r.seedCredit(r.b);
       expect(await r.credits(r.c), isEmpty);
       expect(await r.credits(r.b), ['transport']);
       Future<JsonObject> absent(String key) async {

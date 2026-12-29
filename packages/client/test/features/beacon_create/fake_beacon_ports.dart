@@ -205,8 +205,6 @@ class FakeBeaconWritePort implements BeaconWritePort {
     description: fields.description,
     forwardPolicy: fields.forwardPolicy,
     postLifetimeHours: fields.postLifetimeHours,
-    needs: fields.needs,
-    primaryNeedSlug: fields.primaryNeedSlug,
     coverSource: fields.coverSource,
     isDiscoverable: fields.isDiscoverable,
   );

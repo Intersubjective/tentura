@@ -27,14 +27,12 @@ class BeaconRequestPreviewData {
     required this.status,
     required this.phaseStatus,
     required this.coverSource,
-    required this.needs,
     this.author,
     this.admittedHelpers = const [],
     this.admittedHelperCount = 0,
     this.description,
     this.coverImageId,
     this.coverThumbImageId,
-    this.primaryNeedSlug,
     this.heroIcon,
     this.heroColor,
   });
@@ -52,8 +50,6 @@ class BeaconRequestPreviewData {
   final String? coverThumbImageId;
   final CoverIcon? heroIcon;
   final CoverColor? heroColor;
-  final String? primaryNeedSlug;
-  final Set<String> needs;
 
   factory BeaconRequestPreviewData.fromHierarchySummary(
     L10n l10n,
@@ -95,8 +91,6 @@ class BeaconRequestPreviewData {
       coverSource: summary.coverSource,
       coverImageId: summary.coverImageId,
       coverThumbImageId: summary.coverThumbImageId,
-      primaryNeedSlug: summary.primaryNeedSlug,
-      needs: summary.needs,
       heroIcon: CoverIcon.values.asNameMap()[summary.heroIconId],
       heroColor: CoverColor.values.asNameMap()[summary.heroColorId],
     );
@@ -134,8 +128,6 @@ class BeaconRequestPreviewData {
       coverThumbImageId: readable ? beacon.coverThumb?.id : null,
       heroIcon: readable ? beacon.heroIcon : null,
       heroColor: readable ? beacon.heroColor : null,
-      primaryNeedSlug: beacon.primaryNeedSlug,
-      needs: beacon.needs,
     );
   }
 

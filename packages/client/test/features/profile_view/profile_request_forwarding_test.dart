@@ -5,15 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/env.dart';
@@ -418,7 +415,6 @@ class _ProfileViewBodyHarness {
     case_ = ProfileViewCase(
       profiles,
       likes,
-      capabilities,
       contactsCase,
       realtimeCase,
       sharedContexts,
@@ -433,7 +429,6 @@ class _ProfileViewBodyHarness {
   final sharedContexts = FakePersonSharedContextPort();
   final profiles = _FakeProfileRepository();
   final likes = _FakeLikeRepository();
-  final capabilities = _FakeCapabilityRepository();
   final blockCase = ControllableBlockCase();
 
   late final AuthCase authCase;
@@ -462,7 +457,6 @@ class _ProfileViewBodyHarness {
     await contactStore.dispose();
     await profiles.dispose();
     await likes.dispose();
-    await capabilities.dispose();
     await authLocal.dispose();
   }
 }
@@ -525,27 +519,6 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
 
   @override
   Stream<RepositoryEvent<Likable>> get changes => _changes.stream;
-
-  @override
-  Future<void> dispose() => _changes.close();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  final _changes = StreamController<void>.broadcast();
-
-  @override
-  Stream<void> get changes => _changes.stream;
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async =>
-      const [];
 
   @override
   Future<void> dispose() => _changes.close();

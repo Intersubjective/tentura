@@ -51,7 +51,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
     }
 
     test(
-      'returns the saved draft with the author, text and chosen primary need',
+      'returns the saved draft with the author and text but no primary need',
       () async {
         final data = fixture();
         final id = await create(data.grant);
@@ -63,11 +63,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         expect(row['published_at'], isNull);
         expect(row['title'], _fields['title']);
         expect(row['description'], _fields['description']);
-        expect(
-          (row['needs']! as String).split(','),
-          unorderedEquals(_fields['needs']! as List<String>),
-        );
-        expect(row['primary_need_slug'], _fields['primary_need']);
+        expectNoStoredRequirements(row);
       },
     );
 
@@ -150,7 +146,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
       ('a deadline day', deadlineTiming),
     ]) {
       test(
-        'a new draft with $shape stores that timing beside its requirements',
+        'a new draft with $shape stores timing without categories',
         () async {
           final data = fixture();
           final id = await saveDraft(
@@ -165,7 +161,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
           expect(row['published_at'], isNull);
           expect(row['title'], fullDraft()['title']);
           expect(row['description'], fullDraft()['description']);
-          expectStoredRequirements(row, draftRequirements);
+          expectNoStoredRequirements(row);
           expectStoredTiming(row, timing);
           // The author's read shows the same timing it stored.
           await expectPreviewTiming(data, id, timing);
@@ -203,7 +199,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         );
         expect(await ownRequestIds(data), [id]);
         final row = await storedRequest(data, id);
-        expectStoredRequirements(row, draftRequirements);
+        expectNoStoredRequirements(row);
         expectStoredTiming(row, kept);
         await expectPreviewTiming(data, id, kept);
       },
@@ -261,16 +257,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         );
         expect(state['status'], BeaconStatus.draft.name);
         final requirements = state['requirements']! as JsonObject;
-        expect(
-          requirements['items'],
-          unorderedEquals([
-            for (final need in draftRequirements['needs']! as List<Object?>)
-              {
-                'need': need,
-                'primary': need == draftRequirements['primary_need'],
-              },
-          ]),
-        );
+        expect(requirements['items'], isEmpty);
         expect(requirements['nextCursor'], isNull);
         final timing = state['timing']! as JsonObject;
         expect(timing['startAt'], isNull);
@@ -349,7 +336,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
           expect(row['title'], title);
           expect(row['description'], fullDraft()['description']);
           expect(row['status'], BeaconStatus.draft.smallintValue);
-          expectStoredRequirements(row, draftRequirements);
+          expectNoStoredRequirements(row);
           expectStoredTiming(row, timing);
           await expectPreviewTiming(data, id, timing);
         },
@@ -357,7 +344,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
     }
 
     test(
-      'an edit with new requirements and timing replaces only those fields in place',
+      'an edit with new requirements and timing replaces only timing in place',
       () async {
         final data = fixture();
         final id = await saveDraft(data, 'prepare-replan', fullDraft());
@@ -383,7 +370,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         expect(row['title'], fullDraft()['title']);
         expect(row['description'], fullDraft()['description']);
         expect(row['status'], BeaconStatus.draft.smallintValue);
-        expectStoredRequirements(row, requirements);
+        expectNoStoredRequirements(row);
         expectStoredTiming(row, timing);
       },
     );
@@ -400,8 +387,8 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
           fullDraft(),
         ),
         (
-          'a primary need that is not among the needs',
-          {...fullDraft(), 'primary_need': 'writing'},
+          'a primary need outside the published enum',
+          {...fullDraft(), 'primary_need': 'teleportation'},
           fullDraft(),
         ),
         (
@@ -499,8 +486,8 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
           },
         ),
         (
-          'a primary need that is not among the needs',
-          {'primary_need': 'writing'},
+          'a primary need outside the published enum',
+          {'primary_need': 'teleportation'},
         ),
         ('an unparseable start time', {'start_at': 'next Tuesday morning'}),
         ('an unparseable deadline day', {'deadline_date': '20/03/2027'}),
@@ -528,7 +515,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
             final after = await storedRequest(data, id);
             expect(after, before);
             expect(after['title'], fullDraft()['title']);
-            expectStoredRequirements(after, draftRequirements);
+            expectNoStoredRequirements(after);
             expectStoredTiming(after, deadlineTiming);
             expect(await ownRequestIds(data), [id]);
           },
@@ -540,7 +527,10 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
       'a retry with the same operation ID and timing returns the original draft; a changed title is refused',
       () async {
         final data = fixture();
-        final arguments = fullDraft(timing: windowTiming);
+        final arguments = {
+          ...fullDraft(timing: windowTiming),
+          'primary_need': 'writing',
+        };
         final id = await saveDraft(data, 'prepare-replay', arguments);
         expect(await saveDraft(data, 'prepare-replay', arguments), id);
         expect(await ownRequestIds(data), [id]);
@@ -607,7 +597,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         expect(row['title'], fullDraft()['title']);
         expect(row['description'], description);
         expect(row['status'], BeaconStatus.draft.smallintValue);
-        expectStoredRequirements(row, draftRequirements);
+        expectNoStoredRequirements(row);
         expectStoredTiming(row, deadlineTiming);
       },
     );
@@ -657,7 +647,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         });
         // A timing edit leaves the requirements and description alone.
         expect(edited['description'], fullDraft()['description']);
-        expectStoredRequirements(edited, draftRequirements);
+        expectNoStoredRequirements(edited);
       },
     );
 

@@ -1,3 +1,0 @@
-query TagExplanation($targetId: String!, $slug: String!) {
-  tagExplanation(targetId: $targetId, slug: $slug)
-}

@@ -78,7 +78,6 @@ void main() {
     final row = (
       beacon: beacon,
       offerHelpMessage: 'mine',
-      helpType: null,
       authorResponseType: null,
       stakeState: CommitmentStakeState.none,
       forwarderSenders: const <Profile>[],
@@ -109,7 +108,6 @@ void main() {
     final row = (
       beacon: _b(id: 'y', status: BeaconStatus.closed),
       offerHelpMessage: '',
-      helpType: null,
       authorResponseType: null,
       stakeState: CommitmentStakeState.none,
       forwarderSenders: const <Profile>[],
@@ -153,7 +151,6 @@ void main() {
       final row = (
         beacon: b,
         offerHelpMessage: 'hi',
-        helpType: null,
         authorResponseType: null,
         stakeState: CommitmentStakeState.none,
         forwarderSenders: const <Profile>[],

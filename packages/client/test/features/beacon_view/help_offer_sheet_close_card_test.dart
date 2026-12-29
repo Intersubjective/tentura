@@ -59,7 +59,6 @@ FakeHelpOfferCoordinationRow _row({
     userId: _offerer.id,
     user: _offerer,
     message: 'I can step in',
-    helpType: null,
     roleLabel: '',
     status: status.smallintValue,
     withdrawReason: null,

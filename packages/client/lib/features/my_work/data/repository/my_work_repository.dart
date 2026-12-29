@@ -146,7 +146,6 @@ class MyWorkRepository {
     return (
       beacon: beacon,
       offerHelpMessage: e.message,
-      helpType: e.help_type,
       authorResponseType: CoordinationResponseType.tryFromInt(
         e.coordination?.response_type,
       ),
@@ -172,7 +171,6 @@ class MyWorkRepository {
     return (
       beacon: beacon,
       offerHelpMessage: e.message,
-      helpType: e.help_type,
       authorResponseType: CoordinationResponseType.tryFromInt(
         e.coordination?.response_type,
       ),

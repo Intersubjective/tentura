@@ -91,7 +91,12 @@ String beaconCoverIdentityBranch(WidgetTester tester, Finder scope) {
     throw StateError('empty scope');
   }
   if (_finderHasMatch(
-    find.descendant(of: scope, matching: find.byType(TenturaCapabilityGlyph)),
+    find.descendant(
+      of: scope,
+      matching: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+    ),
   )) {
     return 'symbol';
   }

@@ -6,7 +6,6 @@ typedef HelpOfferRowRecord = ({
   String userId,
   Profile user,
   String message,
-  String? helpType,
   String? roleLabel,
   int status,
   String? withdrawReason,

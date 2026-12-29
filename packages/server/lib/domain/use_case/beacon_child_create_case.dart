@@ -109,13 +109,6 @@ final class BeaconChildCreateCase extends UseCaseBase
       );
     }
 
-    final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
-    final resolvedPrimary = BeaconCreationPolicy.resolvePrimaryNeedSlug(
-      needs: normalizedNeeds,
-      primaryNeedSlug: primaryNeedSlug,
-      primaryNeedSlugProvided: primaryNeedSlugProvided,
-    );
-
     final isPromotion =
         sourceMessageId != null && sourceMessageId.trim().isNotEmpty;
     final normalizedSourceMessageId = isPromotion
@@ -140,8 +133,6 @@ final class BeaconChildCreateCase extends UseCaseBase
       description: normalizedDescription,
       context: BeaconCreationPolicy.trimOrNull(context),
       tags: BeaconCreationPolicy.trimOrNull(tags),
-      needs: normalizedNeeds?.join(','),
-      primaryNeedSlug: resolvedPrimary,
       hero: hero,
       latitude: coordinates?.lat,
       longitude: coordinates?.long,
@@ -247,8 +238,6 @@ final class BeaconChildCreateCase extends UseCaseBase
               startAt: startAt,
               endAt: endAt,
               tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-              needs: normalizedNeeds,
-              primaryNeedSlug: resolvedPrimary,
               hero: hero,
               addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
               draft: draft,
@@ -430,12 +419,6 @@ final class BeaconChildCreateCase extends UseCaseBase
     final normalizedSourceMessageId =
         (trimmedSource == null || trimmedSource.isEmpty) ? null : trimmedSource;
 
-    final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
-    final resolvedPrimary = BeaconCreationPolicy.resolvePrimaryNeedSlug(
-      needs: normalizedNeeds,
-      primaryNeedSlug: primaryNeedSlug,
-      primaryNeedSlugProvided: primaryNeedSlugProvided,
-    );
     final normalizedTitle = title.trim();
     BeaconCreationPolicy.assertPublishTitle(normalizedTitle);
     final normalizedDescription =
@@ -459,8 +442,6 @@ final class BeaconChildCreateCase extends UseCaseBase
           description: normalizedDescription,
           context: normalizedContext,
           tags: BeaconCreationPolicy.trimOrNull(tags),
-          needs: normalizedNeeds?.join(','),
-          primaryNeedSlug: resolvedPrimary,
           hero: hero,
           latitude: coordinates?.lat,
           longitude: coordinates?.long,
@@ -530,8 +511,6 @@ final class BeaconChildCreateCase extends UseCaseBase
               startAt: startAt,
               endAt: endAt,
               tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-              needs: normalizedNeeds,
-              primaryNeedSlug: resolvedPrimary,
               hero: hero,
               addressLabel: normalizedAddressLabel,
               isDiscoverable: isDiscoverable,
@@ -1036,8 +1015,6 @@ final class BeaconChildCreateCase extends UseCaseBase
     required String description,
     required String? context,
     required String? tags,
-    required String? needs,
-    required String? primaryNeedSlug,
     required BeaconHeroPatch hero,
     required double? latitude,
     required double? longitude,
@@ -1055,9 +1032,10 @@ final class BeaconChildCreateCase extends UseCaseBase
       'endAt': endAt,
       'latitude': latitude,
       'longitude': longitude,
-      'needs': needs,
+      // Keep the fingerprint of commands that omitted the legacy inputs.
+      'needs': null,
       'parentBeaconId': parentBeaconId,
-      'primaryNeedSlug': primaryNeedSlug,
+      'primaryNeedSlug': null,
       if (hero.icon?.value case final icon?) 'heroIconId': icon,
       if (hero.color?.value case final color?) 'heroColorId': color,
       'sourceMessageId': sourceMessageId,

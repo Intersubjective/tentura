@@ -10,14 +10,13 @@ import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 import 'package:rxdart/rxdart.dart';
 
+import 'package:tentura/domain/capability/friend_context.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -84,7 +83,6 @@ void main() {
           final profileCase = ProfileViewCase(
             profiles,
             likes,
-            _Capabilities(),
             contacts,
             realtime.case_,
             FakePersonSharedContextPort(),
@@ -135,7 +133,7 @@ void main() {
             viewerTrustsBob = true;
             people = FriendsCubit(
               FriendsCase(
-                _Capabilities(),
+                _PeopleContext(),
                 invitations,
                 likes,
                 FriendsRemoteRepository(
@@ -284,22 +282,17 @@ final class _Account implements ConstellationAccountPort {
   final Stream<String> currentAccountChanges;
 }
 
-final class _Capabilities extends Fake implements CapabilityRepositoryPort {
-  @override
-  Stream<void> get changes => const Stream.empty();
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async => [];
-}
-
 final class _Presence extends Fake implements PresenceRepository {
   @override
   void watch(String sourceKey, Set<String> userIds) {}
 
   @override
   void unwatch(String sourceKey) {}
+}
+
+final class _PeopleContext extends Fake implements PeopleContextRepositoryPort {
+  @override
+  Future<Map<String, FriendContext>> fetchFriendContextsBatch({
+    required List<String> subjectIds,
+  }) async => const {};
 }
