@@ -26,7 +26,10 @@ final class FieldDashboardCase {
     };
     final seen = <String>{};
     final entries = [
-      for (final request in field?.requests ?? const <ConstellationRequest>[])
+      for (final request in [
+        ...?field?.requests,
+        ...?field?.resolvedAnchorProjection.pinnedRequests,
+      ])
         if (!request.isPlaceholder &&
             BeaconStatus.openFamilyValues.contains(request.status) &&
             seen.add(request.id))

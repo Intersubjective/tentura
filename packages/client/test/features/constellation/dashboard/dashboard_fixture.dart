@@ -69,12 +69,16 @@ FieldDashboardCubit dashboardCubit({
   now: now ?? () => dashboardMonday,
 );
 
-Map<String, dynamic> dashboardWire({bool capped = true}) {
+Map<String, dynamic> dashboardWire({
+  bool capped = true,
+  String viewerId = 'viewer',
+  String authorId = 'a',
+}) {
   final now = dashboardMonday.toUtc();
   final response = constellationFieldWire(
     now: now,
-    viewerId: 'viewer',
-    contacts: const {'a': 'Ann'},
+    viewerId: viewerId,
+    contacts: {authorId: 'Ann'},
     phantoms: const [],
   );
   final field = response['constellationField'] as Map<String, dynamic>;
@@ -83,7 +87,7 @@ Map<String, dynamic> dashboardWire({bool capped = true}) {
     {
       '__typename': 'v2_ConstellationRequest',
       'id': 'req-a',
-      'authorId': 'a',
+      'authorId': authorId,
       'title': 'Need tools',
       'status': 0,
       'startAt': now.toIso8601String(),
