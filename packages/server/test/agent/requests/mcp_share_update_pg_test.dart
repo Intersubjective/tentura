@@ -3,6 +3,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../mcp/mcp_transport_fixture.dart' show expectMcpError;
 import 'mcp_forward_controls_fixture.dart';
 
 Future<void> main() => registerGrantTests(
@@ -64,7 +65,7 @@ Future<void> main() => registerGrantTests(
     }
 
     test(
-      'the app sees the same edge without recording or changing reasons',
+      'a note edit preserves the edge and taxonomy reasons are refused even when empty',
       () async {
         final id = (await share.edge(user))['id'];
         await check(id, 'Original', []);
@@ -75,14 +76,15 @@ Future<void> main() => registerGrantTests(
           <String>[],
         ]) {
           final note = slugs.isEmpty ? 'No tools needed' : 'Bring tools';
-          expectApplied(
+          expectMcpError(
             await invokeControl(actor, updateShare, {
               ...args,
               'note': note,
               'reasons': slugs,
             }),
+            -32602,
           );
-          await check(id, note, []);
+          await check(id, 'Bring a trolley', []);
         }
       },
     );

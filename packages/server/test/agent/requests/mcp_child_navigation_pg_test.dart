@@ -78,7 +78,7 @@ beaconChildPreview(beaconId: "$child") {
         ),
       );
       expect(app['needs'], '');
-      expect(preview['needs'], <String>[]);
+      expect(preview, isNot(contains('needs')));
       expect(app['admittedHelperCount'], 1);
       expect(preview['admittedHelperCount'], app['admittedHelperCount']);
     },

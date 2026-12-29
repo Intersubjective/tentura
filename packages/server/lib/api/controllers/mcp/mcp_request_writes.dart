@@ -9,7 +9,6 @@ import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_plan_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
-import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/closure/closure_view.dart';
@@ -23,7 +22,6 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_plan.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/exception.dart';
-import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
@@ -37,7 +35,6 @@ import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
-import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
@@ -106,11 +103,6 @@ const _draftFields = {
   'operation_id': _string,
   'request_id': _string,
   ..._text,
-  'needs': {
-    'type': 'array',
-    'items': {'enum': kCapabilitySlugOrder},
-  },
-  'primary_need': {'enum': kCapabilitySlugOrder},
   ..._timing,
 };
 // Sent together: a deadline day needs end_at and no start_at.
@@ -139,7 +131,6 @@ final class McpRequestWrites {
   const McpRequestWrites(
     this._beacons,
     this._closure,
-    this._routing,
     this._commitments,
     this._coordination,
     this._offers,
@@ -169,7 +160,6 @@ final class McpRequestWrites {
   final BeaconCase _beacons;
   final BeaconPlanCase _plans;
   final ClosureCase _closure;
-  final CapabilityRoutingCase _routing;
   final CommitmentQueryCase _commitments;
   final CoordinationCase _coordination;
   final HelpOfferCase _offers;
@@ -885,8 +875,7 @@ final class McpRequestWrites {
     final description = args['description'];
     final hero = readMcpHero(args, editable: true);
     final timing = _readTiming(args);
-    if (!_validCategoryInputs(args) ||
-        !args.keys.every(_draftFields.containsKey) ||
+    if (!args.keys.every(_draftFields.containsKey) ||
         operation is! String ||
         id is! String? ||
         description is! String?) {
@@ -904,7 +893,7 @@ final class McpRequestWrites {
       action: () => runMcpPrivateWrite(
         _operations,
         key,
-        _requestCommand(args),
+        args,
         (_) async {
           final draft = id == null
               ? await _beacons.create(
@@ -1026,21 +1015,6 @@ String _title(Object? value) {
   }
   return value.trim();
 }
-
-/// Keep the advertised enum checks, but exclude categories from command identity.
-bool _validCategoryInputs(_Json args) {
-  final needs = args['needs'];
-  final primary = args['primary_need'];
-  return (!args.containsKey('primary_need') ||
-          kAllowedCapabilitySlugs.contains(primary)) &&
-      (!args.containsKey('needs') ||
-          (needs is List<Object?> &&
-              needs.every(kAllowedCapabilitySlugs.contains)));
-}
-
-_Json _requestCommand(_Json args) => {...args}
-  ..remove('needs')
-  ..remove('primary_need');
 
 /// The timing fields of [args], or null when none was sent. A malformed value
 /// is refused here; the shape rule is BeaconCase's.

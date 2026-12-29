@@ -37,7 +37,7 @@ import 'mcp_transport_fixture.dart';
 
 const _tool = 'tentura_request_state';
 const _core = ['id', 'status', 'relation'];
-const _paged = ['requirements', 'media', 'obligations', 'links'];
+const _paged = ['media', 'obligations', 'links'];
 const _sections = [..._paged, 'timing', 'permissions'];
 
 Future<void> main() async {
@@ -494,6 +494,7 @@ FROM public.beacon b WHERE id = @id
       'refuses unknown expansions without returning partial state',
       () async {
         final access = await token(author);
+        _invalid(await call(access, expand: ['requirements']));
         _invalid(await call(access, expand: ['media', 'privateNotes']));
       },
     );

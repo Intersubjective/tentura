@@ -513,7 +513,6 @@ final class McpStubController {
     final expansion = modern
         ? switch (name) {
             'tentura_people_context' => 'include_profile',
-            'tentura_person_tag_evidence' => 'include_explanation',
             _ => null,
           }
         : null;

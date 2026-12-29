@@ -169,7 +169,7 @@ closureResultForViewer(beaconId: "$id") { outcome band draftFlag marks story unj
       'split' => {'split': shares()},
       'acknowledge' => {
         'user_id': a.id,
-        'tags': ['transport'],
+        'attribution': 'named',
       },
       'mark' || 'support' => {'user_id': b.id, 'on': true},
       'skip' || 'done' => <String, Object?>{},

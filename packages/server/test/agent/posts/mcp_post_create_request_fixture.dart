@@ -131,8 +131,6 @@ JsonObject growInput(
   'post_id': post,
   'title': grownTitle,
   'description': 'Two people on Saturday',
-  'needs': ['transport', 'physical_help'],
-  'primary_need': 'physical_help',
   'start_at': '2027-03-06T09:00:00Z',
   'end_at': '2027-03-06T12:00:00Z',
   'invitees': invitees,

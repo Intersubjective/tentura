@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import 'mcp_capability_outward_pg_test.dart' show seedDirectInvite;
 import 'mcp_phantom_lifecycle_fixture.dart';
+import 'mcp_transport_fixture.dart' show expectUnknownTool;
 
 final actor = LifecycleActors();
 
@@ -23,14 +24,16 @@ Future<void> main() => McpPgFixture.register('invite_prompts', (fixture) {
     String subject, {
     String? state,
   }) async {
-    final listed = await viewer.read(promptStates, {
-      'subject_ids': [subject],
-    });
+    expectUnknownTool(
+      await viewer.call(promptStates, {
+        'subject_ids': [subject],
+      }),
+    );
     final batch = await viewer.graph(
       'invitePromptStates',
       'invitePromptStates(subjectIds: ["$subject"]) $fields',
     );
-    expect(listed['prompts'], batch);
+
     if (state == null) {
       expect(batch, isEmpty);
     } else {
@@ -61,10 +64,13 @@ ORDER BY tag_slug
     'the invitee cannot see or answer the inviter’s private seed prompt',
     () async {
       await check(guest, inviter.id);
-      await guest.denied(promptAnswer, 'wrong-direction', {
-        'subject_id': inviter.id,
-        'slugs': ['pets'],
-      });
+      expectUnknownTool(
+        await guest.call(promptAnswer, {
+          'operation_id': 'wrong-direction',
+          'subject_id': inviter.id,
+          'slugs': ['pets'],
+        }),
+      );
       expect(
         await guest.sql(
           'SELECT id FROM public.person_capability_event WHERE observer_user_id = @id',
@@ -77,23 +83,40 @@ ORDER BY tag_slug
   );
 
   test(
-    'skipping the open prompt closes it without recording any attestation',
+    'only the app can skip a prompt, without recording an attestation',
     () async {
       await check(inviter, guest.id, state: 'pending');
-      await inviter.apply(promptSkip, 'skip', {'subject_id': guest.id});
+      expectUnknownTool(
+        await inviter.call(promptSkip, {
+          'operation_id': 'skip',
+          'subject_id': guest.id,
+        }),
+      );
+      await check(inviter, guest.id, state: 'pending');
+      await inviter.mutate('inviteSeedPromptSkip', 'subjectId: "${guest.id}"');
       await check(inviter, guest.id, state: 'skipped');
       expect(await ledger(guest.id), isEmpty);
     },
   );
 
   test(
-    'an answer creates the same active attestation as an app answer',
+    'only an app answer creates an active attestation',
     () async {
       await check(inviter, guest.id, state: 'pending');
-      await inviter.apply(promptAnswer, 'answer', {
-        'subject_id': guest.id,
-        'slugs': ['pets'],
-      });
+      expectUnknownTool(
+        await inviter.call(promptAnswer, {
+          'operation_id': 'answer',
+          'confirm': true,
+          'subject_id': guest.id,
+          'slugs': ['pets'],
+        }),
+      );
+      await check(inviter, guest.id, state: 'pending');
+      expect(await ledger(guest.id), isEmpty);
+      await inviter.mutate(
+        'inviteSeedPromptAnswer',
+        'subjectId: "${guest.id}", slugs:["pets"]',
+      );
       await check(inviter, guest.id, state: 'answered');
       final other = await inviter.people.createUser('App invitee');
       await seedDirectInvite(fixture(), inviter.id, other);

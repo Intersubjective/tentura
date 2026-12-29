@@ -1,9 +1,7 @@
-import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
-import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 
@@ -16,17 +14,15 @@ const _string = {'type': 'string'};
 const _request = {'request_id': _string};
 const _pair = {..._request, 'recipient_id': _string};
 const _offer = {'pending_id': _string, 'merge_id': _string};
-const _slug = {'enum': kCapabilitySlugOrder};
 typedef _Json = Map<String, Object?>;
 
 enum ForwardWrite {
   update(
     'tentura_share_update',
-    'Edit my forwarded note and optional reasons',
+    'Edit my forwarded note',
     {
       ..._pair,
       'note': {'type': 'string', 'maxLength': kForwardNoteMaxLength},
-      'reasons': {'type': 'array', 'items': _slug},
     },
   ),
   confirm(
@@ -47,14 +43,6 @@ enum ForwardWrite {
   open('tentura_forwarding_open', 'Open forwarding on my Post', {
     'post_id': _string,
   }),
-  mute(
-    'tentura_routing_mute_set',
-    'Change my routing mute for one capability',
-    {
-      'slug': _slug,
-      'muted': {'type': 'boolean'},
-    },
-  ),
   read(
     'tentura_forward_mark_read',
     'Mark my inbound forwards for one Request as read',
@@ -66,12 +54,11 @@ enum ForwardWrite {
   final String title;
   final Map<String, Object?> fields;
 
-  bool get private => this == dismiss || this == mute;
+  bool get private => this == dismiss;
   bool get destructive => this == revoke;
   String get resultKey => switch (this) {
     dismiss || confirm => 'pending_id',
     open => 'post_id',
-    mute => 'muted_count',
     _ => 'request_id',
   };
 
@@ -89,12 +76,6 @@ enum ForwardWrite {
       final valid = switch (key) {
         'note' =>
           value is String && value.runes.length <= kForwardNoteMaxLength,
-        'reasons' =>
-          !args.containsKey(key) ||
-              value is List<Object?> &&
-                  value.every(kAllowedCapabilitySlugs.contains),
-        'slug' => kAllowedCapabilitySlugs.contains(value),
-        'muted' => value is bool,
         _ => value is String && value.trim().isNotEmpty && !value.contains('*'),
       };
       if (!valid) throw FormatException('Invalid $key');
@@ -111,11 +92,10 @@ Map<String, McpPrincipalTool> mcpForwardWrites(
   ForwardEdgeRepositoryPort edges,
   PhantomForwardDeliveryCase offers,
   BeaconCase beacons,
-  CapabilityRoutingCase routing,
 ) {
   Future<_Json> apply(ForwardWrite write, String owner, _Json args) async {
-    T field<T>(String key) => switch (args[key]) {
-      final T value => value,
+    String field(String key) => switch (args[key]) {
+      final String value => value,
       _ => throw FormatException('Invalid $key'),
     };
     final refusal = write == ForwardWrite.open
@@ -124,11 +104,11 @@ Map<String, McpPrincipalTool> mcpForwardWrites(
     try {
       switch (write) {
         case ForwardWrite.update || ForwardWrite.revoke:
-          final id = field<String>('request_id');
+          final id = field('request_id');
           final edge = await edges.findActiveEdge(
             beaconId: id,
             senderId: owner,
-            recipientId: field<String>('recipient_id'),
+            recipientId: field('recipient_id'),
           );
           if (edge == null) throw refusal;
           final changed = write == ForwardWrite.revoke
@@ -139,42 +119,34 @@ Map<String, McpPrincipalTool> mcpForwardWrites(
               : await forwards.updateForward(
                   edgeId: edge.id,
                   senderId: owner,
-                  note: field<String>('note'),
+                  note: field('note'),
                   requestOnly: true,
                 );
           if (!changed) throw refusal;
         case ForwardWrite.confirm:
           await offers.confirmForward(
             senderId: owner,
-            id: field<String>('pending_id'),
-            mergeId: field<String>('merge_id'),
+            id: field('pending_id'),
+            mergeId: field('merge_id'),
             expectedTarget: (
-              beaconId: field<String>('request_id'),
+              beaconId: field('request_id'),
               recipientId: null,
             ),
           );
         case ForwardWrite.dismiss:
           await offers.cancel(
             senderId: owner,
-            id: field<String>('pending_id'),
-            mergeId: field<String>('merge_id'),
+            id: field('pending_id'),
+            mergeId: field('merge_id'),
           );
         case ForwardWrite.open:
           await beacons.openForwarding(
-            beaconId: field<String>('post_id'),
+            beaconId: field('post_id'),
             userId: owner,
           );
-        case ForwardWrite.mute:
-          final muted = field<bool>('muted');
-          await routing.setRoutingMute(
-            actorId: owner,
-            slug: field<String>('slug'),
-            muted: muted,
-          );
-          return {write.resultKey: muted ? 1 : 0};
         case ForwardWrite.read:
           await forwards.markForwardRead(
-            beaconId: field<String>('request_id'),
+            beaconId: field('request_id'),
             userId: owner,
           );
       }
@@ -207,16 +179,14 @@ Map<String, McpPrincipalTool> mcpForwardWrites(
           },
           'required': [
             'operation_id',
-            ...write.fields.keys.where((key) => key != 'reasons'),
+            ...write.fields.keys,
           ],
           'additionalProperties': false,
         },
         outputSchema: {
           'type': 'object',
           'properties': {
-            write.resultKey: write == ForwardWrite.mute
-                ? {'type': 'integer'}
-                : _string,
+            write.resultKey: _string,
           },
           'required': [write.resultKey],
         },

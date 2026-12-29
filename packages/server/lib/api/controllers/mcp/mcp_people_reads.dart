@@ -19,7 +19,6 @@ import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/activity_target.dart';
 import 'package:tentura_server/domain/attention/attention_clear_models.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/constellation/field_arrangement.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_fact_history_entry_entity.dart';
@@ -48,7 +47,6 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/field_search_repository_port.dart';
-import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -63,7 +61,6 @@ import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
@@ -72,9 +69,6 @@ import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_mutual_trust_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_member_webs_case.dart';
-import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
-import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
-import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
@@ -97,10 +91,8 @@ import 'package:tentura_server/domain/use_case/trust_preference_case.dart';
 import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/domain/util/search_words.dart';
 
-import '../capability_cues_json.dart';
 import '../graphql/query/query_notification_preferences.dart'
     show mapNotificationPreferences;
-import '../tag_evidence_json.dart';
 import '../user_block_json.dart';
 import 'mcp_attention.dart' show activityTargetJson;
 import 'mcp_post_writes.dart';
@@ -140,7 +132,6 @@ final class McpPeopleReads {
     required this._posts,
     required this._postCandidates,
     required this._tags,
-    required this._capabilities,
     required this._notes,
     required this._contexts,
     required this._contacts,
@@ -159,20 +150,16 @@ final class McpPeopleReads {
     required this._invitees,
     required this._profiles,
     required this._history,
-    required this._labels,
     required this._phantoms,
     required this._merges,
-    required this._seeds,
     required this._invitations,
     required this._invitationTTL,
     required this._memberships,
-    required this._routing,
     required this._forwards,
     required this._forwardCandidates,
     required this._forwardGraph,
     required this._forwardPath,
     required this._inbound,
-    required this._forwardReasons,
     required this._blocks,
     required this._profileLookup,
     required this._forwardContext,
@@ -192,8 +179,7 @@ final class McpPeopleReads {
     required this._trustPreferences,
     required this._discoverability,
     required List<int> secret,
-  }) : _cursorMac = Hmac(sha256, secret),
-       _tagEvidenceCursor = TagEvidenceCursorCodec(secret);
+  }) : _cursorMac = Hmac(sha256, secret);
 
   final ConstellationFieldCase _field;
   final FieldVisibilityCase _visibility;
@@ -205,7 +191,6 @@ final class McpPeopleReads {
   final PostCase _posts;
   final Future<Map<String, String>> Function(String) _postCandidates;
   final PeopleTagsCase _tags;
-  final CapabilityProjectionCase _capabilities;
   final PersonNoteCase _notes;
   final PersonContextCase _contexts;
   final UserContactRepositoryPort _contacts;
@@ -235,10 +220,8 @@ final class McpPeopleReads {
   })
   _invitees;
   final PeopleListMetaCase _history;
-  final CapabilityCase _labels;
   final PhantomCase _phantoms;
   final PhantomMergeCase _merges;
-  final InviteSeedAttestationCase _seeds;
   final Duration _invitationTTL;
   final Future<List<OwnerInvitation>> Function(
     String,
@@ -249,13 +232,11 @@ final class McpPeopleReads {
   })
   _invitations;
   final Future<List<String>> Function(String) _memberships;
-  final CapabilityRoutingCase _routing;
   final ForwardCase _forwards;
   final ForwardCandidatesCase _forwardCandidates;
   final BeaconForwardGraphCase _forwardGraph;
   final BeaconHelpOffererForwardPathCase _forwardPath;
   final ForwardInboundQueryCase _inbound;
-  final PersonCapabilityEventRepositoryPort _forwardReasons;
   final UserBlockRepositoryPort _blocks;
   final UserProfileBatchLookup _profileLookup;
   final ForwardCandidateContextCase _forwardContext;
@@ -275,7 +256,6 @@ final class McpPeopleReads {
   final TrustPreferenceCase _trustPreferences;
   final EmailDiscoverabilityPort _discoverability;
   final Hmac _cursorMac;
-  final TagEvidenceCursorCodec _tagEvidenceCursor;
 
   static const _maxLimit = 100;
   static const _pageProperties = {
@@ -284,6 +264,17 @@ final class McpPeopleReads {
   };
   static final _historyScopes = RoomHistoryScope.values.asNameMap();
   static final _stateSections = _RequestStateSection.values.asNameMap();
+  static final _stateProperties = {
+    'request_id': const {'type': 'string'},
+    'expand': {
+      'type': 'array',
+      'items': {'enum': _stateSections.keys.toList()},
+    },
+    for (final section in _RequestStateSection.values)
+      if (section.paged)
+        for (final MapEntry(:key, :value) in _pageProperties.entries)
+          '${section.name}_$key': value,
+  };
   static const _statuses = ['none', 'live', 'merged'];
   // Deleted Requests are never readable, so they are not a search filter.
   static final _searchStatuses = {
@@ -390,32 +381,6 @@ final class McpPeopleReads {
       },
       requiredFields: const ['query'],
     ),
-    'tentura_person_private_labels': _readTool(
-      'Read my private capability labels for a person',
-      (agent, args) async {
-        final id = _personId(args);
-        try {
-          return {
-            'slugs': id.startsWith('PH')
-                ? await _phantoms.capabilityLabels(
-                    ownerId: agent.user.id,
-                    id: id,
-                  )
-                : await _labels.getPrivateLabelsForUser(
-                    observerId: agent.user.id,
-                    subjectId: id,
-                  ),
-          };
-        } on IdNotFoundException {
-          throw mcpPersonUnavailable;
-        }
-      },
-      outputFields: const ['slugs'],
-      properties: const {
-        'person_id': {'type': 'string'},
-      },
-      requiredFields: const ['person_id'],
-    ),
     'tentura_people_list': _readTool(
       'List people on my map',
       _people,
@@ -437,7 +402,7 @@ final class McpPeopleReads {
       // A shared entry is a name card, never a private dossier.
       outputShapes: const [
         {
-          'required': ['ties', 'help_tags'],
+          'required': ['ties'],
         },
         {
           'required': ['ownerDisplayName'],
@@ -459,7 +424,7 @@ final class McpPeopleReads {
       requiredFields: const ['person_id'],
     ),
     'tentura_people_context': _readTool(
-      'Read my trust signals, help tags and shared work for selected people',
+      'Read my trust signals and shared work for selected people',
       _peopleContext,
       outputFields: const ['items'],
       properties: const {
@@ -471,17 +436,6 @@ final class McpPeopleReads {
         },
       },
       requiredFields: const ['person_ids'],
-    ),
-    'tentura_person_tag_evidence': _readTool(
-      'Read confirmations, forwards and picks for a person’s help tag',
-      _personTagEvidence,
-      outputFields: const ['events', 'nextCursor'],
-      properties: const {
-        'person_id': {'type': 'string'},
-        'tag': {'type': 'string'},
-        'cursor': {'type': 'string'},
-      },
-      requiredFields: const ['person_id', 'tag'],
     ),
     'tentura_tags_list': _readTool(
       'List my people tags and their members',
@@ -526,17 +480,7 @@ final class McpPeopleReads {
     'tentura_request_state': _readTool(
       'Read actionable Request state with selected sections',
       _requestState,
-      properties: {
-        'request_id': const {'type': 'string'},
-        'expand': {
-          'type': 'array',
-          'items': {'enum': _stateSections.keys.toList()},
-        },
-        for (final section in _RequestStateSection.values)
-          if (section.paged)
-            for (final MapEntry(:key, :value) in _pageProperties.entries)
-              '${section.name}_$key': value,
-      },
+      properties: _stateProperties,
       requiredFields: const ['request_id'],
       outputFields: const ['id', 'status', 'relation'],
       outputProperties: {
@@ -1042,6 +986,9 @@ final class McpPeopleReads {
     _Json arguments,
   ) async {
     final beaconId = _requestId(arguments);
+    if (!arguments.keys.every(_stateProperties.containsKey)) {
+      throw const FormatException('Unexpected Request state argument');
+    }
     final expand = switch (arguments['expand']) {
       null => const <_RequestStateSection>{},
       final List<Object?> names => {
@@ -1058,7 +1005,6 @@ final class McpPeopleReads {
       'mcp-request-state:${section.name}:$beaconId',
       prefix: '${section.name}_',
     );
-    final requirements = page(_RequestStateSection.requirements);
     final media = page(_RequestStateSection.media);
     final links = page(_RequestStateSection.links);
     final obligations = page(_RequestStateSection.obligations);
@@ -1082,10 +1028,6 @@ final class McpPeopleReads {
       },
       for (final section in expand)
         section.name: switch (section) {
-          _RequestStateSection.requirements => _requestRequirements(
-            state,
-            requirements,
-          ),
           _RequestStateSection.obligations => await _requestObligations(
             agent,
             beaconId,
@@ -1134,27 +1076,6 @@ final class McpPeopleReads {
             if (state.viewerCanForward) 'forward',
           ],
         },
-    };
-  }
-
-  /// The Request's needs in stored order, the primary one flagged.
-  _Json _requestRequirements(AgentRequestState state, _PageRequest page) {
-    final start = switch (page.after) {
-      null => 0,
-      final String payload => switch (jsonDecode(payload)) {
-        [final int index] when index > 0 && index < state.needs.length => index,
-        _ => throw const FormatException('Invalid cursor'),
-      },
-    };
-    final end = min(start + page.limit, state.needs.length);
-    return {
-      'items': [
-        for (final slug in state.needs.sublist(start, end))
-          {'need': slug, 'primary': slug == state.primaryNeedSlug},
-      ],
-      'nextCursor': end < state.needs.length
-          ? _cursor(page.cursorDomain, page.grantId, jsonEncode([end]))
-          : null,
     };
   }
 
@@ -1386,7 +1307,6 @@ final class McpPeopleReads {
           candidateId,
           evidence.displayName,
         ),
-        'help_types': evidence.offer.helpTypes,
         'kind': evidence.offer.isBackup ? 'backup' : 'regular',
       },
       'preapproved': preapproved,
@@ -1676,14 +1596,6 @@ final class McpPeopleReads {
       viewerId: owner.id,
       peerIds: peers,
     );
-    final tags = await _capabilities.subjectivePeerTags(
-      actorId: owner.id,
-      peerIds: peers,
-    );
-    final byPeer = <String, List<TagProjection>>{};
-    for (final tag in tags) {
-      (byPeer[tag.subjectUserId] ??= []).add(tag);
-    }
     return {
       'items': [
         for (final id in ids)
@@ -1694,7 +1606,6 @@ final class McpPeopleReads {
               'myVote': profiles[id]?.vote ?? 0,
               if (includeProfile && profiles[id] != null)
                 'createdAt': profiles[id]?.createdAt,
-              'help_tags': _helpTags(byPeer[id] ?? const []),
               'sharedRequests': _sharedRequests(shared[id] ?? const []),
               'sharedContexts': [
                 for (final request in shared[id] ?? const <SharedContext>[])
@@ -1730,7 +1641,6 @@ final class McpPeopleReads {
         'note': await _note(owner, PersonSubject.phantom(id)),
         'tagIds': phantom.ownTagIds,
         'ties': ties,
-        'help_tags': const [],
         'hasPrivateAvatar': phantom.hasPrivateAvatar,
         'inviteState': phantom.inviteState.name,
       };
@@ -1749,18 +1659,12 @@ final class McpPeopleReads {
         viewerId: owner.id,
         peerId: id,
       );
-      final helpTags = await _capabilities.subjectiveTags(
-        actorId: owner.id,
-        targetId: id,
-      );
       return {
         'id': id,
         'displayName': peer.displayName,
         'note': await _note(owner, PersonSubject.user(id)),
         'tagIds': peer.ownTagIds,
         'ties': ties,
-        'help_tags': _helpTags(helpTags),
-        'capabilityCues': await capabilityCuesJson(_labels, owner.id, id),
         'hasPrivateAvatar': peer.privateAvatarObjectKey != null,
         'contactName': contactName == null
             ? null
@@ -1772,46 +1676,6 @@ final class McpPeopleReads {
       };
     }
     throw mcpPersonUnavailable;
-  }
-
-  Future<_Json> _personTagEvidence(
-    AuthenticatedAgent agent,
-    _Json arguments,
-  ) async {
-    final person = _stringArgument(arguments, 'person_id');
-    final tag = _stringArgument(arguments, 'tag');
-    if (person == null || person.isEmpty || tag == null) {
-      throw const FormatException('Expected person_id and tag');
-    }
-    final scope = jsonEncode(['mcp', agent.principal.grantId, person, tag]);
-    final cursor = _stringArgument(arguments, 'cursor');
-    final evidence = await _capabilities.tagEvidence(
-      actorId: agent.user.id,
-      targetId: person,
-      slug: tag,
-      cursor: cursor == null
-          ? null
-          : _tagEvidenceCursor.decode(cursor, scope: scope),
-    );
-    return {
-      if (_expansion(arguments, 'include_explanation'))
-        'tagExplanation': await _capabilities.tagExplanation(
-          actorId: agent.user.id,
-          targetId: person,
-          slug: tag,
-        ),
-      'events': [
-        for (final event in evidence.events)
-          {
-            ...tagEvidenceEventJson(event),
-            if (!event.beaconVisible) 'beaconLabel': 'a Request you cannot see',
-          },
-      ],
-      'nextCursor': switch (evidence.nextCursor) {
-        final next? => _tagEvidenceCursor.encode(next, scope: scope),
-        null => null,
-      },
-    };
   }
 
   Future<_Json?> _note(UserEntity owner, PersonSubject subject) async {
@@ -1953,7 +1817,6 @@ _Json _fieldNode(
 
 /// Sections of tentura_request_state a caller selects with `expand`.
 enum _RequestStateSection {
-  requirements(paged: true),
   media(paged: true),
   timing(paged: false),
   obligations(paged: true),
@@ -1976,15 +1839,6 @@ String _personId(_Json arguments) {
   }
   return id;
 }
-
-List<_Json> _helpTags(List<TagProjection> helpTags) => [
-  for (final tag in helpTags)
-    {
-      'tag': tag.tagSlug,
-      'tier': tag.tier.name,
-      'explanation': tag.tier.explanationKey,
-    },
-];
 
 List<_Json> _sharedRequests(List<SharedContext> shared) => [
   for (final request in shared)

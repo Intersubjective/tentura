@@ -177,12 +177,12 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
   test(
     'registry, shared-entry discovery and parity baselines pass unchanged',
     () async {
-      // Discovery now distinguishes shared name cards from full dossiers.
+      // Discovery distinguishes shared cards and rejects retired taxonomy tools.
       // Pin the reviewed assertion as strictly as the original Git baseline.
       const discovery = 'test/agent/mcp/mcp_tools_list_pg_test.dart';
       expect(
         sha256.convert(File(discovery).readAsBytesSync()).toString(),
-        '7def3516a0fafcc5608a0b5207e31900c97aceade312b8c56b77ababc4f1debd',
+        '0f61ede3ef47afc911cf1e9543396fde807721cb5d2e062f483e1fc32ac23160',
       );
       const baselines = [
         'test/agent/mcp/mcp_tool_registry_test.dart',

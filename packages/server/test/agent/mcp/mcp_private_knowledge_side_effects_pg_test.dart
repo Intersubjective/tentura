@@ -11,6 +11,7 @@ import '../../support/room_message_storage_fixture.dart';
 import 'mcp_knowledge_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart' show expectUnknownTool;
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -73,26 +74,38 @@ Future<void> main() async {
         expect(storage.objects, isNotEmpty);
         expect((await owner.person(peer))['hasPrivateAvatar'], isTrue);
         const labels = ['translation'];
-        await owner.update(phantom, 'label-phantom', {'capabilities': labels});
+        expect(
+          refusal(
+            await owner.call(personUpdate, {
+              'operation_id': 'label-phantom',
+              'person_id': phantom,
+              'capabilities': labels,
+            }),
+          )['code'],
+          isNotEmpty,
+        );
         await unchanged('phantom labels');
         expect(
           await owner.graph(
             'phantomCapabilityLabels',
             'phantomCapabilityLabels(phantomId: "$phantom")',
           ),
-          labels,
+          isEmpty,
         );
-        await owner.write(setPrivateLabels, 'label-user', {
-          'person_id': peer,
-          'slugs': labels,
-        });
+        expectUnknownTool(
+          await owner.call(setPrivateLabels, {
+            'operation_id': 'label-user',
+            'person_id': peer,
+            'slugs': labels,
+          }),
+        );
         await unchanged('user labels');
         expect(
           await owner.graph(
             'myPrivateLabelsForUser',
             'myPrivateLabelsForUser(subjectUserId: "$peer")',
           ),
-          labels,
+          isEmpty,
         );
         await owner.write(contextAdd, 'context', {'name': 'gardening'});
         await unchanged('context');

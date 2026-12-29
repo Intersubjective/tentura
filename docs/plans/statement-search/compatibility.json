@@ -1,7 +1,7 @@
 {
   "version": 1,
   "workedBefore": "Omission on the pre-R00 transport (1d5347fb8); phantomCreate previously accepted name, emoji and position only.",
-  "scope": "Valid, authorized requests. Related fields are omitted together unless stated. MCP null is outside the advertised types; where accepted it acts like omission.",
+  "scope": "Valid, authorized requests. Related fields are omitted together unless stated. MCP rows record the former inputs and producer ownership; only omission is supported on surviving tools.",
   "notApplicable": {
     "tentura_request_update": "No needs input; existing needs and primary are preserved.",
     "tentura_offer_help": "No help types; stores NULL without evidence.",
@@ -126,9 +126,9 @@
       "workedBefore": true,
       "owner": "X02",
       "omitted": "Store needs '' and primary NULL on creation; preserve stored categories on edit.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Accepted and ignored. Store needs '' and primary NULL on creation; preserve stored categories on edit.",
-      "populated": "Accepted and ignored. Store needs '' and primary NULL on creation; preserve stored categories on edit."
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_request_draft",
@@ -137,9 +137,9 @@
       "workedBefore": true,
       "owner": "X02",
       "omitted": "Store needs '' and primary NULL on creation; preserve stored categories on edit.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Blank slug outside MCP enum; omit for no effect.",
-      "populated": "Accepted and ignored. Store needs '' and primary NULL on creation; preserve stored categories on edit."
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_request_edit",
@@ -148,9 +148,9 @@
       "workedBefore": true,
       "owner": "X02",
       "omitted": "Preserve stored categories.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Accepted and ignored. Preserve stored categories.",
-      "populated": "Accepted and ignored. Preserve stored categories."
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_request_edit",
@@ -159,9 +159,9 @@
       "workedBefore": true,
       "owner": "X02",
       "omitted": "Preserve stored categories.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Blank slug outside MCP enum; omit for no effect.",
-      "populated": "Accepted and ignored. Preserve stored categories."
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_post_create_request",
@@ -169,10 +169,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Category input ignored. Store needs '' and primary NULL.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
-      "populated": "Accepted and ignored. Store needs '' and primary NULL."
+      "omitted": "Store needs '' and primary NULL.",
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_post_create_request",
@@ -180,10 +180,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Category input ignored. Store needs '' and primary NULL.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Blank slug outside MCP enum; omit for no effect.",
-      "populated": "Accepted and ignored. Store needs '' and primary NULL."
+      "omitted": "Store needs '' and primary NULL.",
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_request_create_child",
@@ -191,10 +191,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Category input ignored. Store needs '' and primary NULL.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Accepted and ignored. Store needs '' and primary NULL.",
-      "populated": "Accepted and ignored. Store needs '' and primary NULL."
+      "omitted": "Store needs '' and primary NULL.",
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "tentura_request_create_child",
@@ -202,10 +202,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Category input ignored. Store needs '' and primary NULL.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Blank slug outside MCP enum; omit for no effect.",
-      "populated": "Accepted and ignored. Store needs '' and primary NULL."
+      "omitted": "Store needs '' and primary NULL.",
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "beaconOfferHelp",
@@ -268,10 +268,10 @@
       "required": false,
       "workedBefore": true,
       "owner": "X02",
-      "omitted": "Category input ignored. Update the note only.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Accepted and ignored. Update the note only.",
-      "populated": "Accepted and ignored. Update the note only."
+      "omitted": "Update the note only.",
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "closureSaveAcknowledgements",
@@ -313,9 +313,9 @@
       "workedBefore": true,
       "owner": "X03",
       "omitted": "Create without labels.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Create without labels.",
-      "populated": "Store private labels on the new person."
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "phantomCapabilityLabelsSet",
@@ -335,9 +335,9 @@
       "workedBefore": true,
       "owner": "X03",
       "omitted": "Keep labels.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Clear labels.",
-      "populated": "Replace labels."
+      "null": "Rejected; no writes.",
+      "empty": "Rejected; no writes.",
+      "populated": "Rejected; no writes."
     },
     {
       "operation": "seedRoutingAttestation",
@@ -356,10 +356,10 @@
       "required": false,
       "workedBefore": false,
       "owner": "X03",
-      "omitted": "Keep prompt state; keep attestation.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Keep prompt state; withdraw attestation.",
-      "populated": "Keep prompt state; replace attestation."
+      "omitted": "Unknown tool.",
+      "null": "Unknown tool.",
+      "empty": "Unknown tool.",
+      "populated": "Unknown tool."
     },
     {
       "operation": "inviteSeedPromptAnswer",
@@ -378,10 +378,10 @@
       "required": false,
       "workedBefore": false,
       "owner": "X03",
-      "omitted": "Mark answered; keep attestation.",
-      "null": "Not in MCP schema; omit the property.",
-      "empty": "Mark answered; withdraw attestation.",
-      "populated": "Mark answered; replace attestation."
+      "omitted": "Unknown tool.",
+      "null": "Unknown tool.",
+      "empty": "Unknown tool.",
+      "populated": "Unknown tool."
     }
   ]
 }

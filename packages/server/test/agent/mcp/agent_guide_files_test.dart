@@ -247,7 +247,6 @@ void main() {
         contains(
           anyOf([
             for (final section in [
-              'requirements',
               'media',
               'timing',
               'obligations',
@@ -452,133 +451,47 @@ void main() {
     }
   });
 
-  group('Reading person tag evidence', () {
-    const tool = 'tentura_person_tag_evidence';
+  group('Personal tags and visible statements', () {
     for (final lang in languages) {
-      test('$lang explains who, when, Request access and both fallbacks', () {
-        final guide = File(
+      test('$lang distinguishes private notes from visible statements', () {
+        final trust = File(
           'assets/agent_guide/$lang/trust-and-visibility.md',
         ).readAsStringSync();
-        expect(guide, contains(tool));
-        final prose = guide
-            .split(RegExp('^#{1,6} ', multiLine: true))
-            .where((section) => section.contains(tool))
-            .join(' ')
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .toLowerCase();
-        if (lang == 'en') {
-          expect(prose, matches(r'\bwho\b'));
-          expect(prose, matches(r'\bwhen\b'));
-          expect(prose, matches('(which|what|on (the|a)|related) request'));
-          expect(
-            prose,
-            matches('access|visibility|can (see|view|read)|visible to'),
-          );
-          expect(prose, contains('someone in your network'));
-          expect(prose, contains('a request you cannot see'));
-        } else {
-          expect(prose, matches('(^|[^а-яё])кто(?![-а-яё])'));
-          expect(prose, contains('когда'));
-          expect(prose, matches('(како[а-яё]*|по|для|с) запрос[а-яё]*'));
-          expect(prose, matches('доступ|видим|видите|можете (видеть|читать)'));
-          expect(prose, matches('кто[-‑]то из (вашей|своей) сети'));
-          expect(
-            prose,
-            matches(
-              'запрос[^.]{0,50}(не видите|не можете (увидеть|видеть|прочитать)|нет доступа|недоступен|не виден)|недоступный (вам )?запрос',
-            ),
-          );
+        final tags = File(
+          'assets/agent_guide/$lang/tags-and-field.md',
+        ).readAsStringSync();
+        expect(trust, contains('tentura_person_statements'));
+        expect(trust, contains('tentura_statement_submit'));
+        expect(trust, contains('person_id'));
+        expect(trust, contains('subject_id'));
+        expect(tags, contains('tentura_person_get'));
+        expect(tags, contains('tentura_person_update'));
+        expect(tags, contains('note'));
+        for (final retired in [
+          'tentura_person_tag_evidence',
+          'help_tags',
+          'capabilityCues',
+          'ownOutcome',
+          'networkOutcome',
+          'ownRouting',
+          'networkSeed',
+        ]) {
+          expect('$trust $tags', isNot(contains(retired)));
         }
       });
     }
 
-    test('the tool matrix lists one read with person, tag and cursor', () {
+    test('the tool matrix lists personal tags and ties without taxonomy', () {
       final plan = File(
         '${repoRoot.path}/docs/plans/superconnector-agent-mcp-plan.md',
-      );
-      final rows = plan.readAsLinesSync().where(
-        (line) => line.startsWith('| `$tool` |'),
-      );
-      expect(rows, hasLength(1));
-      expect(rows.single, startsWith('| `$tool` | read |'));
-      expect(rows.single, contains('person_id'));
-      expect(rows.single, matches(r'\btag\b'));
-      expect(rows.single, contains('cursor'));
-    });
-  });
-
-  group('Person dossier help_tags documentation', () {
-    for (final lang in languages) {
-      test(
-        '$lang explains each tier as a personal view, not a public rating',
-        () {
-          final text = File(
-            'assets/agent_guide/$lang/trust-and-visibility.md',
-          ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
-          expect(text, contains('help_tags'));
-          final english = lang == 'en';
-          final prose = text.toLowerCase();
-          if (english) {
-            expect(
-              prose,
-              matches(r'personal (view|perspective)|your own view'),
-            );
-            expect(prose, contains('not a public rating'));
-          } else {
-            expect(
-              prose,
-              matches(
-                r'(личн|персональн|ваш)\S* (взгляд|видение|представление|картина|оценка)',
-              ),
-            );
-            expect(
-              prose,
-              matches('не (публичный|общий|общедоступный) рейтинг'),
-            );
-          }
-
-          // Look for prose, not just the enum and machine-readable keys.
-          final outcome = english
-              ? 'experience|result|outcome|help|confirm'
-              : 'опыт|результат|итог|помо|подтвер';
-          final meanings = {
-            'ownOutcome': outcome,
-            'networkOutcome': outcome,
-            'ownRouting': english
-                ? 'forward|sent|routed'
-                : 'пересыл|пересла|направ|отправ',
-            'networkSeed': english
-                ? 'pick|chose|select|forward|recommend'
-                : 'выб|пересыл|пересла|рекоменд',
-          };
-          final tiers = RegExp(meanings.keys.join('|'));
-          final withoutKeys = text.replaceAll(RegExp(r'\b[a-z]+_[a-z]+\b'), '');
-          for (final entry in meanings.entries) {
-            expect(text, contains(entry.key));
-            final descriptions = withoutKeys
-                .split(entry.key)
-                .skip(1)
-                .map(
-                  (part) => part.split(tiers).first.toLowerCase(),
-                );
-            expect(
-              descriptions,
-              contains(matches(entry.value)),
-              reason: 'Explain ${entry.key} in $lang',
-            );
-          }
-        },
-      );
-    }
-
-    test('the tool matrix lists help_tags for tentura_person_get', () {
-      final plan = File(
-        '${repoRoot.path}/docs/plans/superconnector-agent-mcp-plan.md',
-      );
-      final rows = plan.readAsLinesSync().where(
+      ).readAsLinesSync();
+      expect(plan, isNot(contains(contains('tentura_person_tag_evidence'))));
+      final rows = plan.where(
         (line) => line.startsWith('| `tentura_person_get` |'),
       );
-      expect(rows, [contains('help_tags')]);
+      expect(rows, [
+        allOf(contains('note, tags, ties'), isNot(contains('help_tags'))),
+      ]);
     });
   });
 
@@ -1293,7 +1206,6 @@ void completeSurfaceGuideTests() {
         expect(
           sections,
           unorderedEquals([
-            'requirements',
             'media',
             'timing',
             'obligations',

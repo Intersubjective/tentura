@@ -1504,54 +1504,6 @@
         }
       ]
     },
-    "tentura_capability_set_viewer_visible": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "operation_id": {
-            "type": "string"
-          },
-          "confirm": {
-            "type": "boolean"
-          },
-          "person_id": {
-            "type": "string"
-          },
-          "slugs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "operation_id",
-          "person_id",
-          "slugs"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "person_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "person_id"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "operation_id": "legacy-capability-set-viewer-visible",
-          "person_id": "U0a1b2c3d4e5f",
-          "slugs": [
-            "design"
-          ]
-        }
-      ]
-    },
     "tentura_commitment_release": {
       "inputSchema": {
         "type": "object",
@@ -5348,119 +5300,6 @@
         {}
       ]
     },
-    "tentura_invite_prompt_states": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "subject_ids": {
-            "type": "array",
-            "maxItems": 100,
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "subject_ids"
-        ]
-      },
-      "outputSchema": {
-        "type": "object",
-        "required": [
-          "prompts"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "subject_ids": [
-            "U0a1b2c3d4e5f"
-          ]
-        }
-      ]
-    },
-    "tentura_invite_seed_prompt_answer": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "operation_id": {
-            "type": "string"
-          },
-          "confirm": {
-            "type": "boolean"
-          },
-          "subject_id": {
-            "type": "string"
-          },
-          "slugs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100
-          }
-        },
-        "required": [
-          "operation_id",
-          "subject_id"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "operation_id": "legacy-tentura_invite_seed_prompt_answer",
-          "subject_id": "U0a1b2c3d4e5f",
-          "slugs": [
-            "translation"
-          ]
-        }
-      ]
-    },
-    "tentura_invite_seed_prompt_skip": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "operation_id": {
-            "type": "string"
-          },
-          "subject_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "operation_id",
-          "subject_id"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "operation_id": "legacy-tentura_invite_seed_prompt_skip",
-          "subject_id": "U0a1b2c3d4e5f"
-        }
-      ]
-    },
     "tentura_invites_prepare": {
       "inputSchema": {
         "type": "object",
@@ -6981,12 +6820,6 @@
                   "items": {
                     "type": "string"
                   }
-                },
-                "capabilities": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
                 }
               },
               "required": [
@@ -7385,8 +7218,7 @@
         "oneOf": [
           {
             "required": [
-              "ties",
-              "help_tags"
+              "ties"
             ]
           },
           {
@@ -7543,75 +7375,6 @@
         {
           "operation_id": "legacy-person-photo-delete",
           "person_id": "U0a1b2c3d4e5f"
-        }
-      ]
-    },
-    "tentura_person_private_labels": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "person_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "person_id"
-        ]
-      },
-      "outputSchema": {
-        "type": "object",
-        "required": [
-          "slugs"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "person_id": "U0a1b2c3d4e5f"
-        }
-      ]
-    },
-    "tentura_person_private_labels_set": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "operation_id": {
-            "type": "string"
-          },
-          "person_id": {
-            "type": "string"
-          },
-          "slugs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "operation_id",
-          "person_id",
-          "slugs"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "person_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "person_id"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "operation_id": "legacy-person-private-labels-set",
-          "person_id": "U0a1b2c3d4e5f",
-          "slugs": [
-            "design"
-          ]
         }
       ]
     },
@@ -7819,39 +7582,6 @@
         {
           "operation_id": "legacy-person-tag-delete",
           "tag_id": "legacy-tag"
-        }
-      ]
-    },
-    "tentura_person_tag_evidence": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "person_id": {
-            "type": "string"
-          },
-          "tag": {
-            "type": "string"
-          },
-          "cursor": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "person_id",
-          "tag"
-        ]
-      },
-      "outputSchema": {
-        "type": "object",
-        "required": [
-          "events",
-          "nextCursor"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "person_id": "U0a1b2c3d4e5f",
-          "tag": "legacy"
         }
       ]
     },
@@ -8175,12 +7905,6 @@
             "type": "string"
           },
           "emails": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "capabilities": {
             "type": "array",
             "items": {
               "type": "string"
@@ -8989,111 +8713,6 @@
           "description": {
             "type": "string",
             "maxLength": 2048
-          },
-          "needs": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "transport",
-                "storage",
-                "pickup_delivery",
-                "tools",
-                "physical_help",
-                "calls",
-                "translation",
-                "writing",
-                "negotiation",
-                "introductions",
-                "local_knowledge",
-                "legal_navigation",
-                "medical_navigation",
-                "documents",
-                "verification",
-                "pets",
-                "childcare",
-                "eldercare",
-                "emotional_support",
-                "hosting",
-                "money",
-                "food",
-                "housing",
-                "equipment",
-                "workspace",
-                "tech_help",
-                "repair",
-                "manual_work",
-                "software",
-                "design",
-                "admin_paperwork",
-                "tank",
-                "healer",
-                "dps",
-                "support",
-                "scout",
-                "crafter",
-                "bard",
-                "summoner",
-                "raid_leader",
-                "gm",
-                "time",
-                "contact",
-                "orders",
-                "gig",
-                "job",
-                "other"
-              ]
-            }
-          },
-          "primary_need": {
-            "enum": [
-              "transport",
-              "storage",
-              "pickup_delivery",
-              "tools",
-              "physical_help",
-              "calls",
-              "translation",
-              "writing",
-              "negotiation",
-              "introductions",
-              "local_knowledge",
-              "legal_navigation",
-              "medical_navigation",
-              "documents",
-              "verification",
-              "pets",
-              "childcare",
-              "eldercare",
-              "emotional_support",
-              "hosting",
-              "money",
-              "food",
-              "housing",
-              "equipment",
-              "workspace",
-              "tech_help",
-              "repair",
-              "manual_work",
-              "software",
-              "design",
-              "admin_paperwork",
-              "tank",
-              "healer",
-              "dps",
-              "support",
-              "scout",
-              "crafter",
-              "bard",
-              "summoner",
-              "raid_leader",
-              "gm",
-              "time",
-              "contact",
-              "orders",
-              "gig",
-              "job",
-              "other"
-            ]
           },
           "start_at": {
             "type": "string",
@@ -10352,12 +9971,6 @@
               }
             }
           },
-          "needs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "admittedHelperCount": {
             "type": "integer"
           },
@@ -10373,7 +9986,6 @@
           "title",
           "status",
           "owner",
-          "needs",
           "admittedHelperCount",
           "description"
         ]
@@ -10502,111 +10114,6 @@
           "description": {
             "type": "string",
             "maxLength": 2048
-          },
-          "needs": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "transport",
-                "storage",
-                "pickup_delivery",
-                "tools",
-                "physical_help",
-                "calls",
-                "translation",
-                "writing",
-                "negotiation",
-                "introductions",
-                "local_knowledge",
-                "legal_navigation",
-                "medical_navigation",
-                "documents",
-                "verification",
-                "pets",
-                "childcare",
-                "eldercare",
-                "emotional_support",
-                "hosting",
-                "money",
-                "food",
-                "housing",
-                "equipment",
-                "workspace",
-                "tech_help",
-                "repair",
-                "manual_work",
-                "software",
-                "design",
-                "admin_paperwork",
-                "tank",
-                "healer",
-                "dps",
-                "support",
-                "scout",
-                "crafter",
-                "bard",
-                "summoner",
-                "raid_leader",
-                "gm",
-                "time",
-                "contact",
-                "orders",
-                "gig",
-                "job",
-                "other"
-              ]
-            }
-          },
-          "primary_need": {
-            "enum": [
-              "transport",
-              "storage",
-              "pickup_delivery",
-              "tools",
-              "physical_help",
-              "calls",
-              "translation",
-              "writing",
-              "negotiation",
-              "introductions",
-              "local_knowledge",
-              "legal_navigation",
-              "medical_navigation",
-              "documents",
-              "verification",
-              "pets",
-              "childcare",
-              "eldercare",
-              "emotional_support",
-              "hosting",
-              "money",
-              "food",
-              "housing",
-              "equipment",
-              "workspace",
-              "tech_help",
-              "repair",
-              "manual_work",
-              "software",
-              "design",
-              "admin_paperwork",
-              "tank",
-              "healer",
-              "dps",
-              "support",
-              "scout",
-              "crafter",
-              "bard",
-              "summoner",
-              "raid_leader",
-              "gm",
-              "time",
-              "contact",
-              "orders",
-              "gig",
-              "job",
-              "other"
-            ]
           },
           "start_at": {
             "type": "string",
@@ -10763,12 +10270,6 @@
                     }
                   }
                 },
-                "needs": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
                 "admittedHelperCount": {
                   "type": "integer"
                 }
@@ -10869,111 +10370,6 @@
             "type": "string",
             "maxLength": 2048
           },
-          "needs": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "transport",
-                "storage",
-                "pickup_delivery",
-                "tools",
-                "physical_help",
-                "calls",
-                "translation",
-                "writing",
-                "negotiation",
-                "introductions",
-                "local_knowledge",
-                "legal_navigation",
-                "medical_navigation",
-                "documents",
-                "verification",
-                "pets",
-                "childcare",
-                "eldercare",
-                "emotional_support",
-                "hosting",
-                "money",
-                "food",
-                "housing",
-                "equipment",
-                "workspace",
-                "tech_help",
-                "repair",
-                "manual_work",
-                "software",
-                "design",
-                "admin_paperwork",
-                "tank",
-                "healer",
-                "dps",
-                "support",
-                "scout",
-                "crafter",
-                "bard",
-                "summoner",
-                "raid_leader",
-                "gm",
-                "time",
-                "contact",
-                "orders",
-                "gig",
-                "job",
-                "other"
-              ]
-            }
-          },
-          "primary_need": {
-            "enum": [
-              "transport",
-              "storage",
-              "pickup_delivery",
-              "tools",
-              "physical_help",
-              "calls",
-              "translation",
-              "writing",
-              "negotiation",
-              "introductions",
-              "local_knowledge",
-              "legal_navigation",
-              "medical_navigation",
-              "documents",
-              "verification",
-              "pets",
-              "childcare",
-              "eldercare",
-              "emotional_support",
-              "hosting",
-              "money",
-              "food",
-              "housing",
-              "equipment",
-              "workspace",
-              "tech_help",
-              "repair",
-              "manual_work",
-              "software",
-              "design",
-              "admin_paperwork",
-              "tank",
-              "healer",
-              "dps",
-              "support",
-              "scout",
-              "crafter",
-              "bard",
-              "summoner",
-              "raid_leader",
-              "gm",
-              "time",
-              "contact",
-              "orders",
-              "gig",
-              "job",
-              "other"
-            ]
-          },
           "start_at": {
             "type": "string",
             "format": "date-time"
@@ -11051,111 +10447,6 @@
           "description": {
             "type": "string",
             "maxLength": 2048
-          },
-          "needs": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "transport",
-                "storage",
-                "pickup_delivery",
-                "tools",
-                "physical_help",
-                "calls",
-                "translation",
-                "writing",
-                "negotiation",
-                "introductions",
-                "local_knowledge",
-                "legal_navigation",
-                "medical_navigation",
-                "documents",
-                "verification",
-                "pets",
-                "childcare",
-                "eldercare",
-                "emotional_support",
-                "hosting",
-                "money",
-                "food",
-                "housing",
-                "equipment",
-                "workspace",
-                "tech_help",
-                "repair",
-                "manual_work",
-                "software",
-                "design",
-                "admin_paperwork",
-                "tank",
-                "healer",
-                "dps",
-                "support",
-                "scout",
-                "crafter",
-                "bard",
-                "summoner",
-                "raid_leader",
-                "gm",
-                "time",
-                "contact",
-                "orders",
-                "gig",
-                "job",
-                "other"
-              ]
-            }
-          },
-          "primary_need": {
-            "enum": [
-              "transport",
-              "storage",
-              "pickup_delivery",
-              "tools",
-              "physical_help",
-              "calls",
-              "translation",
-              "writing",
-              "negotiation",
-              "introductions",
-              "local_knowledge",
-              "legal_navigation",
-              "medical_navigation",
-              "documents",
-              "verification",
-              "pets",
-              "childcare",
-              "eldercare",
-              "emotional_support",
-              "hosting",
-              "money",
-              "food",
-              "housing",
-              "equipment",
-              "workspace",
-              "tech_help",
-              "repair",
-              "manual_work",
-              "software",
-              "design",
-              "admin_paperwork",
-              "tank",
-              "healer",
-              "dps",
-              "support",
-              "scout",
-              "crafter",
-              "bard",
-              "summoner",
-              "raid_leader",
-              "gm",
-              "time",
-              "contact",
-              "orders",
-              "gig",
-              "job",
-              "other"
-            ]
           },
           "start_at": {
             "type": "string",
@@ -11358,15 +10649,6 @@
                     "object",
                     "null"
                   ]
-                },
-                "reasons": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 },
                 "id": {
                   "type": "string"
@@ -11592,15 +10874,6 @@
                     "object",
                     "null"
                   ]
-                },
-                "reasons": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
                 },
                 "edgeId": {
                   "type": "string"
@@ -13143,60 +12416,6 @@
           "on": {
             "type": "boolean"
           },
-          "tags": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "transport",
-                "storage",
-                "pickup_delivery",
-                "tools",
-                "physical_help",
-                "calls",
-                "translation",
-                "writing",
-                "negotiation",
-                "introductions",
-                "local_knowledge",
-                "legal_navigation",
-                "medical_navigation",
-                "documents",
-                "verification",
-                "pets",
-                "childcare",
-                "eldercare",
-                "emotional_support",
-                "hosting",
-                "money",
-                "food",
-                "housing",
-                "equipment",
-                "workspace",
-                "tech_help",
-                "repair",
-                "manual_work",
-                "software",
-                "design",
-                "admin_paperwork",
-                "tank",
-                "healer",
-                "dps",
-                "support",
-                "scout",
-                "crafter",
-                "bard",
-                "summoner",
-                "raid_leader",
-                "gm",
-                "time",
-                "contact",
-                "orders",
-                "gig",
-                "job",
-                "other"
-              ]
-            }
-          },
           "attribution": {
             "enum": [
               "named",
@@ -13235,102 +12454,6 @@
           "operation_id": "legacy-review",
           "action": "done",
           "expected_epoch": 1
-        }
-      ]
-    },
-    "tentura_request_review_revoke": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "operation_id": {
-            "type": "string"
-          },
-          "confirm": {
-            "type": "boolean"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "user_id": {
-            "type": "string"
-          },
-          "tag": {
-            "enum": [
-              "transport",
-              "storage",
-              "pickup_delivery",
-              "tools",
-              "physical_help",
-              "calls",
-              "translation",
-              "writing",
-              "negotiation",
-              "introductions",
-              "local_knowledge",
-              "legal_navigation",
-              "medical_navigation",
-              "documents",
-              "verification",
-              "pets",
-              "childcare",
-              "eldercare",
-              "emotional_support",
-              "hosting",
-              "money",
-              "food",
-              "housing",
-              "equipment",
-              "workspace",
-              "tech_help",
-              "repair",
-              "manual_work",
-              "software",
-              "design",
-              "admin_paperwork",
-              "tank",
-              "healer",
-              "dps",
-              "support",
-              "scout",
-              "crafter",
-              "bard",
-              "summoner",
-              "raid_leader",
-              "gm",
-              "time",
-              "contact",
-              "orders",
-              "gig",
-              "job",
-              "other"
-            ]
-          }
-        },
-        "required": [
-          "operation_id",
-          "request_id",
-          "user_id",
-          "tag"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "request_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "request_id"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "request_id": "B0a1b2c3d4e5f",
-          "operation_id": "legacy-review-revoke",
-          "user_id": "U0a1b2c3d4e5f",
-          "tag": "transport"
         }
       ]
     },
@@ -13550,7 +12673,6 @@
             "type": "array",
             "items": {
               "enum": [
-                "requirements",
                 "media",
                 "timing",
                 "obligations",
@@ -13559,14 +12681,6 @@
                 "activity"
               ]
             }
-          },
-          "requirements_cursor": {
-            "type": "string"
-          },
-          "requirements_limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
           },
           "media_cursor": {
             "type": "string"
@@ -13608,9 +12722,6 @@
       "outputSchema": {
         "type": "object",
         "properties": {
-          "requirements": {
-            "type": "object"
-          },
           "media": {
             "type": "object"
           },
@@ -13888,166 +12999,6 @@
         {}
       ]
     },
-    "tentura_routing_mute_set": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "slug": {
-            "enum": [
-              "transport",
-              "storage",
-              "pickup_delivery",
-              "tools",
-              "physical_help",
-              "calls",
-              "translation",
-              "writing",
-              "negotiation",
-              "introductions",
-              "local_knowledge",
-              "legal_navigation",
-              "medical_navigation",
-              "documents",
-              "verification",
-              "pets",
-              "childcare",
-              "eldercare",
-              "emotional_support",
-              "hosting",
-              "money",
-              "food",
-              "housing",
-              "equipment",
-              "workspace",
-              "tech_help",
-              "repair",
-              "manual_work",
-              "software",
-              "design",
-              "admin_paperwork",
-              "tank",
-              "healer",
-              "dps",
-              "support",
-              "scout",
-              "crafter",
-              "bard",
-              "summoner",
-              "raid_leader",
-              "gm",
-              "time",
-              "contact",
-              "orders",
-              "gig",
-              "job",
-              "other"
-            ]
-          },
-          "muted": {
-            "type": "boolean"
-          },
-          "operation_id": {
-            "type": "string",
-            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
-          }
-        },
-        "required": [
-          "operation_id",
-          "slug",
-          "muted"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "muted_count": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "muted_count"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "slug": "transport",
-          "muted": true,
-          "operation_id": "legacy-routing-mute-set"
-        }
-      ]
-    },
-    "tentura_routing_mutes": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "slugs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "slugs"
-        ]
-      },
-      "legacyCalls": [
-        {}
-      ]
-    },
-    "tentura_seed_routing_attestation": {
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "operation_id": {
-            "type": "string"
-          },
-          "confirm": {
-            "type": "boolean"
-          },
-          "person_id": {
-            "type": "string"
-          },
-          "slugs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "operation_id",
-          "person_id"
-        ],
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "person_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "person_id"
-        ]
-      },
-      "legacyCalls": [
-        {
-          "operation_id": "legacy-seed-routing-attestation",
-          "person_id": "U0a1b2c3d4e5f",
-          "slugs": [
-            "design"
-          ]
-        }
-      ]
-    },
     "tentura_share_cancel": {
       "inputSchema": {
         "type": "object",
@@ -14147,60 +13098,6 @@
             "type": "string",
             "maxLength": 2048
           },
-          "reasons": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "transport",
-                "storage",
-                "pickup_delivery",
-                "tools",
-                "physical_help",
-                "calls",
-                "translation",
-                "writing",
-                "negotiation",
-                "introductions",
-                "local_knowledge",
-                "legal_navigation",
-                "medical_navigation",
-                "documents",
-                "verification",
-                "pets",
-                "childcare",
-                "eldercare",
-                "emotional_support",
-                "hosting",
-                "money",
-                "food",
-                "housing",
-                "equipment",
-                "workspace",
-                "tech_help",
-                "repair",
-                "manual_work",
-                "software",
-                "design",
-                "admin_paperwork",
-                "tank",
-                "healer",
-                "dps",
-                "support",
-                "scout",
-                "crafter",
-                "bard",
-                "summoner",
-                "raid_leader",
-                "gm",
-                "time",
-                "contact",
-                "orders",
-                "gig",
-                "job",
-                "other"
-              ]
-            }
-          },
           "operation_id": {
             "type": "string",
             "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
@@ -14233,9 +13130,6 @@
           "request_id": "B0a1b2c3d4e5f",
           "recipient_id": "U0a1b2c3d4e5f",
           "note": "Can you help?",
-          "reasons": [
-            "transport"
-          ],
           "operation_id": "legacy-share-update"
         }
       ]

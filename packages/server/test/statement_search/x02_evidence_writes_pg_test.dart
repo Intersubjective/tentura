@@ -15,7 +15,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../tool/mcp_conformance/probe.dart';
 import '../agent/mcp/mcp_phantom_lifecycle_fixture.dart';
-import '../agent/mcp/mcp_tool_error_fixture.dart';
+import '../agent/mcp/mcp_transport_fixture.dart';
 import '../agent/requests/mcp_fact_fixture.dart' show FactRoom;
 import '../support/pg_notification_recorder.dart';
 
@@ -149,12 +149,25 @@ WHERE beacon_id=@id AND user_id=@user AND status=0
 
   Future<JsonObject> tool(String operation, JsonObject args) async {
     final input = {'operation_id': generateId('O'), ...args};
-    var result = requireResult(await author.call(operation, input));
-    if (asksConfirmation(result)) {
-      result = requireResult(
-        await author.call(operation, {...input, 'confirm': true}),
+    final clean = {...input}
+      ..remove('needs')
+      ..remove('primary_need')
+      ..remove('reasons');
+    if (clean.length != input.length) {
+      final tables = [..._evidence, 'beacon', 'beacon_forward_edge'];
+      final before = await author.snapshot(tables);
+      expectMcpError(
+        await author.callWithApproval(operation, {
+          ...input,
+          'operation_id': generateId('O'),
+        }),
+        -32602,
       );
+      expect(await author.snapshot(tables), before);
     }
+    final result = requireResult(
+      await author.callWithApproval(operation, clean),
+    );
     expect(result['isError'], isNot(true), reason: operation);
     return result;
   }
@@ -448,37 +461,40 @@ VALUES (@event,@recipient,@sender,'pets',1,@edge,@id)
       <String>[],
       ['transport'],
     ]) {
-      test('$operation with reasons $reasons edits only the note', () async {
-        final id = await create();
-        final edge = await historicalForward(id);
-        final before = await author.snapshot(_evidence);
-        if (operation == 'beaconForwardUpdate') {
+      test(
+        '$operation ${operation == 'tentura_share_update' ? 'rejects reasons $reasons then' : 'with reasons $reasons'} edits only the note',
+        () async {
+          final id = await create();
+          final edge = await historicalForward(id);
+          final before = await author.snapshot(_evidence);
+          if (operation == 'beaconForwardUpdate') {
+            expect(
+              await author.mutate(
+                operation,
+                'id:"$edge" note:"Revised" reasons:${jsonEncode(reasons)}',
+              ),
+              isTrue,
+            );
+          } else {
+            await tool(operation, {
+              'request_id': id,
+              'recipient_id': helper.id,
+              'note': 'Revised',
+              'reasons': reasons,
+            });
+          }
           expect(
-            await author.mutate(
-              operation,
-              'id:"$edge" note:"Revised" reasons:${jsonEncode(reasons)}',
+            await author.sql(
+              'SELECT note FROM beacon_forward_edge WHERE id=@edge',
+              {'edge': edge},
             ),
-            isTrue,
+            [
+              {'note': 'Revised'},
+            ],
           );
-        } else {
-          await tool(operation, {
-            'request_id': id,
-            'recipient_id': helper.id,
-            'note': 'Revised',
-            'reasons': reasons,
-          });
-        }
-        expect(
-          await author.sql(
-            'SELECT note FROM beacon_forward_edge WHERE id=@edge',
-            {'edge': edge},
-          ),
-          [
-            {'note': 'Revised'},
-          ],
-        );
-        expect(await author.snapshot(_evidence), before);
-      });
+          expect(await author.snapshot(_evidence), before);
+        },
+      );
     }
   }
 

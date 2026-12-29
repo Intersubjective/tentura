@@ -11,10 +11,6 @@ const _childSummaryFields = {
       'displayName': _untrustedText,
     },
   },
-  'needs': {
-    'type': 'array',
-    'items': {'type': 'string'},
-  },
   'admittedHelperCount': {'type': 'integer'},
 };
 const _nullableText = {
@@ -33,7 +29,6 @@ _Json _childSummary(BeaconHierarchySummary child) => {
     null => null,
     final owner => {'id': owner.id, 'displayName': owner.displayName},
   },
-  'needs': child.needs.toList(),
   'admittedHelperCount': child.admittedHelperCount,
 };
 

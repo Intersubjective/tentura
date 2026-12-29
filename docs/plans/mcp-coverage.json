@@ -208,27 +208,6 @@
         "request_not_found"
       ]
     },
-    "tentura_capability_set_viewer_visible": {
-      "kind": "outward",
-      "scopes": [
-        "people.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay",
-        "confirmation",
-        "outward_budget",
-        "outward_text"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "confirmation_required",
-        "confirmation_refused",
-        "rate_limited",
-        "person_unavailable"
-      ]
-    },
     "tentura_commitment_release": {
       "kind": "destructive",
       "scopes": [
@@ -985,53 +964,6 @@
         "person_unavailable"
       ]
     },
-    "tentura_invite_prompt_states": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
-    },
-    "tentura_invite_seed_prompt_answer": {
-      "kind": "outward",
-      "scopes": [
-        "people.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay",
-        "confirmation",
-        "outward_budget",
-        "outward_text"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "confirmation_required",
-        "confirmation_refused",
-        "rate_limited",
-        "not_found",
-        "conflict"
-      ]
-    },
-    "tentura_invite_seed_prompt_skip": {
-      "kind": "private",
-      "scopes": [
-        "people.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "not_found"
-      ]
-    },
     "tentura_invites_prepare": {
       "kind": "outward",
       "scopes": [
@@ -1525,33 +1457,6 @@
         "person_unavailable"
       ]
     },
-    "tentura_person_private_labels": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": [
-        "person_unavailable"
-      ]
-    },
-    "tentura_person_private_labels_set": {
-      "kind": "private",
-      "scopes": [
-        "people.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "person_unavailable"
-      ]
-    },
     "tentura_person_relationships": {
       "kind": "read",
       "scopes": [
@@ -1616,16 +1521,6 @@
         "stale_fence",
         "not_found"
       ]
-    },
-    "tentura_person_tag_evidence": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
     },
     "tentura_person_tag_members_apply": {
       "kind": "private",
@@ -2561,51 +2456,6 @@
       ],
       "reasonCodes": []
     },
-    "tentura_routing_mute_set": {
-      "kind": "private",
-      "scopes": [
-        "requests.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress"
-      ]
-    },
-    "tentura_routing_mutes": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
-    },
-    "tentura_seed_routing_attestation": {
-      "kind": "outward",
-      "scopes": [
-        "people.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay",
-        "confirmation",
-        "outward_budget",
-        "outward_text"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "confirmation_required",
-        "confirmation_refused",
-        "rate_limited",
-        "person_unavailable"
-      ]
-    },
     "tentura_share_cancel": {
       "kind": "destructive",
       "scopes": [
@@ -3316,26 +3166,6 @@
         "operation_in_progress",
         "rate_limited",
         "request_unavailable",
-        "invalid_request"
-      ]
-    },
-    "tentura_request_review_revoke": {
-      "kind": "destructive",
-      "scopes": [
-        "requests.write"
-      ],
-      "restrictions": [
-        "scope",
-        "confirmation",
-        "outward_budget",
-        "replay"
-      ],
-      "reasonCodes": [
-        "confirmation_required",
-        "confirmation_refused",
-        "operation_id_reused",
-        "operation_in_progress",
-        "rate_limited",
         "invalid_request"
       ]
     },
@@ -5978,7 +5808,7 @@
       "status": "partial",
       "owner": "B01",
       "testPath": "packages/server/test/agent/mcp/mcp_request_get_pg_test.dart",
-      "gap": "MCP returns the text, needs, timing and photo IDs of a Request, but not its location, context, tags or discoverability. Follow-up: G02."
+      "gap": "MCP returns the text, timing and photo IDs of a Request, but not its location, context, tags or discoverability. Follow-up: G02."
     },
     {
       "id": "gql.BeaconFetchPinned",
@@ -7366,22 +7196,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability.dart#MutationCapability.capabilityPrivateLabelSet",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of mutation CapabilityPrivateLabelSet in packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
       "outputSchema": "selection set of CapabilityPrivateLabelSet (capabilityPrivateLabelSet) in packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
-      "tools": [
-        "tentura_person_private_labels_set"
-      ],
-      "visibleUnder": [
-        "full",
-        "people.write"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.CapabilitySetViewerVisible",
@@ -7391,22 +7215,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability.dart#MutationCapability.capabilitySetViewerVisible",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of mutation CapabilitySetViewerVisible in packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
       "outputSchema": "selection set of CapabilitySetViewerVisible (capabilitySetViewerVisible) in packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
-      "tools": [
-        "tentura_capability_set_viewer_visible"
-      ],
-      "visibleUnder": [
-        "full",
-        "people.write"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.CapabilityTagEvidence",
@@ -7415,23 +7233,17 @@
       "operation": "CapabilityTagEvidence",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.capabilityTagEvidence; MCP tentura_person_tag_evidence (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of query CapabilityTagEvidence in packages/client/lib/features/capability/data/gql/capability_tag_evidence.graphql; tools/list inputSchema of tentura_person_tag_evidence",
-      "outputSchema": "selection set of CapabilityTagEvidence (capabilityTagEvidence) in packages/client/lib/features/capability/data/gql/capability_tag_evidence.graphql; tools/list outputSchema of tentura_person_tag_evidence",
-      "tools": [
-        "tentura_person_tag_evidence"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "flags": {
-        "AGENT_API_ENABLED": true
-      },
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.capabilityTagEvidence",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query CapabilityTagEvidence in packages/client/lib/features/capability/data/gql/capability_tag_evidence.graphql",
+      "outputSchema": "selection set of CapabilityTagEvidence (capabilityTagEvidence) in packages/client/lib/features/capability/data/gql/capability_tag_evidence.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.ClosureDone",
@@ -7492,7 +7304,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveAcknowledgements; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation ClosureSaveAcknowledgements in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list inputSchema of tentura_request_review_act; V2 slugs are optional; omission keeps the selection, [] clears it",
+      "inputSchema": "variables of mutation ClosureSaveAcknowledgements in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list inputSchema of tentura_request_review_act; MCP accepts user_id and attribution for acknowledgement",
       "outputSchema": "selection set of ClosureSaveAcknowledgements (closureSaveAcknowledgements) in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list outputSchema of tentura_request_review_act",
       "tools": [
         "tentura_request_review_act"
@@ -8644,7 +8456,7 @@
       "status": "partial",
       "owner": "B08",
       "testPath": "packages/server/test/agent/parity/b08_pg_test.dart",
-      "gap": "One MCP share sends the same note to every recipient and cannot set capability reasons or choose which inbound forward to credit. Follow-up: G03."
+      "gap": "One MCP share sends the same note to every recipient and cannot choose which inbound forward to credit. Follow-up: G03."
     },
     {
       "id": "gql.ForwardCancel",
@@ -8750,7 +8562,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "gap": "MCP returns help tags per person, but not which candidates match the needs of this Request. Raw ranking stays internal. Follow-up: G03."
+      "gap": "MCP returns shared Requests and visible candidate paths, not a match score. Raw ranking stays internal. Follow-up: G03."
     },
     {
       "id": "gql.ForwardEdgesFetch",
@@ -8846,12 +8658,13 @@
         "full",
         "tentura.read"
       ],
-      "status": "full",
+      "status": "partial",
       "owner": "R03",
       "testPath": "packages/server/test/agent/parity/r04_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      }
+      },
+      "gap": "MCP returns visible edges and pending deliveries, but not taxonomy data."
     },
     {
       "id": "gql.ForwardNotForMe",
@@ -9565,23 +9378,17 @@
       "operation": "InvitePromptStates",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.invitePromptStates; MCP tentura_invite_prompt_states (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of query InvitePromptStates in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql; tools/list inputSchema of tentura_invite_prompt_states",
-      "outputSchema": "selection set of InvitePromptStates (invitePromptStates) in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql; tools/list outputSchema of tentura_invite_prompt_states",
-      "tools": [
-        "tentura_invite_prompt_states"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N02",
-      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.invitePromptStates",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query InvitePromptStates in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql",
+      "outputSchema": "selection set of InvitePromptStates (invitePromptStates) in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N02"
     },
     {
       "id": "gql.InviteSeedPromptAnswer",
@@ -9590,23 +9397,17 @@
       "operation": "InviteSeedPromptAnswer",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptAnswer; MCP tentura_invite_seed_prompt_answer (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation InviteSeedPromptAnswer in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list inputSchema of tentura_invite_seed_prompt_answer; optional slugs: omission answers without changing the attestation; [] withdraws it",
-      "outputSchema": "selection set of InviteSeedPromptAnswer (inviteSeedPromptAnswer) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list outputSchema of tentura_invite_seed_prompt_answer",
-      "tools": [
-        "tentura_invite_seed_prompt_answer"
-      ],
-      "visibleUnder": [
-        "full",
-        "people.write"
-      ],
-      "status": "full",
-      "owner": "N02",
-      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptAnswer",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of mutation InviteSeedPromptAnswer in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql",
+      "outputSchema": "selection set of InviteSeedPromptAnswer (inviteSeedPromptAnswer) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N02"
     },
     {
       "id": "gql.InviteSeedPromptSkip",
@@ -9615,23 +9416,17 @@
       "operation": "InviteSeedPromptSkip",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptSkip; MCP tentura_invite_seed_prompt_skip (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation InviteSeedPromptSkip in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql; tools/list inputSchema of tentura_invite_seed_prompt_skip",
-      "outputSchema": "selection set of InviteSeedPromptSkip (inviteSeedPromptSkip) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql; tools/list outputSchema of tentura_invite_seed_prompt_skip",
-      "tools": [
-        "tentura_invite_seed_prompt_skip"
-      ],
-      "visibleUnder": [
-        "full",
-        "people.write"
-      ],
-      "status": "full",
-      "owner": "N02",
-      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptSkip",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of mutation InviteSeedPromptSkip in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql",
+      "outputSchema": "selection set of InviteSeedPromptSkip (inviteSeedPromptSkip) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N02"
     },
     {
       "id": "gql.InviteSeedPromptState",
@@ -9640,23 +9435,17 @@
       "operation": "InviteSeedPromptState",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.inviteSeedPromptState; MCP tentura_invite_prompt_states (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of query InviteSeedPromptState in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql; tools/list inputSchema of tentura_invite_prompt_states",
-      "outputSchema": "selection set of InviteSeedPromptState (inviteSeedPromptState) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql; tools/list outputSchema of tentura_invite_prompt_states",
-      "tools": [
-        "tentura_invite_prompt_states"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N02",
-      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.inviteSeedPromptState",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query InviteSeedPromptState in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql",
+      "outputSchema": "selection set of InviteSeedPromptState (inviteSeedPromptState) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N02"
     },
     {
       "id": "gql.JoinerReview",
@@ -10000,22 +9789,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.myPrivateLabelsForUser",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of query MyPrivateLabelsForUser in packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
       "outputSchema": "selection set of MyPrivateLabelsForUser (myPrivateLabelsForUser) in packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
-      "tools": [
-        "tentura_person_private_labels"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.MyRoutingTags",
@@ -10024,23 +9807,17 @@
       "operation": "MyRoutingTags",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.myRoutingTags; MCP tentura_routing_mutes (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read. Only the caller’s muted capability slugs.",
-      "inputSchema": "variables of query MyRoutingTags in packages/client/lib/features/capability/data/gql/my_routing_tags_fetch.graphql; tools/list inputSchema of tentura_routing_mutes",
-      "outputSchema": "selection set of MyRoutingTags (myRoutingTags) in packages/client/lib/features/capability/data/gql/my_routing_tags_fetch.graphql; tools/list outputSchema of tentura_routing_mutes",
-      "tools": [
-        "tentura_routing_mutes"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "R04",
-      "testPath": "packages/server/test/agent/parity/r04_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.myRoutingTags",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query MyRoutingTags in packages/client/lib/features/capability/data/gql/my_routing_tags_fetch.graphql",
+      "outputSchema": "selection set of MyRoutingTags (myRoutingTags) in packages/client/lib/features/capability/data/gql/my_routing_tags_fetch.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "R04"
     },
     {
       "id": "gql.MyWorkArchived",
@@ -10370,22 +10147,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personCapabilityCues",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of query PersonCapabilityCues in packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
       "outputSchema": "selection set of PersonCapabilityCues (personCapabilityCues) in packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
-      "tools": [
-        "tentura_person_get"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.PersonFieldItems",
@@ -10873,24 +10644,17 @@
       "operation": "PersonTopCapabilitiesBatch",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personTopCapabilitiesBatch; MCP tentura_people_context (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of query PersonTopCapabilitiesBatch in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql; tools/list inputSchema of tentura_people_context",
-      "outputSchema": "selection set of PersonTopCapabilitiesBatch (personTopCapabilitiesBatch) in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql; tools/list outputSchema of tentura_people_context",
-      "tools": [
-        "tentura_people_context"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "flags": {
-        "AGENT_API_ENABLED": true
-      },
-      "status": "partial",
-      "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
-      "reviewedReason": "tentura_people_context returns all personal help tags with their source; the shortened, reordered chip list on each row stays in the app."
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personTopCapabilitiesBatch",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query PersonTopCapabilitiesBatch in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql",
+      "outputSchema": "selection set of PersonTopCapabilitiesBatch (personTopCapabilitiesBatch) in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "B03"
     },
     {
       "id": "gql.PhantomAddToMyMap",
@@ -10925,22 +10689,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_capability_label_fields.dart#PhantomCapabilityLabelFields.read",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of query PhantomCapabilityLabels in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
       "outputSchema": "selection set of PhantomCapabilityLabels (phantomCapabilityLabels) in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
-      "tools": [
-        "tentura_person_private_labels"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.PhantomCapabilityLabelsSet",
@@ -10950,22 +10708,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_capability_label_fields.dart#PhantomCapabilityLabelFields.replace",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql; V2 slugs and tentura_person_update capabilities are optional; omission keeps labels, [] clears them",
+      "authorization": "user session JWT",
+      "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
       "outputSchema": "selection set of PhantomCapabilityLabelsSet (phantomCapabilityLabelsSet) in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
-      "tools": [
-        "tentura_person_update"
-      ],
-      "visibleUnder": [
-        "full",
-        "people.write"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.PhantomCreate",
@@ -10976,7 +10728,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_people_add (packages/server/lib/api/controllers/mcp/mcp_people_add.dart#mcpPeopleAdd)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PhantomCreate in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run); V2 also accepts optional note, tagIds and capabilities",
+      "inputSchema": "variables of mutation PhantomCreate in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run); V2 also accepts optional note and tagIds",
       "outputSchema": "selection set of PhantomCreate (phantomCreate) in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list outputSchema of tentura_people_add (created, existing, conflicts, refused and effective limits)",
       "tools": [
         "tentura_people_add"
@@ -12014,23 +11766,17 @@
       "operation": "RevokeAcknowledgement",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.revokeAcknowledgement; MCP tentura_request_review_revoke (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation RevokeAcknowledgement in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql; tools/list inputSchema of tentura_request_review_revoke",
-      "outputSchema": "selection set of RevokeAcknowledgement (revokeAcknowledgement) in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql; tools/list outputSchema of tentura_request_review_revoke",
-      "tools": [
-        "tentura_request_review_revoke"
-      ],
-      "visibleUnder": [
-        "full",
-        "requests.write"
-      ],
-      "status": "full",
-      "owner": "R06",
-      "testPath": "packages/server/test/agent/requests/mcp_request_review_revoke_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.revokeAcknowledgement",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of mutation RevokeAcknowledgement in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql",
+      "outputSchema": "selection set of RevokeAcknowledgement (revokeAcknowledgement) in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "R06"
     },
     {
       "id": "gql.RoomBatonCancel",
@@ -12425,22 +12171,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.seedRoutingAttestation",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation SeedRoutingAttestation in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql; tools/list inputSchema of tentura_seed_routing_attestation; optional slugs: omission keeps the attestation; [] withdraws it",
+      "authorization": "user session JWT",
+      "inputSchema": "variables of mutation SeedRoutingAttestation in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
       "outputSchema": "selection set of SeedRoutingAttestation (seedRoutingAttestation) in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
-      "tools": [
-        "tentura_seed_routing_attestation"
-      ],
-      "visibleUnder": [
-        "full",
-        "people.write"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.SetBeaconStatus",
@@ -12524,23 +12264,17 @@
       "operation": "SetRoutingMute",
       "uiEntry": "none: the client screen for routing mutes was retired",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.setRoutingMute; MCP tentura_routing_mute_set (packages/server/lib/api/controllers/mcp/mcp_forward_writes.dart#mcpForwardWrites)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write. Only one capability for the caller.",
-      "inputSchema": "arguments of mutation setRoutingMute in the V2 schema; tools/list inputSchema of tentura_routing_mute_set",
-      "outputSchema": "result type of setRoutingMute in the V2 schema; tools/list outputSchema of tentura_routing_mute_set",
-      "tools": [
-        "tentura_routing_mute_set"
-      ],
-      "visibleUnder": [
-        "full",
-        "requests.write"
-      ],
-      "status": "full",
-      "owner": "R04",
-      "testPath": "packages/server/test/agent/parity/r04_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.setRoutingMute",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "arguments of mutation setRoutingMute in the V2 schema",
+      "outputSchema": "result type of setRoutingMute in the V2 schema",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "R04"
     },
     {
       "id": "gql.SignIn",
@@ -12604,22 +12338,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.subjectiveTags",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of query SubjectiveTags in packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
       "outputSchema": "selection set of SubjectiveTags (subjectiveTags) in packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
-      "tools": [
-        "tentura_person_get"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.TagExplanation",
@@ -12629,22 +12357,16 @@
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.tagExplanation",
-      "authorization": "user session JWT; V2 resolver checks credentials",
+      "authorization": "user session JWT",
       "inputSchema": "variables of query TagExplanation in packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
       "outputSchema": "selection set of TagExplanation (tagExplanation) in packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
-      "tools": [
-        "tentura_person_tag_evidence"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "N01",
-      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "testPath": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate.",
+      "owner": "N01"
     },
     {
       "id": "gql.UserAvailabilityPause",
@@ -15010,7 +14732,7 @@
       "status": "partial",
       "owner": "B04",
       "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
-      "gap": "MCP cannot set per-recipient notes and reasons in one share, or read the suggestions this screen shows. Follow-up: G03."
+      "gap": "MCP cannot set per-recipient notes in one share, or read the suggestions this screen shows. Follow-up: G03."
     },
     {
       "id": "screen.ForwardsGraphScreen",
@@ -16893,6 +16615,52 @@
       "status": "full",
       "owner": "N04",
       "testPath": "packages/server/test/agent/parity/n04_pg_test.dart"
+    }
+  ],
+  "removals": [
+    {
+      "tool": "tentura_capability_set_viewer_visible",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_invite_prompt_states",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_invite_seed_prompt_answer",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_invite_seed_prompt_skip",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_person_private_labels",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_person_private_labels_set",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_person_tag_evidence",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_request_review_revoke",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_routing_mute_set",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_routing_mutes",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
+    },
+    {
+      "tool": "tentura_seed_routing_attestation",
+      "reviewedReason": "The capability taxonomy is retired from MCP. Personal notes, tags and statements remain separate."
     }
   ]
 }

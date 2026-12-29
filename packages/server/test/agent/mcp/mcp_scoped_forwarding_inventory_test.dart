@@ -222,19 +222,14 @@ Future<void> main() async {
         );
         final live = {for (final entry in listed) entry['name']: entry};
         final old = _priorNames.trim().split(RegExp(r'\s+')).toSet();
-        final earlier = <String, InventoryJson>{};
-        for (final name in [...forwardReads, ...old]) {
+        final earlier = historicalSchemaPairs(old, frozen, live);
+        for (final name in forwardReads) {
           expect(live, contains(name));
           expect(frozen, contains(name));
           final expected = frozen[name]! as InventoryJson;
-          final fields = <String, Object?>{};
           for (final key in ['inputSchema', 'outputSchema']) {
             expect(live[name]![key], isA<InventoryJson>());
             expect(live[name]![key], expected[key], reason: '$name $key');
-            fields[key] = expected[key];
-          }
-          if (old.contains(name)) {
-            earlier[name] = beforeBatonActions(name, fields);
           }
         }
         expect(

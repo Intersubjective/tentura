@@ -64,10 +64,6 @@ typedef AgentRequestState = ({
 
   /// Calendar date (`YYYY-MM-DD`), not an instant.
   String? deadlineDate,
-
-  /// Capability slugs in stored order; [primaryNeedSlug] is one of them.
-  List<String> needs,
-  String? primaryNeedSlug,
 });
 
 /// Keyset position of a Request image: its gallery position, then its id.

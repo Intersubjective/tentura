@@ -8,11 +8,11 @@ import 'package:tentura_server/domain/invite_genealogy/invite_genealogy_node_key
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
-import '../../../tool/mcp_conformance/probe.dart';
 import '../grants/agent_grants_pg_fixture.dart';
 import 'mcp_knowledge_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart' show expectUnknownTool;
 
 Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
   for (final (tool, seed) in [
@@ -20,7 +20,7 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
     ('tentura_seed_routing_attestation', true),
   ]) {
     test(
-      '$tool needs approval, logs and charges once, and leaves trust intact',
+      '$tool is unknown even with confirmation and never charges or changes trust',
       () async {
         final mcp = fixture();
         final people = PeopleReadPgFixture(mcp);
@@ -61,10 +61,7 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
           'person_id': subject,
           'slugs': ['pets'],
         };
-        expect(
-          refusal(await revoked.call(tool, stale))['code'],
-          'confirmation_required',
-        );
+        expectUnknownTool(await revoked.call(tool, stale));
         await mcp.expectMutationSuccess(
           viewer.jwt,
           revokeGrant(revoked.grant),
@@ -77,16 +74,6 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
         expect(await visible(), isEmpty);
         expect(await viewer.rows('user_trust_edge'), trust);
 
-        // Use a single unit so a second operation exercises denial rather
-        // than merely checking the bookkeeping for the first one.
-        await mcp.oauth.query(
-          '''
-UPDATE public.agent_grant
-SET policy = jsonb_set(policy, '{daily_outward_budget}', '1'::jsonb)
-WHERE id = @grant::uuid
-''',
-          {'grant': viewer.grant},
-        );
         const operation = 'approve-translation';
         final args = {
           'operation_id': operation,
@@ -119,65 +106,40 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND state = 'done'
           'operations': await completed(),
         };
         final start = await effect();
-        final challenge = refusal(await viewer.call(tool, args));
-        expect(challenge, containsPair('code', 'confirmation_required'));
-        expect(challenge, containsPair('operation_id', operation));
-        expect(await effect(), start);
-        expect(await visible(), isEmpty);
         final approved = {...args, 'confirm': true};
-        final changed = refusal(
-          await viewer.call(tool, {
+        for (final call in [
+          args,
+          approved,
+          {
             ...approved,
             'slugs': ['pets'],
-          }),
-        );
-        expect(changed['code'], 'operation_id_reused');
-        expect(await effect(), start);
-
-        Future<Object?> commit() async {
-          final result = requireResult(await viewer.call(tool, approved));
-          expect(result['isError'], isNot(true), reason: '$result');
-          return result['structuredContent'];
+          },
+          approved,
+        ]) {
+          expectUnknownTool(await viewer.call(tool, call));
+          expect(await effect(), start);
+          expect(await visible(), isEmpty);
         }
-
-        final result = await commit();
-        expect(result, isNotNull);
-        expect(await visible(), ['translation']);
-        expect(await completed(), [operation]);
-        expect(await viewer.usage(), 1);
-        final applied = await effect();
-        expect(applied['user_trust_edge'], start['user_trust_edge']);
-        expect(await commit(), result);
-        expect(await effect(), applied);
-
-        final second = {
-          ...args,
-          'operation_id': 'over-budget',
-          'slugs': ['pets'],
-        };
-        final preview = refusal(await viewer.call(tool, second));
-        expect(preview['code'], 'confirmation_required');
-        expect(await effect(), applied);
-        final denied = refusal(
-          await viewer.call(tool, {...second, 'confirm': true}),
-        );
-        expect(denied['code'], 'rate_limited');
-        expect(await effect(), applied);
-
-        // Withdraw through the app; retrying the old call must not restore it.
         final mutation = seed
             ? 'seedRoutingAttestation'
             : 'capabilitySetViewerVisible';
         final key = seed ? 'subjectId' : 'subjectUserId';
         await mcp.expectMutationSuccess(
           viewer.jwt,
+          'mutation { $mutation($key: "$subject", slugs: ["translation"]) }',
+          mutation,
+        );
+        expect(await visible(), ['translation']);
+        // Withdraw through the app; retrying the old call must not restore it.
+        await mcp.expectMutationSuccess(
+          viewer.jwt,
           'mutation { $mutation($key: "$subject", slugs: []) }',
           mutation,
         );
         expect(await visible(), isEmpty);
-        expect(await commit(), result);
+        expectUnknownTool(await viewer.call(tool, approved));
         expect(await visible(), isEmpty);
-        expect(await viewer.usage(), 1);
+        expect(await viewer.usage(), 0);
         expect(await viewer.rows('user_trust_edge'), start['user_trust_edge']);
       },
     );

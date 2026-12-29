@@ -20,7 +20,7 @@ import '../../support/tag_evidence_cursor_expectations.dart';
 import '../grants/agent_grants_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
-import 'mcp_tool_error_fixture.dart';
+import 'mcp_transport_fixture.dart';
 
 const _tool = 'tentura_person_tag_evidence';
 const _tag = 'transport';
@@ -28,7 +28,7 @@ const _actorName = 'Piano mover';
 const _title = 'Move a piano';
 
 Future<void> main() => McpPgFixture.register('person_tag_evidence', (fixture) {
-  group('Reading person tag evidence', () {
+  group('Tag evidence stays in the app and is never exposed by MCP', () {
     late McpPgFixture harness;
     late PeopleReadPgFixture data;
     late String viewer;
@@ -108,10 +108,17 @@ VALUES (@id, @subject, @actor, @tag, @source, @beacon, @note, @at${anonymous ? "
         'tag': tag,
         'cursor': ?cursor,
       });
-      final result = readToolOutput(response);
-      expect(result, contains('nextCursor'));
-      expect(result['events'], isA<List<Object?>>());
-      return result;
+      expectUnknownTool(response);
+      // Verify the ledger fixtures through the retained app surface.
+      final jwt = await harness.humanJwt(user: viewer);
+      return (await harness.graphqlSuccess(jwt, '''
+{ capabilityTagEvidence(targetId: "${person ?? subject}", slug: "$tag"
+  ${cursor == null ? '' : ', cursor: ${jsonEncode(cursor)}'}) {
+  events { kind actorUserId actorVisible occurredAt beacon { id title } beaconVisible role tier }
+  nextCursor
+} }
+''', 'capabilityTagEvidence'))!
+          as JsonObject;
     }
 
     Future<JsonObject> profilePage({String? cursor}) async {
@@ -160,61 +167,29 @@ query {
         'hidden forwards from a source $hidden do not affect evidence items or pagination',
         () async {
           await add(1, viewer, beacon: request);
-          final jwt = await harness.humanJwt(user: viewer);
-          Future<JsonObject> graph() async =>
-              (await harness.graphqlSuccess(jwt, '''
-{ capabilityTagEvidence(targetId: "$subject", slug: "$_tag") {
-  events { kind actorUserId actorVisible occurredAt beacon { id title } beaconVisible role tier }
-  nextCursor
-} }
-''', 'capabilityTagEvidence'))!
-                  as JsonObject;
-
-          // The MCP title has an untrusted-text envelope. Preserve *all*
-          // other fields, including extra keys, for strict page equality.
-          JsonObject unpack(JsonObject result) => {
-            ...result,
-            'events': [
-              for (final event in jsonRows(result['events']))
-                {
-                  ...event,
-                  if (event['beacon'] case final JsonObject beacon)
-                    'beacon': {
-                      ...beacon,
-                      if (beacon['title'] case final JsonObject title)
-                        'title': title['text'],
-                    },
-                },
-            ],
-          };
-          final baseline = await graph();
+          final baseline = await page();
           final event = jsonRows(baseline['events']).single;
           expect(event['actorUserId'], viewer);
           expect(event['beacon'], {'id': request, 'title': _title});
           expect(baseline['nextCursor'], isNull);
-          final first = await page();
-          expect(unpack(first), baseline);
           await flood();
           final after = await page();
-          final app = await graph();
           expect(
             after['nextCursor'],
             isNull,
             reason: 'One visible event fits on the first page',
           );
-          expect(unpack(after), app);
           expect(
             after,
-            first,
+            baseline,
             reason:
                 'Only authorized sources may fill a page or generate a cursor',
           );
-          expect(app, baseline);
         },
       );
 
       test(
-        'capability details match subjective tags, explanation and cues with a source $hidden',
+        'subjective tags, explanations and cues stay app-only with a source $hidden',
         () async {
           final witness = await data.createUser('Garden witness');
           await getIt<WitnessWindowPort>().storeWindow(
@@ -244,35 +219,23 @@ query {
             return json['data']! as JsonObject;
           }
 
-          final responses = <JsonObject>[];
           Future<JsonObject> details() async {
             final person = readToolOutput(
               await callPeopleReadTool(harness, token, personGetTool, {
                 'person_id': subject,
               }),
             );
-            // Opt in so callers using the legacy two-key page keep its shape.
-            final explained = readToolOutput(
+            expect(person, containsPair('id', subject));
+            expect(person, isNot(contains('help_tags')));
+            expect(person, isNot(contains('capabilityCues')));
+            expectUnknownTool(
               await callPeopleReadTool(harness, token, _tool, {
                 'person_id': subject,
                 'tag': _tag,
                 'include_explanation': true,
               }),
             );
-            responses.add({'dossier': person, 'evidence': explained});
-            return {
-              'subjectiveTags': [
-                for (final tag in jsonRows(person['help_tags']))
-                  {
-                    'subjectUserId': person['id'],
-                    'tagSlug': tag['tag'],
-                    'tier': tag['tier'],
-                    'explanationKey': tag['explanation'],
-                  },
-              ],
-              'tagExplanation': explained['tagExplanation'],
-              'personCapabilityCues': person['capabilityCues'],
-            };
+            return person;
           }
 
           final app = await graph();
@@ -287,10 +250,9 @@ query {
           final updated = await graph();
           final second = await details();
           expect(updated, app);
-          expect([first, second], [app, updated]);
           expect(
-            responses.last,
-            responses.first,
+            second,
+            first,
             reason: 'No hidden source may affect a count, total or cursor',
           );
         },
@@ -337,7 +299,7 @@ query {
       },
     );
 
-    test('tentura.read alone returns structured events', () async {
+    test('tentura.read cannot access structured app events', () async {
       await add(1, viewer, beacon: request);
       final result = await page();
       expect(result['events'], [containsPair('kind', 'forward')]);
@@ -404,7 +366,7 @@ query {
     }
 
     test(
-      'an unreadable Request is described without its id or title',
+      'an unreadable Request exposes neither id nor title',
       () async {
         const title = 'Confidential delivery';
         final private = await data.createRequest(actor, title);
@@ -421,7 +383,7 @@ query {
         expect(event['actorUserId'], actor);
         expect(event, containsPair('beacon', null));
         expect(event['beaconVisible'], isFalse);
-        expect(jsonEncode(event), contains('a Request you cannot see'));
+        expect(jsonEncode(event), isNot(contains(title)));
         expect(jsonEncode(result), isNot(contains(private)));
         expect(jsonEncode(result), isNot(contains(title)));
       },
@@ -548,15 +510,7 @@ VALUES (@request, 1, @subject, 1, 3, @impact)
           'tag': _tag,
           'cursor': cursor,
         });
-        expect(response.statusCode, 200, reason: response.body);
-        final body = jsonDecode(response.body) as JsonObject;
-        final result = body['result'] as JsonObject?;
-        if (body['error'] case final JsonObject error) {
-          expect(error['code'], -32602, reason: response.body);
-          expect(error['message'], isNot('Unknown tool'));
-        } else {
-          expect(toolErrorDetails(result!), isNot(contains('events')));
-        }
+        expectUnknownTool(response);
       }
 
       for (final tied in [false, true]) {
@@ -634,7 +588,7 @@ WHERE subject_user_id = @subject AND tag_slug = @tag AND beacon_id = @request
     });
 
     test(
-      'pages 21 forwards exactly once in GraphQL order and rejects altered cursors',
+      'only the app pages 21 forwards in order; MCP rejects even altered cursors',
       () async {
         for (var i = 0; i < 21; i++) {
           await add(1, actor, beacon: request);
@@ -649,7 +603,7 @@ WHERE subject_user_id = @subject AND tag_slug = @tag AND beacon_id = @request
         final lastEvents = jsonRows(second['events']);
         expect(lastEvents, hasLength(1));
         expect(second['nextCursor'], isNull);
-        // Neither API exposes event ids. These forwards have unique UTC days.
+        // The app does not expose event ids. These forwards have unique UTC days.
         final all = [...firstEvents, ...lastEvents];
         expect(all.map((e) => e['occurredAt']).toSet(), hasLength(21));
         final profile = await profilePage();
@@ -677,44 +631,12 @@ WHERE subject_user_id = @subject AND tag_slug = @tag AND beacon_id = @request
             'tag': _tag,
             'cursor': invalid,
           });
-          expect(response.statusCode, 200, reason: response.body);
-          final body = jsonDecode(response.body) as JsonObject;
-          if (body['error'] case final JsonObject error) {
-            expect(error['code'], -32602);
-            expect(error['message'], isNot('Unknown tool'));
-          } else {
-            final result = body['result']! as JsonObject;
-            expect(toolErrorDetails(result), isNot(contains('events')));
-          }
+          expectUnknownTool(response);
         }
       },
     );
   });
 });
 
-// MCP may wrap a user-authored title in its untrusted-text envelope. Compare
-// the title itself, not transport metadata or the MCP-only fallback wording.
-JsonObject _profileFields(JsonObject event) {
-  const fields = [
-    'kind',
-    'actorUserId',
-    'occurredAt',
-    'beaconVisible',
-    'role',
-    'tier',
-  ];
-  expect(event.keys, containsAll([...fields, 'beacon']));
-  final beacon = event['beacon'] as JsonObject?;
-  return {
-    for (final key in fields) key: event[key],
-    'beacon': beacon == null
-        ? null
-        : {
-            'id': beacon['id'],
-            'title': switch (beacon['title']) {
-              final JsonObject envelope => envelope['text'],
-              final title => title,
-            },
-          },
-  };
-}
+JsonObject _profileFields(JsonObject event) =>
+    {...event}..remove('actorVisible');

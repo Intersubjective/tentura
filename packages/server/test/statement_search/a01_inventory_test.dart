@@ -304,7 +304,7 @@ void main() {
       }, violation: 'UnownedLabels');
       // Register an actual second read tool in the map served by tools/list.
       const mcp = '$_controllers/mcp/mcp_people_reads.dart';
-      const name = 'tentura_person_private_labels';
+      const name = 'tentura_person_get';
       const extra = 'tentura_capability_probe';
       final source = artifact(mcp).readAsStringSync();
       final start = source.indexOf("    '$name': _readTool(");

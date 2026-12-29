@@ -18,8 +18,6 @@ const _tool = 'tentura_request_draft';
 const _fields = {
   'title': 'Move the donated books',
   'description': 'Help take the boxes to the library and unload them.',
-  'needs': ['transport', 'physical_help'],
-  'primary_need': 'physical_help',
 };
 
 Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
@@ -109,7 +107,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
     });
   });
 
-  group('Preparing a complete Request draft with timing and requirements', () {
+  group('Preparing a complete Request draft with timing', () {
     setUp(() async {
       final data = fixture();
       await data.mcp.oauth.query(
@@ -206,7 +204,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
     );
 
     test(
-      'tools/list offers optional timing beside the unchanged draft fields',
+      'tools/list offers optional draft timing without taxonomy fields',
       () async {
         final data = fixture();
         final tools = listedMcpTools(
@@ -221,20 +219,21 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
             'request_id',
             'title',
             'description',
-            'needs',
-            'primary_need',
             'start_at',
             'end_at',
             'deadline_date',
           ]),
         );
-        // Timing stays optional: legacy calls keep working unchanged.
+        for (final field in draftRequirements.keys) {
+          expect(input['properties'], isNot(contains(field)));
+        }
+        // Timing stays optional.
         expect(input['required'], ['operation_id', 'title']);
       },
     );
 
     test(
-      'the author privately previews the draft with its text, requirements and timing',
+      'the author privately previews text and timing but cannot expand taxonomy requirements',
       () async {
         final data = fixture();
         final id = await saveDraft(data, 'prepare-preview', fullDraft());
@@ -248,17 +247,22 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         expect(readTextOf(preview['title']), fullDraft()['title']);
         expect(readTextOf(preview['description']), fullDraft()['description']);
         // tentura_request_get keeps its frozen B01 input and output, so the
-        // status, requirements and timing come from the state read.
+        // status and timing come from the state read.
         final state = readToolOutput(
           await readTool(data, reader, 'tentura_request_state', {
             'request_id': id,
-            'expand': ['requirements', 'timing'],
+            'expand': ['timing'],
           }),
         );
         expect(state['status'], BeaconStatus.draft.name);
-        final requirements = state['requirements']! as JsonObject;
-        expect(requirements['items'], isEmpty);
-        expect(requirements['nextCursor'], isNull);
+        expect(state, isNot(contains('requirements')));
+        expectMcpError(
+          await readTool(data, reader, 'tentura_request_state', {
+            'request_id': id,
+            'expand': ['requirements'],
+          }),
+          -32602,
+        );
         final timing = state['timing']! as JsonObject;
         expect(timing['startAt'], isNull);
         expect(
@@ -344,7 +348,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
     }
 
     test(
-      'an edit with new requirements and timing replaces only timing in place',
+      'a draft edit refuses taxonomy fields before a clean timing change in place',
       () async {
         final data = fixture();
         final id = await saveDraft(data, 'prepare-replan', fullDraft());
@@ -357,11 +361,20 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
           'end_at': '2027-04-02T17:00:00Z',
           'deadline_date': '2027-04-02',
         };
+        final original = await storedRequest(data, id);
+        expectRefusedWithoutRequestId(
+          await data.call(requestDraftTool, 'refuse-categories', {
+            'request_id': id,
+            'title': fullDraft()['title'],
+            ...requirements,
+            ...timing,
+          }),
+        );
+        expect(await storedRequest(data, id), original);
         expectApplied(
           await data.call(requestDraftTool, 'replan-draft', {
             'request_id': id,
             'title': fullDraft()['title'],
-            ...requirements,
             ...timing,
           }),
         );
@@ -527,10 +540,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
       'a retry with the same operation ID and timing returns the original draft; a changed title is refused',
       () async {
         final data = fixture();
-        final arguments = {
-          ...fullDraft(timing: windowTiming),
-          'primary_need': 'writing',
-        };
+        final arguments = fullDraft(timing: windowTiming);
         final id = await saveDraft(data, 'prepare-replay', arguments);
         expect(await saveDraft(data, 'prepare-replay', arguments), id);
         expect(await ownRequestIds(data), [id]);

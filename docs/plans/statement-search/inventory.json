@@ -2707,7 +2707,10 @@
       "symbol": "tentura_invite_seed_prompt_answer",
       "owner": "X04",
       "decision": "remove",
-      "hits": 2
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/en/people-not-on-tentura.md"
+      ]
     },
     {
       "category": "guides",
@@ -2715,7 +2718,10 @@
       "symbol": "primary_need",
       "owner": "X04",
       "decision": "remove",
-      "hits": 10
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/en/requests.md"
+      ]
     },
     {
       "category": "guides",
@@ -2723,7 +2729,10 @@
       "symbol": "tentura_capability_set_viewer_visible",
       "owner": "X04",
       "decision": "remove",
-      "hits": 6
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/en/tags-and-field.md"
+      ]
     },
     {
       "category": "guides",
@@ -2731,7 +2740,10 @@
       "symbol": "tentura_person_tag_evidence",
       "owner": "X04",
       "decision": "remove",
-      "hits": 3
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/en/trust-and-visibility.md"
+      ]
     },
     {
       "category": "guides",
@@ -2739,7 +2751,10 @@
       "symbol": "tentura_invite_seed_prompt_answer",
       "owner": "X04",
       "decision": "remove",
-      "hits": 2
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/ru/people-not-on-tentura.md"
+      ]
     },
     {
       "category": "guides",
@@ -2747,7 +2762,10 @@
       "symbol": "primary_need",
       "owner": "X04",
       "decision": "remove",
-      "hits": 6
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/ru/requests.md"
+      ]
     },
     {
       "category": "guides",
@@ -2755,7 +2773,10 @@
       "symbol": "tentura_capability_set_viewer_visible",
       "owner": "X04",
       "decision": "remove",
-      "hits": 5
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/ru/tags-and-field.md"
+      ]
     },
     {
       "category": "guides",
@@ -2763,7 +2784,10 @@
       "symbol": "tentura_person_tag_evidence",
       "owner": "X04",
       "decision": "remove",
-      "hits": 3
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/assets/agent_guide/ru/trust-and-visibility.md"
+      ]
     },
     {
       "category": "serverReaders",
@@ -2996,7 +3020,10 @@
       "symbol": "fetchForwardReasonsByBeaconId",
       "owner": "X04",
       "decision": "remove",
-      "hits": 5
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_forward_reads.dart"
+      ]
     },
     {
       "category": "writes",
@@ -3004,7 +3031,10 @@
       "symbol": "setRoutingMute",
       "owner": "X04",
       "decision": "remove",
-      "hits": 10
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_forward_writes.dart"
+      ]
     },
     {
       "category": "writes",
@@ -3012,7 +3042,10 @@
       "symbol": "InviteSeedAttestationCase",
       "owner": "X04",
       "decision": "remove",
-      "hits": 5
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart"
+      ]
     },
     {
       "category": "writes",
@@ -3020,15 +3053,18 @@
       "symbol": "InviteSeedAttestationCase",
       "owner": "X04",
       "decision": "remove",
-      "hits": 9
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart"
+      ]
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
+      "symbol": "_forwardContext",
       "owner": "X04",
       "decision": "remove",
-      "hits": 60
+      "hits": 3
     },
     {
       "category": "serverReaders",
@@ -3036,7 +3072,10 @@
       "symbol": "needs",
       "owner": "X04",
       "decision": "remove",
-      "hits": 3
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_child_reads.dart"
+      ]
     },
     {
       "category": "writes",
@@ -3044,23 +3083,26 @@
       "symbol": "kCapabilitySlugOrder",
       "owner": "X04",
       "decision": "remove",
-      "hits": 6
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_request_review.dart"
+      ]
     },
     {
       "category": "writes",
       "path": "packages/server/lib/api/controllers/mcp/mcp_request_writes.dart",
-      "symbol": "kAllowedCapabilitySlugs",
+      "symbol": "capability",
       "owner": "X04",
       "decision": "remove",
-      "hits": 19
+      "hits": 2
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/mcp/mcp_stub_controller.dart",
-      "symbol": "tentura_person_tag_evidence",
+      "symbol": "capability",
       "owner": "X04",
       "decision": "remove",
-      "hits": 2
+      "hits": 1
     },
     {
       "category": "serverReaders",
@@ -3081,10 +3123,10 @@
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/root_router.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
+      "symbol": "forwardContext",
       "owner": "X05",
       "decision": "remove",
-      "hits": 17
+      "hits": 1
     },
     {
       "category": "migrations",
@@ -3255,7 +3297,10 @@
       "symbol": "primary_need_slug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 6
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/data/repository/agent_beacon_read_repository.dart"
+      ]
     },
     {
       "category": "serverReaders",
@@ -3623,7 +3668,10 @@
       "symbol": "primaryNeedSlug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 3
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/domain/port/agent_beacon_read_repository_port.dart"
+      ]
     },
     {
       "category": "serverReaders",
@@ -3783,7 +3831,10 @@
       "symbol": "setCapabilityLabels",
       "owner": "X04",
       "decision": "remove",
-      "hits": 1
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/domain/use_case/agent_person_update.dart"
+      ]
     },
     {
       "category": "writes",
@@ -3943,7 +3994,10 @@
       "symbol": "primary_need",
       "owner": "X06",
       "decision": "remove",
-      "hits": 2
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/test/agent/evals/todos_to_requests_db_grader_pg_test.dart"
+      ]
     },
     {
       "category": "tests",
@@ -3967,7 +4021,10 @@
       "symbol": "tentura_person_tag_evidence",
       "owner": "X04",
       "decision": "remove",
-      "hits": 210
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/test/agent/mcp/legacy_payload_contract.json"
+      ]
     },
     {
       "category": "tests",
@@ -3983,7 +4040,7 @@
       "symbol": "_helpTypes",
       "owner": "X04",
       "decision": "remove",
-      "hits": 7
+      "hits": 6
     },
     {
       "category": "tests",
@@ -4015,7 +4072,7 @@
       "symbol": "tentura_invite_seed_prompt_answer",
       "owner": "X04",
       "decision": "remove",
-      "hits": 2
+      "hits": 17
     },
     {
       "category": "tests",
@@ -4023,7 +4080,7 @@
       "symbol": "PersonTopCapabilitiesBatch",
       "owner": "X04",
       "decision": "remove",
-      "hits": 7
+      "hits": 6
     },
     {
       "category": "tests",
@@ -4071,7 +4128,7 @@
       "symbol": "mcp_capability_outward_pg_test",
       "owner": "X04",
       "decision": "remove",
-      "hits": 11
+      "hits": 13
     },
     {
       "category": "tests",
@@ -4119,7 +4176,7 @@
       "symbol": "capability_evidence_models",
       "owner": "X04",
       "decision": "remove",
-      "hits": 21
+      "hits": 15
     },
     {
       "category": "tests",
@@ -4127,7 +4184,7 @@
       "symbol": "CapabilityProjectionCase",
       "owner": "X04",
       "decision": "remove",
-      "hits": 26
+      "hits": 22
     },
     {
       "category": "tests",
@@ -4135,7 +4192,7 @@
       "symbol": "CapabilityTagEvidencePort",
       "owner": "X04",
       "decision": "remove",
-      "hits": 36
+      "hits": 30
     },
     {
       "category": "tests",
@@ -4255,7 +4312,7 @@
       "symbol": "tentura_person_tag_evidence",
       "owner": "X04",
       "decision": "remove",
-      "hits": 4
+      "hits": 2
     },
     {
       "category": "tests",
@@ -4343,7 +4400,7 @@
       "symbol": "primary_need",
       "owner": "X04",
       "decision": "remove",
-      "hits": 15
+      "hits": 10
     },
     {
       "category": "tests",
@@ -4379,16 +4436,16 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/agent/requests/mcp_child_create_pg_test.dart",
-      "symbol": "primaryNeedSlug",
+      "path": "packages/server/test/agent/requests/mcp_request_review_revoke_pg_test.dart",
+      "symbol": "revokeAcknowledgement",
       "owner": "X04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
-      "category": "fixtures",
-      "path": "packages/server/test/agent/posts/mcp_post_create_request_fixture.dart",
-      "symbol": "primary_need",
+      "category": "tests",
+      "path": "packages/server/test/agent/requests/mcp_child_create_pg_test.dart",
+      "symbol": "primaryNeedSlug",
       "owner": "X04",
       "decision": "remove",
       "hits": 2
@@ -4407,7 +4464,7 @@
       "symbol": "myRoutingTags",
       "owner": "X04",
       "decision": "remove",
-      "hits": 3
+      "hits": 2
     },
     {
       "category": "tests",
@@ -4642,7 +4699,7 @@
       "symbol": "CapabilityTagEvidenceRepository",
       "owner": "X04",
       "decision": "remove",
-      "hits": 8
+      "hits": 7
     },
     {
       "category": "tests",
@@ -6135,18 +6192,18 @@
     {
       "category": "tests",
       "path": "packages/server/test/statement_search/a01_contract_pg_test.dart",
-      "symbol": "tentura_capability_set_viewer_visible",
+      "symbol": "capability",
       "owner": "A01",
       "decision": "preserve",
-      "hits": 6
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/server/test/statement_search/a01_inventory_test.dart",
-      "symbol": "tentura_person_private_labels",
+      "symbol": "capability",
       "owner": "A01",
       "decision": "preserve",
-      "hits": 14
+      "hits": 13
     },
     {
       "category": "tests",
@@ -6154,7 +6211,7 @@
       "symbol": "tentura_invite_seed_prompt_answer",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 16
+      "hits": 19
     },
     {
       "category": "fixtures",
@@ -6175,7 +6232,7 @@
       "symbol": "closureSaveAcknowledgements",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 26
+      "hits": 25
     },
     {
       "category": "tests",
@@ -6191,7 +6248,7 @@
       "symbol": "person_capability_event",
       "owner": "X02",
       "decision": "preserve",
-      "hits": 54
+      "hits": 56
     },
     {
       "category": "tests",
@@ -6513,7 +6570,11 @@
       "path": "docs/plans/mcp-legacy-schemas.json",
       "symbol": "tentura_person_private_labels",
       "owner": "X04",
-      "decision": "remove"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "docs/plans/mcp-legacy-schemas.json"
+      ]
     },
     {
       "category": "fixtures",
@@ -6742,10 +6803,13 @@
     {
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart",
-      "symbol": "capability_set_viewer_visible",
+      "symbol": "tentura_capability_set_viewer_visible",
       "owner": "X04",
       "decision": "remove",
-      "tool": "tentura_capability_set_viewer_visible"
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart"
+      ]
     },
     {
       "category": "mcpTools",
@@ -7242,23 +7306,33 @@
       "path": "packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart",
       "symbol": "tentura_invite_prompt_states",
       "owner": "X04",
-      "decision": "remove"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart"
+      ]
     },
     {
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart",
-      "symbol": "invite_seed_prompt_answer",
+      "symbol": "tentura_invite_seed_prompt_answer",
       "owner": "X04",
       "decision": "remove",
-      "tool": "tentura_invite_seed_prompt_answer"
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart"
+      ]
     },
     {
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart",
-      "symbol": "invite_seed_prompt_skip",
+      "symbol": "tentura_invite_seed_prompt_skip",
       "owner": "X04",
       "decision": "remove",
-      "tool": "tentura_invite_seed_prompt_skip"
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart"
+      ]
     },
     {
       "category": "mcpTools",
@@ -7516,15 +7590,22 @@
       "path": "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart",
       "symbol": "tentura_person_private_labels",
       "owner": "X04",
-      "decision": "remove"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart"
+      ]
     },
     {
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart",
-      "symbol": "person_private_labels_set",
+      "symbol": "tentura_person_private_labels_set",
       "owner": "X04",
       "decision": "remove",
-      "tool": "tentura_person_private_labels_set"
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart"
+      ]
     },
     {
       "category": "mcpTools",
@@ -7559,7 +7640,11 @@
       "path": "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart",
       "symbol": "tentura_person_tag_evidence",
       "owner": "X04",
-      "decision": "remove"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart"
+      ]
     },
     {
       "category": "mcpTools",
@@ -7973,7 +8058,11 @@
       "path": "packages/server/lib/api/controllers/mcp/mcp_request_review.dart",
       "symbol": "tentura_request_review_revoke",
       "owner": "X04",
-      "decision": "preserve"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_request_review.dart"
+      ]
     },
     {
       "category": "mcpTools",
@@ -8324,22 +8413,33 @@
       "path": "packages/server/lib/api/controllers/mcp/mcp_forward_writes.dart",
       "symbol": "tentura_routing_mute_set",
       "owner": "X04",
-      "decision": "remove"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_forward_writes.dart"
+      ]
     },
     {
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_forward_reads.dart",
       "symbol": "tentura_routing_mutes",
       "owner": "X04",
-      "decision": "remove"
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_forward_reads.dart"
+      ]
     },
     {
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart",
-      "symbol": "seed_routing_attestation",
+      "symbol": "tentura_seed_routing_attestation",
       "owner": "X04",
       "decision": "remove",
-      "tool": "tentura_seed_routing_attestation"
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/api/controllers/mcp/mcp_knowledge_writes.dart"
+      ]
     },
     {
       "category": "mcpTools",
@@ -8558,6 +8658,46 @@
       "owner": "X01",
       "decision": "preserve",
       "hits": 4
+    },
+    {
+      "category": "fixtures",
+      "path": "packages/server/test/statement_search/previous_tool_scopes.json",
+      "symbol": "tentura_capability_set_viewer_visible",
+      "owner": "X04",
+      "decision": "preserve",
+      "hits": 9
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/x04_retired_tools_pg_test.dart",
+      "symbol": "person_capability_event",
+      "owner": "X04",
+      "decision": "preserve",
+      "hits": 14
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/retired_tool_journeys.dart",
+      "symbol": "'needs'",
+      "owner": "X04",
+      "decision": "preserve",
+      "hits": 21
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/retired_tool_contract.dart",
+      "symbol": "'needs'",
+      "owner": "X04",
+      "decision": "preserve",
+      "hits": 19
+    },
+    {
+      "category": "fixtures",
+      "path": "packages/server/test/statement_search/previous_tool_contract.json",
+      "symbol": "tentura_capability_set_viewer_visible",
+      "owner": "X04",
+      "decision": "preserve",
+      "hits": 234
     }
   ]
 }

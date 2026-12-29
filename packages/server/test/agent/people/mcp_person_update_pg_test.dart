@@ -360,16 +360,15 @@ ORDER BY e.chunk_index, e.effect_index
     );
 
     test(
-      'capabilities replace private labels without creating evidence',
+      'taxonomy inputs cannot replace private labels or create evidence',
       () async {
         expect(await labels(), [containsPair('tag_slug', 'translation')]);
-        await update({'capabilities': _labels});
-        expect(
-          await labels(),
-          unorderedEquals([
-            for (final slug in _labels) {'owner_id': owner, 'tag_slug': slug},
-          ]),
-        );
+        final before = await snapshot();
+        await update({'capabilities': _labels}, refused: true);
+        expect(await snapshot(), before);
+        expect(await labels(), [
+          {'owner_id': owner, 'tag_slug': 'translation'},
+        ]);
         expect(
           await harness.oauth.query(
             'SELECT 1 FROM public.person_capability_event',

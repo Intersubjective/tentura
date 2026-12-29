@@ -1,8 +1,6 @@
 import 'package:tentura_server/domain/exception.dart';
-import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
-import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
@@ -15,7 +13,6 @@ const _phantom = {'phantom_id': _string};
 const _pair = {..._phantom, 'user_id': _string};
 const _id = {'id': _string};
 const _name = {'addressee_name': _string};
-const _subject = {'subject_id': _string};
 const _notFound = McpPrivateWriteRefusal({'code': 'not_found'});
 const _unavailable = McpPrivateWriteRefusal({'code': 'phantom_unavailable'});
 
@@ -49,11 +46,6 @@ enum InvitationWrite {
     outward: true,
     destructive: true,
   ),
-  skip('invite_seed_prompt_skip', 'Skip my invite routing prompt', _subject),
-  answer('invite_seed_prompt_answer', 'Answer my invite routing prompt', {
-    ..._subject,
-    'slugs': _list,
-  }, outward: true),
   link(
     'phantom_link',
     'Propose a link to an account in my Field',
@@ -131,12 +123,9 @@ enum InvitationWrite {
   bool get bearerId =>
       this == create || this == rename || this == delete || this == accept;
 
-  Iterable<String> get requiredFields =>
-      this == answer ? _subject.keys : fields.keys;
-
   void validate(Map<String, Object?> args) {
     if (!args.keys.every(fields.containsKey) ||
-        !requiredFields.every(args.containsKey)) {
+        !fields.keys.every(args.containsKey)) {
       throw const FormatException('Unexpected arguments');
     }
     for (final MapEntry(:key, :value) in args.entries) {
@@ -164,7 +153,6 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
   required Future<String?> Function(String, String) invitationByDigest,
   required PhantomCase people,
   required PhantomMergeCase merges,
-  required InviteSeedAttestationCase seeds,
 }) => {
   for (final edit in InvitationWrite.values)
     edit.tool: (
@@ -183,7 +171,7 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
           if (edit.outward || edit.destructive) 'confirm': {'type': 'boolean'},
           ...edit.fields,
         },
-        'required': ['operation_id', ...edit.requiredFields],
+        'required': ['operation_id', ...edit.fields.keys],
         'additionalProperties': false,
       },
       outputSchema: {
@@ -203,7 +191,6 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
         };
         late final id = text('id');
         late final phantom = text('phantom_id');
-        late final subject = text('subject_id');
         late final name = text('addressee_name');
         late final complete = switch (args['beforeCommit']) {
           final Future<void> Function(String) callback => callback,
@@ -271,16 +258,6 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
                   rotate: true,
                 ),
               };
-            case InvitationWrite.skip:
-              await seeds.skip(actorId: owner, subjectId: subject);
-              return {'id': subject};
-            case InvitationWrite.answer:
-              await seeds.answer(
-                actorId: owner,
-                subjectId: subject,
-                slugs: args.containsKey('slugs') ? list('slugs') : null,
-              );
-              return {'id': subject};
             case InvitationWrite.link:
               await merges.link(
                 ownerId: owner,
@@ -356,12 +333,8 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
           throw const McpPrivateWriteRefusal({'code': 'rate_limited'});
         } on PhantomCapReachedException {
           throw const McpPrivateWriteRefusal({'code': 'cap_reached'});
-        } on ExceptionBase catch (error) {
-          if (error is IdWrongException ||
-              error.code is CapabilityExceptionCodes) {
-            throw const McpPrivateWriteRefusal({'code': 'conflict'});
-          }
-          rethrow;
+        } on IdWrongException {
+          throw const McpPrivateWriteRefusal({'code': 'conflict'});
         }
       },
     ),

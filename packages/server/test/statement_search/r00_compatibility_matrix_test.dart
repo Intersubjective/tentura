@@ -194,9 +194,23 @@ void main() {
       final snapshot =
           jsonDecode(File('$plans/mcp-legacy-schemas.json').readAsStringSync())
               as Row;
+      final previous =
+          jsonDecode(
+                File(
+                  'test/statement_search/previous_tool_contract.json',
+                ).readAsStringSync(),
+              )
+              as Row;
+      expect(
+        toolFlags((snapshot['tools']! as Row).cast<String, Row>()),
+        isEmpty,
+      );
       final flags = {
         ..._graphqlFlags(),
-        ...toolFlags((snapshot['tools']! as Row).cast<String, Row>()),
+        ...toolFlags(
+          (previous['schemas']! as Row).cast<String, Row>(),
+          historical: true,
+        ),
       };
       final inventory = rows('$plans/statement-search/inventory.json');
       final owners = <String, String>{};
@@ -255,19 +269,43 @@ void main() {
       expect(flags.values, everyElement(isFalse));
       // Private labels and invitation seeding still support real writes. Check
       // their documented effects separately from the transport replay.
-      for (final row in matrix.where((r) => r['owner'] == 'X03')) {
+      final app = matrix.where(
+        (r) => !(r['operation']! as String).startsWith('tentura_'),
+      );
+      for (final row in matrix.where((r) => !app.contains(r))) {
+        final removed = retiredSeedTools.contains(row['operation']);
+        for (final mode in ['null', 'empty', 'populated']) {
+          expect(
+            row[mode],
+            removed ? 'Unknown tool.' : 'Rejected; no writes.',
+            reason: key(row),
+          );
+        }
+        expect(row['omitted'], switch (row['operation']) {
+          'tentura_people_add' => 'Create without labels.',
+          'tentura_person_update' => 'Keep labels.',
+          'tentura_share_update' => 'Update the note only.',
+          'tentura_request_draft' =>
+            "Store needs '' and primary NULL on creation; preserve stored categories on edit.",
+          'tentura_request_edit' => 'Preserve stored categories.',
+          'tentura_request_create_child' ||
+          'tentura_post_create_request' => "Store needs '' and primary NULL.",
+          _ => 'Unknown tool.',
+        }, reason: key(row));
+      }
+      for (final row in app.where((r) => r['owner'] == 'X03')) {
         final effects = switch (row['operation']) {
-          'phantomCreate' || 'phantomCreateBatch' || 'tentura_people_add' => [
+          'phantomCreate' || 'phantomCreateBatch' => [
             'Create without labels.',
             'Create without labels.',
             'Store private labels on the new person.',
           ],
-          'phantomCapabilityLabelsSet' || 'tentura_person_update' => [
+          'phantomCapabilityLabelsSet' => [
             'Keep labels.',
             'Clear labels.',
             'Replace labels.',
           ],
-          'inviteSeedPromptAnswer' || 'tentura_invite_seed_prompt_answer' => [
+          'inviteSeedPromptAnswer' => [
             'Mark answered; keep attestation.',
             'Mark answered; withdraw attestation.',
             'Mark answered; replace attestation.',
@@ -292,7 +330,7 @@ void main() {
       );
       expect(
         [
-          for (final row in matrix.where((r) => r['owner'] == 'X02'))
+          for (final row in app.where((r) => r['owner'] == 'X02'))
             for (final mode in ['omitted', 'empty', 'populated'])
               if (!inert.hasMatch(row[mode]! as String))
                 '${key(row)} $mode: ${row[mode]}',
