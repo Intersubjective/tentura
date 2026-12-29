@@ -30,6 +30,7 @@ final class RemoteApiService extends RemoteApiClient
     Env env,
     this.realtimeSocketFactory, {
     super.reachability,
+    bool wakeRealtimeWhenOnline = false,
   }) : wsPingInterval = env.wsPingInterval,
        wsEndpointUrl = kWsServerName + kPathWebSocketEndpoint,
        super(
@@ -39,12 +40,10 @@ final class RemoteApiService extends RemoteApiClient
          requestTimeout: const Duration(seconds: kRequestTimeout),
          authJwtExpiresIn: const Duration(seconds: kAuthJwtExpiresIn),
        ) {
-    _reachabilityOnlineSub = reachability?.onlineChanges
-        .where((online) => online)
-        .listen((_) => checkRealtimeNow());
+    if (wakeRealtimeWhenOnline) {
+      reachability?.onBecameOnline = checkRealtimeNow;
+    }
   }
-
-  StreamSubscription<bool>? _reachabilityOnlineSub;
 
   /// The app's instance, reporting reachability to the offline banner (#513).
   @factoryMethod
@@ -52,7 +51,12 @@ final class RemoteApiService extends RemoteApiClient
     Env env,
     RealtimeSocketFactory realtimeSocketFactory,
     NetworkReachability reachability,
-  ) : this(env, realtimeSocketFactory, reachability: reachability);
+  ) : this(
+        env,
+        realtimeSocketFactory,
+        reachability: reachability,
+        wakeRealtimeWhenOnline: true,
+      );
 
   @override
   final String wsEndpointUrl;
@@ -69,10 +73,7 @@ final class RemoteApiService extends RemoteApiClient
   @override
   @disposeMethod
   Future<void> close() async {
-    // This broadcast stream detaches synchronously and has no cleanup to
-    // await. Its completed root-zone future would strand the rest of close()
-    // after a widget test has drained its fake microtasks.
-    unawaited(_reachabilityOnlineSub?.cancel());
+    reachability?.onBecameOnline = null;
     await super.close();
   }
 }

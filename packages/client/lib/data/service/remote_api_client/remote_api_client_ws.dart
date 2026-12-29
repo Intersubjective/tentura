@@ -160,9 +160,10 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   /// be live must answer a ping within [realtimePongTimeout] from now, any
   /// other is replaced with the retry backoff starting again.
   void checkRealtimeNow() {
+    if (_boundAccountId == null) return;
     final socket = _webSocket;
     if (socket == null) {
-      if (_boundAccountId != null && !_disposed && !_reconstructing) {
+      if (!_disposed && !_reconstructing) {
         unawaited(_reconstructSocket(RealtimeReconnectCause.network));
       }
       return;
