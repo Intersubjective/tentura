@@ -9,8 +9,9 @@ import 'pg_wait.dart';
 Future<T> checkInviteBatchLocks<T>(
   Connection writer,
   String owner,
-  Future<T> Function(List<String> ids) start,
-) async {
+  Future<T> Function(List<String> ids) start, {
+  void Function()? onMiddleInviteWait,
+}) async {
   final descending = await writer.execute(
     Sql.named(
       'SELECT id, phantom_id FROM public.invitation '
@@ -40,7 +41,10 @@ SELECT EXISTS (
     AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
 )
 ''');
-      if (waiting.single.single == true) break;
+      if (waiting.single.single == true) {
+        onMiddleInviteWait?.call();
+        break;
+      }
       if (timer.elapsed >= kStableStateWait) {
         fail('Batch did not wait for the middle invitation');
       }
@@ -64,7 +68,11 @@ FOR UPDATE SKIP LOCKED
 '''),
       parameters: {'owner': owner, 'middle': middle},
     );
-    expect(available.map((row) => row.single), [descending.first.first]);
+    expect(
+      available.map((row) => row.single),
+      [descending.first.first],
+      reason: 'Only the highest code is still available while the middle waits',
+    );
   });
   return pending.timeout(kCompletionWait);
 }

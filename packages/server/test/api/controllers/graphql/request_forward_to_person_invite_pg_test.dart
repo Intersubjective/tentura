@@ -16,11 +16,13 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
@@ -31,6 +33,7 @@ import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 import '../../../support/post_pending_forward_pg_fixture.dart';
+import '../../../support/post_phantom_preparation_fixture.dart';
 
 const _owner = 'U8f3100000001';
 const _author = 'U8f3100000002';
@@ -145,6 +148,49 @@ Future<void> main() async {
             jsonEncode(reply),
             isNot(anyOf(contains('/invite/'), contains(pendingPostBody))),
           );
+          expect(await fixtures.invitations(), invites);
+          expect(
+            await pendingForwardSnapshot(fixtures._writer, _owner),
+            pending,
+          );
+        },
+      );
+
+      test(
+        'Request forwarding refuses a Post queued by its author and leaves the delivery unchanged',
+        () async {
+          final post = await seedPostAwaitingRoot(fixtures._writer, _owner);
+          final codes = await preparePostRecipients(post, _owner, [person]);
+          expect(codes, {person: await fixtures.onlyLiveInviteCode(person)});
+          final invites = await fixtures.invitations();
+          final pending = await pendingForwardSnapshot(
+            fixtures._writer,
+            _owner,
+          );
+          expect(
+            pending.single,
+            allOf(
+              containsPair('beacon_id', post),
+              containsPair('phantom_id', person),
+              containsPair('state', 'pending'),
+            ),
+          );
+
+          await expectLater(
+            getIt<ForwardCase>().checkPhantomForward(
+              beaconId: post,
+              senderId: _owner,
+            ),
+            throwsA(isA<BeaconNotRequestException>()),
+          );
+          final reply = await api.forward(post, person);
+          expect(
+            (reply['data'] as Map<String, Object?>?)?[_forwardField],
+            isNull,
+          );
+          expect(reply['errors'], [
+            containsPair('extensions', containsPair('code', '1321')),
+          ], reason: jsonEncode(reply));
           expect(await fixtures.invitations(), invites);
           expect(
             await pendingForwardSnapshot(fixtures._writer, _owner),

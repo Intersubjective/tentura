@@ -692,6 +692,23 @@ final class ForwardCase extends UseCaseBase {
     }
   }
 
+  /// Queuing a saved recipient during publication is author-only, regardless
+  /// of who can read or forward the Post once it is published.
+  Future<void> checkPostPhantomPreparation({
+    required String beaconId,
+    required String authorId,
+  }) async {
+    final post = await _beaconRepository.getBeaconById(beaconId: beaconId);
+    if (post.author.id != authorId) {
+      throw const UnauthorizedException(
+        description: 'Only the author can publish a Post',
+      );
+    }
+    if (post.kind != BeaconKind.post || !post.isActive) {
+      throw const PostNotOpenException();
+    }
+  }
+
   /// Checks an outgoing Request under the caller's transaction locks. The
   /// content guard also checks blocks between the sender and the author.
   Future<String?> checkPhantomForward({

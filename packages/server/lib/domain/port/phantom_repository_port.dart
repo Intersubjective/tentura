@@ -177,12 +177,15 @@ abstract interface class PhantomRepositoryPort {
   });
 
   /// Locks all owned invitations in code order before checking for claims.
+  /// With [requireAll], refuses the entire batch before creating any invites
+  /// if any person cannot have a live invitation.
   Future<List<PhantomInvite>> ensureInvites(
     OwnerGraphScope scope, {
     required String ownerId,
     required List<String> ids,
     required String? requestId,
     required bool createMissing,
+    bool requireAll = false,
   });
 
   /// Ensures a live invite for an owned, active person. Rotation also requires
