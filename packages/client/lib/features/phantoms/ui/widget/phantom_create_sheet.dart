@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/app/sentry/report_user_facing_error.dart';
@@ -164,6 +165,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
 
   Future<void> _pickPhoto() async {
     if (_busy) return;
+    if (kIsWeb) {
+      // Close the text-input connection before the chooser takes browser focus
+      // and the busy state disables the fields. Keep the picker in this gesture.
+      final focus = FocusManager.instance;
+      focus.primaryFocus?.unfocus();
+      focus.applyFocusChangesIfNeeded();
+    }
     setState(() => _busy = true);
     try {
       final photo = await pickPhantomImage();
