@@ -9,7 +9,6 @@ mutation ForwardBeacon(
   $context: String,
   $parentEdgeId: String,
   $attributionParentEdgeIds: [String!],
-  $recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput]
 ) {
   beaconForward(
     id: $beaconId,
@@ -20,7 +19,6 @@ mutation ForwardBeacon(
     context: $context,
     parentEdgeId: $parentEdgeId,
     attributionParentEdgeIds: $attributionParentEdgeIds,
-    recipientBandProvenance: $recipientBandProvenance
   ) {
     ...ForwardDeliveryResultFields
   }

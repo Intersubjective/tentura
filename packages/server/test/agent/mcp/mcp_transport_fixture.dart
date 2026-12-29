@@ -122,3 +122,12 @@ void expectMcpError(http.Response response, int code, {int statusCode = 200}) {
   expect(body, isNot(contains('result')));
   expect(body['error'], containsPair('code', code));
 }
+
+/// Retirement must reject the name, not merely reject a particular payload.
+Map<String, Object?> expectUnknownTool(http.Response response) {
+  expectMcpError(response, -32602);
+  final body = jsonDecode(response.body) as Map<String, Object?>;
+  final error = body['error']! as Map<String, Object?>;
+  expect(error, containsPair('message', 'Unknown tool'));
+  return error;
+}

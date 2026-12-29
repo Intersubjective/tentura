@@ -28,18 +28,6 @@ const _suites = {
     'gql.PersonPrivateAvatarUpload',
     'route.get.api-v2-private-avatars',
   ],
-  'mcp_capability_labels_pg_test.dart': [
-    'gql.CapabilityPrivateLabelSet',
-    'gql.MyPrivateLabelsForUser',
-    'gql.PhantomCapabilityLabels',
-    'gql.PhantomCapabilityLabelsSet',
-  ],
-  'mcp_person_tag_evidence_pg_test.dart': [
-    'gql.CapabilityTagEvidence',
-    'gql.PersonCapabilityCues',
-    'gql.SubjectiveTags',
-    'gql.TagExplanation',
-  ],
   'mcp_contexts_pg_test.dart': [
     'gql.ContextAdd',
     'gql.ContextDelete',
@@ -51,10 +39,6 @@ const _suites = {
     'screen.FriendsScreen',
   ],
   'mcp_people_context_pg_test.dart': ['gql.UsersFetchByIds'],
-  'mcp_capability_outward_pg_test.dart': [
-    'gql.CapabilitySetViewerVisible',
-    'gql.SeedRoutingAttestation',
-  ],
 };
 
 void main() => coverageTests();
@@ -118,10 +102,6 @@ void coverageTests({Set<String>? registered}) {
       }
       expect(tools, isNotEmpty);
       for (final entry in const {
-        'gql.CapabilityTagEvidence': 'tentura_person_tag_evidence',
-        'gql.TagExplanation': 'tentura_person_tag_evidence',
-        'gql.SubjectiveTags': 'tentura_person_get',
-        'gql.PersonCapabilityCues': 'tentura_person_get',
         'gql.UsersFetchByIds': 'tentura_people_context',
         'gql.PeopleListMetaFetch': 'tentura_people_list',
         'gql.FriendsFetch': 'tentura_people_list',

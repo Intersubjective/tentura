@@ -64,7 +64,6 @@ Future<void> main() async {
           PhantomImportRow(
             (name: 'Alice', emails: [email], phones: const []),
             note: 'Original note',
-            capabilities: const ['translation'],
           ),
         ],
       );
@@ -360,21 +359,21 @@ ORDER BY e.chunk_index, e.effect_index
     );
 
     test(
-      'capabilities preserve historical labels without creating evidence',
+      'taxonomy inputs cannot replace private labels or create evidence',
       () async {
         expect(await labels(), isEmpty);
         await people.ownerWrite(
           owner,
-          "INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug) "
+          'INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug) '
           "VALUES (@owner, @id, 'translation')",
           {'owner': owner, 'id': phantom},
         );
-        final before = await labels();
-        expect(before, [
+        final before = await snapshot();
+        await update({'capabilities': _labels}, refused: true);
+        expect(await snapshot(), before);
+        expect(await labels(), [
           {'owner_id': owner, 'tag_slug': 'translation'},
         ]);
-        await update({'capabilities': _labels});
-        expect(await labels(), before);
         expect(
           await harness.oauth.query(
             'SELECT 1 FROM public.person_capability_event',

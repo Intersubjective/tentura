@@ -201,6 +201,25 @@ void _reject(String name, String issue, void Function(Json) edit) {
 
 void main() {
   test(
+    'Tag-free V2 schema leaves no pending GraphQL removals in the inventory',
+    () {
+      final inventory = rows(contract('inventory'), 'rows');
+      final pending = <String>[];
+      for (final row in inventory) {
+        if (row['owner'] != 'X05' || row['decision'] != 'remove') continue;
+        final path = row['path']! as String;
+        final symbol = row['symbol']! as String;
+        final source = File('${repo.path}/$path');
+        if (source.existsSync() && source.readAsStringSync().contains(symbol)) {
+          pending.add('$path: $symbol');
+        }
+      }
+      expect(pending, isEmpty);
+      _check(repo);
+    },
+  );
+
+  test(
     'Without retired capabilities, client removal inventory leaves only the shared schema for later',
     () {
       final rows = (contract('inventory')['rows']! as List).cast<Json>();
@@ -304,7 +323,7 @@ void main() {
       }, violation: 'UnownedLabels');
       // Register an actual second read tool in the map served by tools/list.
       const mcp = '$_controllers/mcp/mcp_people_reads.dart';
-      const name = 'tentura_person_private_labels';
+      const name = 'tentura_person_get';
       const extra = 'tentura_capability_probe';
       final source = artifact(mcp).readAsStringSync();
       final start = source.indexOf("    '$name': _readTool(");
@@ -423,10 +442,10 @@ void main() {
       expect(
         files.keys,
         containsAll([
-          '$_graphql/query/query_capability.dart',
-          '$_graphql/query/query_capability_projection.dart',
-          '$_graphql/mutation/mutation_beacon.dart',
-          '$_graphql/mutation/mutation_beacon_hierarchy.dart',
+          '$_graphql/query/query_person_friend_context.dart',
+          '$_graphql/query/query_invite_seed_prompt.dart',
+          '$_graphql/mutation/mutation_invite_seed_prompt.dart',
+          '$_graphql/custom_types.dart',
           '$_controllers/mcp/mcp_knowledge_writes.dart',
           '$_client/data/gql/schema.graphql',
         ]),

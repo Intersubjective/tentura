@@ -137,39 +137,33 @@ Future<void> main() async {
             tool['name']: tool,
         };
         final previous = _previous.trim().split(RegExp(r'\s+'));
-        final prior = <String, InventoryJson>{};
-        for (final name in [...previous, ...lifecycleWrites]) {
+        final prior = historicalSchemaPairs(previous, frozen, live);
+        for (final name in lifecycleWrites) {
           expect(live.keys, contains(name));
           expect(frozen.keys, contains(name));
           final entry = frozen[name]! as InventoryJson;
-          final schemas = <String, Object?>{};
           for (final key in ['inputSchema', 'outputSchema']) {
             expect(entry[key], isA<InventoryJson>());
             expect(live[name]![key], entry[key], reason: '$name $key');
-            schemas[key] = entry[key];
           }
-          if (lifecycleWrites.contains(name)) {
-            expect(
-              entry['legacyCalls'],
-              isA<List<Object?>>().having(
-                (calls) => calls,
-                'examples',
-                isNotEmpty,
-              ),
-            );
-            expect(
-              live[name]!['annotations'],
-              allOf(
-                containsPair('readOnlyHint', false),
-                containsPair('destructiveHint', destructive.contains(name)),
-              ),
-            );
-            expect(live[name]!['securitySchemes'], [
-              containsPair('scopes', ['requests.write']),
-            ]);
-          } else {
-            prior[name] = beforeBatonActions(name, schemas);
-          }
+          expect(
+            entry['legacyCalls'],
+            isA<List<Object?>>().having(
+              (calls) => calls,
+              'examples',
+              isNotEmpty,
+            ),
+          );
+          expect(
+            live[name]!['annotations'],
+            allOf(
+              containsPair('readOnlyHint', false),
+              containsPair('destructiveHint', destructive.contains(name)),
+            ),
+          );
+          expect(live[name]!['securitySchemes'], [
+            containsPair('scopes', ['requests.write']),
+          ]);
         }
         expect(
           sha256.convert(utf8.encode(jsonEncode(_canonical(prior)))).toString(),

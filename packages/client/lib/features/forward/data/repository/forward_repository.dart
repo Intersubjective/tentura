@@ -39,9 +39,7 @@ import '../gql/_g/phantom_forward_cancel.req.gql.dart';
 import '../gql/_g/forward_delivery_result_fields.data.gql.dart';
 import '../gql/_g/forward_inbound_sources.req.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart'
-    show
-        Gv2_ForwardRecipientBandProvenanceInput,
-        Gv2_ForwardRecipientOfferStatus;
+    show Gv2_ForwardRecipientOfferStatus;
 import '../gql/_g/forward_cancel.req.gql.dart';
 import '../gql/_g/forward_preapproval_revoke.req.gql.dart';
 import '../gql/_g/forward_mark_read.req.gql.dart';
@@ -156,7 +154,6 @@ class ForwardRepository {
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
-    Map<String, ({String? tier, bool isExploration})>? recipientBandProvenance,
   }) => _remoteApiService
       .request(
         GForwardBeaconReq(
@@ -176,18 +173,6 @@ class ForwardRepository {
                 perRecipientNotes == null || perRecipientNotes.isEmpty
                 ? null
                 : jsonEncode(perRecipientNotes);
-            if (recipientBandProvenance != null &&
-                recipientBandProvenance.isNotEmpty) {
-              r.vars.recipientBandProvenance.addAll(
-                recipientBandProvenance.entries.map(
-                  (e) => Gv2_ForwardRecipientBandProvenanceInput.create(
-                    recipientId: e.key,
-                    tier: e.value.tier,
-                    isExploration: e.value.isExploration,
-                  ),
-                ),
-              );
-            }
           },
         ),
       )

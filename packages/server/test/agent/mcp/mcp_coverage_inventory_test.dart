@@ -259,7 +259,9 @@ void main({bool auditLiveCoverage = false}) {
                   File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
                 )
                 as InventoryJson;
-        final registry = snapshot['tools']! as InventoryJson;
+        final registry = beforeTaxonomyRetirement(
+          snapshot['tools']! as InventoryJson,
+        );
         const fields = {
           draft: [
             'operation_id',
@@ -518,7 +520,7 @@ void main({bool auditLiveCoverage = false}) {
       expect(section, matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b05)}')));
     });
 
-    test('the schema snapshot records discard beside the unchanged draft', () {
+    test('the schema snapshot records discard and a taxonomy-free draft', () {
       final snapshot =
           jsonDecode(
                 File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
@@ -532,18 +534,13 @@ void main({bool auditLiveCoverage = false}) {
       final drafted =
           (tools[draft]! as InventoryJson)['inputSchema']! as InventoryJson;
       expect(drafted['required'], ['operation_id', 'title']);
-      // The fields frozen before timing was added are all still offered.
+      final fields = drafted['properties']! as InventoryJson;
       expect(
-        (drafted['properties']! as InventoryJson).keys,
-        containsAll([
-          'operation_id',
-          'request_id',
-          'title',
-          'description',
-          'needs',
-          'primary_need',
-        ]),
+        fields.keys,
+        containsAll(['operation_id', 'request_id', 'title', 'description']),
       );
+      expect(fields, isNot(contains('needs')));
+      expect(fields, isNot(contains('primary_need')));
     });
 
     // Words each guide uses for a draft and for a published Request.
@@ -829,11 +826,10 @@ void main({bool auditLiveCoverage = false}) {
         for (final row in inventoryRows(readInventory())) row['id']: row,
       };
       // Each row names the read that covers it: mutual-connection context is
-      // what the reachability explanation reports; capabilities and shared
-      // work are what the batch summary carries; the profile names either.
+      // what reachability reports; the batch summary carries shared work.
+      expect(rows, isNot(contains('gql.PersonTopCapabilitiesBatch')));
       const covering = {
         'gql.PersonFriendContextBatch': [reachability],
-        'gql.PersonTopCapabilitiesBatch': [context],
         'gql.PersonSharedContexts': [context],
         'gql.ProfileCoCommitted': [context],
         'gql.BeaconsInvolvedWithAuthor': [context],
@@ -905,7 +901,7 @@ void main({bool auditLiveCoverage = false}) {
           'required': ['id', 'displayName'],
           'oneOf': [
             {
-              'required': ['ties', 'help_tags'],
+              'required': ['ties'],
             },
             {
               'required': ['ownerDisplayName'],
@@ -1470,7 +1466,9 @@ void main({bool auditLiveCoverage = false}) {
                   File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
                 )
                 as InventoryJson;
-        final registry = snapshot['tools']! as InventoryJson;
+        final registry = beforeTaxonomyRetirement(
+          snapshot['tools']! as InventoryJson,
+        );
         final added = registry[resume] as InventoryJson?;
         expect(added, isNotNull, reason: 'No frozen schema for $resume');
         expect(added!['inputSchema'], containsPair('type', 'object'));

@@ -276,7 +276,7 @@ VALUES ('$_viewerId', '$_authorId', 1), ('$_authorId', '$_viewerId', 1)
           showClosed: $showClosed
           participatedOnly: $participatedOnly
         ) {
-          id authorId title status needs primaryNeedSlug startAt endAt
+          id authorId title status startAt endAt
           addressLabel hasCoordinates isMine viewerHasActiveHelpOffer
           viewerIsRoomParticipant viewerHasForwardEdge helpOfferCount
           coverSource coverThumb { id } parentBeaconId
@@ -302,8 +302,6 @@ VALUES ('$_viewerId', '$_authorId', 1), ('$_authorId', '$_viewerId', 1)
           'authorId': _authorId,
           'title': published.title,
           'status': 0,
-          'needs': <String>[],
-          'primaryNeedSlug': null,
           'startAt': null,
           'endAt': null,
           'addressLabel': null,

@@ -28,7 +28,7 @@ JsonObject _fields(BeaconEntity row) => {
 
 Future<void> main() => lifecycleTests('edit', (fixture) {
   test(
-    'each patch preserves other app fields and ignores needs and replaces timing as a group',
+    'patches preserve other app fields, reject taxonomy changes and replace timing as a group',
     () async {
       final f = fixture();
       final id = await f.seed();
@@ -50,7 +50,8 @@ Future<void> main() => lifecycleTests('edit', (fixture) {
       );
       await patch({'lat': 52.5, 'long': 13.25, 'address_label': 'South gate'});
       await patch({'is_discoverable': !(expected['is_discoverable']! as bool)});
-      await patch(draftRequirements, {});
+      await f.denied(editTool, id, fields: draftRequirements);
+      expect(_fields(await f.app(id)), expected);
       await patch(windowTiming, {
         'start_at': DateTime.parse(windowTiming['start_at']!),
         'end_at': DateTime.parse(windowTiming['end_at']!),
@@ -60,13 +61,15 @@ Future<void> main() => lifecycleTests('edit', (fixture) {
       await patch({
         'description': 'Move the two shelves into the reading room.',
       });
-      await patch(
-        {
+      await f.denied(
+        editTool,
+        id,
+        fields: {
           'needs': ['writing'],
           'primary_need': 'writing',
         },
-        {},
       );
+      expect(_fields(await f.app(id)), expected);
       await patch(deadlineTiming, {
         'start_at': null,
         'end_at': DateTime.parse(deadlineTiming['end_at']!),

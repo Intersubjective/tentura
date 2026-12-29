@@ -14,6 +14,9 @@ const retiredOperations = {
   'SeedRoutingAttestation',
   'RevokeAcknowledgement',
   'ForwardContext',
+  'ForwardReasonsByBeacon',
+  'SetRoutingMute',
+  'ClosureSaveAcknowledgements',
   'PhantomCapabilityLabels',
   'PhantomCapabilityLabelsSet',
 };
@@ -28,7 +31,8 @@ final _operation = RegExp(
   caseSensitive: false,
 );
 final _fields = RegExp(
-  r'\b(?:needs|primary_?need_?slug|help_?types?|(?:forward_?)?reason_?slugs?|'
+  r'\b(?:recipientBandProvenance|recipientReasons|(?:reasons|capabilities)(?=\s*:)|'
+  r'needs|primary_?need_?slug|help_?types?|(?:forward_?)?reason_?slugs?|'
   r'(?:invite_?(?:seed_?)?prompt_?)?slugs?|tag_?slug|prioritize_?slugs)\b',
   caseSensitive: false,
 );

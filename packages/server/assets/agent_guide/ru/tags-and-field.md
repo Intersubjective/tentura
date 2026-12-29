@@ -14,11 +14,9 @@
 
 ## Личные сведения
 
-Список доступных людей и историю взаимодействий показывает `tentura_people_list`. Для группы до 100 человек используйте `tentura_people_context` с `include_profile: true`. Не делайте выводов о причинах недоступности человека. Заметки, наличие личного фото, субъективные теги и сведения о навыках показывает `tentura_person_get`. Для пояснения тега вызовите `tentura_person_tag_evidence` с `include_explanation: true`. Не выводите доверие из этих сведений.
+Список доступных людей и историю взаимодействий показывает `tentura_people_list`. Для группы до 100 человек используйте `tentura_people_context` с `include_profile: true`. Не делайте выводов о причинах недоступности человека. Заметки и наличие личного фото показывает `tentura_person_get`. Не выводите доверие из этих сведений.
 
-Для личных имён используйте `tentura_contacts_list`, для поиска по части текста своих заметок — `tentura_person_note_search`. В `tentura_person_update` можно задать имя пользователя (`contact_name`), навыки приглашённого (`capabilities`), а для обоих — заметку (`note`) и фото (`photo`). Для удаления используйте `tentura_contact_delete`, `tentura_person_note_delete` и `tentura_person_photo_delete`. Скачать фото может только владелец в приложении после входа. Прочитать личные метки можно через `tentura_person_private_labels`, заменить их для пользователя — через `tentura_person_private_labels_set`. Для работы с личными контекстами по имени используйте `tentura_contexts_list`, `tentura_context_add` и `tentura_context_delete`.
-
-Сохраняйте эти сведения в тайне. Показать человеку метки (`tentura_capability_set_viewer_visible`) или подтвердить навыки лично приглашённого человека для маршрутизации (`tentura_seed_routing_attestation`) — отдельные внешние действия. Сначала покажите пользователю человека и набор `slugs`. Подтверждайте только с его согласия, при повторе используйте тот же `operation_id`. Каждое действие расходует одну единицу внешнего лимита и не меняет доверие. Чтобы сохранить рекомендацию, не передавайте `slugs`. Чтобы отозвать её, передайте `[]`. Статус вопроса в обоих случаях не меняется.
+Для личных имён используйте `tentura_contacts_list`, для поиска по части текста своих заметок — `tentura_person_note_search`. В `tentura_person_update` можно задать имя пользователя (`contact_name`), а для пользователя или приглашённого — заметку (`note`) и фото (`photo`). Для удаления используйте `tentura_contact_delete`, `tentura_person_note_delete` и `tentura_person_photo_delete`. Скачать фото может только владелец в приложении после входа. Для работы с личными контекстами по имени используйте `tentura_contexts_list`, `tentura_context_add` и `tentura_context_delete`.
 
 ## Работа с текущим Полем
 

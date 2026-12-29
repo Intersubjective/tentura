@@ -256,6 +256,16 @@ WHERE beacon_id = '$beacon' AND epoch = 1
       customTypes: customTypes,
     );
 
+    const retiredMessage =
+        'Cannot query field "closureSaveAcknowledgements" on type "Mutation".';
+    final retiredMutation = throwsA(
+      isA<GraphQLException>().having(
+        (error) => error.errors.map((e) => e.message),
+        'validation errors',
+        contains(retiredMessage),
+      ),
+    );
+
     group('Confirmation attribution', () {
       late TenturaGraphQL graph;
 
@@ -264,10 +274,9 @@ WHERE beacon_id = '$beacon' AND epoch = 1
         graph = closureGraph();
       });
 
-      Future<Map<String, dynamic>> save([String? choice]) async {
-        try {
-          final result = await graph.parseAndExecute(
-            '''
+      Future<void> rejectSave([String? choice]) => expectLater(
+        graph.parseAndExecute(
+          '''
 mutation {
   closureSaveAcknowledgements(
     beaconId: "$beacon", expectedEpoch: 1, helperId: "$_u1",
@@ -276,17 +285,13 @@ mutation {
   )
 }
 ''',
-            globalVariables: {
-              kGlobalInputQueryJwt: const JwtEntity(sub: _author),
-            },
-          );
-          return Map<String, dynamic>.from(result! as Map);
-        } on GraphQLException catch (error) {
-          return {'errors': error.errors.map((e) => e.toJson()).toList()};
-        }
-      }
+          globalVariables: {
+            kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+          },
+        ),
+        retiredMutation,
+      );
 
-      const saved = {'closureSaveAcknowledgements': true};
       test(
         'the closure case ignores selections without an attribution choice',
         () async {
@@ -298,7 +303,7 @@ mutation {
       test(
         'omitting attribution does not publish the evaluator',
         () async {
-          expect(await save(), saved);
+          await rejectSave();
           await finishWithoutAcknowledgements();
         },
       );
@@ -307,7 +312,7 @@ mutation {
         'anonymous and peer selections both stay out of finalization',
         () async {
           await select(_u2, _u1, ['plumbing']);
-          expect(await save('anonymous'), saved);
+          await rejectSave('anonymous');
           await finishWithoutAcknowledgements();
         },
       );
@@ -315,16 +320,16 @@ mutation {
       test(
         'resaving as named still publishes no tags',
         () async {
-          expect(await save('anonymous'), saved);
-          expect(await save('named'), saved);
+          await rejectSave('anonymous');
+          await rejectSave('named');
           await finishWithoutAcknowledgements();
         },
       );
 
       test(
-        'invalid choices leave no selection and named is accepted',
+        'invalid and named choices both fail before recording a selection',
         () async {
-          expect(await save('hidden'), containsPair('errors', isNotEmpty));
+          await rejectSave('hidden');
           expect(
             await session.writer.execute('''
 SELECT tag_slug FROM public.beacon_closure_acknowledgement
@@ -332,8 +337,7 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
 '''),
             isEmpty,
           );
-          // Rejecting the argument itself must not satisfy the validation test.
-          expect(await save('named'), saved);
+          await rejectSave('named');
         },
       );
     });
@@ -463,7 +467,7 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
     });
 
     test(
-      'Finish now accepts both offer lists and publishes no acknowledgement',
+      'Finish now succeeds after both retired offer lists are rejected',
       () async {
         const fullBudget = ['repair', 'pets', 'equipment'];
         const firstOffer = ['tools', 'manual_work', 'physical_help'];
@@ -501,17 +505,8 @@ mutation {
 }
 ''');
 
-        // Run the same requests as Finish now. Record a first-save error so
-        // the later responses and persisted results can also be checked.
-        Object? firstSave;
-        try {
-          firstSave = await saveOffer(_u1, firstOffer);
-        } on GraphQLException catch (error) {
-          firstSave = {'errors': error.errors.map((e) => e.toJson()).toList()};
-        }
-        expect(await saveOffer(_u2, secondOffer), {
-          'closureSaveAcknowledgements': true,
-        });
+        await expectLater(saveOffer(_u1, firstOffer), retiredMutation);
+        await expectLater(saveOffer(_u2, secondOffer), retiredMutation);
         expect(
           await execute('''
 mutation { beaconCloseNow(beaconId: "$beacon", expectedEpoch: 1) }
@@ -527,11 +522,6 @@ query { closureState(beaconId: "$beacon") { status } }
           },
         );
         await expectNoAcknowledgements();
-        expect(
-          firstSave,
-          {'closureSaveAcknowledgements': true},
-          reason: 'A capacity miss must not stop Finish now before it closes.',
-        );
       },
     );
 

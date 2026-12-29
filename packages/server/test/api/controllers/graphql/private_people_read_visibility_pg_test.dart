@@ -1834,7 +1834,7 @@ fragment Peer on ConstellationPeer {
 }
 fragment Edge on ConstellationEdge { src dst tier }
 fragment Request on ConstellationRequest {
-  has_unread id authorId title status lastActivityAt needs primaryNeedSlug
+  has_unread id authorId title status lastActivityAt
   startAt endAt deadlineDate addressLabel hasCoordinates isMine
   viewerHasActiveHelpOffer viewerIsRoomParticipant viewerHasForwardEdge
   forwardedById forwardedByName helpOfferCount kind coverSource

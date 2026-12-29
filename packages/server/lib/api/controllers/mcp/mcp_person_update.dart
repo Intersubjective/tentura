@@ -37,7 +37,6 @@ const _phantom = {
   'name': _string,
   'emoji': _string,
   'emails': _strings,
-  'capabilities': _strings,
 };
 const _contact = {'contact_name': _string};
 final mcpPersonIdPattern = RegExp(r'^(PH|U)[0-9a-f]{12}$');
@@ -145,9 +144,6 @@ PersonEdit _readEdit(String id, Map<String, Object?> fields) {
     emoji: readContactText(fields['emoji']),
     emails: fields.containsKey('emails')
         ? readContactValues(fields['emails'])
-        : null,
-    capabilities: fields.containsKey('capabilities')
-        ? readContactValues(fields['capabilities'])
         : null,
     note: note,
   );

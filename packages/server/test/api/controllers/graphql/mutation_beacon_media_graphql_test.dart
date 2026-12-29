@@ -228,11 +228,11 @@ void main() {
       ]);
     });
 
-    test('Beacon exposes the additive cover/primary fields', () {
+    test('Beacon exposes the cover fields', () {
       final names = gqlTypeBeacon.fields.map((f) => f.name).toSet();
       expect(
         names,
-        containsAll(['primaryNeedSlug', 'coverImageId', 'coverSource']),
+        containsAll(['coverImageId', 'coverSource']),
       );
       final coverSourceField = gqlTypeBeacon.fields.singleWhere(
         (f) => f.name == 'coverSource',
@@ -330,40 +330,5 @@ void main() {
         throwsA(isA<Error>()),
       );
     });
-  });
-
-  group('old documents validate: omitted vs explicit primaryNeedSlug', () {
-    test(
-      'create without primaryNeedSlug does not derive one',
-      () async {
-        final field = mutation.all.singleWhere((f) => f.name == 'beaconCreate');
-        final result =
-            await field.resolve!(null, {
-                  ...auth,
-                  'title': 'Pickup request',
-                  'description': 'A description that is long enough.',
-                  'needs': 'food',
-                })
-                as Map;
-        expect(result, containsPair('primaryNeedSlug', isNull));
-      },
-    );
-
-    test(
-      'create accepts explicit null primaryNeedSlug with non-empty needs',
-      () async {
-        final field = mutation.all.singleWhere((f) => f.name == 'beaconCreate');
-        await expectLater(
-          field.resolve!(null, {
-            ...auth,
-            'title': 'Pickup request',
-            'description': 'A description that is long enough.',
-            'needs': 'food',
-            'primaryNeedSlug': null,
-          }),
-          completion(containsPair('primaryNeedSlug', isNull)),
-        );
-      },
-    );
   });
 }

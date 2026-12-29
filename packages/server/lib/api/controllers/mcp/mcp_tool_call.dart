@@ -160,7 +160,7 @@ final class McpToolCall {
     bool exfiltrationConfirmId = false,
   }) async {
     final invitation = invitationWrites[name];
-    final outwardEdit = invitation?.outward ?? knowledgeEditIsOutward(name);
+    final knowledgeEdit = isKnowledgeEdit(name);
     final post = mcpPostChanges[name];
     final forward = forwardWrites[name];
     final fact = factWrites[name];
@@ -169,7 +169,8 @@ final class McpToolCall {
     final statement = statementWrites[name];
     final privateEdit =
         fact?.private == true ||
-        outwardEdit == false ||
+        knowledgeEdit ||
+        invitation?.outward == false ||
         post?.private == true ||
         trust?.private == true ||
         personal?.private == true ||
@@ -211,12 +212,13 @@ final class McpToolCall {
         : null;
     final echoedId = state?.group(1);
     final planWrite = name.startsWith(mcpPlanWritePrefix);
-    final reviewWrite = name == mcpReviewAct || name == mcpReviewRevoke;
+    final reviewWrite = name == mcpReviewAct;
     final grows = name == mcpPostCreateRequestName;
     // Persist only the released member ID. A missing ID replays as null,
     // even if the draft has since changed.
-    final support = name == mcpReviewAct && arguments['action'] == 'support';
-    if ((outwardEdit != null ||
+    final support = reviewWrite && arguments['action'] == 'support';
+    if ((knowledgeEdit ||
+            invitation != null ||
             post != null ||
             planWrite ||
             fact != null ||
@@ -430,7 +432,7 @@ final class McpToolCall {
     final canPromptForm =
         supportsForm && !(exfiltrationConfirmId && privateMatch != null);
     final requiresConfirmation =
-        outwardEdit == true ||
+        invitation?.outward == true ||
         privateMatch != null ||
         switch (principal.policy.confirmMode) {
           AgentConfirmMode.negativeOnly => negative,

@@ -13,6 +13,7 @@ import 'mcp_knowledge_pg_fixture.dart' show refusal;
 import 'mcp_parity_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart' show callPeopleReadTool;
 import 'mcp_pg_fixture.dart' show expectMcpScopeDenial;
+import 'mcp_transport_fixture.dart' show expectUnknownTool;
 
 const _entry = 'packages/server/test/agent/parity/n03_pg_test.dart';
 
@@ -201,6 +202,13 @@ Future<void> coverageTests({Map<String, Set<String>>? registered}) async {
             jsonDecode(File(legacySchemaSnapshot).readAsStringSync())
                 as InventoryJson;
         expect(legacy, hasLength(8));
+        const evidence = 'tentura_person_tag_evidence';
+        final retired = legacy.remove(evidence)! as InventoryJson;
+        expect(snapshot['tools'], isNot(contains(evidence)));
+        expect(tools.map((t) => t['name']), isNot(contains(evidence)));
+        expectUnknownTool(
+          await me.call(evidence, jsonRows(retired['legacyCalls']).single),
+        );
         _preserved(legacy, snapshot['tools'], 'tools');
         final listed = tools.map((t) => t['name']).toSet();
         expect(listed, containsAll(legacy.keys));
@@ -312,7 +320,4 @@ Future<void> _replayLegacyCalls(
   final tags = jsonRows((await replay(tagsList))['tags']);
   expect(ids(tags), applied['tag_ids']);
   expect(tags.single['name'], readText('legacy'));
-  final evidence = await replay('tentura_person_tag_evidence');
-  expect(evidence['events'], isEmpty);
-  expect(evidence['nextCursor'], isNull);
 }

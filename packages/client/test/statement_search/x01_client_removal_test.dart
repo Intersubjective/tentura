@@ -44,6 +44,32 @@ const _orphan = 'capability.privateLabels';
 const _oldLabel = 'Transport';
 
 void main() {
+  test(
+    'Tag-free forwarding and other client documents omit retired inputs',
+    () {
+      final documents = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where(
+            (f) =>
+                f.path.endsWith('.graphql') &&
+                !f.path.endsWith('/schema.graphql'),
+          );
+      final violations = <String, Set<String>>{};
+      var foundForward = false;
+      for (final file in documents) {
+        final source = file.readAsStringSync();
+        if (RegExp(r'\bmutation\s+ForwardBeacon\b').hasMatch(source)) {
+          foundForward = true;
+        }
+        final hits = retiredSelections(source).toSet();
+        if (hits.isNotEmpty) violations[file.path] = hits;
+      }
+      expect(foundForward, isTrue);
+      expect(violations, isEmpty);
+    },
+  );
+
   group('Client retirement boundary', () {
     test(
       'documents, code, generated registrations and catalogs stay clean and detect isolated regressions by path',

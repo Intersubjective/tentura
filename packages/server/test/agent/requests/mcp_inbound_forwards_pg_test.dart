@@ -37,9 +37,9 @@ Future<void> main() => forwardTests('inbound_forwards', (fixture) {
         expect(row['isSuggestedSource'], sender == g.anna);
         expect(row, contains('note'));
       }
-      expect(rows.first['reasons'], <String>[]);
+      expect(rows.first, isNot(contains('reasons')));
       expect(rows.last['note'], readText(vanNote, by: 'other', author: 'Anna'));
-      expect(rows.last['reasons'], ['transport']);
+      expect(rows.last, isNot(contains('reasons')));
       expect(response.body, isNot(contains(cancelled)));
       g.expectAbsent(response, [g.kim, g.lena, g.vera]);
       expect(await g.read(g.anna, inboundTool), {
@@ -74,7 +74,8 @@ Future<void> main() => forwardTests('inbound_forwards', (fixture) {
       final response = await g.call(g.lena, inboundTool);
       final rows = jsonRows(readToolOutput(response)['items']);
       expect(rows.map((row) => row['edgeId']), [key, g.rl]);
-      for (final field in ['senderId', 'senderName', 'note', 'reasons']) {
+      expect(rows.first, isNot(contains('reasons')));
+      for (final field in ['senderId', 'senderName', 'note']) {
         expect(rows.first, containsPair(field, null));
       }
       expect(rows.last['senderName'], readText('Raf'));

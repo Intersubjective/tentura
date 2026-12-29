@@ -39,7 +39,6 @@ Future<void> main() => forwardTests('tree_privacy', (fixture) {
               'readAt',
               'declinedInvite',
               'note',
-              'reasons',
             ]),
           );
         }
@@ -145,7 +144,7 @@ Future<void> main() => forwardTests('tree_privacy', (fixture) {
   }
 
   test(
-    'only endpoints see attributed notes and sorted capability reasons, not even a third-party author',
+    'only endpoints see attributed notes and no viewer sees capability reasons',
     () async {
       final g = fixture();
       const note = 'Has a trailer';
@@ -158,9 +157,9 @@ Future<void> main() => forwardTests('tree_privacy', (fixture) {
       for (final viewer in [g.anna, g.boris, g.kim, g.lena]) {
         final response = await g.call(viewer, treeTool);
         final page = readToolOutput(response);
-        for (final (id, sender, recipient, text, reasons) in [
-          (g.ab, g.anna, g.boris, vanNote, ['transport']),
-          (g.bk, g.boris, g.kim, note, ['pets', 'transport']),
+        for (final (id, sender, recipient, text) in [
+          (g.ab, g.anna, g.boris, vanNote),
+          (g.bk, g.boris, g.kim, note),
         ]) {
           final row = item(page, id);
           if (viewer == sender || viewer == recipient) {
@@ -172,14 +171,16 @@ Future<void> main() => forwardTests('tree_privacy', (fixture) {
                 author: g.names[sender],
               ),
             );
-            expect(row['reasons'], reasons);
+            expect(row, isNot(contains('reasons')));
           } else {
             expect(row, containsPair('note', null));
-            expect(row, containsPair('reasons', null));
+            expect(row, isNot(contains('reasons')));
             expect(response.body, isNot(contains(text)));
           }
         }
-        if (viewer == g.boris) expect(item(page, g.bv)['reasons'], isEmpty);
+        if (viewer == g.boris) {
+          expect(item(page, g.bv), isNot(contains('reasons')));
+        }
       }
     },
   );

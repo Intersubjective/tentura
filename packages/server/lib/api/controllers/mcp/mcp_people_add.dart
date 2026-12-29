@@ -19,7 +19,6 @@ const _fields = {
   'emoji': _string,
   'note': _string,
   'tagIds': _strings,
-  'capabilities': _strings,
 };
 const _count = {'type': 'integer', 'minimum': 0};
 

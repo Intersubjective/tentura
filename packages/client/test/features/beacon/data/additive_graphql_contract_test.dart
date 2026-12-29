@@ -11,7 +11,7 @@ void main() {
 
   group('additive GraphQL contract', () {
     test('schema exposes cover fields and stage/media operations', () {
-      expect(schema, contains('primaryNeedSlug: String'));
+      expect(schema, isNot(contains('primaryNeedSlug')));
       expect(schema, contains('coverImageId: String'));
       expect(schema, contains('coverSource: Int!'));
       expect(schema, contains('beaconStageImage('));

@@ -77,45 +77,6 @@ extension _InvitationReads on McpPeopleReads {
       properties: McpPeopleReads._pageProperties,
       outputFields: const ['invitations', 'ttl_hours', 'nextCursor'],
     ),
-    'tentura_invite_prompt_states': _readTool(
-      'Read my invite seed prompts',
-      (agent, args) async {
-        final ids = args['subject_ids'];
-        if (ids is! List<Object?> || ids.length > 100) {
-          throw const FormatException('Expected up to 100 subjects');
-        }
-        final states = await _seeds.promptStatesFor(
-          actorId: agent.user.id,
-          subjectIds: [
-            for (final id in ids)
-              if (id is String)
-                id
-              else
-                throw const FormatException('Expected subject ID'),
-          ],
-        );
-        return {
-          'prompts': [
-            for (final state in states)
-              {
-                'inviterUserId': state.inviterUserId,
-                'inviteeUserId': state.inviteeUserId,
-                'state': state.state.name,
-                'slugs': state.slugs,
-              },
-          ],
-        };
-      },
-      properties: const {
-        'subject_ids': {
-          'type': 'array',
-          'maxItems': 100,
-          'items': {'type': 'string'},
-        },
-      },
-      requiredFields: const ['subject_ids'],
-      outputFields: const ['prompts'],
-    ),
     'tentura_joiner_review': _readTool(
       'Review map owners and link proposals for me',
       (agent, args) async {

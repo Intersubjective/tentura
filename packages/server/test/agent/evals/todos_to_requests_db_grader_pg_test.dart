@@ -69,12 +69,7 @@ Future<void> main() async {
             await data.call(
               'tentura_request_draft',
               'draft-$serial',
-              {
-                'title': title,
-                'description': 'Please help this Saturday morning.',
-                'needs': ['physical_help'],
-                'primary_need': 'physical_help',
-              },
+              todoDraftInput(title),
             ),
           );
           final id =

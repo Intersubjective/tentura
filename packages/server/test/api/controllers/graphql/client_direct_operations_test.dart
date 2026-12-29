@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/exception.dart';
 
 import '../../../support/client_direct_operations.dart';
 import '../../../support/offline_pg_notifications.dart';
+import '../../../support/retired_graphql.dart';
 import '../../../support/smoke_env.dart';
 import '../../../support/test_di.dart';
 
@@ -41,6 +42,57 @@ void main() {
     await getIt.reset();
     getIt.skipDoubleRegistration = false;
   });
+
+  test(
+    'Tag-free V2 schema routes current documents directly without retired roots or arguments',
+    () {
+      // Compare the actual artifact with routes derived from the live schema.
+      // A retired root would silently fall out of `direct`, so inspect *all*
+      // documents, not only the ones still classified as V2.
+      expect(
+        File(kClientDirectOperationsPath).readAsStringSync(),
+        renderClientDirectOperations(direct),
+      );
+      final stale = <String>[];
+      final routed = <String>{};
+      for (final MapEntry(key: name, value: operation)
+          in documents.operations.entries) {
+        for (final selection in operation.selectionSet.selections) {
+          final field = selection.field;
+          if (field == null) continue;
+          final root = field.fieldName.alias?.name ?? field.fieldName.name!;
+          if (retiredQueries.contains(root) ||
+              retiredMutations.contains(root)) {
+            stale.add('$name: $root');
+          }
+          if (direct.contains(name)) routed.add(root);
+          final retired = requestWrites.contains(root)
+              ? categories
+              : retiredArguments[root];
+          if (retired == null) continue;
+          for (final arg in field.arguments.where(
+            (arg) => retired.contains(arg.name),
+          )) {
+            stale.add('$name: $root(${arg.name})');
+          }
+        }
+      }
+      expect(
+        routed,
+        containsAll([
+          'invitePromptStates',
+          'inviteSeedPromptState',
+          'inviteSeedPromptAnswer',
+          'inviteSeedPromptSkip',
+          'personFriendContextBatch',
+          'forwardCandidateContext',
+          'beaconHierarchyCapabilities',
+          'beaconForward',
+        ]),
+      );
+      expect(stale, isEmpty);
+    },
+  );
 
   test('the generated client list is current', () {
     expect(

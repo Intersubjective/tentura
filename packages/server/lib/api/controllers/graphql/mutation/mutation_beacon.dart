@@ -36,8 +36,6 @@ final class MutationBeacon extends GqlNodeBase {
 
   final _tags = InputFieldString(fieldName: 'tags');
 
-  final _needs = InputFieldString(fieldName: 'needs');
-
   final _addressLabel = InputFieldString(fieldName: 'addressLabel');
 
   final _draft = InputFieldBool(fieldName: 'draft');
@@ -47,8 +45,6 @@ final class MutationBeacon extends GqlNodeBase {
   final _beaconId = InputFieldString(fieldName: 'beaconId');
 
   final _imageId = InputFieldString(fieldName: 'imageId');
-
-  final _primaryNeedSlug = InputFieldString(fieldName: 'primaryNeedSlug');
 
   final _isDiscoverable = InputFieldBool(fieldName: 'isDiscoverable');
 
@@ -133,8 +129,6 @@ final class MutationBeacon extends GqlNodeBase {
       _endAt.fieldNullable,
       _deadlineDate.fieldNullable,
       _tags.fieldNullable,
-      _needs.fieldNullable,
-      _primaryNeedSlug.fieldNullable,
       ...InputBeaconHero.fields,
       _addressLabel.fieldNullable,
       _draft.fieldNullable,
@@ -174,10 +168,7 @@ final class MutationBeacon extends GqlNodeBase {
             endAt: timing.endAt,
             deadlineDate: timing.deadlineDate,
             tags: _tags.fromArgs(args),
-            needs: _needs.fromArgs(args),
-            primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
             hero: InputBeaconHero.fromArgs(args),
-            primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
             draft: _draft.fromArgs(args) ?? false,
             addressLabel: _addressLabel.fromArgs(args),
             isDiscoverable: _isDiscoverable.fromArgs(args),
@@ -220,8 +211,6 @@ final class MutationBeacon extends GqlNodeBase {
       _endAt.fieldNullable,
       _deadlineDate.fieldNullable,
       _tags.fieldNullable,
-      _needs.fieldNullable,
-      _primaryNeedSlug.fieldNullable,
       ...InputBeaconHero.fields,
       _addressLabel.fieldNullable,
       _isDiscoverable.fieldNullable,
@@ -240,10 +229,7 @@ final class MutationBeacon extends GqlNodeBase {
             endAt: timing.endAt,
             deadlineDate: timing.deadlineDate,
             tags: _tags.fromArgs(args),
-            needs: _needs.fromArgs(args),
-            primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
             hero: InputBeaconHero.fromArgs(args),
-            primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
             addressLabel: _addressLabel.fromArgs(args),
             isDiscoverable: _isDiscoverable.fromArgs(args),
             isDiscoverableProvided: _isDiscoverable.fromArgs(args) != null,
@@ -265,8 +251,6 @@ final class MutationBeacon extends GqlNodeBase {
       _endAt.fieldNullable,
       _deadlineDate.fieldNullable,
       _tags.fieldNullable,
-      _needs.fieldNullable,
-      _primaryNeedSlug.fieldNullable,
       ...InputBeaconHero.fields,
       _addressLabel.fieldNullable,
       _isDiscoverable.fieldNullable,
@@ -285,10 +269,7 @@ final class MutationBeacon extends GqlNodeBase {
             endAt: timing.endAt,
             deadlineDate: timing.deadlineDate,
             tags: _tags.fromArgs(args),
-            needs: _needs.fromArgs(args),
-            primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
             hero: InputBeaconHero.fromArgs(args),
-            primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
             addressLabel: _addressLabel.fromArgs(args),
             isDiscoverable: _isDiscoverable.fromArgs(args),
             isDiscoverableProvided: _isDiscoverable.fromArgs(args) != null,

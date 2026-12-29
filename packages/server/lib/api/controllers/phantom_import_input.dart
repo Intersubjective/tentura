@@ -27,7 +27,6 @@ PhantomImportRow _readContact(Object? row) {
       emoji: readContactText(fields['emoji']),
       note: readContactText(fields['note']),
       tagIds: readContactValues(fields['tagIds']),
-      capabilities: readContactValues(fields['capabilities']),
     );
   }
   throw const IdWrongException(description: 'Invalid contact row');

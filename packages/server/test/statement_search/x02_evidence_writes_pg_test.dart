@@ -15,7 +15,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../tool/mcp_conformance/probe.dart';
 import '../agent/mcp/mcp_phantom_lifecycle_fixture.dart';
-import '../agent/mcp/mcp_tool_error_fixture.dart';
+import '../agent/mcp/mcp_transport_fixture.dart';
 import '../agent/requests/mcp_fact_fixture.dart' show FactRoom;
 import '../support/pg_notification_recorder.dart';
 
@@ -46,14 +46,47 @@ Future<void> main() => McpPgFixture.register('request_cooperation', (fixture) {
     await author.sql('TRUNCATE beacon, ${_evidence.join(', ')} CASCADE');
   });
 
+  // Legacy arguments must fail validation before the ordinary write. Repeat
+  // the same operation without them to check the retained side effects.
+  Future<Object?> write(
+    KnowledgeViewer actor,
+    String op,
+    String args,
+    String retired, [
+    String selection = '',
+  ]) async {
+    if (retired.isNotEmpty) {
+      final tables = [
+        ..._evidence,
+        'beacon',
+        'beacon_forward_edge',
+        'beacon_help_offer',
+      ];
+      final before = await author.snapshot(tables);
+      final reply = await fixture().graphqlBody(
+        actor.jwt,
+        'mutation { $op($args $retired)$selection }',
+      );
+      final errors = jsonRows(reply['errors']);
+      expect(errors, isNotEmpty);
+      for (final error in errors) {
+        expect(error['message'], startsWith('Unknown argument '));
+      }
+      expect(await author.snapshot(tables), before);
+    }
+    return actor.mutate(op, args, selection);
+  }
+
   Future<String> create({bool tagged = false, bool draft = false}) async {
-    final result =
-        await author.mutate(
-              'beaconCreate',
-              'title:"Garden work" description:"Plant trees" draft:$draft ${tagged ? _categories : ''}',
-              '{id}',
-            )
-            as JsonObject;
+    final result = graphqlObject(
+      await write(
+        author,
+        'beaconCreate',
+        'title:"Garden work" description:"Plant trees" draft:$draft',
+        tagged ? _categories : '',
+        '{id}',
+      ),
+    );
     return result['id']! as String;
   }
 
@@ -66,13 +99,15 @@ Future<void> main() => McpPgFixture.register('request_cooperation', (fixture) {
     String reasons = '',
   }) async {
     final recipient = (to ?? helper).id;
-    final result =
-        await author.mutate(
-              'beaconForward',
-              'id:"$id" recipientIds:["$recipient"] note:"Please look" $reasons',
-              '{deliveredRecipientIds}',
-            )
-            as JsonObject;
+    final result = graphqlObject(
+      await write(
+        author,
+        'beaconForward',
+        'id:"$id" recipientIds:["$recipient"] note:"Please look"',
+        reasons,
+        '{deliveredRecipientIds}',
+      ),
+    );
     expect(result['deliveredRecipientIds'], [recipient]);
     final edge = (await author.sql(
       '''
@@ -94,9 +129,11 @@ WHERE e.beacon_id=@id AND e.recipient_id=@recipient AND e.sender_id=@sender
     String message = 'Happy to help',
   }) async {
     expect(
-      await (by ?? helper).mutate(
+      await write(
+        by ?? helper,
         'beaconOfferHelp',
-        'id:"$id" message:"$message" ${type == null ? '' : 'helpTypes:["$type"]'}',
+        'id:"$id" message:"$message"',
+        type == null ? '' : 'helpTypes:["$type"]',
       ),
       isTrue,
     );
@@ -124,8 +161,9 @@ WHERE beacon_id=@id AND user_id=@user AND status=0
         id,
         "UPDATE beacon SET needs='pets',primary_need_slug='pets' WHERE id=@id",
       );
-      final result =
-          await author.mutate('beaconFork', 'id:"$id"', '{id}') as JsonObject;
+      final result = graphqlObject(
+        await author.mutate('beaconFork', 'id:"$id"', '{id}'),
+      );
       final draft = result['id']! as String;
       expect(draft, isNot(id));
       expect(
@@ -149,12 +187,25 @@ WHERE beacon_id=@id AND user_id=@user AND status=0
 
   Future<JsonObject> tool(String operation, JsonObject args) async {
     final input = {'operation_id': generateId('O'), ...args};
-    var result = requireResult(await author.call(operation, input));
-    if (asksConfirmation(result)) {
-      result = requireResult(
-        await author.call(operation, {...input, 'confirm': true}),
+    final clean = {...input}
+      ..remove('needs')
+      ..remove('primary_need')
+      ..remove('reasons');
+    if (clean.length != input.length) {
+      final tables = [..._evidence, 'beacon', 'beacon_forward_edge'];
+      final before = await author.snapshot(tables);
+      expectMcpError(
+        await author.callWithApproval(operation, {
+          ...input,
+          'operation_id': generateId('O'),
+        }),
+        -32602,
       );
+      expect(await author.snapshot(tables), before);
     }
+    final result = requireResult(
+      await author.callWithApproval(operation, clean),
+    );
     expect(result['isError'], isNot(true), reason: operation);
     return result;
   }
@@ -225,13 +276,15 @@ WHERE beacon_id=@id AND user_id=@user AND status=0
         } else {
           final (:source, :key) = await creationArgs(op);
           final state = op == 'beaconCreate' ? 'draft:$draft' : '';
-          final result =
-              await author.mutate(
-                    op,
-                    '$source $state title:"$title" description:"$description" $_categories',
-                    '{$key}',
-                  )
-                  as JsonObject;
+          final result = graphqlObject(
+            await write(
+              author,
+              op,
+              '$source $state title:"$title" description:"$description"',
+              _categories,
+              '{$key}',
+            ),
+          );
           id = result[key]! as String;
         }
         expect(await requestFields(id), {
@@ -284,9 +337,11 @@ WHERE beacon_id=@id AND user_id=@user AND status=0
               _ => '',
             };
             expect(
-              await author.mutate(
+              await write(
+                author,
                 op,
-                'id:"$id" title:"$title" description:"Plant trees" context:"Garden" tags:"" isDiscoverable:true $args',
+                'id:"$id" title:"$title" description:"Plant trees" context:"Garden" tags:"" isDiscoverable:true',
+                args,
                 '{id}',
               ),
               {'id': id},
@@ -316,15 +371,21 @@ WHERE beacon_id=@id AND user_id=@user AND status=0
         final (:source, :key) = await creationArgs(op);
         String args(String title, String categories) =>
             '$source title:"$title" description:"Bring a spade" $categories';
-        Future<Object?> send(String categories) async =>
-            (await author.mutate(op, args('Garden party', categories), '{$key}')
-                as JsonObject)[key];
+        Future<Object?> send(String categories) async => (graphqlObject(
+          await write(
+            author,
+            op,
+            args('Garden party', ''),
+            categories,
+            '{$key}',
+          ),
+        ))[key];
         final first = await send(_categories);
         expect(first, isNotNull);
         if (op != 'beaconCreate') {
           final conflict = await fixture().graphqlBody(
             author.jwt,
-            'mutation { $op(${args('Other title', _categories)}) {$key} }',
+            'mutation { $op(${args('Other title', '')}) {$key} }',
           );
           final error = jsonRows(conflict['errors']).single;
           expect(
@@ -448,37 +509,42 @@ VALUES (@event,@recipient,@sender,'pets',1,@edge,@id)
       <String>[],
       ['transport'],
     ]) {
-      test('$operation with reasons $reasons edits only the note', () async {
-        final id = await create();
-        final edge = await historicalForward(id);
-        final before = await author.snapshot(_evidence);
-        if (operation == 'beaconForwardUpdate') {
+      test(
+        '$operation ${operation == 'tentura_share_update' ? 'rejects reasons $reasons then' : 'with reasons $reasons'} edits only the note',
+        () async {
+          final id = await create();
+          final edge = await historicalForward(id);
+          final before = await author.snapshot(_evidence);
+          if (operation == 'beaconForwardUpdate') {
+            expect(
+              await write(
+                author,
+                operation,
+                'id:"$edge" note:"Revised"',
+                'reasons:${jsonEncode(reasons)}',
+              ),
+              isTrue,
+            );
+          } else {
+            await tool(operation, {
+              'request_id': id,
+              'recipient_id': helper.id,
+              'note': 'Revised',
+              'reasons': reasons,
+            });
+          }
           expect(
-            await author.mutate(
-              operation,
-              'id:"$edge" note:"Revised" reasons:${jsonEncode(reasons)}',
+            await author.sql(
+              'SELECT note FROM beacon_forward_edge WHERE id=@edge',
+              {'edge': edge},
             ),
-            isTrue,
+            [
+              {'note': 'Revised'},
+            ],
           );
-        } else {
-          await tool(operation, {
-            'request_id': id,
-            'recipient_id': helper.id,
-            'note': 'Revised',
-            'reasons': reasons,
-          });
-        }
-        expect(
-          await author.sql(
-            'SELECT note FROM beacon_forward_edge WHERE id=@edge',
-            {'edge': edge},
-          ),
-          [
-            {'note': 'Revised'},
-          ],
-        );
-        expect(await author.snapshot(_evidence), before);
-      });
+          expect(await author.snapshot(_evidence), before);
+        },
+      );
     }
   }
 
@@ -588,12 +654,13 @@ WHERE e.id=@edge
   }
 
   Future<void> acknowledge(String id, {required bool tagged}) async {
+    final reply = await fixture().graphqlBody(
+      author.jwt,
+      'mutation { closureSaveAcknowledgements(beaconId:"$id" helperId:"${helper.id}" expectedEpoch:1 ${tagged ? 'slugs:["pets"]' : ''}) }',
+    );
     expect(
-      await author.mutate(
-        'closureSaveAcknowledgements',
-        'beaconId:"$id" helperId:"${helper.id}" expectedEpoch:1 ${tagged ? 'slugs:["pets"]' : ''}',
-      ),
-      isTrue,
+      jsonRows(reply['errors']).single['message'],
+      'Cannot query field "closureSaveAcknowledgements" on type "Mutation".',
     );
   }
 

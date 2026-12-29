@@ -72,7 +72,7 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
       // A missing tool also returns invalid params. Prove discovery first.
       expect(
         listedMcpToolNames(await listMcpTools(fixture().probe, outsider.token)),
-        contains(tool),
+        prompt ? isNot(contains(tool)) : contains(tool),
       );
       final before = await owner.snapshot([
         ...claimTables,
@@ -109,6 +109,15 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
           final error = refusal(reply);
           expect(error['code'], isIn(['not_found', 'phantom_unavailable']));
           return error;
+        }
+        if (prompt) {
+          final reply = await outsider.call(tool, {
+            'operation_id': op,
+            ...args,
+            if (tool == promptAnswer) 'confirm': true,
+          });
+          expect(await owner.snapshot(before.keys), before);
+          return expectUnknownTool(reply);
         }
         final error = await outsider.denied(tool, op, args);
         expect(

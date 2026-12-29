@@ -24,7 +24,7 @@ GraphQL get graphqlSchema => TenturaGraphQL(
 /// used by direct-to-V2 client documents (`v2_Upload` → `Upload`).
 ///
 /// Exact match wins so intentionally prefixed server types
-/// (e.g. `v2_PersonTopCapabilities`) stay unchanged.
+/// (e.g. `v2_PersonFriendContext`) stay unchanged.
 GraphQLType<dynamic, dynamic>? resolveStitchedV2Type(
   String name,
   Iterable<GraphQLType<dynamic, dynamic>> types,

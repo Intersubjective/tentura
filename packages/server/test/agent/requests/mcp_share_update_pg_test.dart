@@ -3,6 +3,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../mcp/mcp_transport_fixture.dart' show expectMcpError;
 import 'mcp_forward_controls_fixture.dart';
 
 Future<void> main() => registerGrantTests(
@@ -20,7 +21,7 @@ Future<void> main() => registerGrantTests(
       final delivered = await api.graphqlSuccess(share.authorJwt, '''
     mutation {
       beaconForward(id: "${share.id}", recipientIds: ["$user"],
-        note: "Original", reasons: ["transport"]) { deliveredRecipientIds }
+        note: "Original") { deliveredRecipientIds }
     }''', 'beaconForward');
       expect(delivered, containsPair('deliveredRecipientIds', [user]));
       args = {
@@ -50,21 +51,15 @@ Future<void> main() => registerGrantTests(
           {'edgeId': edgeId, 'recipientId': user, 'note': note},
         ]),
       );
-      final rows = jsonRows(
-        await fixture().graphqlSuccess(
-          share.authorJwt,
-          '{ forwardReasonsByBeacon(id: "${share.id}") { recipientId slugs } }',
-          'forwardReasonsByBeacon',
-        ),
+      final rows = await fixture().oauth.query(
+        'SELECT tag_slug FROM public.person_capability_event WHERE beacon_id=@id AND source_type=1',
+        {'id': share.id},
       );
-      expect(
-        rows.expand((r) => r['slugs']! as List<Object?>),
-        unorderedEquals(reasons),
-      );
+      expect(rows.map((row) => row.single), unorderedEquals(reasons));
     }
 
     test(
-      'the app sees the same edge without recording or changing reasons',
+      'a note edit preserves the edge and taxonomy reasons are refused even when empty',
       () async {
         final id = (await share.edge(user))['id'];
         await check(id, 'Original', []);
@@ -75,14 +70,15 @@ Future<void> main() => registerGrantTests(
           <String>[],
         ]) {
           final note = slugs.isEmpty ? 'No tools needed' : 'Bring tools';
-          expectApplied(
+          expectMcpError(
             await invokeControl(actor, updateShare, {
               ...args,
               'note': note,
               'reasons': slugs,
             }),
+            -32602,
           );
-          await check(id, note, []);
+          await check(id, 'Bring a trolley', []);
         }
       },
     );

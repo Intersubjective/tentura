@@ -22,6 +22,22 @@ import 'feedback_prompt_projection.dart';
 import 'field_open_sql.dart';
 import 'statement_review_delivery_repository.dart';
 
+// The shared PostgreSQL projection still serves the Hasura computed field.
+// Strip historical reason evidence from both senders and the pinned note
+// before the V2 receipt crosses the repository boundary.
+String? _forwardProvenance(String? json) {
+  if (json == null) return null;
+  return jsonEncode(
+    jsonDecode(
+      json,
+      reviver: (key, value) {
+        if (value is Map<String, dynamic>) value.remove('reasonSlugs');
+        return value;
+      },
+    ),
+  );
+}
+
 @Singleton(as: AttentionQueryPort)
 class AttentionRepository implements AttentionQueryPort {
   const AttentionRepository(this._database);
@@ -1406,7 +1422,9 @@ JOIN public."user" author ON author.id = readable.author_id
     final byBeacon = {
       for (final row in rows)
         row.read<String>('beacon_id'): (
-          provenanceJson: row.readNullable<String>('provenance_json'),
+          provenanceJson: _forwardProvenance(
+            row.readNullable<String>('provenance_json'),
+          ),
           beaconAuthorId: row.readNullable<String>('beacon_author_id'),
           beaconAuthorName: row.readNullable<String>('beacon_author_name'),
           beaconAuthorImageId: row.readNullable<String>(

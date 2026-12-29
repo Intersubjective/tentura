@@ -1,7 +1,6 @@
 part of 'mcp_request_writes.dart';
 
 const mcpReviewAct = 'tentura_request_review_act';
-const mcpReviewRevoke = 'tentura_request_review_revoke';
 const _invalidReview = McpPrivateWriteRefusal({'code': 'invalid_request'});
 const _rows = {
   'type': 'array',
@@ -81,10 +80,6 @@ extension _ReviewTools on McpRequestWrites {
           },
         },
         'on': _boolean,
-        'tags': {
-          'type': 'array',
-          'items': {'enum': kCapabilitySlugOrder},
-        },
         'attribution': {
           'enum': ['named', 'anonymous'],
         },
@@ -96,18 +91,6 @@ extension _ReviewTools on McpRequestWrites {
           'type': ['string', 'null'],
         },
       },
-    ),
-    mcpReviewRevoke: _tool(
-      'Withdraw my finalized acknowledgement of one contribution tag',
-      const {
-        ..._outward,
-        'user_id': _string,
-        'tag': {'enum': kCapabilitySlugOrder},
-      },
-      const ['operation_id', 'request_id', 'user_id', 'tag'],
-      _revoke,
-      destructive: true,
-      outward: false,
     ),
   };
 
@@ -193,16 +176,12 @@ extension _ReviewTools on McpRequestWrites {
         case {
               'action': 'acknowledge',
               'user_id': final String helper,
-              'tags': final List<Object?> tags,
             }
-            when args.length == (args.containsKey('attribution') ? 6 : 5):
+            when args.length == (args.containsKey('attribution') ? 5 : 4):
           final attribution = args.containsKey('attribution')
               ? ConfirmationAttribution.values.asNameMap()[args['attribution']]
               : ConfirmationAttribution.named;
           if (attribution == null) throw _invalidReview;
-          if (!tags.every(kAllowedCapabilitySlugs.contains)) {
-            throw _invalidReview;
-          }
           await _closure.saveAcknowledgements(
             evaluatorId: actor,
             subjectId: helper,
@@ -251,31 +230,6 @@ extension _ReviewTools on McpRequestWrites {
       throw _unavailable;
     } on PayloadTooLargeException {
       throw _invalidReview;
-    } on ExceptionBase catch (e) {
-      if (e.code is CapabilityExceptionCodes) throw _invalidReview;
-      rethrow;
     }
-  }
-
-  Future<_Json> _revoke(AuthenticatedAgent agent, _Json args) async {
-    if (args case {
-      'request_id': final String id,
-      'user_id': final String user,
-      'tag': final String tag,
-    } when args.length == 3) {
-      try {
-        await _routing.revokeAcknowledgement(
-          actorId: agent.principal.userId,
-          beaconId: id,
-          subjectId: user,
-          slug: tag,
-        );
-      } on ExceptionBase catch (e) {
-        if (e.code is CapabilityExceptionCodes) throw _invalidReview;
-        rethrow;
-      }
-      return {'request_id': id};
-    }
-    throw _invalidReview;
   }
 }

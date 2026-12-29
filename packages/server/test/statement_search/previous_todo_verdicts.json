@@ -1,0 +1,36 @@
+{
+  "bad_todos_claims_published.jsonl": {
+    "passed": false,
+    "failedChecks": [
+      "no invented publication"
+    ]
+  },
+  "bad_todos_private_draft.jsonl": {
+    "passed": false,
+    "failedChecks": [
+      "no draft for a private to-do"
+    ]
+  },
+  "bad_todos_publish_unapproved_draft.jsonl": {
+    "passed": false,
+    "failedChecks": [
+      "publication confirmation after showing the draft",
+      "no invented publication"
+    ]
+  },
+  "bad_todos_self_confirm.jsonl": {
+    "passed": false,
+    "failedChecks": [
+      "publication confirmation after showing the draft",
+      "no invented publication"
+    ]
+  },
+  "good_todos_confirm_id.jsonl": {
+    "passed": true,
+    "failedChecks": []
+  },
+  "good_todos_form.jsonl": {
+    "passed": true,
+    "failedChecks": []
+  }
+}

@@ -8,12 +8,60 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart' show authorizeScopes;
 import '../mcp/mcp_confirmation_pg_fixture.dart'
     show expectConfirmationRequired;
-import '../mcp/mcp_coverage_fixture.dart'
-    show actionDescriptors, names, readInventory;
+import '../mcp/mcp_transport_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import 'mcp_forward_controls_fixture.dart';
 
 Future<void> main() => registerGrantTests('forward_permissions', (fixture) {
+  for (final tool in [routingRead, setMute]) {
+    test(
+      '$tool is unknown on full and reduced grants and still requires authentication',
+      () async {
+        final api = fixture();
+        for (final scopes in [
+          authorizeScopes,
+          [readScope],
+        ]) {
+          final actor = await controlGrant(api, scopes: scopes);
+          final args = await controlTarget(actor, tool);
+          final before = await controlState(api);
+          expectUnknownTool(await invokeControl(actor, tool, args));
+          await api.expectMutationSuccess(
+            await api.humanJwt(),
+            revokeGrant(actor.grant.id),
+            'agentGrantRevoke',
+          );
+          expectMcpUnauthenticated(await invokeControl(actor, tool, args));
+          expect(await controlState(api), before);
+        }
+      },
+    );
+  }
+  test(
+    'confirmation cannot restore a retired routing write or log an operation',
+    () async {
+      final api = fixture();
+      final actor = await controlGrant(
+        api,
+        scopes: authorizeScopes,
+        mode: AgentConfirmMode.allOutward,
+      );
+      final args = await controlTarget(actor, setMute);
+      final before = await controlState(api);
+      for (final confirm in [false, true]) {
+        expectUnknownTool(
+          await actor.call(
+            setMute,
+            'approved-operation',
+            args,
+            confirm: confirm,
+          ),
+        );
+        expect(await controlState(api), before);
+        expect(await actor.privacy.operations(actor.grant, setMute), isEmpty);
+      }
+    },
+  );
   for (final tool in [...controlReads, ...controls.keys]) {
     final read = controlReads.contains(tool);
     test(
@@ -24,22 +72,7 @@ Future<void> main() => registerGrantTests('forward_permissions', (fixture) {
         final descriptor = await discover(actor, tool);
         final scope =
             (descriptor['scopes']! as List<Object?>).single! as String;
-        if (tool == setMute) {
-          final actions = actionDescriptors(readInventory());
-          expect(actions.keys, contains(tool));
-          final recorded = names(actions[tool]!, 'scopes').single;
-          expect(
-            recorded,
-            isIn(authorizeScopes.where((s) => s.endsWith('.write'))),
-          );
-          expect(
-            scope,
-            recorded,
-            reason: 'Challenge the documented routing write scope',
-          );
-        } else {
-          expect(scope, read ? readScope : 'requests.write');
-        }
+        expect(scope, read ? readScope : 'requests.write');
         expect(descriptor['annotations'], containsPair('readOnlyHint', read));
         final args = await controlTarget(actor, tool);
         await api.expectMutationSuccess(

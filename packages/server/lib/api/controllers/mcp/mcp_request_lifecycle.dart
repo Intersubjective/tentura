@@ -210,6 +210,9 @@ extension _LifecycleWrites on McpRequestWrites {
   }
 
   Future<_Json> _patch(AuthenticatedAgent agent, _Json args) async {
+    if (!args.keys.every(_editFields.containsKey)) {
+      throw const FormatException('Unexpected Request edit argument');
+    }
     const invalid = McpPrivateWriteRefusal({'code': 'invalid_request_update'});
     final id = args['request_id'];
     final lat = args['lat'];
@@ -218,7 +221,6 @@ extension _LifecycleWrites on McpRequestWrites {
     final tags = args['tags'];
     if (id is! String ||
         args.length < 2 ||
-        !args.keys.every(_editFields.containsKey) ||
         args.containsValue(null) ||
         lat is! num? ||
         long is! num? ||
@@ -226,7 +228,6 @@ extension _LifecycleWrites on McpRequestWrites {
         (lat != null && lat.abs() > 90) ||
         (long != null && long.abs() > 180) ||
         discoverable is! bool? ||
-        !_validCategoryInputs(args) ||
         tags is! List<Object?>? ||
         (tags != null &&
             !tags.every((tag) => tag is String && !tag.contains(',')))) {

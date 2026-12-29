@@ -21,11 +21,12 @@ import 'pg_wait.dart';
 /// Required Ferry fields use empty defaults, never content from the target.
 /// Optional fields and any newly introduced fields must remain null.
 void expectContentFreeConstellationRequestWire(Map<String, dynamic> record) {
+  expect(record, isNot(contains('needs')));
+  expect(record, isNot(contains('primaryNeedSlug')));
   const defaults = <String, Object>{
     'authorId': '',
     'title': '',
     'status': 0,
-    'needs': <String>[],
     'hasCoordinates': false,
     'isMine': false,
     'viewerHasActiveHelpOffer': false,

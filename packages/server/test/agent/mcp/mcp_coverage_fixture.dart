@@ -10,6 +10,119 @@ const plans = '$repoRoot/docs/plans';
 const checker = 'tool/check_mcp_coverage.dart';
 const statuses = {'full', 'partial', 'missing', 'excluded'};
 
+const retiredTaxonomyTools = {
+  'tentura_capability_set_viewer_visible',
+  'tentura_invite_prompt_states',
+  'tentura_invite_seed_prompt_answer',
+  'tentura_invite_seed_prompt_skip',
+  'tentura_person_private_labels',
+  'tentura_person_private_labels_set',
+  'tentura_person_tag_evidence',
+  'tentura_request_review_revoke',
+  'tentura_routing_mute_set',
+  'tentura_routing_mutes',
+  'tentura_seed_routing_attestation',
+};
+
+/// Validate the exact reviewed removals before comparing historical digests.
+/// Only return the old contracts for the tools affected by retirement.
+InventoryJson beforeTaxonomyRetirement(InventoryJson current) {
+  final file = File('test/statement_search/previous_tool_contract.json');
+  final before = jsonDecode(file.readAsStringSync()) as InventoryJson;
+  final original = before['schemas']! as InventoryJson;
+  final restored = {...current};
+  for (final name in retiredTaxonomyTools) {
+    expect(current, isNot(contains(name)));
+    expect(original, contains(name));
+    restored[name] = original[name];
+  }
+  const input = 'inputSchema.properties';
+  final changes = {
+    'tentura_people_add': ['$input.rows.items.properties.capabilities'],
+    'tentura_person_update': ['$input.capabilities'],
+    for (final name in [
+      'request_draft',
+      'request_edit',
+      'request_create_child',
+      'post_create_request',
+    ])
+      'tentura_$name': ['$input.needs', '$input.primary_need'],
+    'tentura_request_review_act': ['$input.tags'],
+    'tentura_share_update': ['$input.reasons', 'legacyCalls.0.reasons'],
+    'tentura_request_forward_tree': [
+      'outputSchema.properties.items.items.properties.reasons',
+    ],
+    'tentura_request_inbound_forwards': [
+      'outputSchema.properties.items.items.properties.reasons',
+    ],
+    'tentura_request_descendants': [
+      'outputSchema.properties.items.items.properties.needs',
+    ],
+    'tentura_request_child_preview': [
+      'outputSchema.properties.needs',
+      'outputSchema.required.needs',
+    ],
+    'tentura_person_get': ['outputSchema.oneOf.0.required.help_tags'],
+    'tentura_request_state': [
+      '$input.expand.items.enum.requirements',
+      '$input.requirements_cursor',
+      '$input.requirements_limit',
+      'outputSchema.properties.requirements',
+    ],
+  };
+  for (final MapEntry(key: name, value: paths) in changes.entries) {
+    final expected = jsonDecode(jsonEncode(original[name])) as InventoryJson;
+    for (final path in paths) {
+      final keys = path.split('.');
+      Object? parent = expected;
+      for (final key in keys.take(keys.length - 1)) {
+        parent = switch (parent) {
+          final InventoryJson map => map[key],
+          final List<Object?> items => items[int.parse(key)],
+          _ => fail('Missing $name.$path'),
+        };
+      }
+      switch (parent) {
+        case final InventoryJson map:
+          expect(map.remove(keys.last), isNotNull, reason: path);
+        case final List<Object?> items:
+          expect(items.remove(keys.last), isTrue, reason: path);
+        default:
+          fail('Missing $name.$path');
+      }
+    }
+    expect(current[name], expected, reason: name);
+    restored[name] = original[name];
+  }
+  return restored;
+}
+
+/// Verify live discovery against today's snapshot, then compare the old
+/// input/output pairs with the original digest (including retired tools).
+Map<String, InventoryJson> historicalSchemaPairs(
+  Iterable<String> names,
+  InventoryJson frozen,
+  Map<Object?, InventoryJson> live,
+) {
+  final previous = beforeTaxonomyRetirement(frozen);
+  expect(live.keys, unorderedEquals(frozen.keys));
+  final pairs = <String, InventoryJson>{};
+  for (final name in names) {
+    final old = previous[name]! as InventoryJson;
+    final pair = <String, Object?>{};
+    for (final key in ['inputSchema', 'outputSchema']) {
+      if (!retiredTaxonomyTools.contains(name)) {
+        final schema = frozen[name]! as InventoryJson;
+        expect(live[name]![key], isA<InventoryJson>(), reason: name);
+        expect(live[name]![key], schema[key], reason: '$name $key');
+      }
+      pair[key] = old[key];
+    }
+    pairs[name] = beforeBatonActions(name, pair);
+  }
+  return pairs;
+}
+
 // Seed tools whose slugs became optional after the Baton actions, with their
 // exact remaining required fields.
 const _optionalSlugsRequired = {

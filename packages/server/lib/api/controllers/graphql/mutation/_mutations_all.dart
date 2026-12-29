@@ -5,7 +5,6 @@ import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../feedback_prompt_fields.dart';
 import '../person_note_fields.dart';
-import '../phantom_capability_label_fields.dart';
 import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'mutation_auth.dart';
@@ -17,8 +16,7 @@ import 'mutation_beacon_lobby.dart';
 import 'mutation_beacon_room.dart';
 import 'mutation_beacon.dart';
 import 'mutation_beacon_hierarchy.dart';
-import 'mutation_capability.dart';
-import 'mutation_capability_routing.dart';
+import 'mutation_invite_seed_prompt.dart';
 import 'mutation_help_offer.dart';
 import 'mutation_coordination.dart';
 import 'mutation_constellation_anchor.dart';
@@ -66,8 +64,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationBeaconLobby().all,
   ...MutationOfferAcceptedDismissal().all,
   ...MutationBeaconRoom().all,
-  ...MutationCapability().all,
-  ...MutationCapabilityRouting().all,
+  ...MutationInviteSeedPrompt().all,
   ...MutationHelpOffer().all,
   ...MutationCoordination().all,
   ...MutationConstellationAnchor().all,
@@ -92,7 +89,6 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationQuietForwards().all,
   ...MutationPeopleTags().all,
   ...const MutationPhantom().all,
-  const PhantomCapabilityLabelFields().replace,
   const PhantomLinkProposalFields().answer,
   const PhantomLinkProposalFields().acknowledge,
   const PhantomLinkProposalFields().removeMe,

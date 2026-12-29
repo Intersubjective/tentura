@@ -14,6 +14,8 @@ import '../agent/mcp/mcp_capability_outward_pg_test.dart' show seedDirectInvite;
 import '../agent/mcp/mcp_knowledge_pg_fixture.dart'
     show privateLabels, setPrivateLabels;
 import '../agent/mcp/mcp_phantom_lifecycle_fixture.dart';
+import '../agent/mcp/mcp_transport_fixture.dart'
+    show expectMcpError, expectUnknownTool;
 import '../support/deny_direct_grants.dart';
 
 const _unknown = 'unknown_capability';
@@ -42,7 +44,7 @@ const _answer = 'inviteSeedPromptAnswer';
 const _seed = 'seedRoutingAttestation';
 const _seedTool = 'tentura_seed_routing_attestation';
 const _visible = 'tentura_capability_set_viewer_visible';
-const _promptFields = '{ inviterUserId inviteeUserId state slugs }';
+const _promptFields = '{ inviterUserId inviteeUserId state }';
 
 Future<void> main() => McpPgFixture.register('private label retirement', (
   fixture,
@@ -55,11 +57,19 @@ Future<void> main() => McpPgFixture.register('private label retirement', (
     tag = await owner.people.createTag(owner.id, 'Neighbours');
   });
 
-  Future<String> create(String name, [String? slug]) async =>
+  Future<void> retired(String field, {bool query = false}) async {
+    final result = await fixture().graphqlBody(
+      owner.jwt,
+      '${query ? 'query' : 'mutation'} { $field }',
+    );
+    expect(result['errors'], isNotEmpty, reason: '$field: $result');
+    expect(result['data'], anyOf(isNull, isEmpty));
+  }
+
+  Future<String> create(String name) async =>
       (await owner.mutate(
             'phantomCreate',
-            'name:"$name" note:"Nearby" tagIds:["$tag"] '
-                '${slug == null ? '' : 'capabilities:["$slug"]'}',
+            'name:"$name" note:"Nearby" tagIds:["$tag"]',
           ))!
           as String;
 
@@ -112,10 +122,13 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
 
   for (final slug in ['pets', _unknown]) {
     test(
-      'phantomCreate keeps the name, note and personal tag but discards $slug',
+      'phantomCreate keeps the name, note and personal tag only without $slug',
       () async {
         final before = await owner.snapshot(_history);
-        final id = await create('Single', slug);
+        await retired(
+          'phantomCreate(name:"Single" note:"Nearby" tagIds:["$tag"] capabilities:["$slug"])',
+        );
+        final id = await create('Single');
         expect(id, isNot(slug));
         await checkContact('Single', id);
         expect(await owner.snapshot(_history), before);
@@ -127,6 +140,31 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
         () async {
           final before = await owner.snapshot(_history);
           const names = ['Garden helper', 'Book club'];
+          if (op == 'tentura_people_add') {
+            expectMcpError(
+              await owner.call(op, {
+                'operation_id': 'import-contacts',
+                'rows': [
+                  for (final name in names)
+                    {
+                      'name': name,
+                      'capabilities': [slug],
+                    },
+                ],
+              }),
+              -32602,
+            );
+          } else {
+            await retired(
+              '$op(clientOpId:"import-contacts" rows:[{name:"Garden helper" capabilities:["$slug"]}]) {created {id}}',
+            );
+          }
+          expect(
+            await owner.sql('SELECT id FROM phantom WHERE owner_id=@owner', {
+              'owner': owner.id,
+            }),
+            isEmpty,
+          );
           Future<JsonObject> send() async {
             if (op == 'tentura_people_add') {
               return owner.apply(op, 'import-contacts', {
@@ -136,14 +174,13 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
                       'name': name,
                       'note': 'Nearby',
                       'tagIds': [tag],
-                      'capabilities': [slug],
                     },
                 ],
               });
             }
             final rows = [
               for (final name in names)
-                '{name:"$name" note:"Nearby" tagIds:["$tag"] capabilities:["$slug"]}',
+                '{name:"$name" note:"Nearby" tagIds:["$tag"]}',
             ];
             return (await owner.mutate(
                   op,
@@ -176,23 +213,19 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
     final slugs = [if (slug.isNotEmpty) slug];
     for (final op in [_phantomSet, updatePerson]) {
       test(
-        '$op ignores $slugs without replacing existing contact labels',
+        '$op rejects $slugs without replacing existing contact labels',
         () async {
           final id = await oldContact();
           final before = await owner.snapshot(_history);
           if (op == _phantomSet) {
-            expect(
-              await owner.mutate(
-                op,
-                'phantomId:"$id" slugs:${jsonEncode(slugs)}',
-              ),
-              isTrue,
-            );
+            await retired('$op(phantomId:"$id" slugs:${jsonEncode(slugs)})');
           } else {
-            await owner.update(id, 'note-edit', {
+            await owner.denied(op, 'note-edit', {
+              'person_id': id,
               'note': 'New note',
               'capabilities': slugs,
             });
+            await owner.update(id, 'note-edit', {'note': 'New note'});
             expect(
               await owner.sql(
                 'SELECT body FROM person_note WHERE subject_phantom_id=@id',
@@ -214,7 +247,7 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
       _visible,
     ]) {
       test(
-        '$op accepts $slugs without editing history, evidence or personal details',
+        '$op rejects $slugs without editing history, evidence or personal details',
         () async {
           final id = await peer();
           await owner.update(id, 'personal', {
@@ -234,14 +267,16 @@ WHERE p.owner_id=@owner AND p.display_name=@name''',
             expect(before[table], isNotEmpty, reason: table);
           }
           if (op.startsWith('tentura_')) {
-            await owner.apply(op, 'labels', {'person_id': id, 'slugs': slugs});
+            expectUnknownTool(
+              await owner.call(op, {
+                'operation_id': 'labels',
+                'person_id': id,
+                'slugs': slugs,
+              }),
+            );
           } else {
-            expect(
-              await owner.mutate(
-                op,
-                'subjectUserId:"$id" slugs:${jsonEncode(slugs)}',
-              ),
-              isTrue,
+            await retired(
+              '$op(subjectUserId:"$id" slugs:${jsonEncode(slugs)})',
             );
           }
           expect(await owner.snapshot(before.keys), before);
@@ -317,7 +352,6 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
       'inviterUserId': owner.id,
       'inviteeUserId': id,
       'state': state,
-      'slugs': <String>[],
     };
     expect(
       await owner.graph(
@@ -333,28 +367,36 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
       ),
       [expected],
     );
-    expect(
-      (await owner.read(promptStates, {
+    expectUnknownTool(
+      await owner.call(promptStates, {
         'subject_ids': [id],
-      }))['prompts'],
-      [expected],
+      }),
     );
   }
 
   Future<void> action(String op, String id, String slug) async {
     if (op.startsWith('tentura_')) {
-      await owner.apply(op, 'prompt-$op', {
-        (op == _seedTool ? 'person_id' : 'subject_id'): id,
-        if (op != promptSkip) 'slugs': [slug],
-      });
-    } else {
-      expect(
-        await owner.mutate(
-          op,
-          'subjectId:"$id" ${op == 'inviteSeedPromptSkip' ? '' : 'slugs:["$slug"]'}',
-        ),
-        isTrue,
+      expectUnknownTool(
+        await owner.call(op, {
+          'operation_id': 'prompt-$op',
+          (op == _seedTool ? 'person_id' : 'subject_id'): id,
+          if (op != promptSkip) 'slugs': [slug],
+        }),
       );
+    } else if (slug.isNotEmpty) {
+      await retired('$op(subjectId:"$id" slugs:["$slug"])');
+    }
+    if (op == _answer ||
+        op == promptAnswer ||
+        op == 'inviteSeedPromptSkip' ||
+        op == promptSkip) {
+      await checkPrompt(id, 'pending');
+      final field = op == promptAnswer
+          ? _answer
+          : op == promptSkip
+          ? 'inviteSeedPromptSkip'
+          : op;
+      expect(await owner.mutate(field, 'subjectId:"$id"'), isTrue);
     }
   }
 
@@ -382,7 +424,7 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
     final answer = op == _answer || op == promptAnswer;
     for (final slug in ['pets', _unknown]) {
       test(
-        '$op ignores $slug and ${answer ? 'answers' : 'allows skipping'} a pending prompt without evidence',
+        '$op rejects $slug and the app can ${answer ? 'answer' : 'skip'} without evidence',
         () async {
           final id = await peer();
           await seedDirectInvite(fixture(), owner.id, id);
@@ -399,7 +441,7 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
             await action(
               op == _seed ? 'inviteSeedPromptSkip' : promptSkip,
               id,
-              slug,
+              '',
             );
             await checkPrompt(id, 'skipped');
             expect(await owner.snapshot(before.keys), before);
@@ -436,36 +478,21 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
       await seedDirectInvite(fixture(), owner.id, id);
       await oldEvent(id);
       final before = await owner.snapshot(_history);
-      final cues = (await owner.person(id))['capabilityCues']! as JsonObject;
-      final graph = await owner.graph(
-        'personCapabilityCues',
+      final person = await owner.person(id);
+      expect(person, isNot(contains('capabilityCues')));
+      expect(jsonEncode(person), isNot(contains('transport')));
+      for (final field in [
         'personCapabilityCues(subjectUserId:"$id"){privateLabels}',
-      );
-      final reads = {
-        'phantomCapabilityLabels': await owner.graph(
-          'phantomCapabilityLabels',
-          'phantomCapabilityLabels(phantomId:"$contact")',
-        ),
-        'myPrivateLabelsForUser': await owner.graph(
-          'myPrivateLabelsForUser',
-          'myPrivateLabelsForUser(subjectUserId:"$id")',
-        ),
-        for (final person in [id, contact])
-          '$privateLabels $person': (await owner.read(privateLabels, {
-            'person_id': person,
-          }))['slugs'],
-        'personCapabilityCues': (graph! as JsonObject)['privateLabels'],
-        'tentura_person_get': cues['privateLabels'],
-        'any manual label': jsonRows(
-          cues['viewerVisible'],
-        ).where((r) => r['hasManualLabel'] == true).toList(),
-        'manual': jsonRows(cues['viewerVisible'])
-            .where(
-              (r) => r['slug'] == 'transport' && r['hasManualLabel'] == true,
-            )
-            .toList(),
-      };
-      expect(reads, {for (final key in reads.keys) key: <String>[]});
+        'phantomCapabilityLabels(phantomId:"$contact")',
+        'myPrivateLabelsForUser(subjectUserId:"$id")',
+      ]) {
+        await retired(field, query: true);
+      }
+      for (final subject in [id, contact]) {
+        expectUnknownTool(
+          await owner.call(privateLabels, {'person_id': subject}),
+        );
+      }
       await checkPrompt(id, 'pending');
       expect(await owner.snapshot(_history), before);
     },
@@ -496,13 +523,22 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
         'mutation { $op($args) }',
       );
       final error = jsonRows(body['errors']).single;
-      firstRefusal ??= error['message'];
-      expect(error['message'], firstRefusal);
+      if (op == _answer && slug != null) {
+        expect(
+          error['message'],
+          'Unknown argument "slugs" on field "$_answer".',
+        );
+      } else if (op == _answer) {
+        expect(error['extensions'], containsPair('code', '1102'));
+      } else {
+        firstRefusal ??= error['message'];
+        expect(error['message'], firstRefusal);
+        expect(
+          error['message'],
+          'Cannot query field "$op" on type "Mutation".',
+        );
+      }
       expect((body['data'] as JsonObject?)?[op], isNot(true));
-      expect(
-        error['extensions'],
-        containsPair('code', phantom ? '1002' : '1102'),
-      );
       for (final value in [id, 'pets', _unknown, 'Hidden neighbour']) {
         expect(jsonEncode(body), isNot(contains(value)));
       }
@@ -511,7 +547,7 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
   }
 
   test(
-    'only an owner may submit ignored contact labels, regardless of slug validity',
+    'neither owners nor outsiders may submit contact labels, regardless of slug validity',
     () async {
       final other = await owner.people.createUser('Other');
       await denied(
@@ -520,17 +556,14 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
       );
       final id = await oldContact();
       final before = await owner.snapshot(_history);
-      expect(
-        await owner.mutate(_phantomSet, 'phantomId:"$id" slugs:["$_unknown"]'),
-        isTrue,
-      );
+      await denied(_phantomSet, id);
       expect(await owner.snapshot(_history), before);
     },
   );
 
   for (final blocked in [true, false]) {
     test(
-      '${blocked ? 'blocked inviters' : 'non-inviters'} cannot seed or answer even when labels are ignored',
+      '${blocked ? 'blocked inviters' : 'non-inviters'} cannot seed or answer with or without labels',
       () async {
         final inviter = blocked
             ? owner.id
@@ -554,7 +587,7 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
   }
 
   test(
-    'private label tool refuses hidden people without revealing them but accepts visible people',
+    'private label tool refuses hidden people without revealing them and is absent for visible people',
     () async {
       final id = await owner.people.createUser('Hidden neighbour');
       final before = await owner.snapshot([
@@ -572,16 +605,19 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
           'person_id': id,
           'slugs': slugs,
         });
-        expect(refusal(reply)['code'], 'person_unavailable');
+        expectUnknownTool(reply);
         for (final value in [id, 'pets', _unknown, 'Hidden neighbour']) {
           expect(reply.body, isNot(contains(value)));
         }
         expect(await owner.snapshot(before.keys), before);
       }
-      await owner.apply(setPrivateLabels, 'visible', {
-        'person_id': await peer(),
-        'slugs': [_unknown],
-      });
+      expectUnknownTool(
+        await owner.call(setPrivateLabels, {
+          'operation_id': 'visible',
+          'person_id': await peer(),
+          'slugs': [_unknown],
+        }),
+      );
       expect(await owner.snapshot(_history), {
         for (final key in _history) key: before[key],
       });
@@ -598,10 +634,7 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
       ]);
       final before = await owner.snapshot(_history);
       final id = await create('Neighbour');
-      expect(
-        await owner.mutate(_phantomSet, 'phantomId:"$id" slugs:["pets"]'),
-        isTrue,
-      );
+      await retired('$_phantomSet(phantomId:"$id" slugs:["pets"])');
       expect(await owner.snapshot(_history), before);
     },
   );
