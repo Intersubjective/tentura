@@ -4272,10 +4272,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/requests/forward_reason_visibility_pg_test.dart",
-      "symbol": "forwardReasonsByBeacon",
+      "symbol": "fetchForwardReasonsByBeaconId",
       "owner": "X04",
       "decision": "remove",
-      "hits": 11
+      "hits": 12
     },
     {
       "category": "tests",

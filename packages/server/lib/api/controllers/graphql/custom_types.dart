@@ -85,6 +85,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationRequest,
   gqlTypeConstellationActivity,
   gqlTypeConstellationActivityEvent,
+  gqlTypeConstellationFieldEvent,
+  gqlTypeConstellationFieldEvents,
   gqlEnumConstellationMemberWebState,
   gqlTypeConstellationPost,
   gqlTypeConstellationMemberWeb,
@@ -1337,6 +1339,31 @@ final gqlTypeConstellationEdge =
         field('src', graphQLString.nonNullable()),
         field('dst', graphQLString.nonNullable()),
         field('tier', graphQLInt.nonNullable()),
+      ]);
+
+final gqlTypeConstellationFieldEvent =
+    GraphQLObjectType('ConstellationFieldEvent', null)
+      ..fields.addAll([
+        field('key', graphQLString.nonNullable()),
+        field('type', graphQLString.nonNullable()),
+        field('beaconId', graphQLString.nonNullable()),
+        field('title', graphQLString.nonNullable()),
+        field('occurredAt', graphQLString.nonNullable()),
+        field('authorId', graphQLString.nonNullable()),
+        field('authorName', graphQLString.nonNullable()),
+        field('authorImage', gqlTypeImagePublic),
+      ]);
+
+final gqlTypeConstellationFieldEvents =
+    GraphQLObjectType('ConstellationFieldEvents', null)
+      ..fields.addAll([
+        field('capped', graphQLBoolean.nonNullable()),
+        field(
+          'events',
+          GraphQLListType(
+            gqlTypeConstellationFieldEvent.nonNullable(),
+          ).nonNullable(),
+        ),
       ]);
 
 /// Who was active where, and the start of the time slot (ISO 8601 UTC).

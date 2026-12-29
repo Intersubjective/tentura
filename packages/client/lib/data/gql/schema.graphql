@@ -5297,6 +5297,7 @@ type query_root {
   constellationField(participatedOnly: Boolean! = false, projection: v2_ConstellationProjection! = FULL, showClosed: Boolean! = false): v2_ConstellationField!
   constellationLayoutSnapshots: [v2_ConstellationLayoutSnapshot!]!
   constellationTagMagnets: [v2_ConstellationTagMagnet!]!
+  constellationFieldEvents: v2_ConstellationFieldEvents!
   constellationFieldRequests(ids: [String!], participatedOnly: Boolean! = false, showClosed: Boolean! = false): [v2_ConstellationRequest!]!
   constellationMutualTrust(personId: String!): [String!]!
   constellationActivity(beaconIds: [String!]!, replay: Boolean!): v2_ConstellationActivity!
@@ -8542,6 +8543,22 @@ type v2_ConstellationEdge {
   dst: String!
   src: String!
   tier: Int!
+}
+
+type v2_ConstellationFieldEvent {
+  key: String!
+  type: String!
+  beaconId: String!
+  title: String!
+  occurredAt: String!
+  authorId: String!
+  authorName: String!
+  authorImage: v2_image
+}
+
+type v2_ConstellationFieldEvents {
+  capped: Boolean!
+  events: [v2_ConstellationFieldEvent!]!
 }
 
 type v2_ConstellationField {

@@ -7561,6 +7561,25 @@
       "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
+      "id": "gql.ConstellationFieldEventsFetch",
+      "action": "Constellation Field Events Fetch (query, constellation)",
+      "surface": "GraphQL",
+      "operation": "ConstellationFieldEventsFetch",
+      "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_targeted_read_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_field_requests.dart#QueryConstellationFieldRequests.constellationFieldEvents",
+      "authorization": "user session JWT",
+      "inputSchema": "variables of query ConstellationFieldEventsFetch in packages/client/lib/features/constellation/data/gql/constellation_field_events_fetch.graphql",
+      "outputSchema": "selection set of ConstellationFieldEventsFetch (constellationFieldEvents) in packages/client/lib/features/constellation/data/gql/constellation_field_events_fetch.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "owner": "N03",
+      "testPath": "packages/server/test/api/controllers/graphql/field_events_graphql_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "The Field overview combines recent transitions across Requests for display in the app. No MCP tool exposes this cross-Request feed; an individual Request's activity log is a separate read."
+    },
+    {
       "id": "gql.ConstellationFieldFetch",
       "action": "Constellation Field Fetch (query, constellation)",
       "surface": "GraphQL",

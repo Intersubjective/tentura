@@ -57,13 +57,13 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 312 |
 | partial | 58 |
 | missing | 0 |
-| excluded | 150 |
+| excluded | 151 |
 
-Total rows: 520.
+Total rows: 521.
 
 By surface:
 
-- GraphQL: full 279, partial 38, missing 0, excluded 36
+- GraphQL: full 279, partial 38, missing 0, excluded 37
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 20, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -96,7 +96,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - device-only: 46 rows
 - dormant feature: 14 rows
 - grant management: 13 rows
-- internal/dev: 34 rows
+- internal/dev: 35 rows
 - sessions: 12 rows
 
 ## Retired taxonomy
@@ -236,6 +236,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart`
 - `gql.ConstellationAnchorsApply` full: Constellation Anchors Apply (mutation, constellation) — `tentura_field_arrange`, `tentura_field_pin`, `tentura_field_anchors_apply`
 - `gql.ConstellationAnchorsFetch` full: Constellation Anchors Fetch (query, constellation) — `tentura_field_anchors`
 - `gql.ConstellationAnchorsReset` full: Constellation Anchors Reset (mutation, constellation) — `tentura_field_unpin`, `tentura_field_anchors_reset`
+- `gql.ConstellationFieldEventsFetch` excluded: The Field overview combines recent transitions across Requests for display in the app. No MCP tool exposes this cross-Request feed; an individual Request's activity log is a separate read.
 - `gql.ConstellationFieldFetch` full: Constellation Field Fetch (query, constellation) — `tentura_field_get`
 - `gql.ConstellationFieldRequestsFetch` full: Constellation Field Requests Fetch (query, constellation) — `tentura_field_requests`
 - `gql.ConstellationLayoutFavouriteRestore` full: Constellation Layout Favourite Restore (mutation, constellation) — `tentura_field_favourite_restore`

@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/capability/capability_event_source.dart';
+import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 
 import '../../support/forward_preapproval_pg_fixture.dart';
@@ -23,11 +24,20 @@ Future<void> main() => registerGrantTests('forward reason visibility', (
   late Map<String, Object?> onwardReason;
   late List<List<Object?>> originalEvents;
 
-  Future<Object?> reasons(String jwt) => share.api.graphqlSuccess(
-    jwt,
-    '{ forwardReasonsByBeacon(id: "${share.id}") { senderId recipientId slugs } }',
-    'forwardReasonsByBeacon',
-  );
+  // The GraphQL reason field was retired. The historical read still enforces
+  // visibility per forward edge, independently of access to the Request.
+  Future<List<Map<String, Object?>>> reasons(String viewerId) async {
+    final rows = await getIt<PersonCapabilityEventRepositoryPort>()
+        .fetchForwardReasonsByBeaconId(beaconId: share.id, viewerId: viewerId);
+    return [
+      for (final row in rows)
+        {
+          'senderId': row.observerId,
+          'recipientId': row.subjectId,
+          'slugs': row.slugs,
+        },
+    ];
+  }
 
   Future<Map<String, Object?>> recordHistoricalReason(
     String from,
@@ -108,15 +118,15 @@ VALUES (@author, @recipient, 1), (@recipient, @author, 1)
     originalEvents = await reasonEvents();
     expect(originalEvents, hasLength(3));
     expect(
-      await reasons(senderJwt),
+      await reasons(sender),
       unorderedEquals([inboundReason, onwardReason]),
     );
     expect(
-      await reasons(recipientJwt),
+      await reasons(recipient),
       unorderedEquals([alternateReason, onwardReason]),
     );
     expect(
-      await reasons(share.authorJwt),
+      await reasons(grantOwner),
       unorderedEquals([inboundReason, alternateReason]),
     );
   });
@@ -124,8 +134,8 @@ VALUES (@author, @recipient, 1), (@recipient, @author, 1)
   Future<void> expectOnlyOnwardReasonHidden() async {
     expect(await canReadRequest(sender), isTrue);
     expect(await canReadRequest(recipient), isTrue);
-    final senderRows = await reasons(senderJwt);
-    final recipientRows = await reasons(recipientJwt);
+    final senderRows = await reasons(sender);
+    final recipientRows = await reasons(recipient);
     expect(await reasonEvents(), originalEvents);
     expect(
       [senderRows, recipientRows],
@@ -186,8 +196,8 @@ VALUES (@author, @recipient, 1), (@recipient, @author, 1)
       expect(await canReadRequest(recipient), isFalse);
       expect(await canReadRequest(grantOwner), isFalse);
       final rowsByViewer = [
-        for (final jwt in [senderJwt, recipientJwt, share.authorJwt])
-          await reasons(jwt),
+        for (final viewer in [sender, recipient, grantOwner])
+          await reasons(viewer),
       ];
       expect(await reasonEvents(), originalEvents);
       expect(rowsByViewer, [isEmpty, isEmpty, isEmpty]);
