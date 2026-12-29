@@ -1,6 +1,6 @@
-/// Public Request transitions in the Field overview, not participation or
-/// changes to the Request's text.
-enum ConstellationFieldEventType { closure, enoughHelp }
+/// Request events shared by the Field and Dashboard. Only the Dashboard
+/// includes publications; Field clients receive transitions only.
+enum ConstellationFieldEventType { closure, enoughHelp, newRequest }
 
 /// The image is the public author avatar in the local domain model.
 final class ConstellationFieldEvent<Avatar> {

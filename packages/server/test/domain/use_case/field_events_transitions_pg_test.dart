@@ -2,9 +2,11 @@
 library;
 
 import 'package:test/test.dart';
+import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
+import 'package:tentura_server/domain/port/dashboard_read_storage_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
@@ -12,6 +14,7 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 
+import '../../support/dashboard_event_source_pg_fixture.dart';
 import '../../support/field_events_pg_fixture.dart';
 
 Future<void> main() async {
@@ -94,6 +97,57 @@ WHERE beacon_id = '$id' AND type = ${BeaconActivityEventTypeBits.beaconLifecycle
     expect(event['authorName'], 'Анна');
     expect(event['authorImage'], fieldAvatar);
     return event;
+  }
+
+  for (final automatic in [false, true]) {
+    test(
+      'Dashboard ${automatic ? 'actorless finalization' : 'direct close'} '
+      'leaves one author-attributed closure until it is marked read',
+      () async {
+        final from = automatic ? BeaconStatus.reviewOpen : BeaconStatus.open;
+        if (automatic) {
+          await openReview();
+          expect(await readDashboard(), isEmpty);
+          await f.db.execute('''
+UPDATE public.beacon_closure SET opened_at = now() - interval '8 days',
+  closes_at = now() - interval '1 hour' WHERE beacon_id = '$id'
+''');
+          await getIt<ClosureFinalizeSweepCase>().runDue();
+        } else {
+          await f.beacon(id, forwarded: true, publicationTime: 'now()');
+          expect((await readDashboard()).map((e) => e.key), ['$id:newRequest']);
+          await close();
+        }
+        await checkStatus(BeaconStatus.closed);
+        final at = await logged(
+          from,
+          BeaconStatus.closed,
+          actor: automatic ? null : fieldAuthor,
+        );
+        final legacy = await onlyEvent('closure', at);
+        final events = await readDashboard();
+        expect(events, hasLength(1));
+        final event = events.single;
+        expect(event.beaconId, id);
+        expect(event.type.name, 'closure');
+        expect(event.occurredAt.toUtc(), at);
+        expect(event.key, transitionKey(id, 'closure', at));
+        expect(event.key, legacy['key']);
+        expect(event.title, fieldTitle);
+        expect(event.authorId, fieldAuthor);
+        expect(event.authorName, 'Анна');
+        expect(event.authorImage?.id, fieldAvatar['id']);
+        await markDashboardRead(
+          DashboardEventIdentity.transition(
+            id,
+            ConstellationFieldEventType.closure,
+            at,
+          ),
+        );
+        expect(await readDashboard(), isEmpty);
+        expect(await readDashboard(), isEmpty);
+      },
+    );
   }
 
   for (final from in [

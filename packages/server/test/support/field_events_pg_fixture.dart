@@ -161,13 +161,14 @@ RETURNS TABLE(peer_id text) LANGUAGE sql STABLE AS \$\$
     String title = fieldTitle,
     int status = 0,
     bool published = true,
+    String publicationTime = "now() - interval '9 days'",
     bool discoverable = true,
     bool forwarded = false,
   }) async {
     await db.execute('''
 INSERT INTO public.beacon (id, user_id, title, description, status, is_discoverable, published_at, created_at)
 VALUES ('$id', '$author', '$title', 'Garden', $status, $discoverable,
-  ${published ? "now() - interval '9 days'" : 'NULL'}, now() - interval '9 days')
+  ${published ? publicationTime : 'NULL'}, least(now() - interval '9 days', $publicationTime))
 ''');
     if (forwarded) await forward(id, author, fieldViewer);
   }

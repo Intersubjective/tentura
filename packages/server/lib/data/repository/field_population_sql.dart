@@ -6,7 +6,7 @@ visible AS MATERIALIZED (
 ), bond AS MATERIALIZED (
   SELECT peer_id AS id FROM public.person_bond_peers($1)
 ), temporary AS MATERIALIZED (
-  SELECT peer_id AS id FROM public.person_temporary_forward_peers($1)
+  SELECT peer_id AS id, beacon_id, direction FROM public.person_temporary_forward_peers($1)
 ), population AS (
   SELECT id FROM visible UNION SELECT id FROM bond UNION SELECT id FROM temporary
   UNION SELECT object FROM public.vote_user WHERE subject = $1 AND amount > 0

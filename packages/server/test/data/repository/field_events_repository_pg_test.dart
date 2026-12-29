@@ -2,11 +2,14 @@
 library;
 
 import 'package:test/test.dart';
+import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
+import 'package:tentura_server/domain/port/dashboard_read_storage_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 
+import '../../support/dashboard_event_source_pg_fixture.dart';
 import '../../support/field_events_pg_fixture.dart';
 
 Future<void> main() async {
@@ -39,6 +42,58 @@ WHERE beacon_id = '$id' AND type = ${BeaconActivityEventTypeBits.beaconLifecycle
 ''');
     return (result.single.single! as DateTime).toUtc();
   }
+
+  test(
+    'Dashboard activation and marks do not change the rolling Field query '
+    'or expose publications to it',
+    () async {
+      await activateDashboard(f, daysAgo: 14);
+      const old = 'Bfeoldclosed1';
+      const fresh = 'Bfefresh0001';
+      await f.beacon(old, status: 6, forwarded: true);
+      final oldAt = await f.log(old, to: 6, at: "now() - interval '8 days'");
+      await f.beacon(id, forwarded: true);
+      await switchTo(8);
+      final enoughAt = await latestTransition(8);
+      await getIt<ClosureCase>().close(authorId: fieldAuthor, beaconId: id);
+      final closedAt = await latestTransition(6);
+      final before = await f.read();
+      expectIds(before, [id, id]);
+      expect(before.events.map((e) => e['type']), ['closure', 'enoughHelp']);
+      expect(before.events.map(eventTime), [closedAt, enoughAt]);
+      for (final event in before.events) {
+        expect(event['title'], fieldTitle);
+        expect(event['authorId'], fieldAuthor);
+        expect(event['authorName'], 'Анна');
+        expect(event['authorImage'], fieldAvatar);
+      }
+      await f.beacon(fresh, publicationTime: 'now()');
+      expect((await f.read()).events, before.events);
+      final unread = await readDashboard();
+      for (final (type, at) in [
+        (ConstellationFieldEventType.closure, closedAt),
+        (ConstellationFieldEventType.enoughHelp, enoughAt),
+      ]) {
+        await markDashboardRead(
+          DashboardEventIdentity.transition(id, type, at),
+        );
+      }
+      final after = await f.read();
+      expectIds(after, [id, id]);
+      expect(after.events, before.events);
+      final olderKey = transitionKey(old, 'closure', oldAt);
+      expect(unread.map((e) => e.key), [
+        '$fresh:newRequest',
+        transitionKey(id, 'closure', closedAt),
+        transitionKey(id, 'enoughHelp', enoughAt),
+        olderKey,
+      ]);
+      expect((await readDashboard()).map((e) => e.key), [
+        '$fresh:newRequest',
+        olderKey,
+      ]);
+    },
+  );
 
   test(
     'the seven-day limit applies to every read',
@@ -321,6 +376,31 @@ FROM generate_series(1, $n) AS i
     List<String> newest(int n) => [
       for (var i = n; i > 0 && i > n - 150; i--) 'Bfebatch$i',
     ];
+
+    test('Dashboard returns the full unread history while Field still '
+        'counts marked events against its cap', () async {
+      await seed(151);
+      final legacy = await f.read();
+      expectIds(legacy, newest(151), capped: true);
+      const markedId = 'Bfebatch151';
+      final marked = legacy.events.singleWhere(
+        (e) => e['beaconId'] == markedId,
+      );
+      expect(marked['type'], 'enoughHelp');
+      final all = await readDashboard();
+      await markDashboardRead(
+        DashboardEventIdentity.transition(
+          markedId,
+          ConstellationFieldEventType.enoughHelp,
+          eventTime(marked),
+        ),
+      );
+      final after = await f.read();
+      expectIds(after, newest(151), capped: true);
+      expect(after.events, legacy.events);
+      expect(all.map((e) => e.beaconId), ['Bfebatch151', ...newest(150)]);
+      expect((await readDashboard()).map((e) => e.beaconId), newest(150));
+    });
 
     for (final n in [150, 151]) {
       test(
