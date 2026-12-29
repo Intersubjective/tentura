@@ -93,22 +93,22 @@ Future<void> main() async {
     });
 
     setUp(() async {
-      await writer.execute(r'''
+      await writer.execute('''
 DELETE FROM public.person_capability_event
 WHERE observer_user_id LIKE 'Ucapc3%'
    OR subject_user_id LIKE 'Ucapc3%'
 ''');
-      await writer.execute(r'''
+      await writer.execute('''
 DELETE FROM public.capability_evidence_edge
 WHERE observer_user_id LIKE 'Ucapc3%'
    OR subject_user_id LIKE 'Ucapc3%'
 ''');
-      await writer.execute(r'''
+      await writer.execute('''
 DELETE FROM public.capability_evidence_generation
 WHERE observer_user_id LIKE 'Ucapc3%'
    OR subject_user_id LIKE 'Ucapc3%'
 ''');
-      await writer.execute(r'''
+      await writer.execute('''
 DELETE FROM public.beacon_forward_edge
 WHERE beacon_id = 'Bcapc3bcn001'
 ''');
@@ -134,7 +134,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
       );
       expect(edge, isNotNull);
       await writer.execute(
-        Sql.named(r'''
+        Sql.named('''
 INSERT INTO public.person_capability_event
  (id,subject_user_id,observer_user_id,tag_slug,source_type,forward_edge_id,beacon_id)
 VALUES ('CEhistorical1',@recipient,@sender,'transport',1,@edge,@beacon)
@@ -296,7 +296,7 @@ Future<List<String>> _activeForwardSlugs(
   String edgeId,
 ) async {
   final rows = await writer.execute(
-    Sql.named(r'''
+    Sql.named('''
 SELECT tag_slug
 FROM public.person_capability_event
 WHERE forward_edge_id = @edgeId
@@ -310,7 +310,7 @@ ORDER BY tag_slug
 }
 
 Future<int> _forwardReasonCountForPair(Connection writer) async {
-  final rows = await writer.execute(r'''
+  final rows = await writer.execute('''
 SELECT count(*)::int
 FROM public.person_capability_event
 WHERE observer_user_id = 'Ucapc3send01'
@@ -322,7 +322,7 @@ WHERE observer_user_id = 'Ucapc3send01'
 }
 
 Future<void> _seedFixture(Connection writer) async {
-  await writer.execute(r'''
+  await writer.execute('''
 INSERT INTO public."user" (id, display_name, public_key)
 VALUES
   ('Ucapc3auth01', 'Author', 'pk-auth'),
@@ -331,7 +331,7 @@ VALUES
 ON CONFLICT DO NOTHING
 ''');
 
-  await writer.execute(r'''
+  await writer.execute('''
 INSERT INTO public.beacon (id, user_id, title, description, status)
 VALUES (
   'Bcapc3bcn001',

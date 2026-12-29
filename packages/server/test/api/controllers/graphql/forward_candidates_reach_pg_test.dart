@@ -295,14 +295,16 @@ VALUES ('Freach_$suffix', '$id', '$_viewer', '$person')
       }
     }
 
-    Future<Map<String, Map>> read() async {
+    Future<Map<String, Map<String, dynamic>>> read() async {
       final result = await execute(
         '{ forwardCandidates(context: "") { id $unansweredField '
         'forward_reach { kind } } }',
       );
       expect(result['errors'], isNull);
       return {
-        for (final row in (result['forwardCandidates'] as List).cast<Map>())
+        for (final row
+            in (result['forwardCandidates'] as List)
+                .cast<Map<String, dynamic>>())
           row['id'] as String: row,
       };
     }

@@ -823,7 +823,7 @@ VALUES (@id,1,@subject,@author,'transport','anonymous')
       ];
       expect(recorder.messages, isNotEmpty);
       final forbidden = RegExp(
-        r'person_capability_event|capability_evidence_edge|capability_evidence_generation|pets',
+        'person_capability_event|capability_evidence_edge|capability_evidence_generation|pets',
         caseSensitive: false,
       );
       expect(

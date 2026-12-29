@@ -511,8 +511,10 @@ class _Owner {
     for (final gone in [
       'Capability tags',
       'Теги навыков',
-      l10n.capabilityTagTransport,
-      l10n.capabilityTagStorage,
+      'Transport',
+      'Транспорт',
+      'Storage',
+      'Хранение',
       ..._oldLabels,
     ]) {
       expect(texts, isNot(contains(gone)));
@@ -520,7 +522,7 @@ class _Owner {
     expect(inPanel(l10n.buttonEdit), findsNothing);
     for (final slug in [..._oldLabels, 'tools']) {
       expect(
-        find.byKey(TestIds.key(TestIds.capabilityChip(slug))),
+        find.byKey(TestIds.key('capability.$slug')),
         findsNothing,
       );
     }
@@ -1215,8 +1217,12 @@ void main() {
         isNot(contains(RegExp('capabilit', caseSensitive: false))),
       );
       expect(
+        File('lib/domain/port/capability_repository_port.dart').existsSync(),
+        isFalse,
+      );
+      expect(
         File(
-          'lib/domain/port/capability_repository_port.dart',
+          'lib/domain/port/people_context_repository_port.dart',
         ).readAsStringSync(),
         isNot(contains(RegExp('phantom', caseSensitive: false))),
       );

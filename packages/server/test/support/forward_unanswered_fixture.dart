@@ -47,9 +47,11 @@ VALUES ('$shared', '$quietViewer', 1, 3)
       sender,
       '{ forwardCandidates(context: "") { id $unansweredField } }',
     );
-    final row = (data['forwardCandidates'] as List).cast<Map>().singleWhere(
-      (person) => person['id'] == quietViewer,
-    );
+    final row = (data['forwardCandidates'] as List)
+        .cast<Map<String, dynamic>>()
+        .singleWhere(
+          (person) => person['id'] == quietViewer,
+        );
     expect(row, containsPair(unansweredField, count));
   }
 }

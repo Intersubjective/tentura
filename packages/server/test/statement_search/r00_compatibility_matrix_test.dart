@@ -287,7 +287,7 @@ void main() {
       // A nonempty description isn't enough: stale instructions to replace
       // or clear stored categories would mislead callers of optional inputs.
       final inert = RegExp(
-        r'ignor|inert|no[- ]?op|no effect|unchanged|discard|not stored|no change|preserv|without (adding|saving|storing)|leav.*alone|no writes?|unused|no impact|does not (write|change|store)',
+        'ignor|inert|no[- ]?op|no effect|unchanged|discard|not stored|no change|preserv|without (adding|saving|storing)|leav.*alone|no writes?|unused|no impact|does not (write|change|store)',
         caseSensitive: false,
       );
       expect(
