@@ -18,7 +18,6 @@ import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart'
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
@@ -28,7 +27,6 @@ import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/person_visibility_repository.dart';
 import 'package:tentura_server/data/repository/post_lock_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
@@ -51,7 +49,6 @@ import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
@@ -724,7 +721,6 @@ final class _Harness {
       ForwardAttributionRepository(db),
       help,
       InboxRepository(db),
-      CapabilityEvidenceRepository(db),
       beaconRepository,
       blocks,
       PersonVisibilityRepository(db),
@@ -759,11 +755,6 @@ final class _Harness {
         beaconRepository,
         commitments,
         InboxRepository(db),
-        CapabilityCase(
-          PersonCapabilityEventRepository(db),
-          env: env,
-          logger: logger,
-        ),
         FakeBeaconAccessGuard(),
         roomRepository: roomRepository,
         attentionIntents: intents,

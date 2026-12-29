@@ -15,7 +15,6 @@ import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/attention_system_settlement_port.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
@@ -218,11 +217,6 @@ void main() {
       beacons,
       commitments,
       NoOpInboxRepository(),
-      CapabilityCase(
-        MockPersonCapabilityEventRepositoryPort(),
-        env: env,
-        logger: Logger('LeaveInWrappingUpTest'),
-      ),
       FakeBeaconAccessGuard(),
       roomRepository: roomRepo,
       attentionIntents: attention.intents,

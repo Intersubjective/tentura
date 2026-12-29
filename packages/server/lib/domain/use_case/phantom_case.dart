@@ -865,25 +865,6 @@ final class PhantomCase {
     });
   }
 
-  Future<List<String>> capabilityLabels({
-    required String ownerId,
-    required String id,
-  }) async {
-    if (!await _repository.ownsPhantom(ownerId, id)) {
-      throw const IdNotFoundException();
-    }
-    return const [];
-  }
-
-  Future<bool> setCapabilityLabels({
-    required String ownerId,
-    required String id,
-    required List<String>? slugs,
-  }) async {
-    await capabilityLabels(ownerId: ownerId, id: id);
-    return true;
-  }
-
   /// Unlike a full profile replacement, omitted fields keep their locked values.
   Future<bool> patchProfile({
     required String ownerId,

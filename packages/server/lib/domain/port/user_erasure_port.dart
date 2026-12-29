@@ -37,13 +37,6 @@ abstract class UserErasurePort {
     required String ownerId,
   });
 
-  /// Deletes user-scoped capability-event rows that must be scrubbed before
-  /// the account row is removed. (The review-era rows this used to
-  /// cover went away with their tables in m0203.)
-  Future<void> deleteUserScopedEvaluationAndCapabilityRows({
-    required String userId,
-  });
-
   /// Removes ordinary (non-system) room messages authored by [userId]. System
   /// hierarchy notices keep their rows and rely on `author_id` SET NULL.
   /// Queues unreferenced message media and detaches shared photos owned by

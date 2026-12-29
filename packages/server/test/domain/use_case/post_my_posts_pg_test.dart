@@ -18,7 +18,6 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/beacon_access_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/forward_attribution_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
@@ -70,7 +69,6 @@ Future<void> main() async {
         ForwardAttributionRepository(database),
         HelpOfferRepository(database),
         InboxRepository(database),
-        CapabilityEvidenceRepository(database),
         BeaconRepository(database),
         UserBlockRepository(target.databaseEnv, database),
         PersonVisibilityRepository(database),

@@ -14,7 +14,6 @@ import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
@@ -47,7 +46,6 @@ final class ForwardCase extends UseCaseBase {
     this._forwardAttributionRepository,
     this._helpOfferRepository,
     this._inboxRepository,
-    CapabilityEvidencePort legacyEvidence,
     this._beaconRepository,
     this._userBlockRepository,
     this._personVisibilityRepository,

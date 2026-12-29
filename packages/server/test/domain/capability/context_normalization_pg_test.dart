@@ -6,7 +6,6 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/data/database/migration/_migrations.dart';
-import 'package:tentura_server/domain/capability/context_normalization.dart';
 
 import '../../support/disposable_pg_target.dart';
 
@@ -20,7 +19,7 @@ Future<void> main() async {
       ? false
       : 'Postgres admin database not reachable for disposable test target';
 
-  group('cap_normalize_context SQL parity', () {
+  group('cap_normalize_context SQL', () {
     late Connection writer;
 
     setUpAll(() async {
@@ -54,10 +53,8 @@ Future<void> main() async {
     }
 
     for (final case_ in _parityCases) {
-      test('parity for ${case_.label}', () async {
-        final dart = capNormalizeContext(case_.input);
+      test('SQL normalization for ${case_.label}', () async {
         final sql = await sqlNormalize(case_.input);
-        expect(dart, case_.expected);
         expect(sql, case_.expected);
       }, skip: skipReason);
     }
@@ -82,4 +79,3 @@ const _parityCases = [
   _ParityCase('32 chars', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
   _ParityCase('33 chars', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ''),
 ];
-

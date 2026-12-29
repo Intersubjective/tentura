@@ -4,13 +4,8 @@ import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart' show configureDependencies;
 import 'package:tentura_server/data/service/pg_notification_service.dart';
-import 'package:tentura_server/domain/port/band_candidate_port.dart';
 import 'package:tentura_server/domain/port/beacon_member_webs_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_cell_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
-import 'package:tentura_server/domain/port/capability_own_evidence_port.dart';
-import 'package:tentura_server/domain/port/capability_telemetry_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/commitment_repository_port.dart';
 import 'package:tentura_server/domain/port/complaint_repository_port.dart';
@@ -39,10 +34,9 @@ import 'package:tentura_server/domain/port/meritrank_status_port.dart';
 import 'package:tentura_server/domain/port/mutual_friends_repository_port.dart';
 import 'package:tentura_server/domain/port/pair_block_query_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
-import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
+import 'package:tentura_server/domain/port/friend_context_repository_port.dart';
 import 'package:tentura_server/domain/port/polling_act_repository_port.dart';
 import 'package:tentura_server/domain/port/polling_repository_port.dart';
-import 'package:tentura_server/domain/port/routing_mute_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/port/trust_preference_port.dart';
@@ -53,18 +47,12 @@ import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_presence_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'package:tentura_server/env.dart';
 
 import 'constellation_activity_bindings.dart';
-import 'mocks/band_candidate_repository_mock.dart';
 import 'mocks/beacon_member_webs_repository_mock.dart';
 import 'mocks/beacon_repository_mock.dart';
-import 'mocks/capability_cell_repository_mock.dart';
-import 'mocks/capability_evidence_repository_mock.dart';
-import 'mocks/capability_own_evidence_repository_mock.dart';
-import 'mocks/capability_telemetry_repository_mock.dart';
 import 'mocks/closure_repository_mock.dart';
 import 'mocks/commitment_repository_mock.dart';
 import 'mocks/complaint_repository_mock.dart';
@@ -103,7 +91,6 @@ Future<void> expectRepositoryImplementationsByEnvironment(Env database) async {
     UserContactRepositoryPort: 'UserContactRepository',
     UserPresenceRepositoryPort: 'UserPresenceRepository',
     UserRepositoryPort: 'UserRepository',
-    WitnessWindowPort: 'WitnessWindowRepository',
   };
   Map<Type, Type?> resolvedTypes(GetIt registry) => {
     for (final port in repositories.keys)
@@ -180,25 +167,11 @@ Future<void> expectTestDependencyGraph(Env env) async {
   await configureTestDependencies(env);
 
   expect(getIt<Env>(), same(env));
-  expect(getIt<BandCandidatePort>(), isA<BandCandidateRepositoryMock>());
   expect(
     getIt<BeaconMemberWebsRepositoryPort>(),
     isA<BeaconMemberWebsRepositoryMock>(),
   );
   expect(getIt<BeaconRepositoryPort>(), isA<BeaconRepositoryMock>());
-  expect(getIt<CapabilityCellPort>(), isA<CapabilityCellRepositoryMock>());
-  expect(
-    getIt<CapabilityEvidencePort>(),
-    isA<CapabilityEvidenceRepositoryMock>(),
-  );
-  expect(
-    getIt<CapabilityOwnEvidencePort>(),
-    isA<CapabilityOwnEvidenceRepositoryMock>(),
-  );
-  expect(
-    getIt<CapabilityTelemetryPort>(),
-    isA<CapabilityTelemetryRepositoryMock>(),
-  );
   expect(getIt<ClosureRepositoryPort>(), isA<ClosureRepositoryMock>());
   expect(getIt<CommitmentRepositoryPort>(), isA<CommitmentRepositoryMock>());
   expect(getIt<ComplaintRepositoryPort>(), isA<ComplaintRepositoryMock>());
@@ -260,10 +233,9 @@ Future<void> expectTestSupportRepositoryBindings(GetIt testOnly) async {
     MutualFriendsRepositoryPort: 'MutualFriendsRepositoryMock',
     PairBlockQueryPort: 'PairBlockQueryRepositoryMock',
     PeopleTagsRepositoryPort: 'PeopleTagsRepositoryMock',
-    PersonCapabilityEventRepositoryPort: 'PersonCapabilityEventRepositoryMock',
+    FriendContextRepositoryPort: 'FriendContextRepositoryMock',
     PollingActRepositoryPort: 'PollingActRepositoryMock',
     PollingRepositoryPort: 'PollingRepositoryMock',
-    RoutingMutePort: 'RoutingMuteRepositoryMock',
     ScopedPeopleTagsRepositoryPort: 'PeopleTagsRepositoryMock',
     TaskRepositoryPort: 'TaskRepositoryMock',
   };

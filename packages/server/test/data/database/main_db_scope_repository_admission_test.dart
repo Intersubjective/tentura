@@ -8,7 +8,6 @@ import 'package:tentura_server/data/repository/attention_clear_repository.dart';
 import 'package:tentura_server/data/repository/attention_cutover_repository.dart';
 import 'package:tentura_server/data/repository/attention_sweep_repository.dart';
 import 'package:tentura_server/data/repository/bud_anchor_sweep_repository.dart';
-import 'package:tentura_server/data/repository/capability_cell_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/fcm_token_repository.dart';
 import 'package:tentura_server/data/repository/polling_act_repository.dart';
@@ -17,7 +16,6 @@ import 'package:tentura_server/data/repository/trust_maintenance_sweep_repositor
 import 'package:tentura_server/data/repository/trust_publish_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
 import 'package:tentura_server/data/database/main_db_scope_admission.dart';
 import 'package:tentura_server/domain/attention/attention_clear_models.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -76,11 +74,6 @@ void main() {
       appId: '00000000-0000-4000-8000-000000000001',
       token: 'token',
       platform: 'test',
-    ),
-    'witness window': (db, actor) => WitnessWindowRepository(db).storeWindow(
-      egoId: actor,
-      normalizedContext: '',
-      weights: const [],
     ),
     'QA seed': (db, actor) => ClosureRepository(db).seedQaRequestWithHelpers(
       authorId: actor,
@@ -189,7 +182,6 @@ void main() {
           () => TrustPublishRepository(
             db,
           ).fail(const [PublishRow('subject', 'object', 1)], 'test'),
-          () => CapabilityCellRepository(db).gcOrphanGenerations(limit: 1),
           () => UserAvailabilityRepository(
             db,
           ).cleanupExpired(DateTime.utc(2026, 10, 12)),

@@ -12,18 +12,7 @@ import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 
 import 'user_trust_edge_case_mocks.mocks.dart';
 import '../../support/fake_trust_maintenance_port.dart';
-import '../../support/mocks/witness_window_repository_mock.dart';
 import '../../support/test_attention_harness.dart';
-
-final class _RecordingWitnessWindow extends WitnessWindowRepositoryMock {
-  _RecordingWitnessWindow(this.order);
-
-  final List<String> order;
-
-  @override
-  Future<void> invalidateFor({required String userId}) async =>
-      order.add('invalidate:$userId');
-}
 
 void main() {
   late MockUserRepositoryPort userRepo;
@@ -118,18 +107,16 @@ void main() {
     });
 
     test(
-      'invalidates subject then object witness windows after the vote',
+      'a single vote completes without secondary writes',
       () async {
         final order = <String>[];
         final attention = TestAttentionHarness();
-        final witnessWindow = _RecordingWitnessWindow(order);
-        final withWindow = UserTrustEdgeCase(
+        final voting = UserTrustEdgeCase(
           userRepo,
           trustEdgeRepo,
           trustMaintenance,
           attentionIntents: attention.intents,
           attention: attention.transactional,
-          witnessWindow: witnessWindow,
           env: Env(environment: Environment.test),
           logger: Logger('UserTrustEdgeCaseTest'),
         );
@@ -144,17 +131,15 @@ void main() {
           return false;
         });
 
-        await withWindow.setUserVote(
+        await voting.setUserVote(
           subjectUserId: subjectUserId,
           objectUserId: objectUserId,
           amount: 3,
         );
 
-        expect(order, [
-          'vote',
-          'invalidate:$subjectUserId',
-          'invalidate:$objectUserId',
-        ]);
+        expect(order, ['vote']);
+        verifyNoMoreInteractions(userRepo);
+        expect(attention.recorded, isEmpty);
       },
     );
 

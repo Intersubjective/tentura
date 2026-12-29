@@ -3,8 +3,6 @@ library;
 
 import 'package:test/test.dart';
 
-import 'package:tentura_server/domain/capability/capability_event_source.dart';
-
 import '../mcp/mcp_people_read_pg_fixture.dart' show readText;
 import 'mcp_request_review_fixture.dart';
 
@@ -82,7 +80,7 @@ WHERE beacon_id=@id AND subject_user_id=@helper AND source_type=@source AND dele
           {
             'id': r.id,
             'helper': r.a.id,
-            'source': CapabilityEventSource.closeAcknowledgement.dbValue,
+            'source': 3, // Historical close acknowledgement.
           },
         );
         expect(rows, isEmpty);

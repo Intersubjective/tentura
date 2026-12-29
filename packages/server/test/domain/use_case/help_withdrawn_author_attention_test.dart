@@ -22,7 +22,6 @@ import 'package:tentura_server/domain/port/beacon_room_notification_context_port
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/plan_attention_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
@@ -123,11 +122,6 @@ HelpOfferCase _withdrawCase(
     _Beacons(),
     RecordingCommitmentRepository(),
     MockInboxRepositoryPort(),
-    CapabilityCase(
-      MockPersonCapabilityEventRepositoryPort(),
-      env: Env(environment: Environment.test),
-      logger: Logger('HelpWithdrawnAuthorAttentionTest'),
-    ),
     FakeBeaconAccessGuard(),
     roomRepository: roomRepo,
     attentionIntents: harness.intents,

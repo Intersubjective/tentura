@@ -7,8 +7,6 @@ import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart
 
 import '../../api/controllers/graphql/invite_seed_resolver_mocks.mocks.dart';
 import '../../api/controllers/graphql/invite_seed_resolver_test_helper.dart';
-import 'capability_projection_case_mocks.mocks.dart'
-    show MockUserBlockRepositoryPort;
 
 void main() {
   late MockInviteSeedPromptPort promptPort;

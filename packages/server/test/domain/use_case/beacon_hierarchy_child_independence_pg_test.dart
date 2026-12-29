@@ -18,7 +18,6 @@ import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/attention_system_settlement_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_repository.dart';
@@ -27,7 +26,6 @@ import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/person_visibility_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
@@ -41,7 +39,6 @@ import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
@@ -123,11 +120,6 @@ final class _ChildIndependenceHarness {
       access,
       FakeUserBlockRepository(),
     );
-    final capabilityCase = CapabilityCase(
-      PersonCapabilityEventRepository(db),
-      env: env,
-      logger: logger,
-    );
     final commitmentQuery = CommitmentQueryCase(
       commitments,
       helpOffers,
@@ -160,12 +152,10 @@ final class _ChildIndependenceHarness {
         ForwardAttributionRepository(db),
         helpOffers,
         InboxRepository(db),
-        CapabilityEvidenceRepository(db),
         beacons,
         UserBlockRepository(
           env,
           db,
-          witnessWindow: null,
         ),
         PersonVisibilityRepository(db),
         access,
@@ -179,7 +169,6 @@ final class _ChildIndependenceHarness {
         beacons,
         commitments,
         InboxRepository(db),
-        capabilityCase,
         access,
         roomRepository: room,
         attentionIntents: attentionIntents,

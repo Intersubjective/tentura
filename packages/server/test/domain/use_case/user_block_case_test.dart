@@ -11,7 +11,6 @@ import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/port/attention_dispatch_port.dart';
@@ -32,17 +31,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/recording_commitment_repository.dart';
 import '../../support/mocks/trust_ledger_repository_mock.dart';
-
-final class _NoopCapabilityEvidence extends Fake
-    implements CapabilityEvidencePort {
-  @override
-  Future<void> reconcileForwardReasons({
-    required String forwardEdgeId,
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) async {}
-}
 
 final class _PassThroughUoW extends Fake implements MutatingUnitOfWorkPort {
   @override
@@ -332,7 +320,6 @@ UserBlockCase _buildCase({
     beacons ?? _FakeBeacons(),
     commitment ?? RecordingCommitmentRepository(),
     inbox ?? _RecordingInbox(),
-    _NoopCapabilityEvidence(),
     FakeBeaconHierarchyRepository(),
     trustLedger: TrustLedgerRepositoryMock(),
     roomRepository: rooms ?? _RecordingRooms(),
