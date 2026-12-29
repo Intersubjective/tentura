@@ -43,7 +43,7 @@ query BeaconParticipantList($beaconId: String!) {
     id beaconId userId userTitle userHandle userHasPicture
     userPicHeight userPicWidth userBlurHash userImageId
     role status roomAccess offerNote nextMoveText nextMoveStatus
-    nextMoveSource linkedMessageId lastSeenRoomAt helpType roleLabel
+    nextMoveSource linkedMessageId lastSeenRoomAt roleLabel
     createdAt updatedAt
   }
 }
@@ -381,7 +381,6 @@ Map<String, Object?> _expectedParticipant(int size, int i) => {
   'nextMoveSource': 1,
   'linkedMessageId': null,
   'lastSeenRoomAt': i.isEven ? _at.toIso8601String() : null,
-  'helpType': i.isEven ? 'hands' : null,
   'roleLabel': i.isEven ? 'Role $i' : null,
   'createdAt': _at.toIso8601String(),
   'updatedAt': _at.toIso8601String(),

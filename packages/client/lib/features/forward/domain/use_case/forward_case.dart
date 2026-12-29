@@ -507,7 +507,6 @@ final class ForwardCase {
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
-    Map<String, ({String? tier, bool isExploration})>? recipientBandProvenance,
   }) => _forwardRepository.forwardBeacon(
     beaconId: beaconId,
     recipientIds: recipientIds,
@@ -517,7 +516,6 @@ final class ForwardCase {
     context: context,
     parentEdgeId: parentEdgeId,
     attributionParentEdgeIds: attributionParentEdgeIds,
-    recipientBandProvenance: recipientBandProvenance,
   );
 
   Future<void> forwardOfferedRequest(LinkedPersonForwardOffer offer) async {

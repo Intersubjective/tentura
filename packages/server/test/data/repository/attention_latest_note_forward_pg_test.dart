@@ -115,12 +115,7 @@ Future<void> main() async {
         DateTime.parse('2026-09-18T12:00:00Z'),
         reason: 'the timestamp, so «<age>» on the mini-card is not invented',
       );
-      expect(
-        latest['reasonSlugs'],
-        ['plumbing'],
-        reason:
-            '§7.1 hangs the capability chips on the forwarder of *this* note',
-      );
+      expect(latest, isNot(contains('reasonSlugs')));
     },
     skip: skipReason,
   );
@@ -332,8 +327,7 @@ ON CONFLICT (user_id, beacon_id) DO UPDATE SET status = 1
           '1') {
         file.writeAsStringSync(
           '${const JsonEncoder.withIndent('  ').convert({
-            'description':
-                'Captured from attention_provenance_data by '
+            'description': 'Captured from attention_provenance_data by '
                 'attention_latest_note_forward_pg_test.dart: four forwarders, '
                 'the MR-top-ranked one silent, the newest note on the sender '
                 'outside the top three (D-171-5a / R4).',
@@ -423,14 +417,13 @@ Future<void> _fourSenderFixture(Connection writer) async {
   await _watch(writer);
 }
 
-Future<void> _user(Connection writer, String id, String name) =>
-    writer.execute(
-      Sql.named(
-        'INSERT INTO public."user" (id, display_name, public_key) '
-        'VALUES (@id, @name, @key) ON CONFLICT (id) DO NOTHING',
-      ),
-      parameters: {'id': id, 'name': name, 'key': '$id-key'},
-    );
+Future<void> _user(Connection writer, String id, String name) => writer.execute(
+  Sql.named(
+    'INSERT INTO public."user" (id, display_name, public_key) '
+    'VALUES (@id, @name, @key) ON CONFLICT (id) DO NOTHING',
+  ),
+  parameters: {'id': id, 'name': name, 'key': '$id-key'},
+);
 
 Future<void> _forward(
   Connection writer, {

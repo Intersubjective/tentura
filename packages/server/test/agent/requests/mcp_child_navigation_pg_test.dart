@@ -58,7 +58,7 @@ beaconHierarchyCapabilities(beaconId: "$parent") {
       final app =
           (await viewer.graph('beaconChildPreview', '''
 beaconChildPreview(beaconId: "$child") {
-  beaconId title description status owner { id displayName } needs admittedHelperCount
+  beaconId title description status owner { id displayName } admittedHelperCount
 }'''))!
               as JsonObject;
       final preview = await viewer.hierarchy(childPreviewTool, child);
@@ -77,8 +77,10 @@ beaconChildPreview(beaconId: "$child") {
           BeaconStatus.fromSmallint(app['status']! as int).name,
         ),
       );
-      expect(app['needs'], '');
-      expect(preview, isNot(contains('needs')));
+      for (final field in ['needs', 'primaryNeedSlug']) {
+        expect(app, isNot(contains(field)));
+        expect(preview, isNot(contains(field)));
+      }
       expect(app['admittedHelperCount'], 1);
       expect(preview['admittedHelperCount'], app['admittedHelperCount']);
     },

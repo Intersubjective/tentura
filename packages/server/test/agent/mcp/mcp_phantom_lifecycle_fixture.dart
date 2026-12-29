@@ -35,6 +35,11 @@ export 'mcp_people_read_pg_fixture.dart'
 export 'mcp_pg_fixture.dart' show McpPgFixture, expectMcpScopeDenial;
 export 'mcp_phantom_lifecycle_tools.dart';
 
+JsonObject graphqlObject(Object? value) {
+  if (value is JsonObject) return value;
+  fail('Expected a GraphQL object, received ${value.runtimeType}');
+}
+
 /// One client factory per suite. Only successful tools/call results count
 /// as evidence; discovery, unknown tools and denials cannot satisfy a row.
 /// The exception is [foreignEntryActions], which can only ever be refused.

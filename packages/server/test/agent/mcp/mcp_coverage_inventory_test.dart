@@ -827,11 +827,7 @@ void main({bool auditLiveCoverage = false}) {
       };
       // Each row names the read that covers it: mutual-connection context is
       // what reachability reports; the batch summary carries shared work.
-      final excluded = rows['gql.PersonTopCapabilitiesBatch']!;
-      expect(excluded['status'], 'excluded');
-      expect(excluded['tools'], isEmpty);
-      expect(excluded['visibleUnder'], isEmpty);
-      expect(excluded['exclusionReason'], isNotEmpty);
+      expect(rows, isNot(contains('gql.PersonTopCapabilitiesBatch')));
       const covering = {
         'gql.PersonFriendContextBatch': [reachability],
         'gql.PersonSharedContexts': [context],

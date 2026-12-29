@@ -1,11 +1,9 @@
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 
 import '../closure_gql_errors.dart';
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
-import '../input/_input_types.dart';
 
 /// `[ClosureSplitEntryInput!]` that also accepts an explicit `null` (delete
 /// the custom split) on executors without the null-safe argument coercion of
@@ -65,10 +63,6 @@ final class MutationClosure extends GqlNodeBase {
     defaultsToNull: true,
   );
 
-  final _slugs = InputFieldStringList(fieldName: 'slugs');
-  final _attribution = InputFieldString(fieldName: 'attribution');
-  final _fitTagLimit = InputFieldBool(fieldName: 'fitTagLimit');
-
   final _split = GraphQLFieldInput<List<Map<String, dynamic>>, dynamic>(
     'split',
     _NullableSplitType(),
@@ -81,7 +75,6 @@ final class MutationClosure extends GqlNodeBase {
     beaconExtendClosure,
     beaconReopen,
     closureSaveOutcome,
-    closureSaveAcknowledgements,
     closureSaveAuthorSplit,
     closureToggleSupport,
     closureDone,
@@ -158,33 +151,6 @@ final class MutationClosure extends GqlNodeBase {
         'notDone' => ClosureOutcome.notDone,
         'cantJudge' => ClosureOutcome.cantJudge,
         _ => null,
-      },
-    ),
-  );
-
-  GraphQLObjectField<dynamic, dynamic> get closureSaveAcknowledgements => _ok(
-    'closureSaveAcknowledgements',
-    [
-      _beaconId,
-      _expectedEpoch,
-      _helperId,
-      _slugs.field,
-      _attribution.fieldNullable,
-      _fitTagLimit.fieldNullable,
-    ],
-    (args, userId) => _closureCase.saveAcknowledgements(
-      evaluatorId: userId,
-      subjectId: args[_helperId.name] as String,
-      beaconId: _beacon(args),
-      expectedEpoch: _epoch(args),
-      slugs: _slugs.fromArgs(args),
-      fitTagLimit: _fitTagLimit.fromArgsNonNullable(args),
-      attribution: switch (_attribution.fromArgs(args)) {
-        null || 'named' => ConfirmationAttribution.named,
-        'anonymous' => ConfirmationAttribution.anonymous,
-        _ => throw GraphQLException.fromMessage(
-          'Attribution must be named or anonymous',
-        ),
       },
     ),
   );

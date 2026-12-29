@@ -924,61 +924,6 @@
       "hits": 1
     },
     {
-      "category": "schemaFields",
-      "path": "packages/client/lib/data/gql/schema.graphql",
-      "symbol": "acknowledgeableHelpTags",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 97,
-      "operations": [
-        "acknowledgeableHelpTags",
-        "acknowledgedHelpTags",
-        "beacon",
-        "beaconBudFromPost",
-        "beaconChildCreate",
-        "beaconCreate",
-        "beaconOfferHelp",
-        "beaconUpdate",
-        "beaconUpdateDraft",
-        "capabilityPrivateLabelSet",
-        "capabilitySetViewerVisible",
-        "capabilityTagEvidence",
-        "closureSaveAcknowledgements",
-        "evaluationSubmit",
-        "events",
-        "forwardContext",
-        "forwardReasonsByBeacon",
-        "forwardReasonsByMe",
-        "helpType",
-        "helpTypes",
-        "help_type",
-        "invitePromptStates",
-        "inviteSeedPromptAnswer",
-        "inviteSeedPromptSkip",
-        "inviteSeedPromptState",
-        "labels",
-        "maxAcknowledgedHelpTags",
-        "myPrivateLabelsForUser",
-        "myRoutingTags",
-        "needs",
-        "personCapabilityCues",
-        "personFriendContextBatch",
-        "personTopCapabilitiesBatch",
-        "phantomCapabilityLabels",
-        "phantomCapabilityLabelsSet",
-        "primaryNeedSlug",
-        "primary_need_slug",
-        "privateLabels",
-        "revokeAcknowledgement",
-        "seedRoutingAttestation",
-        "setRoutingMute",
-        "subjectiveTags",
-        "tagExplanation",
-        "tagSlug",
-        "viewerVisible"
-      ]
-    },
-    {
       "category": "clientConsumers",
       "path": "packages/client/lib/data/service/remote_api_client/tentura_direct_operations.dart",
       "symbol": "ForwardReasonsFetch",
@@ -2603,7 +2548,7 @@
       "symbol": "CapabilityPrivateLabelSet",
       "owner": "X01",
       "decision": "preserve",
-      "hits": 42
+      "hits": 45
     },
     {
       "category": "fixtures",
@@ -2791,215 +2736,54 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/capability_cues_json.dart",
-      "symbol": "CapabilityCase",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/graphql/custom_types.dart",
-      "symbol": "gqlTypePersonCapabilityCuesPayload",
+      "symbol": "gqlTypePersonFriendContext",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 51
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/mappers/constellation_gql_maps.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/mappers/gql_public_user_maps.dart",
-      "symbol": "helpType",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/mappers/gql_v2_dto_maps.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/_mutations_all.dart",
-      "symbol": "PhantomCapabilityLabelFields",
-      "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 6
     },
     {
       "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart",
-      "symbol": "beaconCreate",
+      "path": "packages/server/lib/api/controllers/graphql/mutation/_mutations_all.dart",
+      "symbol": "mutation_invite_seed_prompt",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 21,
-      "operations": [
-        "beaconCreate",
-        "beaconUpdate",
-        "beaconUpdateDraft"
-      ]
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_hierarchy.dart",
-      "symbol": "beaconChildCreate",
+      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_invite_seed_prompt.dart",
+      "symbol": "invite_seed_attestation_case",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 9,
-      "operations": [
-        "beaconChildCreate"
-      ]
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability.dart",
-      "symbol": "capabilityPrivateLabelSet",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 19,
-      "operations": [
-        "capabilityPrivateLabelSet",
-        "capabilitySetViewerVisible"
-      ]
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart",
-      "symbol": "inviteSeedPromptAnswer",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 40,
+      "decision": "preserve",
+      "hits": 18,
       "operations": [
         "inviteSeedPromptAnswer",
-        "inviteSeedPromptSkip",
-        "revokeAcknowledgement",
-        "seedRoutingAttestation",
-        "setRoutingMute"
-      ]
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart",
-      "symbol": "closureSaveAcknowledgements",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_help_offer.dart",
-      "symbol": "beaconOfferHelp",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "beaconOfferHelp"
-      ]
-    },
-    {
-      "category": "writes",
-      "path": "packages/server/lib/api/controllers/graphql/mutation/mutation_post_bud.dart",
-      "symbol": "beaconBudFromPost",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 9,
-      "operations": [
-        "beaconBudFromPost"
-      ]
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/phantom_capability_label_fields.dart",
-      "symbol": "phantomCapabilityLabels",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 6,
-      "operations": [
-        "phantomCapabilityLabels",
-        "phantomCapabilityLabelsSet"
+        "inviteSeedPromptSkip"
       ]
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/graphql/query/_queries_all.dart",
-      "symbol": "PhantomCapabilityLabelFields",
+      "symbol": "query_person_friend_context",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 10
+      "decision": "preserve",
+      "hits": 5
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/graphql/query/query_attention.dart",
       "symbol": "needs:",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/query/query_capability.dart",
-      "symbol": "myPrivateLabelsForUser",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 39,
-      "operations": [
-        "myPrivateLabelsForUser",
-        "personCapabilityCues",
-        "personFriendContextBatch",
-        "personTopCapabilitiesBatch"
-      ]
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart",
-      "symbol": "capabilityTagEvidence",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 75,
-      "operations": [
-        "capabilityTagEvidence",
-        "forwardContext",
-        "myRoutingTags",
-        "subjectiveTags",
-        "tagExplanation"
-      ]
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/closure_projection.dart",
-      "symbol": "helpTypes",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/query/query_forward_reasons.dart",
-      "symbol": "forwardReasonsByBeacon",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 11,
-      "operations": [
-        "forwardReasonsByBeacon"
-      ]
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart",
       "symbol": "invitePromptStates",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 23,
       "operations": [
         "invitePromptStates",
@@ -3008,10 +2792,21 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/graphql/schema.dart",
-      "symbol": "v2_PersonTopCapabilities",
+      "path": "packages/server/lib/api/controllers/graphql/query/query_person_friend_context.dart",
+      "symbol": "capability_case",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
+      "hits": 14,
+      "operations": [
+        "personFriendContextBatch"
+      ]
+    },
+    {
+      "category": "serverReaders",
+      "path": "packages/server/lib/api/controllers/graphql/schema.dart",
+      "symbol": "v2_PersonFriendContext",
+      "owner": "X05",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3109,23 +2904,15 @@
       "path": "packages/server/lib/api/controllers/qa_integration_controller.dart",
       "symbol": "capability_evidence_models",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/tag_evidence_json.dart",
-      "symbol": "TagEvidenceCursorCodec",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 7
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/root_router.dart",
       "symbol": "forwardContext",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3853,14 +3640,6 @@
       "hits": 6
     },
     {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/use_case/beacon_room_case.dart",
-      "symbol": "helpType",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
       "category": "writes",
       "path": "packages/server/lib/domain/use_case/capability_case.dart",
       "symbol": "PersonCapabilityEventRepositoryPort",
@@ -3912,9 +3691,10 @@
       "category": "serverReaders",
       "path": "packages/server/lib/domain/use_case/forward_band_case.dart",
       "symbol": "CapabilityProjectionCase",
-      "owner": "X05",
+      "owner": "X06",
       "decision": "remove",
-      "hits": 50
+      "hits": 50,
+      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
     },
     {
       "category": "writes",
@@ -3922,7 +3702,7 @@
       "symbol": "CapabilityEvidencePort",
       "owner": "X02",
       "decision": "remove",
-      "hits": 3
+      "hits": 2
     },
     {
       "category": "writes",
@@ -4048,7 +3828,7 @@
       "symbol": "phantomCapabilityLabelsSet",
       "owner": "X04",
       "decision": "remove",
-      "hits": 8
+      "hits": 9
     },
     {
       "category": "tests",
@@ -4056,7 +3836,7 @@
       "symbol": "tentura_capability_set_viewer_visible",
       "owner": "X04",
       "decision": "remove",
-      "hits": 14
+      "hits": 8
     },
     {
       "category": "tests",
@@ -4117,10 +3897,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_forwarding_controls_inventory_test.dart",
-      "symbol": "MyRoutingTags",
+      "symbol": "tentura_capability_set_viewer_visible",
       "owner": "X04",
       "decision": "remove",
-      "hits": 9
+      "hits": 7
     },
     {
       "category": "tests",
@@ -4128,15 +3908,7 @@
       "symbol": "mcp_capability_outward_pg_test",
       "owner": "X04",
       "decision": "remove",
-      "hits": 13
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/agent/mcp/mcp_knowledge_coverage_pg_test.dart",
-      "symbol": "PhantomCapabilityLabelsSet",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 19
+      "hits": 12
     },
     {
       "category": "fixtures",
@@ -4189,10 +3961,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_person_tag_evidence_pg_test.dart",
-      "symbol": "CapabilityTagEvidencePort",
+      "symbol": "tentura_person_tag_evidence",
       "owner": "X04",
       "decision": "remove",
-      "hits": 30
+      "hits": 8
     },
     {
       "category": "tests",
@@ -4245,10 +4017,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_private_knowledge_side_effects_pg_test.dart",
-      "symbol": "phantomCapabilityLabels",
+      "symbol": "setPrivateLabels",
       "owner": "X04",
       "decision": "remove",
-      "hits": 5
+      "hits": 1
     },
     {
       "category": "tests",
@@ -4284,19 +4056,11 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/agent/requests/mcp_request_review_read_pg_test.dart",
-      "symbol": "helpTypes",
+      "path": "packages/server/test/agent/mcp/mcp_routing_mute_pg_test.dart",
+      "symbol": "not_a_capability",
       "owner": "X04",
       "decision": "remove",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/agent/mcp/mcp_routing_mute_pg_test.dart",
-      "symbol": "myRoutingTags",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 5
     },
     {
       "category": "tests",
@@ -4352,7 +4116,7 @@
       "symbol": "TENTURA_PHANTOM_CAPABILITY_LABELS_TEST_DB",
       "owner": "X03",
       "decision": "remove",
-      "hits": 26
+      "hits": 11
     },
     {
       "category": "tests",
@@ -4422,8 +4186,8 @@
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_child_navigation_pg_test.dart",
       "symbol": "needs",
-      "owner": "X04",
-      "decision": "remove",
+      "owner": "X05",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4437,10 +4201,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_request_review_revoke_pg_test.dart",
-      "symbol": "revokeAcknowledgement",
+      "symbol": "person_capability_event",
       "owner": "X04",
       "decision": "preserve",
-      "hits": 2
+      "hits": 1
     },
     {
       "category": "tests",
@@ -4454,14 +4218,6 @@
       "category": "tests",
       "path": "packages/server/test/agent/posts/mcp_post_create_request_pg_test.dart",
       "symbol": "primaryNeedSlug",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/agent/posts/mcp_post_pin_pg_test.dart",
-      "symbol": "myRoutingTags",
       "owner": "X04",
       "decision": "remove",
       "hits": 2
@@ -4485,7 +4241,7 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_share_update_pg_test.dart",
-      "symbol": "forwardReasonsByBeacon",
+      "symbol": "tag_slug",
       "owner": "X04",
       "decision": "remove",
       "hits": 3
@@ -4495,7 +4251,7 @@
       "path": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4503,47 +4259,47 @@
       "path": "packages/server/test/api/beacon_hierarchy_summary_gql_map_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/closure_graphql_test.dart",
-      "symbol": "closureSaveAcknowledgements",
+      "symbol": "needs:",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 7
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/beacon_participant_list_query_count_pg_test.dart",
       "symbol": "help_type",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/capability_tag_evidence_pg_test.dart",
-      "symbol": "TENTURA_CAPABILITY_TAG_EVIDENCE_TEST_DB",
+      "path": "packages/server/test/api/controllers/graphql/client_direct_operations_test.dart",
+      "symbol": "invitePromptStates",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 30
+      "decision": "preserve",
+      "hits": 5
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/closure_member_offers_graphql_pg_test.dart",
-      "symbol": "capability",
+      "symbol": "help_type",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/constraint_error_redaction_test.dart",
       "symbol": "capability_evidence_models",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4551,15 +4307,15 @@
       "path": "packages/server/test/api/controllers/graphql/contact_batch_import_pg_test.dart",
       "symbol": "phantom_capability_label",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/forward_delivery_result_test.dart",
       "symbol": "MockCapabilityEvidencePort",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 8
     },
     {
@@ -4567,7 +4323,7 @@
       "path": "packages/server/test/api/controllers/graphql/invite_seed_resolver_mocks.dart",
       "symbol": "InviteSeedPromptPort",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4575,7 +4331,7 @@
       "path": "packages/server/test/api/controllers/graphql/invite_seed_resolver_mocks.mocks.dart",
       "symbol": "MockInviteSeedPromptPort",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 7
     },
     {
@@ -4583,7 +4339,7 @@
       "path": "packages/server/test/api/controllers/graphql/invite_seed_resolver_test_helper.dart",
       "symbol": "MockCapabilityEvidencePort",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 11
     },
     {
@@ -4591,98 +4347,71 @@
       "path": "packages/server/test/api/controllers/graphql/mutation_beacon_media_graphql_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 16
+      "decision": "preserve",
+      "hits": 7
     },
     {
       "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/mutation_capability_routing_test.dart",
-      "symbol": "MutationCapabilityRoutingTest",
+      "path": "packages/server/test/api/controllers/graphql/mutation_invite_seed_prompt_test.dart",
+      "symbol": "mutation_invite_seed_prompt",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 64
+      "decision": "preserve",
+      "hits": 25
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/post_bud_graphql_test.dart",
       "symbol": "primaryNeedSlugProvided",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/query_capability_projection_test.dart",
-      "symbol": "QueryCapabilityProjectionProjectionTest",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 92
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/query_capability_routing_test.dart",
-      "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 59
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/query_constellation_field_requests_test.dart",
       "symbol": "needs:",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
-      "category": "fixtures",
-      "path": "packages/server/test/api/controllers/graphql/legacy_beacon_create.graphql",
-      "symbol": "primaryNeedSlug",
+      "category": "tests",
+      "path": "packages/server/test/api/controllers/graphql/query_invite_seed_prompt_test.dart",
+      "symbol": "query_invite_seed_prompt",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "BeaconCreate"
-      ]
+      "decision": "preserve",
+      "hits": 24
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/request_draft_retry_pg_test.dart",
       "symbol": "primary_need_slug",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/subjective_tags_witness_window_pg_test.dart",
-      "symbol": "TENTURA_SUBJECTIVE_TAGS_WINDOW_TEST_DB",
+      "path": "packages/server/test/api/controllers/graphql/statement_client_schema_test.dart",
+      "symbol": "invitePromptStates",
       "owner": "X05",
-      "decision": "remove",
-      "hits": 48
+      "decision": "preserve",
+      "hits": 8
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/user_block_graphql_test.dart",
       "symbol": "CapabilityEvidencePort",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
       "category": "tests",
       "path": "packages/server/test/api/graphql_upload_type_test.dart",
-      "symbol": "v2_PersonTopCapabilities",
+      "symbol": "v2_PersonFriendContext",
       "owner": "X05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4803,7 +4532,7 @@
       "symbol": "person_capability_event",
       "owner": "X02",
       "decision": "remove",
-      "hits": 6
+      "hits": 5
     },
     {
       "category": "tests",
@@ -4924,14 +4653,6 @@
       "owner": "X06",
       "decision": "remove",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/constellation_published_request_discovery_pg_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
     },
     {
       "category": "tests",
@@ -5379,7 +5100,7 @@
       "symbol": "ForwardReasonsFetch",
       "owner": "X06",
       "decision": "remove",
-      "hits": 2
+      "hits": 1
     },
     {
       "category": "fixtures",
@@ -5455,14 +5176,6 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/domain/use_case/capability_tag_evidence_case_test.dart",
-      "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 26
-    },
-    {
-      "category": "tests",
       "path": "packages/server/test/domain/use_case/capability_telemetry_case_test.dart",
       "symbol": "CapabilityTelemetryCaseTest",
       "owner": "X06",
@@ -5475,7 +5188,7 @@
       "symbol": "closureSaveAcknowledgements",
       "owner": "X02",
       "decision": "remove",
-      "hits": 21
+      "hits": 19
     },
     {
       "category": "tests",
@@ -5537,25 +5250,28 @@
       "category": "fixtures",
       "path": "packages/server/test/domain/use_case/forward_band_case_mocks.mocks.dart",
       "symbol": "capability_evidence_models",
-      "owner": "X05",
+      "owner": "X06",
       "decision": "remove",
-      "hits": 31
+      "hits": 31,
+      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/forward_band_case_test.dart",
       "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X05",
+      "owner": "X06",
       "decision": "remove",
-      "hits": 68
+      "hits": 68,
+      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/forward_band_witness_admission_integration_pg_test.dart",
       "symbol": "ForwardBandWitnessAdmissionG3aPgTest",
-      "owner": "X05",
+      "owner": "X06",
       "decision": "remove",
-      "hits": 47
+      "hits": 47,
+      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
     },
     {
       "category": "tests",
@@ -5603,7 +5319,7 @@
       "symbol": "MockCapabilityEvidencePort",
       "owner": "X02",
       "decision": "remove",
-      "hits": 23
+      "hits": 22
     },
     {
       "category": "tests",
@@ -6203,7 +5919,7 @@
       "symbol": "capability",
       "owner": "A01",
       "decision": "preserve",
-      "hits": 13
+      "hits": 14
     },
     {
       "category": "tests",
@@ -6214,25 +5930,12 @@
       "hits": 19
     },
     {
-      "category": "fixtures",
-      "path": "packages/server/test/statement_search/legacy_client/retired_mutations.graphql",
-      "symbol": "ClosureSaveAcknowledgements",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 6,
-      "operations": [
-        "ClosureSaveAcknowledgements",
-        "PhantomCapabilityLabelsSet",
-        "SeedRoutingAttestation"
-      ]
-    },
-    {
       "category": "tests",
       "path": "packages/server/test/statement_search/r00_compatibility_matrix_test.dart",
       "symbol": "closureSaveAcknowledgements",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 25
+      "hits": 23
     },
     {
       "category": "tests",
@@ -6240,7 +5943,7 @@
       "symbol": "person_capability_event",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 83
+      "hits": 81
     },
     {
       "category": "tests",
@@ -6248,7 +5951,7 @@
       "symbol": "person_capability_event",
       "owner": "X02",
       "decision": "preserve",
-      "hits": 56
+      "hits": 57
     },
     {
       "category": "tests",
@@ -6256,7 +5959,7 @@
       "symbol": "primary_need_slug",
       "owner": "R01",
       "decision": "preserve",
-      "hits": 15
+      "hits": 14
     },
     {
       "category": "tests",
@@ -6294,6 +5997,14 @@
       "hits": 4
     },
     {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/x05_retired_schema_pg_test.dart",
+      "symbol": "mcp_capability_outward_pg_test",
+      "owner": "X05",
+      "decision": "preserve",
+      "hits": 55
+    },
+    {
       "category": "fixtures",
       "path": "packages/server/test/support/baton_receipt_fixture.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
@@ -6321,9 +6032,9 @@
       "category": "fixtures",
       "path": "packages/server/test/support/constellation_anchor_tombstone_fixture.dart",
       "symbol": "'needs'",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "owner": "X05",
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "fixtures",
@@ -6337,9 +6048,10 @@
       "category": "fixtures",
       "path": "packages/server/test/support/forward_band_witness_g3a_pg_cleanup.dart",
       "symbol": "forwardBandG3aSeedPopulatedPreCleanupFixture",
-      "owner": "X05",
+      "owner": "X06",
       "decision": "remove",
-      "hits": 58
+      "hits": 58,
+      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
     },
     {
       "category": "fixtures",
@@ -6468,6 +6180,14 @@
       "owner": "X06",
       "decision": "remove",
       "hits": 4
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/support/retired_graphql.dart",
+      "symbol": "myPrivateLabelsForUser",
+      "owner": "X05",
+      "decision": "preserve",
+      "hits": 34
     },
     {
       "category": "fixtures",
@@ -8698,6 +8418,24 @@
       "owner": "X04",
       "decision": "preserve",
       "hits": 234
+    },
+    {
+      "category": "schemaFields",
+      "path": "packages/client/lib/data/gql/schema.graphql",
+      "symbol": "primary_need_slug",
+      "owner": "X07",
+      "decision": "remove",
+      "hits": 32,
+      "operations": [
+        "help_type",
+        "invitePromptStates",
+        "inviteSeedPromptAnswer",
+        "inviteSeedPromptSkip",
+        "inviteSeedPromptState",
+        "needs",
+        "personFriendContextBatch",
+        "primary_need_slug"
+      ]
     }
   ]
 }

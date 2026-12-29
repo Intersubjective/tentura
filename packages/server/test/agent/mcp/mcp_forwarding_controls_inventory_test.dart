@@ -22,9 +22,7 @@ const _surfaces = {
   'gql.ForwardPreapprovalRevoke': revokeApproval,
   'gql.ForwardRequestToPlaceholder': 'tentura_request_share',
   'gql.ForwardUpdate': updateShare,
-  'gql.MyRoutingTags': routingRead,
   'gql.PhantomForwardCancel': dismissOffer,
-  'gql.SetRoutingMute': setMute,
 };
 final _new = [...controls.keys, ...controlReads];
 
@@ -156,13 +154,7 @@ Future<void> main() async {
           _expectExplanation(line.split('`$id` $status').last, id);
         }
         if (_surfaces[id] case final tool?) {
-          if (tool == setMute || tool == routingRead) {
-            expect(status, 'excluded');
-            expect(names(row, 'tools'), isEmpty);
-            expect(actions, isNot(contains(tool)));
-          } else {
-            expect(names(row, 'tools'), contains(tool), reason: id);
-          }
+          expect(names(row, 'tools'), contains(tool), reason: id);
         }
       }
       for (final tool in _new) {

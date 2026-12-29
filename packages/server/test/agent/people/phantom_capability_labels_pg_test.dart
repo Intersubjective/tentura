@@ -90,130 +90,48 @@ WHERE phantom_id = @id ORDER BY tag_slug
       return result.map((row) => row.toColumnMap()).toList();
     }
 
-    Future<void> expectNoEvidence() async {
-      for (final table in [
-        'person_capability_event',
-        'capability_evidence_edge',
-      ]) {
-        final result = await db.execute(
-          Sql.named('SELECT 1 FROM public.$table WHERE subject_user_id = @id'),
-          parameters: {'id': phantom},
-        );
-        expect(result, isEmpty, reason: '$table must not contain $phantom');
-      }
-    }
-
-    test('the owner can save and read exactly their chosen slugs', () async {
-      expect(await owner.read(phantom), isEmpty);
-      await owner.save(phantom, _initial);
-      expect(await owner.read(phantom), unorderedEquals(_initial));
-      expect(
-        await rows(),
-        unorderedEquals([
-          for (final slug in _initial)
-            {
-              'owner_id': _owner,
-              'phantom_id': phantom,
-              'tag_slug': slug,
-              'created_at': isA<DateTime>(),
-            },
-        ]),
-      );
-    });
-
-    test('saving replaces the entire set and an empty set clears it', () async {
-      await owner.save(phantom, _initial);
-      final replacement = [_initial.last, _third];
-      await owner.save(phantom, replacement);
-      expect(await owner.read(phantom), unorderedEquals(replacement));
-      expect(
-        (await rows()).map((row) => row['tag_slug']),
-        unorderedEquals(replacement),
-      );
-
-      await owner.save(phantom, []);
-      expect(await owner.read(phantom), isEmpty);
-      expect(await rows(), isEmpty);
-    });
-
-    test('repeated slugs are stored and returned only once', () async {
-      final slug = _initial.first;
-      await owner.save(phantom, [slug, slug]);
-      expect(await owner.read(phantom), [slug]);
-      expect(await rows(), [containsPair('tag_slug', slug)]);
-    });
-
-    test('an unknown slug rejects the entire replacement', () async {
-      final original = [_initial.first];
-      await owner.save(phantom, original);
-      final before = await rows();
-      expect(before, hasLength(1));
-      final reply = await owner.write(phantom, [...original, 'no-such-slug']);
-      _expectError(reply, 'phantomCapabilityLabelsSet');
-      expect(await owner.read(phantom), original);
-      expect(await rows(), before);
-    });
-
-    test(
-      'another user cannot read, infer or overwrite the owner’s slugs',
-      () async {
-        await owner.save(phantom, _initial);
-        final before = await rows();
-        expect(before, hasLength(2));
-        for (final (operation, reply) in [
-          ('phantomCapabilityLabels', await other.query(phantom)),
-          ('phantomCapabilityLabelsSet', await other.write(phantom, [_third])),
-        ]) {
-          _expectUnavailable(reply, operation);
-        }
-        expect(await rows(), before);
-        expect(await owner.read(phantom), unorderedEquals(_initial));
-      },
-    );
-
-    test(
-      'saving a label creates neither evidence nor a generation change',
-      () async {
-        Future<List<_Json>> generations() async {
-          final result = await db.execute('''
-SELECT observer_user_id, subject_user_id, tag_slug, generation
-FROM public.capability_evidence_generation
-ORDER BY observer_user_id, subject_user_id, tag_slug
-''');
-          return result.map((row) => row.toColumnMap()).toList();
-        }
-
-        final before = await generations();
-        await owner.save(phantom, [_third]);
-        expect(await owner.read(phantom), [_third]);
-        await expectNoEvidence();
-        expect(await generations(), before);
-      },
-    );
-
-    test('deleting a phantom removes only its own labels', () async {
-      final sibling = await owner.create('Alina');
-      final unrelated = await other.create('Olivia');
-      await owner.save(phantom, _initial);
-      await owner.save(sibling, [_initial.first]);
-      await other.save(unrelated, [_initial.last, _third]);
-      expect(await rows(), hasLength(2));
-
-      await owner.delete(phantom);
-
-      expect(await rows(), isEmpty);
-      expect(await owner.read(sibling), [_initial.first]);
-      expect(
-        await other.read(unrelated),
-        unorderedEquals([_initial.last, _third]),
-      );
-    });
-
     final insertLabel = Sql.named('''
 INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug)
 VALUES (@owner, @id, @slug)
 ''');
     _Json labelParameters() => {'owner': _owner, 'id': phantom, 'slug': _third};
+    Future<void> seed(String owner, String id, List<String> tags) async {
+      for (final tag in tags) {
+        await db.executeWithOwnerScopes(
+          [owner],
+          insertLabel,
+          parameters: {'owner': owner, 'id': id, 'slug': tag},
+        );
+      }
+    }
+
+    Future<List<Object?>> saved(String id) async => [
+      for (final row in await db.execute(
+        Sql.named(
+          'SELECT tag_slug FROM public.phantom_capability_label WHERE phantom_id=@id',
+        ),
+        parameters: {'id': id},
+      ))
+        row.single,
+    ];
+
+    test('deleting a phantom removes only its own labels', () async {
+      final sibling = await owner.create('Alina');
+      final unrelated = await other.create('Olivia');
+      await seed(_owner, phantom, _initial);
+      await seed(_owner, sibling, [_initial.first]);
+      await seed(_other, unrelated, [_initial.last, _third]);
+      expect(await rows(), hasLength(2));
+
+      await owner.delete(phantom);
+
+      expect(await rows(), isEmpty);
+      expect(await saved(sibling), [_initial.first]);
+      expect(
+        await saved(unrelated),
+        unorderedEquals([_initial.last, _third]),
+      );
+    });
 
     test(
       'the database enforces one row per phantom and slug and cascades parent deletion',
@@ -261,18 +179,6 @@ VALUES (@owner, @id, @slug)
       );
       expect(await rows(), isEmpty);
     });
-
-    test(
-      'the real-user mutation rejects a phantom without writing labels or evidence',
-      () async {
-        // A malformed mutation must not count as a rejected phantom.
-        const field = 'capabilityPrivateLabelSet';
-        expect(_success(await owner.labelUser(_other), field), isTrue);
-        _expectError(await owner.labelUser(phantom), field);
-        await expectNoEvidence();
-        expect(await rows(), isEmpty);
-      },
-    );
   }, skip: skip);
 }
 
@@ -281,34 +187,6 @@ Object? _field(_Json reply, String name) => (reply['data'] as _Json?)?[name];
 Object? _success(_Json reply, String name) {
   expect(reply['errors'], isNull, reason: jsonEncode(reply));
   return _field(reply, name);
-}
-
-void _expectError(_Json reply, String name) {
-  expect(
-    reply['errors'],
-    contains(contains('message')),
-    reason: jsonEncode(reply),
-  );
-  expect(_field(reply, name), anyOf(isNull, isFalse));
-}
-
-void _expectUnavailable(_Json reply, String operation) {
-  final body = jsonEncode(reply);
-  for (final slug in _initial) {
-    expect(body, isNot(contains(slug)));
-  }
-  // As for private notes, a schema or internal error is not an access denial.
-  expect(
-    reply['errors'],
-    contains(
-      containsPair(
-        'extensions',
-        containsPair('code', allOf(matches(r'^\d+$'), isNot('1000'))),
-      ),
-    ),
-    reason: body,
-  );
-  expect(_field(reply, operation), anyOf(isNull, isFalse));
 }
 
 final class _Api {
@@ -348,42 +226,4 @@ final class _Api {
     );
     expect(_success(reply, 'phantomDelete'), isTrue);
   }
-
-  Future<_Json> query(String id) => _post(
-    r'query Read($id: String!) { phantomCapabilityLabels(phantomId: $id) }',
-    {'id': id},
-  );
-
-  Future<List<String>> read(String id) async {
-    final value = _success(await query(id), 'phantomCapabilityLabels');
-    return (value! as List<Object?>).cast<String>();
-  }
-
-  Future<_Json> write(String id, List<String> slugs) => _post(
-    r'''
-mutation Save($id: String!, $slugs: [String!]!) {
-  phantomCapabilityLabelsSet(phantomId: $id, slugs: $slugs)
-}
-''',
-    {'id': id, 'slugs': slugs},
-  );
-
-  Future<void> save(String id, List<String> slugs) async {
-    expect(
-      _success(await write(id, slugs), 'phantomCapabilityLabelsSet'),
-      isTrue,
-    );
-  }
-
-  Future<_Json> labelUser(String id) => _post(
-    r'''
-mutation LabelUser($id: String!, $slugs: [String!]!) {
-  capabilityPrivateLabelSet(subjectUserId: $id, slugs: $slugs)
-}
-''',
-    {
-      'id': id,
-      'slugs': [_third],
-    },
-  );
 }

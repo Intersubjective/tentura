@@ -15,6 +15,7 @@ import 'package:tentura_server/api/controllers/graphql/schema.dart';
 
 import '../support/client_direct_operations.dart';
 import '../support/offline_pg_notifications.dart';
+import '../support/retired_graphql.dart';
 import '../support/smoke_env.dart';
 import '../support/test_di.dart';
 import 'optional_input_contract.dart';
@@ -68,7 +69,7 @@ Map<String, bool> _graphqlFlags() {
   ).readAsLinesSync();
   final flags = <String, bool>{};
   for (final name in _producer.keys.where(
-    (name) => !name.startsWith('tentura_'),
+    (name) => !name.startsWith('tentura_') && !retiredMutations.contains(name),
   )) {
     final field = mutationsAll.singleWhere((field) => field.name == name);
     final legacy = baseline.singleWhere(
@@ -84,7 +85,7 @@ Map<String, bool> _graphqlFlags() {
       flags['$name.$input'] = args[input]!.endsWith('!');
     }
     for (final input in field.inputs.where(
-      (i) => i.name == 'rows' || i.name == 'recipientReasons',
+      (i) => i.name == 'rows',
     )) {
       var type = input.type;
       while (type is GraphQLNonNullableType || type is GraphQLListType) {
@@ -174,23 +175,95 @@ void main() {
     getIt.skipDoubleRegistration = false;
   });
   test(
+    'Tag-free V2 schema and compatibility matrix agree on rejected inputs and supported omissions',
+    () {
+      final matrix = rows(matrixPath);
+      final served = {for (final field in mutationsAll) field.name: field};
+      final stale = <String>[];
+      final rejected = RegExp(
+        'unknown|reject|removed|not supported|unsupported|not served|cannot query|invalid|not allowed|validation error',
+        caseSensitive: false,
+      );
+      // Historical rows remain useful: an explicitly supplied value, even
+      // null or an empty list, no longer has the same effect as omission.
+      final inputs = {
+        for (final op in requestWrites) op: categories,
+        for (final entry in retiredArguments.entries)
+          entry.key: {
+            ...entry.value,
+            if (entry.key == 'beaconForward') 'recipientReasons.slugs',
+          },
+        'phantomCreateBatch': {'rows.capabilities'},
+        for (final op in [
+          'closureSaveAcknowledgements',
+          'phantomCapabilityLabelsSet',
+          'seedRoutingAttestation',
+        ])
+          op: {'slugs'},
+      };
+      for (final MapEntry(key: op, value: removed) in inputs.entries) {
+        final field = served[op];
+        final gone = retiredMutations.contains(op);
+        if ((field == null) != gone) {
+          stale.add('$op: wrong served operation set');
+        }
+        for (final input in removed) {
+          final path = '$op.$input';
+          final matching = matrix.where((row) => key(row) == path);
+          if (matching.length != 1) {
+            stale.add('$path: expected one historical row');
+            continue;
+          }
+          final row = matching.single;
+          for (final mode in ['omitted', 'null', 'empty', 'populated']) {
+            final effect = row[mode];
+            final mustReject = gone || mode != 'omitted';
+            if (effect is! String ||
+                effect.trim().isEmpty ||
+                rejected.hasMatch(effect) != mustReject) {
+              stale.add('$path $mode: $effect');
+            }
+          }
+          if (field == null) continue;
+          final args = field.inputs.where(
+            (arg) => arg.name == input.split('.').first,
+          );
+          if (input == 'rows.capabilities') {
+            var type = args.single.type;
+            while (type is GraphQLNonNullableType || type is GraphQLListType) {
+              type = type is GraphQLListType
+                  ? type.ofType
+                  : (type as GraphQLNonNullableType).ofType;
+            }
+            if ((type as GraphQLInputObjectType).inputFields.any(
+              (arg) => arg.name == 'capabilities',
+            )) {
+              stale.add('$path still served');
+            }
+          } else if (args.isNotEmpty) {
+            stale.add('$path still served');
+          }
+        }
+      }
+      expect(stale, isEmpty);
+    },
+  );
+
+  test(
     'the compatibility matrix covers the served inputs and preserves shipped client operations and producer ownership',
     () async {
       final current = await _validateDocuments('../client/lib');
-      // Replay shipped documents retired from the app against the same schema.
-      final retired = await _validateDocuments(
-        'test/statement_search/legacy_client',
-      );
-      expect(retired, {
-        'closureSaveAcknowledgements',
-        'phantomCapabilityLabelsSet',
-        'seedRoutingAttestation',
-      });
-      expect(current.intersection(retired), isEmpty);
       expect(
-        {...current, ...retired},
-        containsAll(_producer.keys.where((op) => !op.startsWith('tentura_'))),
+        current,
+        containsAll(
+          _producer.keys.where(
+            (op) =>
+                !op.startsWith('tentura_') && !retiredMutations.contains(op),
+          ),
+        ),
       );
+      expect(current.intersection(retiredMutations), isEmpty);
+      expect(_graphqlFlags(), isEmpty);
       final snapshot =
           jsonDecode(File('$plans/mcp-legacy-schemas.json').readAsStringSync())
               as Row;
@@ -206,7 +279,14 @@ void main() {
         isEmpty,
       );
       final flags = {
-        ..._graphqlFlags(),
+        for (final op in requestWrites)
+          for (final arg in categories) '$op.$arg': false,
+        for (final entry in retiredArguments.entries)
+          for (final arg in entry.value) '${entry.key}.$arg': false,
+        'beaconForward.recipientReasons.slugs': false,
+        'phantomCreateBatch.rows.capabilities': false,
+        for (final op in retiredMutations.where(_producer.containsKey))
+          '$op.slugs': false,
         ...toolFlags(
           (previous['schemas']! as Row).cast<String, Row>(),
           historical: true,
@@ -228,9 +308,7 @@ void main() {
         );
         owners[entry.key] = owner;
       }
-      // phantomCreate currently has no capability argument. It must remain
-      // possible to send the shipped payload when this optional field is added.
-      final expected = {...flags, 'phantomCreate.capabilities': false};
+      final expected = flags;
       bool valid(List<Row> matrix) {
         if (matrix.length != expected.length ||
             matrix.map(key).toSet().length != expected.length) {
@@ -265,10 +343,9 @@ void main() {
         isTrue,
         reason: 'Expected schema flags $expected and producer owners $owners',
       );
-      expect(flags, expected);
+
       expect(flags.values, everyElement(isFalse));
-      // Private labels and invitation seeding still support real writes. Check
-      // their documented effects separately from the transport replay.
+
       final app = matrix.where(
         (r) => !(r['operation']! as String).startsWith('tentura_'),
       );
@@ -293,34 +370,25 @@ void main() {
           _ => 'Unknown tool.',
         }, reason: key(row));
       }
-      for (final row in app.where((r) => r['owner'] == 'X03')) {
-        final effects = switch (row['operation']) {
-          'phantomCreate' || 'phantomCreateBatch' => [
-            'Create without labels.',
-            'Create without labels.',
-            'Store private labels on the new person.',
-          ],
-          'phantomCapabilityLabelsSet' => [
-            'Keep labels.',
-            'Clear labels.',
-            'Replace labels.',
-          ],
-          'inviteSeedPromptAnswer' => [
-            'Mark answered; keep attestation.',
-            'Mark answered; withdraw attestation.',
-            'Mark answered; replace attestation.',
-          ],
-          _ => [
-            'Keep prompt state; keep attestation.',
-            'Keep prompt state; withdraw attestation.',
-            'Keep prompt state; replace attestation.',
-          ],
-        };
-        expect(
-          [row['omitted'], row['empty'], row['populated']],
-          effects,
-          reason: key(row),
-        );
+      for (final row in app) {
+        final gone = retiredMutations.contains(row['operation']);
+        for (final mode in ['null', 'empty', 'populated']) {
+          expect(
+            row[mode],
+            gone ? 'Unknown mutation.' : 'Rejected; no writes.',
+            reason: key(row),
+          );
+        }
+        if (gone) {
+          expect(row['omitted'], 'Unknown mutation.');
+        } else if (row['owner'] == 'X03') {
+          expect(
+            row['omitted'],
+            row['operation'] == 'inviteSeedPromptAnswer'
+                ? 'Mark answered; keep attestation.'
+                : 'Create without labels.',
+          );
+        }
       }
       // A nonempty description isn't enough: stale instructions to replace
       // or clear stored categories would mislead callers of optional inputs.
@@ -330,14 +398,17 @@ void main() {
       );
       expect(
         [
-          for (final row in app.where((r) => r['owner'] == 'X02'))
-            for (final mode in ['omitted', 'empty', 'populated'])
-              if (!inert.hasMatch(row[mode]! as String))
-                '${key(row)} $mode: ${row[mode]}',
+          for (final row in app.where(
+            (r) =>
+                r['owner'] == 'X02' &&
+                !retiredMutations.contains(r['operation']),
+          ))
+            if (!inert.hasMatch(row['omitted']! as String))
+              '${key(row)} omitted: ${row['omitted']}',
         ],
         isEmpty,
         reason:
-            'Request category inputs must be documented as accepted and ignored within the published types',
+            'Request category inputs must be documented as inert on omission',
       );
       for (final row in matrix) {
         final rest = matrix.where((item) => item != row).toList();

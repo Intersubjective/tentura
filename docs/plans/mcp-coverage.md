@@ -55,15 +55,15 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 311 |
-| partial | 60 |
+| partial | 58 |
 | missing | 0 |
-| excluded | 164 |
+| excluded | 150 |
 
-Total rows: 535.
+Total rows: 519.
 
 By surface:
 
-- GraphQL: full 279, partial 40, missing 0, excluded 50
+- GraphQL: full 279, partial 38, missing 0, excluded 36
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 17, partial 20, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -94,33 +94,19 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - complaints: 2 rows
 - credentials: 28 rows
 - device-only: 46 rows
-- dormant feature: 28 rows
+- dormant feature: 14 rows
 - grant management: 13 rows
 - internal/dev: 34 rows
 - sessions: 12 rows
 
 ## Retired taxonomy
 
-The 11 reviewed removals are listed in `mcp-coverage.json`. The corresponding app-only operations are excluded from MCP. Personal notes and personal tags are unchanged. Use `tentura_statement_submit` for a statement requiring subject approval and `tentura_person_statements` to read visible statements.
+The 11 reviewed removals are listed in `mcp-coverage.json`. The corresponding taxonomy operations are no longer served by GraphQL either. Personal notes and personal tags are unchanged. Use `tentura_statement_submit` for a statement requiring subject approval and `tentura_person_statements` to read visible statements.
 
-- `gql.CapabilityPrivateLabelSet` excluded: app only.
-- `gql.CapabilitySetViewerVisible` excluded: app only.
-- `gql.CapabilityTagEvidence` excluded: app only.
 - `gql.InvitePromptStates` excluded: app only.
 - `gql.InviteSeedPromptAnswer` excluded: app only.
 - `gql.InviteSeedPromptSkip` excluded: app only.
 - `gql.InviteSeedPromptState` excluded: app only.
-- `gql.MyPrivateLabelsForUser` excluded: app only.
-- `gql.MyRoutingTags` excluded: routing mutes are app only.
-- `gql.PersonCapabilityCues` excluded: app only.
-- `gql.PersonTopCapabilitiesBatch` excluded: app only.
-- `gql.PhantomCapabilityLabels` excluded: app only.
-- `gql.PhantomCapabilityLabelsSet` excluded: app only.
-- `gql.RevokeAcknowledgement` excluded: app only.
-- `gql.SeedRoutingAttestation` excluded: app only.
-- `gql.SetRoutingMute` excluded: routing mutes are app only.
-- `gql.SubjectiveTags` excluded: app only.
-- `gql.TagExplanation` excluded: app only.
 
 ## N01 Manage personal knowledge
 
@@ -500,7 +486,6 @@ Run `scripts/run_tests.sh server-files test/agent/parity/r05_pg_test.dart` for H
 
 - `gql.ClosureDone` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart`.
 - `gql.ClosureResultForViewer` full: `tentura_request_review` (tentura.read). Evidence: `packages/server/test/agent/requests/mcp_request_review_credit_pg_test.dart`.
-- `gql.ClosureSaveAcknowledgements` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_credit_pg_test.dart`.
 - `gql.ClosureSaveAuthorSplit` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart`.
 - `gql.ClosureSaveOutcome` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart`.
 - `gql.ClosureSaveStory` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart`.
@@ -590,7 +575,6 @@ The other partial rows leave only app layout, device UI or an action that its ow
 - `gql.BeaconLineageForwardSuggestions` partial: `tentura_request_forward_candidates` (`tentura.read`). MCP lists eligible recipients, but not the people and note suggested from related Requests. Follow-up: G03.
 - `gql.ForwardCandidateContextFetch` partial: `tentura_candidate_assess`, `tentura_request_forward_candidates` (`tentura.read`). MCP returns the path status and each visible node's kind, ID and name; node pictures and the candidate's join date stay in the app.
 - `gql.ForwardCandidatesFetch` partial: `tentura_request_forward_candidates` (`tentura.read`). MCP lists candidates for one Request with their name, reach reason and restrictions; profile pictures and presence on each row stay in the app.
-- `gql.ForwardContext` partial: `tentura_request_forward_candidates`, `tentura_people_context` (`tentura.read`). MCP returns shared Requests and visible candidate paths, not a match score. Raw ranking stays internal. Follow-up: G03.
 - `screen.ForwardBeaconScreen` partial: `tentura_request_share`, `tentura_request_forward_candidates` (`requests.write`, `tentura.read`). MCP cannot set per-recipient notes in one share, or read the suggestions this screen shows. Follow-up: G03.
 - `screen.PersonForwardScreen` partial: `tentura_requests_list`, `tentura_request_forward_candidates`, `tentura_request_share` (`requests.write`, `tentura.read`). MCP reaches the same share from the Request side: list my Requests, check the person with tentura_request_forward_candidates, then share. The person-first list layout stays in the app.
 
@@ -722,7 +706,7 @@ Evidence: `packages/server/test/agent/parity/m03_pg_test.dart` (HTTP MCP and Pos
 - `gql.BeaconInvolvementData` partial: `tentura_request_forward_tree` (`tentura.read`). Watcher and withdrawn involvement lists are not part of the live delivery tree. Follow-up: G02.
 - `gql.BeaconInvolvementsData` partial: `tentura_request_forward_tree` (`tentura.read`). No batch involvement lookup across Requests or watcher lists. Follow-up: G02.
 - `gql.ForwardEdgesFetch` partial: `tentura_request_forward_tree` (`tentura.read`). Cancelled history remains outside the live tree, and pending placeholder deliveries are read separately with tentura_request_pending_forwards. Follow-up: G02.
-- `gql.ForwardReasonsFetch` partial: `tentura_request_forward_tree` and `tentura_request_pending_forwards` (`tentura.read`). Pending rows are separate from live edges. MCP omits taxonomy data.
+`gql.ForwardReasonsFetch` full: `tentura_request_forward_tree` and `tentura_request_pending_forwards` (`tentura.read`). Pending placeholder deliveries are returned separately from the visible forward tree.
 - `gql.ProfileForwardedToUser` partial: `tentura_request_forward_tree` (`tentura.read`). No cross-Request profile history lookup by recipient. Follow-up: G01.
 
 With `tentura.read`, the tree follows the viewer's live graph. Its optional `helper_id` selects a path instead of edges. `deadEnd` describes visible deliveries only. Inbound sources are the caller's own. Notes are private to the endpoints. `tentura_request_forward_candidates` preserves route status and IDs and adds each visible node's kind and name, not a trust assessment.

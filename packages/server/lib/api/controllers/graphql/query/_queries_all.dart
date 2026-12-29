@@ -5,7 +5,6 @@ import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../feedback_prompt_fields.dart';
 import '../person_note_fields.dart';
-import '../phantom_capability_label_fields.dart';
 import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'query_beacon_display.dart';
@@ -17,8 +16,7 @@ import 'query_beacon_member_webs.dart';
 import 'query_beacon_plan.dart';
 import 'query_beacon_lobby.dart';
 import 'query_beacon_room.dart';
-import 'query_capability.dart';
-import 'query_capability_projection.dart';
+import 'query_person_friend_context.dart';
 import 'query_invite_seed_prompt.dart';
 import 'query_closure.dart';
 import 'query_contact.dart';
@@ -42,7 +40,6 @@ import 'query_field_search.dart';
 import 'query_person_field_items.dart';
 import 'query_phantom_hidden_entries.dart';
 import 'query_forward_inbound.dart';
-import 'query_forward_reasons.dart';
 import 'query_forward_suggestions.dart';
 import 'query_invite_genealogy.dart';
 import 'query_invitation.dart';
@@ -78,14 +75,12 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryBeaconRoom().all,
   ...QueryPost().all,
   ...QueryPostBud().all,
-  ...QueryCapability().all,
-  ...QueryCapabilityProjection().all,
+  QueryPersonFriendContext().personFriendContextBatch,
   ...QueryInviteSeedPrompt().all,
   ...QueryClosure().all,
   ...QueryContact().all,
   const PersonNoteFields().read,
   const PersonNoteFields().search,
-  const PhantomCapabilityLabelFields().read,
   const PhantomLinkProposalFields().read,
   const PhantomLinkProposalFields().joinerReview,
   const PhantomTieFields().read,
@@ -107,7 +102,6 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryFieldSearch().all,
   ...QueryPersonFieldItems().all,
   ...QueryForwardInbound().all,
-  ...QueryForwardReasons().all,
   ...QueryForwardSuggestions().all,
   ...QueryMutualFriends().all,
   const QueryMyEffectiveLimits().fieldForViewer,

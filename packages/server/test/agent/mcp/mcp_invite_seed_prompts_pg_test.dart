@@ -18,7 +18,7 @@ Future<void> main() => McpPgFixture.register('invite_prompts', (fixture) {
     await seedDirectInvite(fixture(), inviter.id, guest.id);
   });
 
-  const fields = '{ inviterUserId inviteeUserId state slugs }';
+  const fields = '{ inviterUserId inviteeUserId state }';
   Future<void> check(
     KnowledgeViewer viewer,
     String subject, {
@@ -43,10 +43,8 @@ Future<void> main() => McpPgFixture.register('invite_prompts', (fixture) {
       );
       expect(batch, [single]);
       expect(single, containsPair('state', state));
-      expect(
-        single,
-        containsPair('slugs', state == 'answered' ? ['pets'] : isEmpty),
-      );
+      expect(single, containsPair('inviterUserId', viewer.id));
+      expect(single, containsPair('inviteeUserId', subject));
     }
   }
 
@@ -100,7 +98,7 @@ ORDER BY tag_slug
   );
 
   test(
-    'only an app answer creates an active attestation',
+    'only the app can answer a prompt, without recording an attestation',
     () async {
       await check(inviter, guest.id, state: 'pending');
       expectUnknownTool(
@@ -115,7 +113,7 @@ ORDER BY tag_slug
       expect(await ledger(guest.id), isEmpty);
       await inviter.mutate(
         'inviteSeedPromptAnswer',
-        'subjectId: "${guest.id}", slugs:["pets"]',
+        'subjectId: "${guest.id}"',
       );
       await check(inviter, guest.id, state: 'answered');
       final other = await inviter.people.createUser('App invitee');
@@ -123,15 +121,12 @@ ORDER BY tag_slug
       expect(
         await inviter.mutate(
           'inviteSeedPromptAnswer',
-          'subjectId: "$other", slugs: ["pets"]',
+          'subjectId: "$other"',
         ),
         isTrue,
       );
-      final expected = await ledger(other);
-      expect(expected, [
-        allOf(containsPair('tag_slug', 'pets'), containsPair('active', true)),
-      ]);
-      expect(await ledger(guest.id), expected);
+      expect(await ledger(other), isEmpty);
+      expect(await ledger(guest.id), isEmpty);
       await check(inviter, other, state: 'answered');
     },
   );

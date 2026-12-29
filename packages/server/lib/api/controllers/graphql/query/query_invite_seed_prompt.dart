@@ -1,15 +1,15 @@
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
 import '../input/_input_types.dart';
-import 'query_capability_projection.dart';
 
 final class QueryInviteSeedPrompt extends GqlNodeBase {
   QueryInviteSeedPrompt({
     InviteSeedAttestationCase? inviteSeedAttestationCase,
   }) : _inviteSeedAttestationCase =
-            inviteSeedAttestationCase ?? GetIt.I<InviteSeedAttestationCase>();
+           inviteSeedAttestationCase ?? GetIt.I<InviteSeedAttestationCase>();
 
   final InviteSeedAttestationCase _inviteSeedAttestationCase;
 
@@ -17,9 +17,9 @@ final class QueryInviteSeedPrompt extends GqlNodeBase {
   static final _subjectIds = InputFieldStringList(fieldName: 'subjectIds');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
-        inviteSeedPromptState,
-        invitePromptStates,
-      ];
+    inviteSeedPromptState,
+    invitePromptStates,
+  ];
 
   GraphQLObjectField<dynamic, dynamic> get inviteSeedPromptState =>
       GraphQLObjectField(
@@ -32,15 +32,16 @@ final class QueryInviteSeedPrompt extends GqlNodeBase {
             actorId: jwt.sub,
             subjectId: _subjectId.fromArgsNonNullable(args),
           );
-          return QueryCapabilityProjection.promptStateToGql(state);
+          return _promptStateToGql(state);
         },
       );
 
   GraphQLObjectField<dynamic, dynamic> get invitePromptStates =>
       GraphQLObjectField(
         'invitePromptStates',
-        GraphQLListType(gqlTypeInviteSeedPromptState.nonNullable())
-            .nonNullable(),
+        GraphQLListType(
+          gqlTypeInviteSeedPromptState.nonNullable(),
+        ).nonNullable(),
         arguments: [_subjectIds.field],
         resolve: (_, args) async {
           final jwt = getCredentials(args);
@@ -56,9 +57,13 @@ final class QueryInviteSeedPrompt extends GqlNodeBase {
             actorId: jwt.sub,
             subjectIds: subjectIds,
           );
-          return states
-              .map(QueryCapabilityProjection.promptStateToGql)
-              .toList(growable: false);
+          return states.map(_promptStateToGql).toList(growable: false);
         },
       );
 }
+
+Map<String, dynamic> _promptStateToGql(InviteSeedPromptView state) => {
+  'inviterUserId': state.inviterUserId,
+  'inviteeUserId': state.inviteeUserId,
+  'state': state.state.name,
+};

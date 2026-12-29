@@ -21,7 +21,7 @@ Future<void> main() => registerGrantTests(
       final delivered = await api.graphqlSuccess(share.authorJwt, '''
     mutation {
       beaconForward(id: "${share.id}", recipientIds: ["$user"],
-        note: "Original", reasons: ["transport"]) { deliveredRecipientIds }
+        note: "Original") { deliveredRecipientIds }
     }''', 'beaconForward');
       expect(delivered, containsPair('deliveredRecipientIds', [user]));
       args = {
@@ -51,17 +51,11 @@ Future<void> main() => registerGrantTests(
           {'edgeId': edgeId, 'recipientId': user, 'note': note},
         ]),
       );
-      final rows = jsonRows(
-        await fixture().graphqlSuccess(
-          share.authorJwt,
-          '{ forwardReasonsByBeacon(id: "${share.id}") { recipientId slugs } }',
-          'forwardReasonsByBeacon',
-        ),
+      final rows = await fixture().oauth.query(
+        'SELECT tag_slug FROM public.person_capability_event WHERE beacon_id=@id AND source_type=1',
+        {'id': share.id},
       );
-      expect(
-        rows.expand((r) => r['slugs']! as List<Object?>),
-        unorderedEquals(reasons),
-      );
+      expect(rows.map((row) => row.single), unorderedEquals(reasons));
     }
 
     test(

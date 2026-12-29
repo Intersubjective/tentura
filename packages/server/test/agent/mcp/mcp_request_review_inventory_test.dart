@@ -20,12 +20,10 @@ const _operations = {
   'ClosureSaveOutcome': actTool,
   'ClosureSaveStory': actTool,
   'ClosureSaveAuthorSplit': actTool,
-  'ClosureSaveAcknowledgements': actTool,
   'ClosureToggleSupport': actTool,
   'ClosureDone': actTool,
   'ClosureSkip': actTool,
   'ClosureSetMark': actTool,
-  'RevokeAcknowledgement': revokeTool,
 };
 const _scopes = {
   reviewTool: 'tentura.read',
@@ -66,17 +64,19 @@ Future<void> main() async {
         ),
         reason: 'Include the separate result-card browser run in the evidence',
       );
+      expect(descriptors, isNot(contains(revokeTool)));
+      final ids = inventoryRows(inventory).map((row) => row['id']);
+      for (final id in [
+        'gql.ClosureSaveAcknowledgements',
+        'gql.RevokeAcknowledgement',
+      ]) {
+        expect(ids, isNot(contains(id)));
+        expect(coverageArtifact('md'), isNot(contains('`$id`')));
+      }
       for (final item in _operations.entries) {
         final id = 'gql.${item.key}';
         final tool = item.value;
         final row = rowById(inventory, id);
-        if (tool == revokeTool) {
-          expect(row['status'], 'excluded');
-          expect(row['tools'], isEmpty);
-          expect(descriptors, isNot(contains(tool)));
-          expect(coverageArtifact('md'), contains('`$id` excluded'));
-          continue;
-        }
         final scope = _scopes[tool]!;
         expect(row['status'], isIn(['full', 'partial']), reason: id);
         expect(names(row, 'tools'), contains(tool));

@@ -64,13 +64,6 @@ Future<void> main() async {
     client: 'current',
     documentPath:
         '../client/lib/features/beacon/data/gql/beacon_create.graphql',
-    requirements: const {},
-  );
-  _draftTests(
-    target,
-    client: 'legacy',
-    documentPath: 'test/api/controllers/graphql/legacy_beacon_create.graphql',
-    requirements: const {'needs': 'transport', 'primaryNeedSlug': 'transport'},
   );
 }
 
@@ -78,7 +71,6 @@ void _draftTests(
   DisposablePgTarget target, {
   required String client,
   required String documentPath,
-  required Map<String, String> requirements,
 }) {
   group('Preparing a Request draft for the Recipients step ($client)', () {
     late DisposablePgWriterSession session;
@@ -239,7 +231,7 @@ WHERE datname = current_database()
     // The path the acceptance criteria name, without concurrency: the user
     // saves a draft with title + description, then re-issues the same draft
     // (same persisted clientOpId, the way ensureDraft retries) now carrying a
-    // When range and any supported requirements. The single saved draft must end
+    // When range. The single saved draft must end
     // up with every field. Before the fix the second call short-circuits on
     // the existing client_op_id and returns the draft without the new fields.
     test(
@@ -256,7 +248,6 @@ WHERE datname = current_database()
                 as String;
         expect(firstId, isNotEmpty);
 
-        // Only the legacy client can add a requirement on retry.
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
         final secondId =
@@ -264,7 +255,6 @@ WHERE datname = current_database()
                       ...variables(clientOpId: clientOpId),
                       'startAt': startAt.toIso8601String(),
                       'endAt': endAt.toIso8601String(),
-                      ...requirements,
                     }))['beaconCreate']
                     as Map<String, dynamic>)['id']
                 as String;
@@ -330,7 +320,6 @@ WHERE datname = current_database()
           ...variables(clientOpId: '22222222-2222-4222-8222-222222222222'),
           'startAt': startAt.toIso8601String(),
           'endAt': endAt.toIso8601String(),
-          ...requirements,
         });
         final rows = await writer.execute(
           Sql.named(

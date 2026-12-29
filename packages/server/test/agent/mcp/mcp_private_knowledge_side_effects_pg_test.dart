@@ -85,13 +85,7 @@ Future<void> main() async {
           isNotEmpty,
         );
         await unchanged('phantom labels');
-        expect(
-          await owner.graph(
-            'phantomCapabilityLabels',
-            'phantomCapabilityLabels(phantomId: "$phantom")',
-          ),
-          isEmpty,
-        );
+
         expectUnknownTool(
           await owner.call(setPrivateLabels, {
             'operation_id': 'label-user',
@@ -100,13 +94,7 @@ Future<void> main() async {
           }),
         );
         await unchanged('user labels');
-        expect(
-          await owner.graph(
-            'myPrivateLabelsForUser',
-            'myPrivateLabelsForUser(subjectUserId: "$peer")',
-          ),
-          isEmpty,
-        );
+
         await owner.write(contextAdd, 'context', {'name': 'gardening'});
         await unchanged('context');
         expect((await owner.read(contextsList))['contexts'], [

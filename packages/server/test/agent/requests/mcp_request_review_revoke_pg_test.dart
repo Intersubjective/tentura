@@ -3,7 +3,6 @@ library;
 
 import 'package:test/test.dart';
 
-import '../grants/agent_grants_pg_fixture.dart' show AgentGrantsPgFixture;
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_request_review_fixture.dart';
 
@@ -69,10 +68,10 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
 
       final withPeer = await absent('with-peer');
       expect(await r.credits(r.b), ['transport']);
-      await r.f.api.expectMutationSuccess(
-        r.b.jwt,
-        'mutation { revokeAcknowledgement(beaconId:"${r.id}", subjectId:"${r.a.id}", slug:"transport") }',
-        'revokeAcknowledgement',
+      await r.f.api.oauth.query(
+        'DELETE FROM public.person_capability_event '
+        'WHERE beacon_id=@id AND observer_user_id=@observer AND source_type=3',
+        {'id': r.id, 'observer': r.b.id},
       );
       expect(await r.credits(r.b), isEmpty);
       expect(await absent('without-peer'), withPeer);

@@ -32,26 +32,17 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
         await people.voteFor(viewer.id, subject);
         if (seed) await seedDirectInvite(mcp, viewer.id, subject);
 
-        Future<List<Object?>> visible() async {
-          if (seed) {
-            final prompt = await viewer.graph(
-              'inviteSeedPromptState',
-              'inviteSeedPromptState(subjectId: "$subject") { slugs }',
-            );
-            if (prompt case {'slugs': final List<Object?> slugs}) return slugs;
-            fail('Expected seed prompt with slugs: $prompt');
-          }
-          final cues = await viewer.graph(
-            'personCapabilityCues',
-            'personCapabilityCues(subjectUserId: "$subject") { viewerVisible { slug } }',
+        Future<void> checkNoEvidence() async {
+          expect(
+            await mcp.oauth.query(
+              'SELECT 1 FROM public.person_capability_event WHERE subject_user_id=@id',
+              {'id': subject},
+            ),
+            isEmpty,
           );
-          if (cues case {'viewerVisible': final List<Object?> labels}) {
-            return jsonRows(labels).map((item) => item['slug']).toList();
-          }
-          fail('Expected capability cues with viewerVisible: $cues');
         }
 
-        expect(await visible(), isEmpty);
+        await checkNoEvidence();
         final trust = await viewer.rows('user_trust_edge');
         // Preview against a different, subsequently revoked grant. A
         // previous approval cannot substitute for authorization at commit.
@@ -71,7 +62,7 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
           await revoked.call(tool, {...stale, 'confirm': true}),
         );
         expect(await revoked.usage(), 0);
-        expect(await visible(), isEmpty);
+        await checkNoEvidence();
         expect(await viewer.rows('user_trust_edge'), trust);
 
         const operation = 'approve-translation';
@@ -118,27 +109,10 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND state = 'done'
         ]) {
           expectUnknownTool(await viewer.call(tool, call));
           expect(await effect(), start);
-          expect(await visible(), isEmpty);
+          await checkNoEvidence();
         }
-        final mutation = seed
-            ? 'seedRoutingAttestation'
-            : 'capabilitySetViewerVisible';
-        final key = seed ? 'subjectId' : 'subjectUserId';
-        await mcp.expectMutationSuccess(
-          viewer.jwt,
-          'mutation { $mutation($key: "$subject", slugs: ["translation"]) }',
-          mutation,
-        );
-        expect(await visible(), ['translation']);
-        // Withdraw through the app; retrying the old call must not restore it.
-        await mcp.expectMutationSuccess(
-          viewer.jwt,
-          'mutation { $mutation($key: "$subject", slugs: []) }',
-          mutation,
-        );
-        expect(await visible(), isEmpty);
         expectUnknownTool(await viewer.call(tool, approved));
-        expect(await visible(), isEmpty);
+        await checkNoEvidence();
         expect(await viewer.usage(), 0);
         expect(await viewer.rows('user_trust_edge'), start['user_trust_edge']);
       },
