@@ -1250,11 +1250,6 @@
     "description": "Explains discoverability when the toggle is off (used as subtitle when off, or as the sibling alternative when on)."
   },
   "constellationCreateHere": "Создать здесь",
-  "constellationTitle": "Поле",
-  "@constellationTitle": {
-    "description": "App bar title on the Field (Constellation) screen",
-    "context": "ConstellationScreen"
-  },
   "constellationFitAll": "Показать всё поле",
   "@constellationFitAll": {
     "description": "Tooltip for the Field map control that fits every visible node into view",
@@ -1613,7 +1608,7 @@
       }
     }
   },
-  "constellationViewModeMap": "Поле",
+  "constellationViewModeMap": "Граф",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
   },

@@ -35,8 +35,20 @@ void expectCompactFieldRow(
 }) {
   expect(tester.takeException(), isNull);
   final slots = [
-    if (arranging) fieldExit else fieldButton('search'),
-    fieldButton('view_mode'),
+    if (arranging) ...[
+      fieldExit,
+      fieldButton('view_mode'),
+    ] else ...[
+      for (final id in [
+        TestIds.constellationAppBarViewModeOverview,
+        TestIds.constellationAppBarViewModeMap,
+      ])
+        find.ancestor(
+          of: find.byKey(TestIds.key(id)),
+          matching: find.byType(TextButton),
+        ),
+      fieldButton('search'),
+    ],
     fieldButton('more'),
     fieldButton('create_here'),
     fieldAccount,
@@ -48,9 +60,10 @@ void expectCompactFieldRow(
   final chrome = find.semantics
       .byPredicate((node) {
         final rect = _bounds(node);
-        return node.label != skipLink &&
+        final data = node.getSemanticsData();
+        return data.label != skipLink &&
             !node.isMergedIntoParent &&
-            node.getSemanticsData().hasAction(SemanticsAction.tap) &&
+            data.hasAction(SemanticsAction.tap) &&
             rect.center.dy >= 0 &&
             rect.center.dy < mapTop &&
             rect.center.dx >= 0 &&
@@ -65,7 +78,12 @@ void expectCompactFieldRow(
       greaterThanOrEqualTo(kMinInteractiveDimension),
       reason: 'small target: $node',
     );
-    expect(node.label.trim(), isNotEmpty, reason: 'unnamed target: $rect');
+    // Flutter merges each segment's name into its selected/tap semantics.
+    expect(
+      node.getSemanticsData().label.trim(),
+      isNotEmpty,
+      reason: 'unnamed target: $rect',
+    );
     final row = chrome.where(
       (other) => _bounds(
         other,
@@ -73,7 +91,7 @@ void expectCompactFieldRow(
     );
     expect(
       row.length,
-      lessThanOrEqualTo(5),
+      lessThanOrEqualTo(slots.length),
       reason: 'too many targets at ${rect.center.dy}',
     );
   }
@@ -84,7 +102,7 @@ void expectCompactFieldRow(
         ..sort((a, b) => _bounds(a).left.compareTo(_bounds(b).left));
   expect(
     targets,
-    hasLength(5),
+    hasLength(slots.length),
     reason: 'One named target per slot, including Account',
   );
   for (var i = 0; i < slots.length; i++) {

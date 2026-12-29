@@ -8,12 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -55,6 +55,8 @@ void fieldTest(
   Locale locale = const Locale('en'),
   Size window = tallPhone,
   ThemeMode theme = ThemeMode.light,
+  bool startInOverview = false,
+  double textScale = 1,
   String path = kPathConstellation,
   void Function(StatementApp app)? before,
 }) => statementTest(description, arrange: before, (tester, app) async {
@@ -64,6 +66,8 @@ void fieldTest(
       ({required priority, required scheduler}) => true;
   addTearDown(() => tester.binding.schedulingStrategy = strategy);
   tester.view.physicalSize = window;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final field = FieldJourney._(tester, app);
   arrange(field.server);
   try {
@@ -72,7 +76,8 @@ void fieldTest(
       return null;
     });
     await app.openAt(path, locale: locale);
-    if (path == kPathConstellation) await field._loaded();
+    if (path == kPathConstellation)
+      await field._loaded(startInOverview: startInOverview);
     await body(field);
   } finally {
     // A request without an answer would keep the app from shutting down.
@@ -91,14 +96,19 @@ class FieldJourney {
   late final ConstellationCubit cubit;
   late final ConstellationTagLensCubit tags;
 
-  Future<void> _loaded() async {
+  Future<void> _loaded({required bool startInOverview}) async {
     final bar = find.byType(ConstellationAppBarRow);
     await app.until('the Field is on screen', () => bar.evaluate().isNotEmpty);
     cubit = tester.element(bar).read<ConstellationCubit>();
     tags = tester.element(bar).read<ConstellationTagLensCubit>();
-    if (!isMap) {
+    if (!startInOverview && !isMap) {
       await tester.tap(
-        find.descendant(of: bar, matching: find.byIcon(TenturaIcons.graph)),
+        find.descendant(
+          of: bar,
+          matching: find.byKey(
+            TestIds.key(TestIds.constellationAppBarViewModeMap),
+          ),
+        ),
       );
       await app.settle();
     }
@@ -106,7 +116,9 @@ class FieldJourney {
       'the Field is loaded',
       () =>
           cubit.state.field != null &&
-          mapNode(accountA.id).evaluate().isNotEmpty,
+          (startInOverview ? find.byType(FieldOverview) : mapNode(accountA.id))
+              .evaluate()
+              .isNotEmpty,
     );
     await app.settle();
     cubit.dismissFieldHoldHint();
@@ -121,7 +133,9 @@ class FieldJourney {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('constellation.app_bar.view_mode')),
-        matching: find.byIcon(Icons.grid_view_outlined),
+        matching: find.byKey(
+          TestIds.key(TestIds.constellationAppBarViewModeOverview),
+        ),
       ),
     );
     await app.settle();

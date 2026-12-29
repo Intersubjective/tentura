@@ -1404,11 +1404,6 @@
     "description": "Tooltip of the Field app-bar button that offers creating a Post or Request at the viewport centre",
     "context": "ConstellationAppBarRow"
   },
-  "constellationTitle": "Field",
-  "@constellationTitle": {
-    "description": "App bar title on the Field (Constellation) screen",
-    "context": "ConstellationScreen"
-  },
   "constellationFitAll": "Show whole field",
   "@constellationFitAll": {
     "description": "Tooltip for the Field map control that fits every visible node into view",
@@ -1845,7 +1840,7 @@
       }
     }
   },
-  "constellationViewModeMap": "Field",
+  "constellationViewModeMap": "Graph",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
   },

@@ -55,6 +55,7 @@ import '../../../../support/remote_wire_harness.dart';
 import '../../../../support/root_title_expectations.dart';
 import '../../../../support/typography_expectations.dart';
 import '../../../my_work/my_work_test_support.dart';
+import '../../../constellation/dashboard/dashboard_fixture.dart';
 
 class _Accounts implements AttentionAccountPort {
   @override
@@ -189,6 +190,12 @@ class _HomeRouter extends RootStackRouter {
       key: ValueKey(current.field.viewerId),
       providers: [
         BlocProvider.value(value: current.field),
+        BlocProvider(
+          create: (_) => dashboardCubit(
+            field: current.field.state.field,
+            viewerId: current.field.viewerId,
+          ),
+        ),
         if (composer case final value?) BlocProvider.value(value: value),
         BlocProvider(create: (_) => ConstellationSelectionCubit()),
         BlocProvider<GraphPersonContextCubit>(
@@ -652,7 +659,7 @@ void main() {
       );
     }
     testWidgets(
-      'large Russian text leaves five named full-size actions in order',
+      'large Russian text keeps both modes and the graph actions full-size',
       (tester) async {
         await _toolbar(tester, _small);
         expectCompactFieldRow(tester);
@@ -660,16 +667,18 @@ void main() {
     );
 
     testWidgets(
-      'Exit takes Search’s slot without moving Create or losing Search',
+      'Arranging replaces Search with Exit without moving Create or losing Search',
       (tester) async {
         await _toolbar(tester, _small);
         final search = fieldButton('search');
         final create = fieldButton('create_here');
+        expect(search.hitTestable(), findsOneWidget);
         final first = tester.getRect(search);
         expect(create, findsOneWidget);
         final original = tester.getRect(create);
         await _tap(tester, fieldArrange);
-        expect(tester.getRect(fieldExit), first);
+        expect(search, findsNothing);
+        expect(fieldExit.hitTestable(), findsOneWidget);
         expect(tester.getRect(create), original);
         expectCompactFieldRow(tester, arranging: true);
         await openFieldSearch(tester, fromMore: true);
@@ -1387,37 +1396,51 @@ void main() {
         if (size != _wide) _expectBannerActions(tester);
       });
 
-      testWidgets('Field title, filters and account actions fit at $surface', (
-        tester,
-      ) async {
-        await _pumpNoAccounts(tester, size);
-        final l10n = L10n.of(tester.element(_body))!;
-        // The graph segment and the app bar title both say “Field”.
-        final title = titleIn(
-          rootToolbar(_screen),
-          l10n.constellationTitle,
-        ).first;
-        final rect = _expectInView(tester, title);
-        expect(rect.overlaps(tester.getRect(_banner)), isFalse);
-        final paragraph = tester.renderObject<RenderParagraph>(title);
-        expect(paragraph.didExceedMaxLines, isFalse);
-        final fullWidth = TextPainter.computeWidth(
-          text: paragraph.text,
-          textDirection: paragraph.textDirection,
-          textScaler: paragraph.textScaler,
-          locale: paragraph.locale,
-        );
-        expect(
-          paragraph.size.width,
-          greaterThanOrEqualTo(fullWidth),
-          reason: 'The full title “${l10n.constellationTitle}” must fit',
-        );
-        _expectFilters(tester);
-        if (size != _wide) {
-          expectCompactFieldRow(tester, width: size.width);
-          _expectBannerActions(tester);
-        }
-      });
+      testWidgets(
+        'The mode toggle fits above the no-accounts banner at $surface',
+        (
+          tester,
+        ) async {
+          final field = await _pumpNoAccounts(tester, size);
+          final bar = rootToolbar(_screen);
+          final toggle = find.descendant(
+            of: bar,
+            matching: fieldButton('view_mode'),
+          );
+          final rect = _expectInView(tester, toggle);
+          expect(rect.overlaps(tester.getRect(_banner)), isFalse);
+          _expectFilters(tester);
+          if (size != _wide) {
+            final account = _expectInView(tester, fieldAccount);
+            expect(rect.overlaps(account), isFalse);
+            expect(fieldAccount.hitTestable(), findsOneWidget);
+            _expectBannerActions(tester);
+          }
+
+          expect(
+            tester.widget(toggle),
+            isA<SegmentedButton<ConstellationViewMode>>(),
+            reason:
+                'The empty graph still offers both views, not an icon to go back',
+          );
+          final segments = tester
+              .widget<SegmentedButton<ConstellationViewMode>>(toggle);
+          expect(segments.segments.map((segment) => segment.value), [
+            ConstellationViewMode.overview,
+            ConstellationViewMode.map,
+          ]);
+          expect(segments.selected, {ConstellationViewMode.map});
+          expect(titleIn(bar, size == _wide ? 'Field' : 'Поле'), findsNothing);
+          final overview = find.byKey(
+            TestIds.key(TestIds.constellationAppBarViewModeOverview),
+          );
+          expect(overview.hitTestable(), findsOneWidget);
+          await _tap(tester, overview);
+          expect(field.state.viewMode, ConstellationViewMode.overview);
+          expect(tester.takeException(), isNull);
+          expect(_banner, findsNothing);
+        },
+      );
 
       if (size == _wide) continue;
       testWidgets(
