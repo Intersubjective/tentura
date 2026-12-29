@@ -158,8 +158,9 @@ void main() {
     expect(actionsCount, 1);
   });
 
-  testWidgets('a 200 ms tap never lifts the bubble and does not open actions',
-      (tester) async {
+  testWidgets('a 200 ms tap opens actions once without lifting the bubble', (
+    tester,
+  ) async {
     var actionsCount = 0;
 
     await tester.pumpWidget(
@@ -175,12 +176,13 @@ void main() {
     await tester.pump();
     expectQuiet();
     await pumpFrames(tester, const Duration(milliseconds: 200), expectQuiet);
+    expect(actionsCount, 0, reason: 'the finger is still down');
     await gesture.up();
     await tester.pump();
     expectQuiet();
     await pumpFrames(tester, const Duration(milliseconds: 700), expectQuiet);
 
-    expect(actionsCount, 0);
+    expect(actionsCount, 1);
   });
 
   testWidgets('finger jitter within the touch slop keeps the long press', (
@@ -271,7 +273,7 @@ void main() {
     expect(actionsCount, 0);
   });
 
-  testWidgets('single touch tap does not open actions', (tester) async {
+  testWidgets('a single touch tap opens actions once', (tester) async {
     var actionsCount = 0;
 
     await tester.pumpWidget(
@@ -284,7 +286,7 @@ void main() {
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
 
-    expect(actionsCount, 0);
+    expect(actionsCount, 1);
   });
 
   testWidgets('mouse click does not open actions', (tester) async {

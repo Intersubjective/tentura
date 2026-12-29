@@ -1824,9 +1824,8 @@ class RoomMessageTile extends StatelessWidget {
     final replyCb = onReplyPressed != null && RoomCubit.canReplyTo(message)
         ? () => onReplyPressed!(message)
         : null;
-    // Plain tap opens the linked item, if any (touch only, see
-    // [_MessageBubbleInteraction]); double-tap quick-react toggles the heart
-    // emoji; the desktop heart button opens the reaction picker.
+    // A linked item takes precedence over actions on a touch tap;
+    // double-tap quick-react toggles the heart emoji.
     final openItemCb = linkedCoord == null
         ? null
         : _coordinationItemTap(context, linkedCoord);
@@ -1834,7 +1833,7 @@ class RoomMessageTile extends StatelessWidget {
     ValueChanged<String>? pickReactionCb;
     final toggleReaction = onToggleReaction;
     // A baton bubble is an interactive card (like a poll): its buttons take
-    // their own taps, a long press opens the baton-specific menu, and emoji
+    // their own taps; the bubble opens the baton-specific menu, and emoji
     // reactions are not offered on it.
     final isBatonBubble = _isBatonMessage(message) && message.baton != null;
     if (toggleReaction != null && !isBatonBubble) {
@@ -3044,8 +3043,8 @@ class _RoomReactionChipPill extends StatelessWidget {
 /// Pointer-adaptive interaction wrapper for a message bubble.
 ///
 /// Touch: long-press grows the bubble ~4% while the finger and the chat stay
-/// still, confirms with a haptic and opens the action sheet; a plain tap only
-/// opens the linked item, when the message has one; double-tap quick-reacts.
+/// still, confirms with a haptic and opens the action sheet. A plain tap opens
+/// the linked item or the action sheet; double-tap quick-reacts.
 /// Desktop/mouse/trackpad: secondary-tap (right-click / Mac ctrl-click /
 /// two-finger) anywhere on the bubble, its selectable text included, opens the
 /// sheet and a hover toolbar exposes reply, the reaction picker (heart) and
@@ -3129,6 +3128,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   final _toolbarController = OverlayPortalController();
 
   Timer? _growTimer;
+  bool _pressPreviewed = false;
 
   /// The chat's scrolling flag, watched while a press is held.
   ValueNotifier<bool>? _pressScrolling;
@@ -3250,14 +3250,14 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   }
 
   void _handlePressDown(LongPressDownDetails details) {
-    if (_reduceMotion) return;
+    _pressPreviewed = false;
     final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
     if (scrolling?.value ?? false) return;
     _pressScrolling = scrolling?..addListener(_onPressScrolling);
-    _growTimer = Timer(
-      _growDelay,
-      () => _pressController.forward(from: _growFrom),
-    );
+    _growTimer = Timer(_growDelay, () {
+      _pressPreviewed = true;
+      if (!_reduceMotion) _pressController.forward(from: _growFrom);
+    });
   }
 
   /// The chat moved under a still finger. A scroll can also start during
@@ -3321,7 +3321,15 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   Widget build(BuildContext context) {
     final onActions = widget.onActions;
     final onReply = widget.onReply;
-    final onOpenItem = widget.onOpenItem;
+    final onTap =
+        widget.onOpenItem ??
+        (onActions == null
+            ? null
+            : () {
+                // Releasing after the hold preview starts cancels that hold rather
+                // than turning it into a tap. Long press still opens the same sheet.
+                if (!_pressPreviewed) onActions();
+              });
     final onQuickReact = widget.onQuickReact;
     final onPickReaction = widget.onPickReaction;
 
@@ -3343,11 +3351,11 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                   ..onLongPress = onActions
                   ..onLongPressEnd = ((_) => _dropPress()),
               ),
-        if (onOpenItem != null)
+        if (onTap != null)
           TapGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                 () => TapGestureRecognizer(supportedDevices: _touchOnly),
-                (r) => r.onTap = onOpenItem,
+                (r) => r.onTap = onTap,
               ),
         if (onQuickReact != null)
           DoubleTapGestureRecognizer:
