@@ -64,7 +64,7 @@ class WebSocket {
         _binaryType = binaryType,
         _connectOverride = connect,
         _channelFactory = channelFactory {
-    _connect();
+    _connect(_connectGeneration);
   }
 
   final Uri _uri;
@@ -86,7 +86,6 @@ class WebSocket {
   Timer? _backoffTimer;
   Duration _backoffDuration = Duration.zero;
   var _connectGeneration = 0;
-  var _connectInFlight = false;
   WebSocketChannel? _channel;
 
   bool get _isConnected {
@@ -112,7 +111,6 @@ class WebSocket {
     if (_isClosedByClient || _isConnected) return;
     _backoffTimer?.cancel();
     _backoffTimer = null;
-    _connectGeneration++;
     unawaited(_reconnect());
   }
 
@@ -144,11 +142,7 @@ class WebSocket {
         getWebSocketChannel(resolved as dynamic);
   }
 
-  Future<void> _connect() async {
-    if (_isConnected || _connectInFlight) return;
-    _connectInFlight = true;
-    final generation = ++_connectGeneration;
-
+  Future<void> _connect(int generation) async {
     void attemptToReconnect([Object? error, StackTrace? stackTrace]) {
       if (!_connectStillCurrent(generation)) return;
       if (_isClosedByClient || _isReconnecting || _isDisconnecting) return;
@@ -203,10 +197,6 @@ class WebSocket {
       // StateError from Completer races is an Error, not Exception —
       // `on Exception` let it escape unhandled.
       attemptToReconnect(error, stackTrace);
-    } finally {
-      if (generation == _connectGeneration) {
-        _connectInFlight = false;
-      }
     }
   }
 
@@ -230,9 +220,13 @@ class WebSocket {
 
     _connectionController.add(const Reconnecting());
 
-    await _connect();
+    // A nudge can supersede a stalled handshake. Only the newest dial may
+    // install a channel or schedule the next retry.
+    final generation = ++_connectGeneration;
+    await _connect(generation);
+    if (!_connectStillCurrent(generation)) return;
 
-    if (_isClosedByClient || _isConnected) {
+    if (_isConnected) {
       _backoff.reset();
       _backoffTimer?.cancel();
       _backoffDuration = Duration.zero;

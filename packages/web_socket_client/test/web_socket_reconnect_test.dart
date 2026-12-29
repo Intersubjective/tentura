@@ -79,6 +79,40 @@ void main() {
       },
     );
 
+    test('only the newest dial can schedule retries after a nudge', () {
+      fakeAsync((clock) {
+        final dials = <Completer<Object?>>[];
+        Future<Object?> connect(
+          String url, {
+          Iterable<String>? protocols,
+          Map<String, dynamic>? headers,
+          Duration? pingInterval,
+          String? binaryType,
+        }) {
+          dials.add(Completer<Object?>());
+          return dials.last.future;
+        }
+
+        final client = _outageSocket(connect);
+        dials.single.completeError(StateError('offline'));
+        clock.elapse(const Duration(seconds: 1));
+        expect(dials, hasLength(2));
+
+        client.nudgeReconnect();
+        clock.flushMicrotasks();
+        expect(dials, hasLength(3));
+
+        dials[1].completeError(StateError('superseded'));
+        clock.elapse(_catchUpBudget);
+        expect(dials, hasLength(3));
+
+        dials[2].completeError(StateError('still offline'));
+        clock.elapse(const Duration(seconds: 1));
+        expect(dials, hasLength(4));
+        client.close();
+      });
+    });
+
     test('a stale connect attempt does not change state after close', () {
       fakeAsync((clock) {
         final first = Completer<Object?>();

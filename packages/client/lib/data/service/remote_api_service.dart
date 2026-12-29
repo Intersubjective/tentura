@@ -69,7 +69,10 @@ final class RemoteApiService extends RemoteApiClient
   @override
   @disposeMethod
   Future<void> close() async {
-    await _reachabilityOnlineSub?.cancel();
+    // This broadcast stream detaches synchronously and has no cleanup to
+    // await. Its completed root-zone future would strand the rest of close()
+    // after a widget test has drained its fake microtasks.
+    unawaited(_reachabilityOnlineSub?.cancel());
     await super.close();
   }
 }
