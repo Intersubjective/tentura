@@ -5977,14 +5977,6 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/request_draft_retry_pg_test.dart",
-      "symbol": "primary_need_slug",
-      "owner": "X05",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/subjective_tags_witness_window_pg_test.dart",
       "symbol": "TENTURA_SUBJECTIVE_TAGS_WINDOW_TEST_DB",
       "owner": "X05",
