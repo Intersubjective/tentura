@@ -61,6 +61,9 @@ enum ConstellationRefreshReason {
   /// Refresh after an acknowledged mutation, using a read started after it.
   localWrite,
   realtime,
+
+  /// Realtime change that should use the lazy FULL refresh cadence.
+  lazyRealtime,
   catchUp,
   resume,
   filters,
@@ -674,7 +677,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
       await _dispatch();
       return;
     }
-    _schedule();
+    _schedule(urgent: reason != ConstellationRefreshReason.lazyRealtime);
     return Future<void>.value();
   }
 
