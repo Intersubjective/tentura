@@ -234,8 +234,8 @@ void main() {
         expect(foldControl(_more), findsOneWidget);
       });
 
-      testWidgets('opening and closing the fold never opens the message '
-          'actions', (tester) async {
+      testWidgets('fold controls expand and collapse without opening actions, '
+          'but plain text opens them', (tester) async {
         await pump(tester, _message(numberedLines(30)), size: size);
 
         await tapControl(tester, _more);
@@ -246,20 +246,21 @@ void main() {
         expect(actions, isEmpty);
         expectFolded(tester);
 
-        // A tap on the text does not open actions; long press does.
+        // Unlike the controls, the plain text opens message actions.
         await tester.tapAt(
           visibleTextRect(tester, _tile, numberedLine(2))!.center,
         );
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
-        expect(actions, isEmpty);
+        expect(actions, hasLength(1));
+        expect(actions.single.body, numberedLines(30));
 
         await tester.longPressAt(
           visibleTextRect(tester, _tile, numberedLine(2))!.center,
         );
         await tester.pumpAndSettle();
-        expect(actions, hasLength(1));
-        expect(actions.single.body, numberedLines(30));
+        expect(actions, hasLength(2));
+        expect(actions.last.body, numberedLines(30));
       });
 
       testWidgets('the message opens and closes inside its own bubble, with no '

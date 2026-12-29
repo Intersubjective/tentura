@@ -6701,6 +6701,8 @@
       }
     }
   },
+  "beaconRoomPollAgainst": "против",
+  "beaconRoomPollStronglyFor": "очень за",
   "beaconRoomPollRatingSegment": "{option}, {score} из 5",
   "@beaconRoomPollRatingSegment": {
     "placeholders": {

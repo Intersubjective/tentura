@@ -238,29 +238,43 @@ void main() {
         },
       );
     }
-
-    for (final (locale, of) in [
-      (const Locale('ru'), 'из'),
-      (const Locale('en'), 'of'),
-    ]) {
-      _semanticsTest(
-        'no scale captions surround the bars (${locale.languageCode})',
-        (tester) async {
-          await _pump(tester, _unvoted, locale: locale);
-
-          expect(ratingSegment(_a, 1, of: of), findsOneWidget);
-          for (final caption in [
-            'против',
-            'очень за',
-            'against',
-            'strongly for',
-          ]) {
-            expect(find.text(caption), findsNothing);
-          }
-        },
-      );
-    }
   });
+
+  for (final (locale, size, theme, of, low, high) in [
+    (
+      const Locale('ru'),
+      kPhoneSurface,
+      TenturaTheme.dark(),
+      'из',
+      'против',
+      'очень за',
+    ),
+    (
+      const Locale('en'),
+      const Size(1440, 900),
+      TenturaTheme.light(),
+      'of',
+      'against',
+      'strongly for',
+    ),
+  ]) {
+    _semanticsTest(
+      'each voting bar has localized endpoint captions (${locale.languageCode})',
+      (tester) async {
+        await _pump(tester, _unvoted, locale: locale, size: size, theme: theme);
+        for (final option in [_a, _b]) {
+          expect(ratingSegment(option, 1, of: of), findsOneWidget);
+          expect(ratingSegment(option, 5, of: of), findsOneWidget);
+        }
+        expectRatingCaptions(
+          tester,
+          options: const [('a', _a), ('b', _b)],
+          against: low,
+          stronglyFor: high,
+        );
+      },
+    );
+  }
 
   group('Numbers on the voting segments', () {
     void expectDigits(WidgetTester tester) {
