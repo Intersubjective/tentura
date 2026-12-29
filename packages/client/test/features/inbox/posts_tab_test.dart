@@ -365,9 +365,18 @@ void main() {
               if (offersNewPost) {
                 expect(
                   inEmpty(
-                    find.widgetWithText(FilledButton, 'New post'),
+                    find.widgetWithText(FilledButton, 'New chat'),
                   ).hitTestable(),
                   findsOneWidget,
+                );
+              }
+              if (!offersNewPost) {
+                expect(inEmpty(find.text('New chat')), findsNothing);
+                expect(
+                  inEmpty(
+                    find.text(lookupL10n(const Locale('en')).postsTabNewPost),
+                  ),
+                  findsNothing,
                 );
               }
               if (filter == 'Archived') {
@@ -415,7 +424,7 @@ void main() {
             expect(
               find.descendant(
                 of: postsEmptyState,
-                matching: find.text('New post'),
+                matching: find.text('New chat'),
               ),
               findsOneWidget,
             );
@@ -438,7 +447,7 @@ void main() {
     final l10n = lookupL10n(ru);
 
     testWidgets(
-      '#1648: active empty state keeps New post and Drafts shortcut in Russian',
+      'the Russian Active empty state offers New chat and the Drafts shortcut',
       (tester) async {
         await withPostsTab(
           tester,
@@ -454,7 +463,7 @@ void main() {
           ]),
           body: (_) async {
             for (final label in [
-              l10n.postsTabNewPost,
+              'Новый чат',
               l10n.myWorkEmptyDraftsShortcut(1),
             ]) {
               expect(
@@ -1198,7 +1207,7 @@ void main() {
     });
 
     testWidgets(
-      'the empty state offers «Новый пост» when creating is allowed',
+      'the empty state offers «Новый чат» when creating is allowed',
       (tester) async {
         repository.posts = const [];
         var created = 0;
@@ -1210,7 +1219,7 @@ void main() {
           ),
         );
 
-        final action = find.text('Новый пост');
+        final action = find.text('Новый чат');
         expect(action, findsOneWidget);
 
         await tester.tap(action);
@@ -1220,7 +1229,7 @@ void main() {
       },
     );
 
-    testWidgets('the empty state has no «Новый пост» when creating is not '
+    testWidgets('the empty state has no «Новый чат» when creating is not '
         'allowed', (tester) async {
       repository.posts = const [];
       await pumpTab(
@@ -1229,7 +1238,11 @@ void main() {
       );
 
       expect(find.text(ruActiveEmptyTitle), findsOneWidget);
-      expect(find.text('Новый пост'), findsNothing);
+      expect(find.text('Новый чат'), findsNothing);
+      expect(
+        find.text(lookupL10n(const Locale('ru')).postsTabNewPost),
+        findsNothing,
+      );
     });
 
     testWidgets('by default the empty-state action follows the Post gate', (
@@ -1239,19 +1252,23 @@ void main() {
       await pumpTab(tester, view: PostsTabView(onCreatePost: () {}));
 
       expect(
-        find.text('Новый пост'),
+        find.text('Новый чат'),
         kPostsEnabled ? findsOneWidget : findsNothing,
       );
     });
 
-    testWidgets('a list with Posts does not show «Новый пост»', (tester) async {
+    testWidgets('a list with Posts does not show «Новый чат»', (tester) async {
       repository.posts = [_post('Pa')];
       await pumpTab(
         tester,
         view: PostsTabView(canCreatePost: true, onCreatePost: () {}),
       );
 
-      expect(find.text('Новый пост'), findsNothing);
+      expect(find.text('Новый чат'), findsNothing);
+      expect(
+        find.text(lookupL10n(const Locale('ru')).postsTabNewPost),
+        findsNothing,
+      );
     });
 
     testWidgets(

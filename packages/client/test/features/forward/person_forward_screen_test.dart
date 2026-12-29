@@ -337,17 +337,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(screenCubit.lastCreateForUserId, 'U-target');
       expect(personForwardDialog, findsNothing);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpPersonForwardPage(
-        tester,
-        cubit: cubit,
-        screenCubit: screenCubit,
-      );
-      await tester.tap(find.text(l10n.postsTabNewPost));
-      await tester.pumpAndSettle();
-      expect(screenCubit.lastPostForUserId, 'U-target');
     });
+
+    for (final (language, label) in [('en', 'New chat'), ('ru', 'Новый чат')]) {
+      testWidgets(
+        'the person dialog offers New chat for that recipient ($language)',
+        (
+          tester,
+        ) async {
+          final screenCubit = _RecordingScreenCubit();
+          addTearDown(screenCubit.close);
+          final cubit = PersonForwardCubit(
+            personId: personId,
+            debugSkipInitialLoad: true,
+            effects: FakeUiEffectPort(),
+          );
+          addTearDown(cubit.close);
+          cubit.emit(
+            PersonForwardState(
+              personId: personId,
+              person: _reachablePerson(
+                availability: const Availability(isLimited: true),
+              ),
+              rows: const [],
+              status: const StateIsSuccess(),
+            ),
+          );
+          await _pumpPersonForwardPage(
+            tester,
+            cubit: cubit,
+            screenCubit: screenCubit,
+            locale: Locale(language),
+          );
+          final localizedAction = lookupL10n(Locale(language)).postsTabNewPost;
+          final action = find.descendant(
+            of: personForwardDialog,
+            matching: find.text(localizedAction),
+          );
+          expect(action.hitTestable(), findsOneWidget);
+          final shownLabel = tester.widget<Text>(action).data;
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(screenCubit.lastPostForUserId, personId);
+          expect(screenCubit.lastCreateForUserId, isNull);
+          expect(shownLabel, label);
+          expect(personForwardDialog, findsNothing);
+        },
+      );
+    }
 
     testWidgets('resume-day equality hides paused banner and enables send', (
       tester,

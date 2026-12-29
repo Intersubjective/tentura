@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -21,7 +22,10 @@ import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
+import '../../support/beacon_create_case_factory.dart';
 import '../../support/constellation_field_wire_fixture.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_create/fake_beacon_ports.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -371,6 +375,67 @@ void main() {
     // On a phone the filters sit in the overflow menu (#659).
     expect(find.byKey(const Key('constellation.app_bar.more')), findsOneWidget);
   });
+  for (final (language, post, request) in [
+    ('en', 'New chat', 'Request'),
+    ('ru', 'Новый чат', 'Запрос'),
+  ]) {
+    testWidgets(
+      'the map composer distinguishes a new chat from a Request ($language)',
+      (
+        tester,
+      ) async {
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        for (final (kind, title, other) in [
+          (BeaconKind.request, request, post),
+          (BeaconKind.post, post, request),
+        ]) {
+          final composer = ConstellationComposerCubit(
+            positions: const {},
+            eligible: const {},
+            createCubitFactory: (kind) => BeaconCreateCubit(
+              kind: kind,
+              beaconCreateCase: buildBeaconCreateCase(
+                beacons: FakeBeaconWritePort(),
+              ),
+              effects: FakeUiEffectPort(),
+            ),
+            forwardCubitFactory: (beaconId) => ForwardCubit(
+              beaconId: beaconId,
+              embedded: true,
+              effects: FakeUiEffectPort(),
+              debugSkipInitialLoad: true,
+            ),
+          );
+          addTearDown(composer.close);
+          composer.start(kind, Offset.zero);
+          cubit.enterComposing(
+            draftCentre: Offset.zero,
+            candidateIds: const {},
+            selectedIds: const {},
+            onToggle: (_) {},
+          );
+          await _pumpAppBar(
+            tester,
+            cubit: cubit,
+            size: kPhoneSurface,
+            locale: Locale(language),
+            composer: composer,
+          );
+          Finder header(String label) => find.descendant(
+            of: find.byType(TenturaTopBar),
+            matching: find.text(label),
+          );
+          expect(_tool('cancel_composer'), findsOneWidget);
+          expect(header(title).hitTestable(), findsOneWidget);
+          expect(header(other), findsNothing);
+          cubit.exitComposing();
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  }
+
   group('ConstellationAppBarRow', () {
     testWidgets(
       'without a composer provided, the create button is absent',

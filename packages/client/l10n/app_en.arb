@@ -7424,9 +7424,9 @@
     }
   },
   "postCardView": "View",
-  "postsTabNewPost": "New post",
+  "postsTabNewPost": "New chat",
   "@postsTabNewPost": {
-    "description": "Empty-state action that starts a new Post."
+    "description": "Action label and composer heading for starting a Post."
   },
   "postCardOpen": "Open",
   "postCardAddressedToYou": "to you",

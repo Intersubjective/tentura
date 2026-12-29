@@ -5,17 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 
-// Issue #720 (#720a, option A): one noun for a Post along the whole flow.
-// The tab says «Posts», so the composer says «New post», the participants
-// sheet «In the post», and leaving, deleting, the read-only hint and the
-// pinned «sent you» line speak of the post, never of a «chat».
+// Creating a Post starts a chat; the destination, the Post itself, and its
+// management actions still name the Post.
 //
 // Run from packages/client: the ARB files are read by relative path.
 Map<String, dynamic> _arb(String path) =>
     jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
 
 const _postKeys = [
-  'postsTabNewPost',
   'postParticipantsInConversation',
   'postMenuLeave',
   'postLeaveConfirmTitle',
@@ -29,10 +26,49 @@ void main() {
   final en = _arb('l10n/app_en.arb');
   final ru = _arb('l10n/app_ru.arb');
 
-  test('the composer is «New post» / «Новый пост»', () {
-    expect(L10nEn().postsTabNewPost, 'New post');
-    expect(L10nRu().postsTabNewPost, 'Новый пост');
-  });
+  test(
+    'the Post creation action says New chat while Post management copy stays unchanged',
+    () {
+      const expected = {
+        'postParticipantsInConversation': (
+          'In the post · {count}',
+          'В посте · {count}',
+        ),
+        'postMenuLeave': ('Leave post', 'Выйти из поста'),
+        'postLeaveConfirmTitle': ('Leave post?', 'Выйти из поста?'),
+        'postDeleteConfirmBody': (
+          'The post and all its messages will be deleted permanently.',
+          'Пост и все его сообщения будут удалены без возможности восстановления.',
+        ),
+        'postChatReadOnlyHint': (
+          'This post is read-only',
+          'Этот пост доступен только для чтения',
+        ),
+        'postStartedByLine': (
+          '{name} sent you this post',
+          '{name} отправил(а) вам этот пост',
+        ),
+        'postStartedByLineWithNote': (
+          '{name} sent you this post: “{note}”',
+          '{name} отправил(а) вам этот пост: «{note}»',
+        ),
+      };
+      for (final MapEntry(key: key, value: (english, russian))
+          in expected.entries) {
+        expect(en[key], english, reason: 'English $key');
+        expect(ru[key], russian, reason: 'Russian $key');
+      }
+      expect(
+        [
+          en['postsTabNewPost'],
+          ru['postsTabNewPost'],
+          L10nEn().postsTabNewPost,
+          L10nRu().postsTabNewPost,
+        ],
+        ['New chat', 'Новый чат', 'New chat', 'Новый чат'],
+      );
+    },
+  );
 
   test('the participants sheet says In the post / В посте', () {
     expect(L10nEn().postParticipantsInConversation(3), 'In the post · 3');
