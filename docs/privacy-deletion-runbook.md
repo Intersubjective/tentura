@@ -51,6 +51,10 @@ People without an account can email [privacy@tentura.io](mailto:privacy@tentura.
    pending or failed image and private object cleanup before marking the
    request complete. Media still referenced by surviving content is retained
    by the existing cleanup rules.
+
+   Account erasure deletes statements written by or about the account and their
+   return notes. Restricted moderation copies of reported text remain for up
+   to 90 days from the report, even after the underlying text or account is erased.
 3. Record the result in the restricted operator log. If execution fails, resolve
    the error and rerun for the same ID. `No matching account eligible for erasure.`
    means the account is already absent or the ID or database is wrong; verify

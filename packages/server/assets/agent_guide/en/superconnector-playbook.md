@@ -1,7 +1,7 @@
 # Superconnector playbook
 
 
-1. For a scheduled check-in, use `tentura_check_in` in a task the user sets up in Claude, or a Claude Code routine on cron. For example, run it every weekday morning and report only what needs the user's attention.
+1. For a scheduled check-in, use MCP `prompts/get` with name `tentura_check_in` in a task the user sets up in Claude, or a Claude Code routine on cron. For example, run it every weekday morning and report only what needs the user's attention.
 2. For help offers on the user's own Requests, use the current familiarity assessment:
    - `known` means a mutual connection or an account linked to the user's former private entry for that person.
    - `likely_known` means the user has a one-way connection to the person, at least two mutual connections with them, or a private note or tag for them.
@@ -11,7 +11,7 @@ When admission is allowed for anyone, accept offers from `known` people on the u
 
 ## Bring your network to Tentura
 
-Start with `tentura_bring_network`. Use `resources/read` for `tentura://guide/superconnector-playbook` or call `tentura_guide` with topic `superconnector-playbook`. The guide tool also accepts `lang: ru`.
+Start with MCP `prompts/get` with name `tentura_bring_network`. Use `resources/read` for `tentura://guide/superconnector-playbook` or call `tentura_guide` with topic `superconnector-playbook`. The guide tool also accepts `lang: ru`.
 
 ### A. Find work already happening
 

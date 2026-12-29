@@ -2,13 +2,15 @@
 
 ## Status
 
-Accepted (2026-08-13). Records architecture decisions from
+Superseded by [statements about people](../plans/capability-statement-search.md).
+
+Originally accepted (2026-08-13). Records architecture decisions from
 [`docs/plans/subjective-help-tag-evidence-architecture.md`](../plans/subjective-help-tag-evidence-architecture.md)
 (D1–D24), implementation deviations from
 [`docs/plans/subjective-help-tag-evidence-implementation-plan.md`](../plans/subjective-help-tag-evidence-implementation-plan.md)
 §3, and one production remediation discovered during G1c prep.
 
-Authority for live behavior remains code; this ADR is the durable decision log.
+This ADR preserves the original decision and its addenda as history.
 
 ## Context
 

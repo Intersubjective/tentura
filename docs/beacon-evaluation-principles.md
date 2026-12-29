@@ -19,7 +19,7 @@ It is not a public reputation ritual, not a morality scoreboard, and not a perfo
 * Keep raw evaluations private by default.
 * Give users legibility about outcomes without turning evaluation into interpersonal combat.
 * Allow “no basis to judge” as a first-class option.
-* Let every evaluator choose the exact impact of the contribution; legacy reason tags remain compatible but optional and are never required to submit.
+* Let every evaluator choose the exact impact of the contribution; a private note is optional.
 * Keep single-beacon effects bounded; no one beacon should define a person.
 
 ### Draft pre-flow (Phase A)
@@ -118,7 +118,7 @@ Never do any of the following:
 * include “No basis” as an explicit option
 * use role-specific evaluation prompts for author / helper (and when judging a path forwarder as subject)
 * **forwarders do not leave reviews**; they may still be **reviewed** on the winning path by author/helpers
-* keep pairwise reviews private: after closure, the evaluated person sees the reviewer's name, exact impact, optional capability acknowledgements, note, and compatible legacy reasons; no review is public or visible to unrelated participants
+* keep pairwise reviews private: after closure, the evaluated person sees the reviewer's name, exact impact and any private note; no review is public or visible to unrelated participants
 * keep evaluation bounded to a review window after closure
 * support contesting unfair closure or obviously unfair evaluation later *(north-star safeguard; full contest UX may ship after core review window)*
 * keep effects local, decayed, and aggregated over time

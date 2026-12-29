@@ -53,6 +53,12 @@
     "status": "proposed",
     "review": "owner review required before release"
   },
+  "backupRetention": {
+    "value": 4,
+    "unit": "weeks",
+    "status": "current",
+    "review": "Maximum backup retention stated in the privacy policy"
+  },
   "keywordP95": {
     "value": 300,
     "unit": "ms maximum at pilot cap",

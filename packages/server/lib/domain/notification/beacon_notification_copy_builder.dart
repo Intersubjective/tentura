@@ -59,7 +59,7 @@ class BeaconNotificationCopyBuilder {
 
   String statementReviewDigest(String locale) =>
       locale.toLowerCase().startsWith('ru')
-      ? 'В разделе «Активность» есть утверждения на проверку.'
+      ? 'В разделе «Активность» есть записи на проверку.'
       : 'You have statements to review in Activity.';
 
   /// One readable Post per event section; each note stays beside its sender.

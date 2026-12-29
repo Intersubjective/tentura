@@ -896,6 +896,38 @@ mutation { feedbackPromptLater(cardId: "$card", actionKey: "later") }
       },
     );
 
+    test(
+      'statement review emails use the app vocabulary in English and Russian',
+      () async {
+        for (final locale in ['en', 'ru']) {
+          if (locale == 'ru') {
+            await f.reset();
+            h = _Digest(f);
+            await h.prepare();
+          }
+          await h.configure(locale: locale);
+          await h.submit();
+          await h.run(0);
+          // take() also verifies that the delivered plain text and HTML both
+          // contain this line and that it links to Activity.
+          final mail = h.take(locale: locale);
+          final review = mail.content.sections.single.entries.single;
+          final label = switch (review) {
+            EmailDigestLine(:final text) => text,
+            EmailDigestGroup(:final lines) => lines.single,
+          };
+          expect(
+            label.toLowerCase(),
+            matches(locale == 'ru' ? 'записи' : r'\bstatements\b'),
+            reason: '$locale review line',
+          );
+          if (locale == 'ru') {
+            expect(label.toLowerCase(), isNot(contains('утверждени')));
+          }
+        }
+      },
+    );
+
     for (final locale in ['en', 'ru']) {
       test(
         '$locale subject, text, HTML and logs disclose neither details nor count on success or lost reply',

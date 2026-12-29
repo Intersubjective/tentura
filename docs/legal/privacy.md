@@ -1,6 +1,6 @@
 # Tentura Privacy Policy
 
-**Effective date: 2026-12-27**
+**Effective date: 2026-12-29**
 
 If a translation conflicts with this document, the English version prevails.
 
@@ -35,6 +35,7 @@ We receive information from you, other members, sign-in providers you choose, an
 | Account and profile | Account identifier, display name, optional handle, biography and profile photo, sign-in and linked email addresses, credentials and preferences. |
 | Authentication | Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. If you sign in with Telegram, we receive a sign-in identifier and, if supplied, your numeric Telegram user ID, name, username and profile picture URL. We store the sign-in identifier and any username with your sign-in method. We also store the numeric Telegram user ID, if supplied, as a permanent identifier of the linked account, so that you can later choose to match Telegram contacts or connect bots; neither happens without your choice. We use your name, when available, as your initial display name. We discard the picture URL. We do not request your phone number or permission to message you. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps. |
 | Content and participation | Requests, Posts, drafts, Chat and discussion messages, Questions, images, files, mentions, reactions, polls, help offers, participation, forwards and read or seen status. Other people can include information about you in their content. |
+| Statements about people | Statement text, the people who wrote it and whom it describes, optional linked Requests, review decisions, private return notes and restricted moderation copies of reported text. |
 | Relationships and personal maps | Directional trust links, scores derived from relationships, shared participation, blocks, suggested connections, tags, map placement, and private names, notes and photos saved about people. Candidate assessments can include familiarity, supporting relationship information, help offers and flags. |
 | Imported contacts | Selected names and email addresses from a vCard or Google Contacts CSV file; optional retained phone numbers and plain-text email addresses; photos supplied by a vCard. Email matching uses keyed hashes, which remain personal data. Phone numbers are contact details rather than the matching field. |
 | Invitations and forwards | People or entries involved, associated Requests or Posts, accompanying notes, invitation identifiers and acceptance status. |
@@ -119,23 +120,19 @@ Posts are shared with selected people. Forwarding can give another person access
 
 A person holding a valid invitation link can see a limited preview before signing in. The preview depends on the invitation’s type and state. Accepting an invitation can create a connection or grant access.
 
-### Help-tag evidence
+### Statements about people
 
-On a person’s profile, **View details** for a help tag can show capability confirmations after a Request closes, as well as who forwarded a Request to or picked the person for that tag. It can show who acted, when it happened and the circumstances, such as the person’s role in the Request or how the Request was forwarded or routed. We tell you when you forward a Request or confirm a capability that the action can be shown by name.
+A statement on someone’s profile shows the author’s name and the words they wrote. It appears only after the person described approves that exact text. To see the statement, you must be able to see both people under Tentura’s visibility and blocking rules. A return note is visible only to the statement’s author. A linked Request is shown only to people who can read it.
 
-You see the actor’s name only if you can view that person under Tentura’s profile visibility and blocking rules. Otherwise you see “someone in your network”. Separately, you see the Request only if you can read its content. Otherwise you see “a Request you cannot see”. People with access to both can see the name together with the Request. Events older than the applicable time limits are not shown.
-
-These details do not share the private labels you added, records marking removed evidence, or someone’s private routing mutes. Pairwise review notes, exact impact assessments and legacy review reasons are visible only to the person evaluated, not in help-tag details.
+Within the permissions you grant, a connected assistant can read the same statements you can see. With your permission, your assistant can submit, edit, withdraw, remove or report statements on your behalf. Your assistant cannot approve a statement for you.
 
 <div lang="ru">
 
-**На чём основаны теги помощи**
+**Записи о людях**
 
-В профиле человека в разделе «Подробнее» у тега помощи могут быть видны подтверждения навыков после закрытия запроса, а также сведения о том, кто переслал запрос этому человеку или выбрал его по этому тегу. Там может быть указано, кто совершил действие, когда это произошло и при каких обстоятельствах — например, какую роль в запросе выполнял человек или как ему передали запрос. При пересылке запроса или подтверждении навыка мы предупреждаем, что действие может быть показано с вашим именем.
+В записи в профиле указаны имя автора и текст, который он написал. Запись появляется только после того, как человек, о котором она написана, одобрит именно этот текст. Чтобы увидеть запись, вы должны иметь доступ к профилям обоих людей с учётом правил видимости и блокировок Tentura. Ответная записка видна только автору записи. Связанный запрос виден только тем, кто может его прочитать.
 
-Имя того, кто совершил действие, видно только если вам доступен профиль этого человека с учётом правил видимости и блокировок Tentura. Иначе вы увидите «кто-то из вашей сети». Сам запрос виден только если вы можете прочитать его содержание. Иначе вы увидите «запрос, который вам недоступен». Если вам доступны и профиль, и запрос, вы увидите имя вместе с запросом. События старше установленного срока не показываются.
-
-Здесь не показываются личные метки, которые вы добавили, записи об удалённых сведениях и личные настройки, ограничивающие подбор человека для запросов. Заметки из личных отзывов, точная оценка вклада и причины оценки, использованные в прежних версиях, видны только тому, кого оценили, и не отображаются в подробностях о теге помощи.
+В пределах выданных разрешений подключённый помощник может читать те же записи, что и вы. С вашего разрешения помощник может отправлять, редактировать, отзывать и удалять записи или жаловаться на них от вашего имени. Помощник не может одобрить запись за вас.
 
 </div>
 
@@ -230,6 +227,9 @@ An assistant connection can involve an international transfer even though Tentur
 | Accounts, credentials and profiles | While the account exists, subject to erasure and applicable legal exceptions. |
 | Closed Requests and discussions | A Request author’s account lifetime governs retention of that author’s Request content. Each contributor’s ordinary messages are subject to that contributor’s account erasure. Closing a Request is not deletion; erasing one account does not automatically erase everyone else’s contributions. |
 | Posts and associated Chats | Posts close after the author’s selected duration: 6 hours, 24 hours or 72 hours, with 72 hours as the default. They then remain readable to eligible members in an archive that is **never automatically cleaned up**. There is no scheduled age-based deletion. Individual erasure, objections and manual removal of information no longer needed remain available. |
+| Statements | Kept until the author’s account or the account of the person described is erased. Withdrawal and review expiry do not delete the stored text. |
+| Return notes | 90 days, or until earlier erasure of the associated statement on account deletion. |
+| Moderation copies of reported text | 90 days from the report, even if the source text or an associated account is erased sooner. |
 | Drafts | Retained until published or deleted, or until account erasure removes owned server drafts. Browser drafts may require local clearing. |
 | Personal maps and imported contacts | While maintained in the relevant map or account for the relationship-organising purpose, subject to earlier removal, objection, erasure and necessity review. Linking can preserve the owner’s private details. |
 | Unclaimed invitations and pending forwards | 90 days from creation if still unclaimed. Ordinary invitation links normally become unusable after seven days. Placeholder-linked invitations can have different link validity, but are also removed or invalidated when the 90-day unclaimed-record limit is reached. |
@@ -243,7 +243,7 @@ An assistant connection can involve an international transfer even though Tentur
 | Privacy requests and complaints | While handling the matter; after closure, only the minimum evidence needed to demonstrate the outcome or handle an identified dispute is retained. Unnecessary verification material and duplicate correspondence are deleted. |
 | Erasure evidence | A restricted, minimised record for three years to document handling and compliance. |
 | Assistant grants and operation records | Active grants are retained to manage access. Revocation stops access but does not itself delete the grant record. There is no automatic age-based cleanup of grant and operation records; associated records are removed on account erasure, with earlier manual deletion when no longer needed for security, accountability or a specific dispute. |
-| Backups | Up to four weeks (DigitalOcean weekly droplet backups). Deleted information can remain in backups during that period. Erasure is reapplied after a restore before the restored information returns to ordinary use. |
+| Backups | Up to four weeks (DigitalOcean weekly droplet backups). Deleted information, including removed legacy help-tag data, can remain in backups during that period. Erasure is reapplied after a restore before the restored information returns to ordinary use. |
 | Deleted media and controlled caches | The storage and cache cleanup interval stated under “Public image URLs and attachments.” |
 
 A retention period does not override an applicable right to earlier erasure. If a legal duty or identified legal claim requires limited retention, we restrict it to the relevant information and purpose. Records with a removed author identifier are not necessarily anonymous.
@@ -282,7 +282,7 @@ You choose an available assistant and the permissions you grant. Discussion acce
 
 Information can concern people who have never joined Tentura.
 
-Released tools provide reading and lookup functions. General read permission can also acknowledge attention receipts, updating their status. General publishing, editing and deletion tools are not currently offered.
+Released tools provide reading and lookup functions. General read permission can also acknowledge attention receipts, updating their status. In addition to reads and receipt updates, the statement tools described above can act with the applicable permission.
 
 ### Other people’s information and provider copies
 
@@ -304,7 +304,7 @@ Access tokens have a one-hour lifetime and refresh tokens a 30-day lifetime; rev
 
 Tentura keeps connection and permission records. **It does not maintain a per-call or per-item log of assistant reads**, so it cannot provide a complete history of which information an assistant retrieved. Ordinary access and diagnostic records may still exist.
 
-The operation-log mechanism records write operations using grant and tool identifiers, timestamps, argument hashes, affected identifiers, counts and outcomes, rather than raw message bodies, notes or contact values. General write tools are not currently released. The operation log does not provide a complete record of attention-receipt updates or other incidental changes through read paths.
+The operation-log mechanism records write operations using grant and tool identifiers, timestamps, argument hashes, affected identifiers, counts and outcomes, rather than raw message bodies, notes or contact values. The operation log does not provide a complete record of attention-receipt updates or other incidental changes through read paths.
 
 Assistant responses can be inaccurate, and text supplied by other people can try to manipulate an assistant. Permissions, scope checks and revocation reduce access risk but do not guarantee an assistant’s behaviour.
 

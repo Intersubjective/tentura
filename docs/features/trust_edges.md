@@ -96,4 +96,3 @@ Bulk-loads MeritRank from `user_trust_edge.prev_sent_weight` (plus polling edges
 - `user_trust_edge` stores the **projected** deflated sums; its `anchor_at` is set to the rebuild timestamp (not the source anchors).
 - Overflow of inflation factors is accepted (~510 years at default half-life); no rescale guard.
 - Hasura clients cannot write `vote_user`; votes go through V2 `userSubscribe` / `userUnsubscribe` / `userVote`.
-- Subjective help-tag evidence reuses the **source-edge accumulator pattern** in `capability_evidence_edge`; see [`../adr/0012-subjective-help-tag-evidence.md`](../adr/0012-subjective-help-tag-evidence.md).

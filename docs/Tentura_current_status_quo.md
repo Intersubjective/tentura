@@ -71,7 +71,7 @@ Deferred (not rejected in principle):
 | **Inbox** | Forwarded to me — triage, watching, and attention receipts |
 | **Constellation** | Discoverable field of active requests among mutually visible peers |
 | **Friends** | Network / forward targets |
-| **Profile** | Capabilities, settings, account |
+| **Profile** | Statements, settings, account |
 
 **Inbox** = push (items brought to me). **My Work** = pull on **my** responsibility. **Constellation** = pull on the relational field (nobody chose me; I am looking).
 
@@ -150,7 +150,7 @@ Framing: **“Acknowledge contributions / Close the loop”** — not public 360
 - Opens after **successful author closure** when the beacon **ever had an acknowledged committer**; bounded **review window**.
 - **Former committers** (ever acknowledged, no longer holding current stake) are included in the review window; a departed participant does **not** block **Close now**.
 - Role-specific prompts for evaluators (author / helper). Path forwarders may be **reviewed** as subjects; they do **not** leave reviews.
-- Reviews are **pairwise-private**: after closure, the evaluated person sees the reviewer's name, exact impact, optional capability acknowledgements, note, and compatible legacy reasons. They are never public or visible to unrelated participants.
+- Reviews are **pairwise-private**: after closure, the evaluated person sees the reviewer's name, exact impact and any private note. They are never public or visible to unrelated participants.
 - **No basis to judge** remains explicit. All five impact choices may be saved without a new reason; legacy reason tags remain compatible when present.
 - Principles and no-go rules: [`beacon-evaluation-principles.md`](beacon-evaluation-principles.md).
 
