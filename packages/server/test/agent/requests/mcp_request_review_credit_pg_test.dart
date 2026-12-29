@@ -10,7 +10,7 @@ import 'mcp_request_review_fixture.dart';
 
 Future<void> main() => lifecycleTests('review_credit', (fixture) {
   test(
-    'acknowledging needs or offered skills stores no selections for any reviewer',
+    'acknowledgements reject taxonomy tags for every reviewer and accept attribution alone',
     () async {
       final r = await Review.open(fixture());
       Future<void> expectNoDrafts() async {
@@ -24,52 +24,31 @@ WHERE beacon_id=@id AND epoch=@epoch AND subject_id=@subject
         expect(rows, isEmpty);
       }
 
-      await r.act(
-        'acknowledge',
-        who: r.b,
-        args: {
-          'tags': ['transport', 'storage'],
-          'attribution': 'anonymous',
-        },
-      );
-      await r.act(
-        'acknowledge',
-        args: {
-          'tags': ['transport', 'repair'],
-        },
-      );
-      await expectNoDrafts();
+      const needs = ['transport', 'storage', 'tools'];
       for (final tags in [
+        ['transport', 'storage'],
+        ['transport', 'repair'],
         ['pets'],
         ['repair', 'tools'],
+        needs,
+        [...needs, 'repair'],
+        ['unknown_tag'],
+        <String>[],
       ]) {
-        await r.act('acknowledge', args: {'tags': tags});
+        await r.invalid('acknowledge', {'tags': tags});
         await expectNoDrafts();
       }
-      const needs = ['transport', 'storage', 'tools'];
-      await r.act('acknowledge', args: {'tags': needs});
-      await expectNoDrafts();
-      // All four are valid for A individually, including the offered repair.
-      await r.act(
-        'acknowledge',
-        args: {
-          'user_id': r.a.id,
-          'tags': [...needs, 'repair'],
-        },
-      );
-      await expectNoDrafts();
-      await r.act(
-        'acknowledge',
-        args: {
-          'user_id': r.b.id,
-          'tags': ['repair'],
-        },
-      );
-      await r.invalid('acknowledge', {}, who: r.a);
       await r.invalid('acknowledge', {
-        'tags': ['unknown_tag'],
+        'tags': ['transport', 'storage'],
+        'attribution': 'anonymous',
+      }, who: r.b);
+      await r.invalid('acknowledge', {
+        'user_id': r.b.id,
+        'tags': ['repair'],
       });
-      await r.act('acknowledge', args: {'tags': []});
+      await r.invalid('acknowledge', {}, who: r.a);
+      await r.act('acknowledge');
+      await r.act('acknowledge', who: r.b, args: {'attribution': 'anonymous'});
       await expectNoDrafts();
     },
   );

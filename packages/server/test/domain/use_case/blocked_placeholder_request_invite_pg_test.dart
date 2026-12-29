@@ -963,18 +963,14 @@ Future<void> _captureForwardResponse(
       'query': r'''
 query ForwardReasonsFetch($beaconId: String!, $includePlaceholders: Boolean!) {
   __typename
-  forwardReasonsByBeacon(id: $beaconId) {
-    __typename
-    senderId
-    recipientId
-    slugs
-  }
   beaconPendingForwards(beaconId: $beaconId) @include(if: $includePlaceholders) {
     __typename
     id
+    phantomId
     senderId
     displayName
     state
+    isAccount
     mergeId
   }
 }

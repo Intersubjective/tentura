@@ -42,10 +42,9 @@ const controls = {
   dismissOffer: ['pending_id', 'merge_id'],
   revokeApproval: ['request_id', 'recipient_id'],
   openForwarding: ['post_id'],
-  setMute: ['slug'],
   markRead: ['request_id'],
 };
-const controlReads = [pendingRead, routingRead];
+const controlReads = [pendingRead];
 const savedNote = 'Please bring the folding table';
 
 Future<RequestPgFixture> controlGrant(
@@ -78,7 +77,7 @@ Future<http.Response> invokeControl(
   RequestPgFixture actor,
   String tool,
   JsonObject args,
-) => controlReads.contains(tool)
+) => controlReads.contains(tool) || tool == routingRead
     ? callPeopleReadTool(actor.mcp, actor.grant.token, tool, args)
     : actor.call(tool, generateId('O'), args);
 

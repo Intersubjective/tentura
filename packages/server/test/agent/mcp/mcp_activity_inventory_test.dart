@@ -105,7 +105,6 @@ final _priorSchemas = {
     inputs: {
       'request_id': {'type': 'string'},
       for (final section in [
-        'requirements',
         'media',
         'obligations',
         'links',
@@ -343,6 +342,11 @@ Future<void> main() async {
           final tool = live.singleWhere((t) => t['name'] == name);
           final input = tool['inputSchema']! as JsonObject;
           _expectKept(input['properties'], prior.inputs);
+          if (name == stateTool) {
+            for (final field in ['requirements_cursor', 'requirements_limit']) {
+              expect(input['properties'], isNot(contains(field)));
+            }
+          }
           expect(input['required'] ?? const [], prior.required, reason: name);
           expect(
             (tool['outputSchema']! as JsonObject)['required'],

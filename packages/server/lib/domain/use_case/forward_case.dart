@@ -8,7 +8,6 @@ import 'package:tentura_server/domain/entity/forward_attribution_method.dart';
 import 'package:tentura_server/domain/entity/forward_batch_create_result.dart';
 import 'package:tentura_server/domain/entity/forward_delivery_result.dart';
 import 'package:tentura_server/domain/entity/forward_edge_entity.dart';
-import 'package:tentura_server/domain/entity/forward_edge_created.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
@@ -346,8 +345,6 @@ final class ForwardCase extends UseCaseBase {
     Map<String, String>? perRecipientNotes,
     List<String>? sharedReasonSlugs,
     Map<String, List<String>>? perRecipientReasonSlugs,
-    Map<String, ({String? tier, bool isExploration})>?
-    perRecipientBandProvenance,
   }) async {
     if (recipientIds.isEmpty) {
       throw ArgumentError('recipientIds must not be empty');
@@ -425,7 +422,6 @@ final class ForwardCase extends UseCaseBase {
           context: context,
           clientParentEdgeId: parentEdgeId,
           attributionParentEdgeIds: explicitAttributionParents,
-          perRecipientBandProvenance: perRecipientBandProvenance,
         );
         var upgraded = const <String>{};
         if (preapprove) {
@@ -539,8 +535,6 @@ final class ForwardCase extends UseCaseBase {
     String? context,
     String? clientParentEdgeId,
     List<String>? attributionParentEdgeIds,
-    Map<String, ({String? tier, bool isExploration})>?
-    perRecipientBandProvenance,
   }) async {
     final beacon = checked.beacon;
     final batchResult = await _forwardEdgeRepository.createBatch(
@@ -565,14 +559,6 @@ final class ForwardCase extends UseCaseBase {
       },
     );
     final createdEdges = batchResult.createdEdges;
-
-    if (perRecipientBandProvenance != null) {
-      _logBandConversion(
-        beaconId: beaconId,
-        createdEdges: createdEdges,
-        perRecipientBandProvenance: perRecipientBandProvenance,
-      );
-    }
 
     if (createdEdges.isNotEmpty) {
       final insertedRecipientIds = createdEdges
@@ -846,30 +832,6 @@ final class ForwardCase extends UseCaseBase {
       );
     }
     return beacon;
-  }
-
-  /// §21 telemetry: forwards initiated from a band row vs the main list,
-  /// split by tier and by exploration slot. Counts only — never recipient
-  /// user ids.
-  void _logBandConversion({
-    required String beaconId,
-    required List<ForwardEdgeCreated> createdEdges,
-    required Map<String, ({String? tier, bool isExploration})>
-    perRecipientBandProvenance,
-  }) {
-    final buckets = <String, int>{};
-    for (final created in createdEdges) {
-      final provenance = perRecipientBandProvenance[created.recipientId];
-      final key = provenance == null
-          ? 'main_list'
-          : provenance.isExploration
-          ? 'exploration'
-          : (provenance.tier ?? 'unknown');
-      buckets[key] = (buckets[key] ?? 0) + 1;
-    }
-    if (buckets.isEmpty) return;
-    final summary = buckets.entries.map((e) => '${e.key}=${e.value}').join(' ');
-    logger.info('forward_band_conversion beacon=$beaconId $summary');
   }
 
   Future<void> _recordAttributionIfEligible({

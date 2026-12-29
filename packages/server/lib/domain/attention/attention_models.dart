@@ -651,8 +651,8 @@ abstract class AttentionReceipt with _$AttentionReceipt {
 
     /// U10d — forward provenance for a grouped `beacon:` row (§0.1a).
     ///
-    /// The **verbatim** `inbox_provenance_data` JSON document: `senders[]` of
-    /// `{id, displayName, imageId, notePreview, reasonSlugs[], mr}`,
+    /// The V2 projection of `inbox_provenance_data`: `senders[]` of
+    /// `{id, displayName, imageId, notePreview, mr}`,
     /// `totalDistinctSenders` and `strongestNotePreview`. Carried as text and
     /// not re-modelled on purpose — the card spec forbids a second provenance
     /// DTO, so `InboxProvenance.parse` keeps working unchanged.

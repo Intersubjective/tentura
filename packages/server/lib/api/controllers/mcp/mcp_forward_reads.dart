@@ -18,10 +18,6 @@ const _forwardNodeSchema = {
 const _deliveryFields = {
   'createdAt': {'type': 'string', 'format': 'date-time'},
   'note': _nullableEnvelope,
-  'reasons': {
-    'type': ['array', 'null'],
-    'items': {'type': 'string'},
-  },
 };
 const _treeFields = {
   ..._deliveryFields,
@@ -58,22 +54,6 @@ const _pendingFields = {
 
 extension _ForwardReads on McpPeopleReads {
   Map<String, McpPrincipalTool> get _forwardReads => {
-    'tentura_routing_mutes': _readTool(
-      'List the capability slugs I muted for routing',
-      (agent, args) async {
-        if (args.isNotEmpty) throw const FormatException('Unexpected argument');
-        final muted = await _routing.myRoutingTags(actorId: agent.user.id);
-        return {'slugs': muted.toList()..sort()};
-      },
-      closed: true,
-      outputFields: const ['slugs'],
-      outputProperties: const {
-        'slugs': {
-          'type': 'array',
-          'items': {'type': 'string'},
-        },
-      },
-    ),
     'tentura_request_pending_forwards': _readTool(
       'List my pending Request deliveries and linked account offers',
       (agent, args) async {
@@ -177,7 +157,6 @@ extension _ForwardReads on McpPeopleReads {
       (e) => e.id,
       stale: _staleCursor,
     );
-    final reasons = await _reasons(viewer, id);
     return {
       'path': null,
       'nextCursor': nextCursor,
@@ -199,11 +178,10 @@ extension _ForwardReads on McpPeopleReads {
                 edge.offerStatus != ForwardRecipientOfferStatus.accepted,
             'readAt': edge.readAt?.toUtc().toIso8601String(),
             'declinedInvite': edge.declinedInvite,
-            ...reasons.forDelivery(
+            'note': _deliveryNote(
+              edge.note,
               edge.sender.userId,
               edge.sender.displayName,
-              edge.recipient.userId,
-              edge.note,
             ),
           },
       ],
@@ -234,7 +212,6 @@ extension _ForwardReads on McpPeopleReads {
     final visible = await _profileLookup.userEntitiesByIds(
       senders.difference(hidden),
     );
-    final reasons = await _reasons(viewer, id);
     return {
       'nextCursor': nextCursor,
       'items': [
@@ -246,46 +223,17 @@ extension _ForwardReads on McpPeopleReads {
             if (visible[edge.senderId] case final sender?) ...{
               'senderId': sender.id,
               'senderName': sender.displayName,
-              ...reasons.forDelivery(
-                sender.id,
-                sender.displayName,
-                viewer,
-                edge.note,
-              ),
+              'note': _deliveryNote(edge.note, sender.id, sender.displayName),
             } else ...{
               'senderId': null,
               'senderName': null,
               'note': null,
-              'reasons': null,
             },
           },
       ],
     };
   }
-
-  Future<_DeliveryReasons> _reasons(String viewer, String id) async {
-    final rows = await _forwardReasons.fetchForwardReasonsByBeaconId(
-      beaconId: id,
-      viewerId: viewer,
-    );
-    return {for (final row in rows) (row.observerId, row.subjectId): row.slugs};
-  }
 }
 
-typedef _DeliveryReasons = Map<(String, String), List<String>>;
-
-extension on _DeliveryReasons {
-  // A null note means the viewer cannot read the delivery, whereas the
-  // empty string is a readable delivery without a message.
-  _Json forDelivery(
-    String? sender,
-    String? name,
-    String? recipient,
-    String? note,
-  ) => {
-    'note': note == null || note.isEmpty ? null : _authored(note, sender, name),
-    'reasons': note == null
-        ? null
-        : this[(sender, recipient)] ?? const <String>[],
-  };
-}
+_Json? _deliveryNote(String? note, String? sender, String? name) =>
+    note == null || note.isEmpty ? null : _authored(note, sender, name);

@@ -56,14 +56,26 @@ const capabilityNames = {
 
 // Used against both the reviewed offline snapshot and live tools/list. A
 // nested row's required list is independent of its envelope's required list.
-Map<String, bool> toolFlags(Map<String, Row> tools) {
+const retiredSeedTools = {
+  'tentura_invite_seed_prompt_answer',
+  'tentura_seed_routing_attestation',
+};
+Map<String, bool> toolFlags(Map<String, Row> tools, {bool historical = false}) {
   final flags = <String, bool>{};
   for (final entry in legacyTools.entries) {
     final name = entry.key;
+    if (!historical && retiredSeedTools.contains(name)) {
+      expect(tools, isNot(contains(name)));
+      continue;
+    }
     final schema = tools[name]!['inputSchema']! as Row;
     final properties = schema['properties']! as Row;
     for (final pair in entry.value.split(' ')) {
       final parts = pair.split(':');
+      if (!historical && capabilityNames.contains(parts.first)) {
+        expect(properties, isNot(contains(parts.first)), reason: name);
+        continue;
+      }
       final property = properties[parts.first]! as Row;
       if (parts.last == 'enum') {
         expect(property['enum'], isNotEmpty, reason: '$name.${parts.first}');
@@ -93,11 +105,12 @@ Map<String, bool> toolFlags(Map<String, Row> tools) {
           'emoji',
           'note',
           'tagIds',
-          'capabilities',
+          if (historical) 'capabilities',
         ]),
       );
       inspect(item, 'rows.');
     }
   }
+  if (!historical) expect(flags, isEmpty);
   return flags;
 }

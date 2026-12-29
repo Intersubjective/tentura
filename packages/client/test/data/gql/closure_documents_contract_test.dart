@@ -81,7 +81,6 @@ const _types = {
     'avatarId: String',
     'departure: String',
     'displayName: String',
-    'helpTypes: [String!]',
     'id: String!',
     'notInRequest: Boolean!',
     'offerText: String',
@@ -222,6 +221,10 @@ void main() {
         expect(line, e.value);
       });
     }
+
+    test('closure members omit retired help categories', () {
+      expect(schema.fields('v2_ClosureMember')!, isNot(contains('helpTypes')));
+    });
 
     for (final e in _types.entries) {
       test('${e.key} fields', () {

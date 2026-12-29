@@ -133,10 +133,8 @@ Map<String, dynamic> beaconHierarchySummaryToGqlMap(
   'coverSource': summary.coverSource.wireValue,
   'coverImageId': summary.coverImageId,
   'coverThumbImageId': summary.coverThumbImageId,
-  'primaryNeedSlug': summary.primaryNeedSlug,
   'heroIconId': summary.heroIconId,
   'heroColorId': summary.heroColorId,
-  'needs': summary.needs.join(','),
   'admittedHelperPreviews': summary.admittedHelperPreviews
       .map(beaconHierarchyOwnerSummaryToGqlMap)
       .toList(),

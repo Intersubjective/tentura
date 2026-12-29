@@ -39,7 +39,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
     });
 
     test(
-      'shows my phantom details with a sanitized, attributed note and empty help_tags',
+      'shows my phantom details with a sanitized, attributed note without taxonomy fields',
       () async {
         const phantomName = 'Anna K.';
         final person = await data.createPhantom(owner, phantomName);
@@ -84,11 +84,12 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
         expect(dossier['ties'], [_tie(tie, owner, person)]);
         expect(dossier['hasPrivateAvatar'], isTrue);
         expect(dossier['inviteState'], 'live');
-        expect(dossier['help_tags'], const <Object?>[]);
+        _expectNoTaxonomy(dossier);
 
         final bare = readToolOutput(withoutLabels);
         expect(bare['id'], other);
         expect(bare['displayName'], readText('Boris'));
+        _expectNoTaxonomy(bare);
         expect(bare['capabilities'], anyOf(isNull, isEmpty));
       },
     );
@@ -169,7 +170,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
       },
     );
 
-    group('Real person help_tags', () {
+    group('Real person dossiers omit taxonomy fields', () {
       late String peer;
       late String witness;
       late String token;
@@ -196,50 +197,43 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
             targetId: peer,
           );
 
-      test('are empty for a map contact outside mutual visibility', () async {
+      test('for a map contact outside mutual visibility', () async {
         final person = await dossier();
         expect(person['id'], peer);
         expect(await profile(), isEmpty);
-        expect(person['help_tags'], const <Object?>[]);
+        _expectNoTaxonomy(person);
       });
 
       group('with mutual visibility', () {
         setUp(() => _cacheVisibility(harness, owner, peer));
 
         test(
-          'match profile order across four tiers with explanations but no observer IDs',
+          'all four legacy profile tiers and observer IDs remain private',
           () async {
-            const explanations = {
-              'ownOutcome': 'own_experience',
-              'networkOutcome': 'network_results',
-              'ownRouting': 'you_forwarded',
-              'networkSeed': 'network_picked',
-            };
             final projected = await profile();
             expect(
               projected.map((tag) => tag.tier.name),
-              orderedEquals(explanations.keys),
+              orderedEquals([
+                'ownOutcome',
+                'networkOutcome',
+                'ownRouting',
+                'networkSeed',
+              ]),
             );
             final person = await dossier();
-            final tags = jsonRows(person['help_tags']);
-            expect(
-              tags.map((tag) => (tag['tag'], tag['tier'])),
-              orderedEquals(
-                projected.map((tag) => (tag.tagSlug, tag.tier.name)),
-              ),
-            );
-            for (final tag in tags) {
-              expect(tag.keys, unorderedEquals(['tag', 'tier', 'explanation']));
-              expect(tag['explanation'], explanations[tag['tier']]);
+            expect(person['id'], peer);
+            _expectNoTaxonomy(person);
+            for (final tag in projected) {
+              expect(jsonEncode(person), isNot(contains(tag.tagSlug)));
             }
-            for (final observer in [owner, witness]) {
-              expect(jsonEncode(tags), isNot(contains(observer)));
-            }
+            expect(jsonEncode(person), isNot(contains(witness)));
           },
         );
 
-        test('stop being available when the viewer blocks the person', () async {
-          final before = jsonRows((await dossier())['help_tags']);
+        test('before and after the viewer blocks the person', () async {
+          final before = await profile();
+          final visible = await dossier();
+          expect(visible['id'], peer);
           expect(before, hasLength(4));
           await harness.oauth.query(
             'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
@@ -259,11 +253,12 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
           if (body['error'] != null || result?['isError'] == true) {
             expect(response.body, contains('Person is unavailable'));
             for (final tag in before) {
-              expect(response.body, isNot(contains(tag['tag']! as String)));
+              expect(response.body, isNot(contains(tag.tagSlug)));
             }
           } else {
-            expect(readToolOutput(response)['help_tags'], const <Object?>[]);
+            _expectNoTaxonomy(readToolOutput(response));
           }
+          _expectNoTaxonomy(visible);
         });
 
         test(
@@ -281,8 +276,9 @@ VALUES (@id, @owner, @peer, 'pets', 0, true)
 ''',
               {'id': generateId('CE'), 'owner': owner, 'peer': peer},
             );
-            final tags = jsonRows((await dossier())['help_tags']);
-            expect(tags.map((tag) => tag['tag']), [
+            final tags = await profile();
+            _expectNoTaxonomy(await dossier());
+            expect(tags.map((tag) => tag.tagSlug), [
               'transport',
               'tools',
               'storage',
@@ -304,9 +300,10 @@ VALUES (@id, @owner, @peer, 'pets', 0, true)
               'VALUES (@peer, @slug)',
               {'peer': peer, 'slug': muted},
             );
-            final tags = jsonRows((await dossier())['help_tags']);
+            final tags = await profile();
+            _expectNoTaxonomy(await dossier());
             expect(
-              tags.map((tag) => tag['tag']),
+              tags.map((tag) => tag.tagSlug),
               unorderedEquals([
                 'transport',
                 'tools',
@@ -462,3 +459,9 @@ Matcher _tie(String id, String from, String to) => allOf(
   containsPair('toId', to),
   containsPair('kind', PhantomTieKind.knowEachOther.value),
 );
+
+void _expectNoTaxonomy(JsonObject person) {
+  expect(person['id'], isNotEmpty);
+  expect(person, isNot(contains('help_tags')));
+  expect(person, isNot(contains('capabilityCues')));
+}

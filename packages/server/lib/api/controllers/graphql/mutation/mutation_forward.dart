@@ -23,12 +23,6 @@ final class MutationForward extends GqlNodeBase {
   static final _preapprove = InputFieldBool(fieldName: 'preapprove');
   final _message = InputFieldString(fieldName: 'message');
 
-  static final _reasons = GraphQLFieldInput(
-    'reasons',
-    GraphQLListType(graphQLString.nonNullable()),
-    defaultsToNull: true,
-  );
-
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     forward,
     forwardCancel,
@@ -89,7 +83,6 @@ final class MutationForward extends GqlNodeBase {
     arguments: [
       InputFieldId.field,
       _note.fieldNullable,
-      _reasons,
     ],
     resolve: (_, args) => _forwardCase.updateForward(
       edgeId: InputFieldId.fromArgsNonNullable(args),
@@ -110,9 +103,6 @@ final class MutationForward extends GqlNodeBase {
       _context.fieldNullable,
       _parentEdgeId.fieldNullable,
       InputFieldAttributionParentEdgeIds.field,
-      _reasons,
-      InputFieldForwardRecipientReasons.field,
-      InputFieldForwardRecipientBandProvenance.field,
       _offerId.fieldNullable,
       _offerMergeId.fieldNullable,
     ],
@@ -147,17 +137,6 @@ final class MutationForward extends GqlNodeBase {
       if (mergeId != null) {
         throw ArgumentError('A merge id requires a saved offer');
       }
-      final recipientBandProvenanceList =
-          InputFieldForwardRecipientBandProvenance.fromArgs(args);
-      final perRecipientBandProvenance = recipientBandProvenanceList == null
-          ? null
-          : {
-              for (final p in recipientBandProvenanceList)
-                p.recipientId: (
-                  tier: p.tier,
-                  isExploration: p.isExploration,
-                ),
-            };
       return _forwardCase
           .forward(
             senderId: senderId,
@@ -169,7 +148,6 @@ final class MutationForward extends GqlNodeBase {
             parentEdgeId: _parentEdgeId.fromArgs(args),
             attributionParentEdgeIds:
                 InputFieldAttributionParentEdgeIds.fromArgs(args),
-            perRecipientBandProvenance: perRecipientBandProvenance,
             perRecipientNotes: switch (_perRecipientNotes.fromArgs(args)) {
               final String s when s.isNotEmpty => Map<String, String>.from(
                 (json.decode(s) as Map).map(

@@ -216,6 +216,11 @@ Future<void> main() async {
             .map((n) => 'tentura_$n');
         final schemas = <String, JsonObject>{};
         for (final name in [...copySaveActions.values, ...earlier]) {
+          if (retiredTaxonomyTools.contains(name)) {
+            expect(live, isNot(contains(name)));
+            expect(frozen, isNot(contains(name)));
+            continue;
+          }
           expect(live, contains(name));
           expect(frozen, contains(name));
           final snapshot = frozen[name]! as JsonObject;

@@ -284,7 +284,7 @@ void main() {
   });
 
   test('the schemas of every pre-existing tool are unchanged', () {
-    final tools = _snapshotTools();
+    final tools = beforeTaxonomyRetirement(_snapshotTools());
     for (final MapEntry(key: tool, value: digest) in _legacyDigests.entries) {
       expect(tools, contains(tool), reason: 'the snapshot lost $tool');
       final original = beforeBatonActions(tool, tools[tool]);

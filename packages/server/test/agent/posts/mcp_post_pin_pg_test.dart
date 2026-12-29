@@ -79,7 +79,7 @@ Future<void> main() async {
       },
     );
 
-    test('Post and routing mutes remain independent of pin changes', () async {
+    test('Post mutes remain independent of pin changes', () async {
       final c = fixture();
       final post = await publishedPost(c.data, [
         await peer(c.data, 'Recipient'),
@@ -92,20 +92,11 @@ Future<void> main() async {
             args,
           ),
         );
-        expectApplied(
-          await c.write('tentura_routing_mute_set', {
-            'slug': 'transport',
-            'muted': muted,
-          }),
-        );
         expectApplied(await c.write(muted ? pin : unpin, args));
         expect(
           await muteRow(c.data, post, c.owner),
           muted ? isNotNull : isNull,
         );
-        final tags = [if (muted) 'transport'];
-        expect((await c.read('tentura_routing_mutes'))['slugs'], tags);
-        expect(await c.query('myRoutingTags'), tags);
       }
     });
 

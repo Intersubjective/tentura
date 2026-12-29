@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
 
 import 'mcp_field_tags_fixture.dart';
+import 'mcp_transport_fixture.dart' show expectUnknownTool;
 
 final actor = LifecycleActors();
 
@@ -25,12 +26,12 @@ Future<void> main() => fieldTests('tag_members', actor, (owner) {
         ],
       });
       expect(result['tag_ids'], [isA<String>()]);
-      final evidence = await me.read('tentura_person_tag_evidence', {
-        'person_id': peer,
-        'tag': 'transport',
-      });
-      expect(evidence['events'], isEmpty);
-      expect(evidence, containsPair('nextCursor', null));
+      expectUnknownTool(
+        await me.call('tentura_person_tag_evidence', {
+          'person_id': peer,
+          'tag': 'transport',
+        }),
+      );
       expect(
         (await me.read(tagsOf, {'person_id': peer}))['own'],
         result['tag_ids'],

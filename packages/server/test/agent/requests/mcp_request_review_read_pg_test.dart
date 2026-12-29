@@ -87,7 +87,7 @@ Future<void> main() => lifecycleTests('review_read', (fixture) {
             seen['displayName'],
             readText(member['displayName']! as String),
           );
-          for (final key in ['avatarId', 'helpTypes', 'notInRequest']) {
+          for (final key in ['avatarId', 'notInRequest']) {
             expect(seen[key], member[key], reason: '$role: $key');
           }
           if (member['offerText'] case final String text when text.isNotEmpty) {

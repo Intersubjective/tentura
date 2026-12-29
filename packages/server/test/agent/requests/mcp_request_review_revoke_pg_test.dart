@@ -3,14 +3,12 @@ library;
 
 import 'package:test/test.dart';
 
-import '../mcp/mcp_confirmation_pg_fixture.dart'
-    show expectConfirmationRequired;
-import '../mcp/mcp_coverage_fixture.dart' show actionDescriptors, readInventory;
+import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_request_review_fixture.dart';
 
 Future<void> main() => lifecycleTests('review_revoke', (fixture) {
   test(
-    'revoking without confirmation changes nothing; confirmation removes only my credit',
+    'neither confirmed nor unconfirmed MCP revocation removes finalized credit',
     () async {
       final r = await Review.open(fixture());
       await r.act('acknowledge');
@@ -22,7 +20,7 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
         expect(await r.credits(viewer), ['transport']);
       }
       await _withdraw(r, r.author, 'withdraw-mine');
-      expect(await r.credits(r.author), isEmpty);
+      expect(await r.credits(r.author), ['transport']);
       expect(await r.credits(r.b), ['transport']);
     },
   );
@@ -37,27 +35,17 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
       final before = await r.snapshot(r.author);
       const key = 'unknown-tag';
       final args = {...r.revocation, 'tag': 'unknown_tag'};
-      var response = await r.f.send(revokeTool, r.id, key: key, fields: args);
-      // Validation may precede the confirmation gate. A challenge is not
-      // itself a refusal of the tag: follow it to the final result.
-      if (refusal(response)['code'] == 'confirmation_required') {
-        expect(expectConfirmationRequired(response), key);
-        expect(await r.snapshot(r.author), before);
-        response = await r.f.send(
-          revokeTool,
-          r.id,
-          key: key,
-          fields: args,
-          confirm: true,
+      for (final confirm in [false, true]) {
+        expectUnknownTool(
+          await r.f.send(
+            revokeTool,
+            r.id,
+            key: key,
+            fields: args,
+            confirm: confirm,
+          ),
         );
       }
-      final code = refusal(response)['code'];
-      expect(
-        code,
-        matches(r'^(?:request_unavailable|invalid_\w+|unknown_tag)$'),
-      );
-      final descriptor = actionDescriptors(readInventory())[revokeTool]!;
-      expect(descriptor['reasonCodes'], contains(code));
       expect(await r.snapshot(r.author), before);
       expect(await r.credits(r.author), ['transport']);
     },
@@ -80,7 +68,11 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
 
       final withPeer = await absent('with-peer');
       expect(await r.credits(r.b), ['transport']);
-      await _withdraw(r, r.b, 'withdraw-peer');
+      await r.f.api.oauth.query(
+        'DELETE FROM public.person_capability_event '
+        'WHERE beacon_id=@id AND observer_user_id=@observer AND source_type=3',
+        {'id': r.id, 'observer': r.b.id},
+      );
       expect(await r.credits(r.b), isEmpty);
       expect(await absent('without-peer'), withPeer);
     },
@@ -102,12 +94,8 @@ Future<JsonObject> _withdraw(
     fields: r.revocation,
   );
   expect(await r.snapshot(caller), before);
-  expect(expectConfirmationRequired(prompt), key);
-  expect(
-    await r.credits(caller),
-    credits,
-    reason: 'confirmation is still pending',
-  );
+  final error = expectUnknownTool(prompt);
+  expect(await r.credits(caller), credits);
   final reply = await r.f.send(
     revokeTool,
     r.id,
@@ -116,5 +104,8 @@ Future<JsonObject> _withdraw(
     fields: r.revocation,
     confirm: true,
   );
-  return expectApplied(reply);
+  expect(expectUnknownTool(reply), error);
+  expect(await r.snapshot(caller), before);
+  expect(await r.credits(caller), credits);
+  return error;
 }

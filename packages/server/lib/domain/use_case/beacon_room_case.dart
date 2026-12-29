@@ -1945,7 +1945,6 @@ class BeaconRoomCase extends UseCaseBase {
             'lastSeenRoomAt': lastSeenByUserId[r.userId]
                 ?.toUtc()
                 .toIso8601String(),
-            'helpType': helpOfferHintsByUserId[r.userId]?.helpType,
             'roleLabel': helpOfferHintsByUserId.containsKey(r.userId)
                 ? helpOfferHintsByUserId[r.userId]!.roleLabel
                 : null,

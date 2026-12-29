@@ -88,18 +88,11 @@ Future<void> main() => McpPgFixture.register('delegation_inventory', (fixture) {
       expect(live.keys, containsAll(additions));
       expect(frozen.keys, containsAll(additions));
       final old = _baseline.trim().split(RegExp(r'\s+'));
-      expect(frozen.keys, containsAll(old));
-      final schemas = <String, Object?>{};
-      for (final name in [...old, ...additions]) {
-        expect(live, contains(name));
+      final schemas = historicalSchemaPairs(old, frozen, live);
+      for (final name in additions) {
         final expected = frozen[name]! as InventoryJson;
-        final fields = <String, Object?>{};
         for (final key in ['inputSchema', 'outputSchema']) {
           expect(live[name]![key], expected[key], reason: '$name $key');
-          fields[key] = expected[key];
-        }
-        if (old.contains(name)) {
-          schemas[name] = beforeBatonActions(name, fields);
         }
       }
       expect(

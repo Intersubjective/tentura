@@ -56,8 +56,8 @@ Future<void> main() async {
       );
 
       test(
-        'returns one item per person in request order with the same help tags '
-        'and shared Requests as the person dossier',
+        'returns one item per person in request order without taxonomy fields '
+        'and with the same shared Requests as the person dossier',
         () async {
           final witness = await data.createUser('Garden witness');
           final people = [
@@ -78,7 +78,6 @@ Future<void> main() async {
           final asked = [...people]..sort((a, b) => b.compareTo(a));
           final listed = await items(asked);
           expect(listed.map((item) => item['id']), orderedEquals(asked));
-          var withHelpTags = 0;
           for (final item in listed) {
             final id = item['id']! as String;
             final person = await dossier(id);
@@ -87,7 +86,6 @@ Future<void> main() async {
               containsAll([
                 'id',
                 'displayName',
-                'help_tags',
                 'sharedRequests',
                 'sharedContexts',
                 'myVote',
@@ -95,7 +93,8 @@ Future<void> main() async {
               reason: '$item',
             );
             expect(item['displayName'], person['displayName'], reason: id);
-            expect(item['help_tags'], person['help_tags'], reason: id);
+            expect(item, isNot(contains('help_tags')), reason: id);
+            expect(person, isNot(contains('help_tags')), reason: id);
             expect(
               item['sharedRequests'],
               person['sharedRequests'],
@@ -103,9 +102,7 @@ Future<void> main() async {
             );
             expect(item['sharedContexts'], isA<List<Object?>>(), reason: id);
             expect(item['myVote'], 1, reason: '$item');
-            if (jsonRows(item['help_tags']).isNotEmpty) withHelpTags++;
           }
-          expect(withHelpTags, 1, reason: 'Help evidence was seeded once');
           expect(
             jsonRows(
               listed[asked.indexOf(people[1])]['sharedRequests'],
@@ -116,7 +113,7 @@ Future<void> main() async {
       );
 
       test(
-        'omits a help tag I removed despite network evidence and exposes no '
+        'omits taxonomy fields before and after removing a tag and exposes no '
         'raw MeritRank score',
         () async {
           final witness = await data.createUser('Garden witness');
@@ -125,12 +122,9 @@ Future<void> main() async {
           await _seedHelpEvidence(harness, viewer, peer, witness);
           await _cacheVisibility(harness, viewer, peer);
           token = await data.token(viewer);
-          expect(
-            jsonRows(
-              (await items([peer])).single['help_tags'],
-            ).map((tag) => tag['tag']),
-            contains('pets'),
-          );
+          final original = (await items([peer])).single;
+          expect(original['id'], peer);
+          expect(original, isNot(contains('help_tags')));
 
           await harness.oauth.query(
             '''
@@ -142,10 +136,10 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
           );
           final response = await call([peer]);
           final item = jsonRows(readToolOutput(response)['items']).single;
-          final tags = jsonRows(item['help_tags']).map((tag) => tag['tag']);
-          expect(tags, isNot(contains('pets')));
-          expect(tags, isNotEmpty);
-          expect(item['help_tags'], (await dossier(peer))['help_tags']);
+          expect(item['id'], peer);
+          expect(item, isNot(contains('help_tags')));
+          expect(await dossier(peer), isNot(contains('help_tags')));
+          expect(jsonEncode(item), isNot(contains('pets')));
           final keys = _allKeys(jsonDecode(response.body));
           expect(
             keys.where(
@@ -259,7 +253,7 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
     },
     (fixture) {
       test(
-        'batch profiles give both block directions and missing IDs the same unavailable result at constant SQL cost',
+        'batch profiles omit taxonomy fields and give both block directions and missing IDs the same unavailable result at constant SQL cost',
         () async {
           final mcp = fixture();
           final people = PeopleReadPgFixture(mcp);
@@ -337,8 +331,9 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
           expect(rows.first['myVote'], 1);
           expect(
             rows.first.keys,
-            containsAll(['help_tags', 'sharedRequests', 'sharedContexts']),
+            containsAll(['sharedRequests', 'sharedContexts']),
           );
+          expect(rows.first, isNot(contains('help_tags')));
           // Permuting unavailable inputs must not cause a sort by cause.
           final reversed = await batch(requested.reversed.toList());
           expect(reversed, {'items': rows.reversed.toList()});
@@ -346,7 +341,7 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
             expect(jsonEncode(output), isNot(contains(name)));
           }
           // UsersFetchByIds profile fields must be available for the visible
-          // person, not just the existing short name and help tags.
+          // person, not just the existing short name.
           final created =
               (await mcp.oauth.query(
                     'SELECT created_at FROM public."user" WHERE id = @id',

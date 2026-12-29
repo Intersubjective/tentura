@@ -1194,16 +1194,10 @@ void main() {
         'phantom_?capabilit',
         caseSensitive: false,
       );
-      // The server keeps the operations, so its schema still names them.
-      const schema = {
-        'lib/data/gql/schema.graphql',
-        'lib/data/gql/_g/schema.ast.gql.dart',
-      };
       expect(
         [
           for (final file in Directory('lib').listSync(recursive: true))
             if (file is File &&
-                !schema.contains(file.path) &&
                 (file.path.endsWith('.dart') || file.path.endsWith('.graphql')))
               if (operation.hasMatch(file.path) ||
                   operation.hasMatch(file.readAsStringSync()))
@@ -1250,12 +1244,12 @@ void main() {
       }
     });
 
-    test('still knows the unchanged schema of the server', () {
+    test('matches the server schema without contact label operations', () {
       expect(
         File('lib/data/gql/schema.graphql').readAsStringSync(),
         allOf(
-          contains('phantomCapabilityLabels(phantomId: String!)'),
-          contains('phantomCapabilityLabelsSet(phantomId: String!'),
+          isNot(contains('phantomCapabilityLabels(')),
+          isNot(contains('phantomCapabilityLabelsSet(')),
         ),
       );
     });

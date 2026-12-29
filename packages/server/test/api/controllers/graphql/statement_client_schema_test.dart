@@ -11,6 +11,7 @@ import 'package:tentura_server/api/controllers/graphql/schema.dart';
 
 import '../../../support/client_schema.dart';
 import '../../../support/offline_pg_notifications.dart';
+import '../../../support/retired_graphql.dart';
 import '../../../support/smoke_env.dart';
 import '../../../support/test_di.dart';
 
@@ -163,6 +164,135 @@ void main() {
       );
     }
   });
+
+  test(
+    'Tag-free V2 schema in the client omits retired declarations and matches served signatures',
+    () {
+      final issues = <String>[];
+      for (final (root, served, retired, kept) in [
+        (
+          'query_root',
+          queries,
+          retiredQueries,
+          {
+            'invitePromptStates',
+            'inviteSeedPromptState',
+            'personFriendContextBatch',
+            'forwardCandidateContext',
+            'beaconHierarchyCapabilities',
+            'beaconChildren',
+            'beaconChildPreview',
+            'constellationField',
+            'constellationFieldRequests',
+            'BeaconParticipantList',
+            'helpOffersWithCoordination',
+            'closureState',
+          },
+        ),
+        (
+          'mutation_root',
+          mutations,
+          {...retiredMutations, 'evaluationSubmit'},
+          {
+            ...requestWrites,
+            ...retiredArguments.keys,
+            'phantomCreateBatch',
+            'inviteSeedPromptSkip',
+          },
+        ),
+      ]) {
+        final fields = committedFields(sdl, root);
+        for (final name in fields.keys.where(retired.contains)) {
+          issues.add('$root.$name');
+        }
+        for (final name in kept) {
+          final client = fields[name];
+          final live = served[name];
+          if (client == null || live == null) {
+            issues.add('missing $root.$name');
+            continue;
+          }
+          final removed = requestWrites.contains(name)
+              ? categories
+              : retiredArguments[name] ?? const <String>{};
+          for (final arg in client.args.keys.where(removed.contains)) {
+            issues.add('$name($arg)');
+          }
+          // Hasura prefixes an already-prefixed V2 type again. Compare the
+          // effective types, retaining list, element and argument nullability.
+          String signature(SchemaField field) => schemaText(field).replaceAll(
+            RegExp(r'\b(?:v2_)+'),
+            '',
+          );
+          final actual = signature(client);
+          final expected = signature(servedField(live));
+          if (actual != expected) issues.add('$name$actual vs V2 $expected');
+        }
+      }
+      final names = RegExp(
+        r'^(?:type|input|enum|scalar|interface|union) (\w+)',
+        multiLine: true,
+      ).allMatches(sdl).map((m) => m[1]!).toSet();
+      issues.addAll(names.where((n) => retiredTypes.contains(bareName(n))));
+      for (final MapEntry(key: type, value: removed)
+          in retiredMembers.entries) {
+        final matches = names.where((n) => bareName(n) == type);
+        expect(matches, isNotEmpty, reason: type);
+        for (final name in matches) {
+          final fields = committedFields(sdl, name);
+          issues.addAll(
+            fields.keys.where(removed.contains).map((f) => '$name.$f'),
+          );
+        }
+      }
+      issues.addAll(
+        RegExp(
+          r'\b(?:acknowledgeableHelpTags|acknowledgedHelpTags|maxAcknowledgedHelpTags)\s*:',
+        ).allMatches(sdl).map((m) => m[0]!),
+      );
+      expect(issues, isEmpty);
+    },
+  );
+
+  test(
+    'Tag-free V2 schema baselines retain ordinary mutations without their legacy inputs',
+    () {
+      final stale = <String>[];
+      for (final file in [
+        'v2_schema_baseline.txt',
+        'client_schema_baseline.txt',
+      ]) {
+        final baseline = _baseline(file);
+        for (final op in {
+          ...requestWrites,
+          ...retiredArguments.keys,
+          'phantomCreateBatch',
+          'inviteSeedPromptSkip',
+        }) {
+          final field = baseline[('mutation_root', op)];
+          expect(field, isNotNull, reason: '$file: $op');
+          final removed = requestWrites.contains(op)
+              ? categories
+              : retiredArguments[op] ?? const <String>{};
+          for (final arg in field!.args.keys.where(removed.contains)) {
+            stale.add('$file: $op($arg)');
+          }
+        }
+        for (final (root, field) in baseline.keys) {
+          final type = bareName(root);
+          if ((root == 'query_root' && retiredQueries.contains(field)) ||
+              (root == 'mutation_root' &&
+                  (retiredMutations.contains(field) ||
+                      field == 'evaluationSubmit')) ||
+              retiredTypes.contains(type) ||
+              (retiredMembers[type]?.contains(field) ?? false)) {
+            stale.add('$file: $root.$field');
+          }
+        }
+      }
+      expect(stale, isEmpty);
+    },
+  );
 
   // Released clients still send documents written against these declarations.
   // Remove or change a line of the baseline only when dropping that support is

@@ -126,7 +126,7 @@ WHERE beacon_id=@id AND user_id=@user
       (await who.graph('closureState', '''
 closureState(beaconId: "$id") {
   epoch status role closesAt myMarks mySupport inCalcText story canCloseNow canReopen
-  members { id displayName avatarId helpTypes offerText notInRequest departure }
+  members { id displayName avatarId offerText notInRequest departure }
   outcomes { helperId outcome } split { helperId pct }
 }
 '''))!
@@ -169,7 +169,7 @@ closureResultForViewer(beaconId: "$id") { outcome band draftFlag marks story unj
       'split' => {'split': shares()},
       'acknowledge' => {
         'user_id': a.id,
-        'tags': ['transport'],
+        'attribution': 'named',
       },
       'mark' || 'support' => {'user_id': b.id, 'on': true},
       'skip' || 'done' => <String, Object?>{},
@@ -241,7 +241,7 @@ closureResultForViewer(beaconId: "$id") { outcome band draftFlag marks story unj
     expect((await f.app(id)).status, BeaconStatus.closed);
   }
 
-  /// Revocation still applies to evidence recorded before closure stopped
+  /// Test refusal against evidence recorded before closure stopped
   /// issuing credits. Seed that history independently of the current review.
   Future<void> seedCredit(
     KnowledgeViewer observer, {
@@ -267,16 +267,16 @@ VALUES (@id, @observer, @subject, @tag, 3, @request)
     KnowledgeViewer viewer, {
     bool aboutMe = false,
   }) async {
-    final field = aboutMe ? 'closeAckAboutMe' : 'closeAckByMe';
-    final profile =
-        (await viewer.graph('personCapabilityCues', '''
-personCapabilityCues(subjectUserId: "${a.id}") { $field { slug beaconId } }
-'''))!
-            as JsonObject;
-    return [
-      for (final row in jsonRows(profile[field]))
-        if (row['beaconId'] == id) row['slug'],
-    ];
+    final rows = await f.api.oauth.query(
+      '''
+SELECT tag_slug FROM public.person_capability_event
+WHERE beacon_id = @request AND source_type = 3
+  AND subject_user_id = @subject AND (@aboutMe OR observer_user_id = @viewer)
+ORDER BY tag_slug
+''',
+      {'request': id, 'subject': a.id, 'viewer': viewer.id, 'aboutMe': aboutMe},
+    );
+    return [for (final row in rows) row.single];
   }
 
   JsonObject get revocation => {'user_id': a.id, 'tag': 'transport'};

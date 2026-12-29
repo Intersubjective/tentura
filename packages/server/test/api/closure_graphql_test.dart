@@ -11,8 +11,6 @@ import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/mutation/mutation_closure.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_closure.dart';
-import 'package:tentura_server/api/controllers/graphql/schema.dart'
-    show TenturaGraphQL;
 import 'package:tentura_server/domain/closure/closure_band.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_receipt_payload.dart';
@@ -80,7 +78,6 @@ const _memberFields = {
   'id',
   'displayName',
   'avatarId',
-  'helpTypes',
   'offerText',
   'notInRequest',
   'departure',
@@ -750,62 +747,6 @@ void main() {
         selection: _selection(_objectType('ClosureResult')),
       );
       _expectNotFound(r);
-    });
-  });
-
-  group('Confirmation attribution in closureSaveAcknowledgements', () {
-    // ClosureCase is final. Exercise it and observe the transaction and the
-    // write it sends to the repository, rather than mocking the resolver.
-    for (final choice in [null, 'anonymous']) {
-      test(
-        'the resolver accepts ${choice ?? 'an omitted choice'} without saving tags',
-        () async {
-          final fx = _Fixture();
-          final field = MutationClosure(
-            closureCase: _closureCase(fx),
-          ).closureSaveAcknowledgements;
-          final result = await field.resolve!(null, {
-            kGlobalInputQueryJwt: const JwtEntity(sub: _authorId),
-            'beaconId': _beaconId,
-            'expectedEpoch': 1,
-            'helperId': _voterId,
-            'slugs': ['plumbing', 'legal'],
-            if (choice != null) 'attribution': choice,
-          });
-          expect(result, isTrue);
-          expect(fx.uow.calls, 1);
-          expect(fx.repo.acknowledgements, isEmpty);
-        },
-      );
-    }
-
-    test('an invalid choice is rejected before the save transaction', () async {
-      final fx = _Fixture();
-      // The production executor rejects unknown arguments; the stock
-      // executor silently ignores them.
-      final graph = TenturaGraphQL(
-        _closureSchema(fx),
-        customTypes: customTypes,
-      );
-      Future<Map<String, dynamic>> save(String choice) => _exec(
-        graph,
-        '''
-mutation {
-  closureSaveAcknowledgements(
-    beaconId: "$_beaconId", expectedEpoch: 1, helperId: "$_voterId",
-    slugs: ["plumbing"], attribution: "$choice"
-  )
-}
-''',
-        _authorId,
-      );
-      expect(await save('hidden'), containsPair('errors', isNotEmpty));
-      expect(fx.uow.calls, 0);
-      expect(fx.repo.acknowledgements, isEmpty);
-      // An unknown argument or malformed mutation must not pass as validation.
-      expect(await save('named'), {'closureSaveAcknowledgements': true});
-      expect(fx.uow.calls, 1);
-      expect(fx.repo.acknowledgements, isEmpty);
     });
   });
 

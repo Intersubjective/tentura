@@ -175,13 +175,13 @@ Future<void> main() => lifecycleTests('review_denial', (fixture) {
       );
       expect(names, contains(reviewTool));
       expect((await r.read(reader))['role'], 'author');
-      for (final tool in [actTool, revokeTool]) {
-        expect(names, isNot(contains(tool)));
-        expectMcpScopeDenial(
-          await reader.call(tool, calls[tool]!),
-          'requests.write',
-        );
-      }
+      expect(names, isNot(contains(actTool)));
+      expect(names, isNot(contains(revokeTool)));
+      expectMcpScopeDenial(
+        await reader.call(actTool, calls[actTool]!),
+        'requests.write',
+      );
+      expectUnknownTool(await reader.call(revokeTool, calls[revokeTool]!));
       expect(await r.snapshot(reader), readerBefore);
     },
   );

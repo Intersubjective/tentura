@@ -28,9 +28,6 @@ typedef _NewRequest = ({
 _NewRequest _readNewRequest(_Json args) {
   final title = _title(args['title']);
   final description = args['description'];
-  if (!_validCategoryInputs(args)) {
-    throw const FormatException('Invalid Request needs');
-  }
   final timing = _readTiming(args);
   if (description is! String) {
     throw const FormatException('Expected description');
@@ -115,7 +112,7 @@ extension _ChildWrites on McpRequestWrites {
     final result = await runMcpPrivateWrite(
       _operations,
       key,
-      _requestCommand(args),
+      args,
       (claim) async {
         try {
           final draft = await save(_commandId(key));

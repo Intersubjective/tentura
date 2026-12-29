@@ -304,7 +304,7 @@ Future<void> main() {
         const name = 'tentura_people_add';
 
         test(
-          'people.write discovers a private batch write without photos or invites',
+          'people.write discovers a private batch write without taxonomy fields, photos or invites',
           () async {
             final harness = fixture();
             final token = (await harness.issue(
@@ -355,7 +355,8 @@ Future<void> main() {
             }
             expect(row['emails'], strings);
             expect(row['tagIds'] ?? row['tag_ids'], strings);
-            expect(row['capabilities'] ?? row['capability_slugs'], strings);
+            expect(row, isNot(contains('capabilities')));
+            expect(row, isNot(contains('capability_slugs')));
             final excluded = RegExp('photo|avatar|invit', caseSensitive: false);
             expect(
               [...fields.keys, ...row.keys].where(excluded.hasMatch),
@@ -483,7 +484,7 @@ Future<void> main() {
 
       group('People and Field tool discovery', () {
         test(
-          'tentura.read advertises paged person tag evidence as read-only',
+          'tentura.read offers person dossiers but not taxonomy evidence',
           () async {
             const name = 'tentura_person_tag_evidence';
             final harness = fixture();
@@ -496,38 +497,14 @@ Future<void> main() {
               requestContext: const {},
             );
             final tools = listedMcpTools(await listMcpTools(probe, token));
-            final matches = tools.where((tool) => tool['name'] == name);
-            expect(
-              matches,
-              hasLength(1),
-              reason: 'Missing $name for tentura.read',
-            );
-            final tool = matches.single;
-            expect(
-              tool['annotations'],
-              allOf(
-                containsPair('readOnlyHint', true),
-                containsPair('openWorldHint', false),
-                containsPair('destructiveHint', false),
-              ),
-            );
-            final input = tool['inputSchema']! as JsonObject;
-            expect(input['required'], unorderedEquals(['person_id', 'tag']));
-            final fields = input['properties']! as JsonObject;
-            for (final field in ['person_id', 'tag', 'cursor']) {
-              expect(
-                fields[field],
-                containsPair('type', 'string'),
-                reason: field,
-              );
-            }
-            final output = tool['outputSchema']! as JsonObject;
-            expect(output['required'], containsAll(['events', 'nextCursor']));
+            final names = tools.map((t) => t['name']);
+            expect(names, contains(personGetTool));
+            expect(names, isNot(contains(name)));
           },
         );
 
         test(
-          'tentura.read requires help_tags for dossiers and only names and ID for shared entries',
+          'tentura.read requires ties without taxonomy fields and only names and ID for shared entries',
           () async {
             final harness = fixture();
             final token = (await harness.issue(
@@ -544,7 +521,7 @@ Future<void> main() {
             expect(schema['required'], ['id', 'displayName']);
             expect(schema['oneOf'], [
               {
-                'required': ['ties', 'help_tags'],
+                'required': ['ties'],
               },
               {
                 'required': ['ownerDisplayName'],

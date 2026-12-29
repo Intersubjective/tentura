@@ -342,6 +342,43 @@ Future<void> _closeCard(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets(
+    'Tag-free forwarding sends the personal note and confirms delivery',
+    (t) async {
+      final documents = <String>[];
+      final w = _Recipients()
+        ..onOperation = (request, document) {
+          if (request.operationName == 'ForwardBeacon') documents.add(document);
+        };
+      await w.open(t, () async {
+        await _pick(t, {_dina});
+        await _tap(t, _footer);
+        await _edit(t, _dina, _forDina);
+        await _finish(t, _dina, locale: _ru);
+        await _tap(t, _send);
+        final sent = w.sentNamed('ForwardBeacon');
+        _exactSend(sent, forwardRequestId, _dina, _forDina);
+        expect(
+          w.effects.emitted.whereType<ShowMessage>().single.message.toRu,
+          contains('Запрос переслан'),
+        );
+        const retired = {
+          'recipientBandProvenance',
+          'recipientReasons',
+          'reasons',
+        };
+        expect(sent.single.variables.keys.where(retired.contains), isEmpty);
+        // Even if Ferry omits a null variable the field argument still goes
+        // over HTTP, and V2 validates the document before reading the value.
+        expect(documents.single, contains('beaconForward'));
+        expect(
+          documents.single,
+          isNot(matches(RegExp('\\b(?:${retired.join('|')})\\b'))),
+        );
+      }, locale: _ru);
+    },
+  );
+
   for (final locale in [_en, _ru]) {
     for (final person in [false, true]) {
       testWidgets(

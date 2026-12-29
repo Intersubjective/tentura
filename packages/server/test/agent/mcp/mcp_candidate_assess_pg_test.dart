@@ -492,7 +492,7 @@ VALUES (@shared, @candidate, 2, 0, 3)
     );
 
     test(
-      'a read grant returns the active regular offer with its message and help types',
+      'a read grant returns the active regular offer with its message but without taxonomy fields',
       () async {
         await seedOffer();
 
@@ -500,7 +500,7 @@ VALUES (@shared, @candidate, 2, 0, 3)
           (await assess())['offer'],
           allOf(
             containsPair('message', readText(_offerMessage, by: 'other')),
-            containsPair('help_types', unorderedEquals(_helpTypes)),
+            isNot(contains('help_types')),
             containsPair('kind', 'regular'),
           ),
         );

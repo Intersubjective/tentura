@@ -17,10 +17,8 @@ final class MutationBeaconHierarchy extends GqlNodeBase {
   final _startAt = InputFieldDatetime(fieldName: 'startAt');
   final _endAt = InputFieldDatetime(fieldName: 'endAt');
   final _tags = InputFieldString(fieldName: 'tags');
-  final _needs = InputFieldString(fieldName: 'needs');
   final _addressLabel = InputFieldString(fieldName: 'addressLabel');
   final _draft = InputFieldBool(fieldName: 'draft');
-  final _primaryNeedSlug = InputFieldString(fieldName: 'primaryNeedSlug');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [beaconChildCreate];
 
@@ -36,8 +34,6 @@ final class MutationBeaconHierarchy extends GqlNodeBase {
           _startAt.fieldNullable,
           _endAt.fieldNullable,
           _tags.fieldNullable,
-          _needs.fieldNullable,
-          _primaryNeedSlug.fieldNullable,
           ...InputBeaconHero.fields,
           _addressLabel.fieldNullable,
           _draft.fieldNullable,
@@ -56,10 +52,7 @@ final class MutationBeaconHierarchy extends GqlNodeBase {
             description: InputFieldDescription.fromArgs(args),
             context: InputFieldContext.fromArgs(args),
             tags: _tags.fromArgs(args),
-            needs: _needs.fromArgs(args),
-            primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
             hero: InputBeaconHero.fromArgs(args),
-            primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
             startAt: _startAt.fromArgs(args),
             endAt: _endAt.fromArgs(args),
             coordinates: InputFieldCoordinates.fromArgs(args),

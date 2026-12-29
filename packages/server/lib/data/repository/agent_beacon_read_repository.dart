@@ -590,8 +590,8 @@ SELECT id FROM visible
         .customSelect(
           '''
 SELECT b.id, b.status, b.created_at, b.updated_at, b.status_changed_at,
-  b.start_at, b.end_at, b.deadline_date::text AS deadline_date, b.needs,
-  b.primary_need_slug, b.hero_icon_id, b.hero_color_id, b.cover_image_id::text AS cover_image_id, b.cover_source,
+  b.start_at, b.end_at, b.deadline_date::text AS deadline_date,
+  b.hero_icon_id, b.hero_color_id, b.cover_image_id::text AS cover_image_id, b.cover_source,
   c.epoch, c.closes_at, c.extensions_used,
   public.beacon_access_level(b.id, \$1) AS access_level,
   public.beacon_access_reasons(b.id, \$1) AS access_reasons,
@@ -643,13 +643,8 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
       startAt: instant('start_at'),
       endAt: instant('end_at'),
       deadlineDate: row.readNullable<String>('deadline_date'),
-      needs: [
-        for (final slug in row.read<String>('needs').split(','))
-          if (slug.isNotEmpty) slug,
-      ],
       heroIconId: row.readNullable<String>('hero_icon_id'),
       heroColorId: row.readNullable<String>('hero_color_id'),
-      primaryNeedSlug: row.readNullable<String>('primary_need_slug'),
     );
   }
 

@@ -246,7 +246,6 @@ query ContactImportInput {
             'emails',
             'phones',
             'tagIds',
-            'capabilities',
             'emoji',
             'note',
           ];
@@ -1447,7 +1446,6 @@ VALUES (@id, @owner, @id, 'T', 0, 0)
             'emails': contact.emails,
             'note': 'Note for ${contact.name}',
             'tagIds': tags,
-            'capabilities': ['translation'],
           },
       ];
 
@@ -1501,7 +1499,7 @@ SELECT 'capability', owner_id, phantom_id, tag_slug FROM public.phantom_capabili
         return ids;
       }
 
-      group('Notes, tags and capabilities', () {
+      group('Notes and personal tags', () {
         setUp(() async {
           for (final id in tags) {
             await seedTag(_owner, id);
@@ -1509,7 +1507,7 @@ SELECT 'capability', owner_id, phantom_id, tag_slug FROM public.phantom_capabili
         });
 
         test(
-          'one chunk saves the note and tags but no capability for the returned id',
+          'one chunk saves a note, two tags but no capability for the returned id',
           () async {
             final result = _expectImported(await submit(1));
             final [id] = await expectSavedRows(1);

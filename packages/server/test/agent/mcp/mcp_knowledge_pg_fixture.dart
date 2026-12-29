@@ -74,6 +74,18 @@ final class KnowledgeViewer {
 
   void Function(String tool, http.Response response)? onToolResponse;
 
+  /// A challenge isn't a validation result. Follow it with the same arguments
+  /// and operation ID, leaving JSON-RPC errors intact for the caller.
+  Future<http.Response> callWithApproval(String tool, JsonObject args) async {
+    final response = await call(tool, args);
+    final body = jsonDecode(response.body) as JsonObject;
+    if (body['result'] case final JsonObject result
+        when asksConfirmation(result)) {
+      return call(tool, {...args, 'confirm': true});
+    }
+    return response;
+  }
+
   Future<http.Response> call(String tool, [JsonObject args = const {}]) async {
     final response = await callPeopleReadTool(mcp, token, tool, args);
     onToolResponse?.call(tool, response);
