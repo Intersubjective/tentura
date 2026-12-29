@@ -37,6 +37,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/tentura_search_field.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
@@ -259,6 +260,9 @@ Future<ConstellationCubit> _coldReloadField(
   );
   _expectAppWindow(tester, window);
   final cubit = readConstellationCubit(tester);
+  // The Field opens on «Обзор»; this journey is about the graph behind «Поле».
+  expect(cubit.state.viewMode, ConstellationViewMode.overview);
+  cubit.setViewMode(ConstellationViewMode.map);
   await pumpUntil(
     tester,
     () =>
@@ -271,7 +275,7 @@ Future<ConstellationCubit> _coldReloadField(
   expect(
     cubit.state.viewMode,
     ConstellationViewMode.map,
-    reason: 'the reload opens the map, not the list',
+    reason: 'the graph stays selected after switching',
   );
   expect(
     Localizations.localeOf(
@@ -626,7 +630,7 @@ Future<void> _inspectReloadedField() async {
     checkSearch(true);
     await live.tap(
       find.descendant(
-        of: find.byType(SearchBar),
+        of: find.byType(TenturaSearchField),
         matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
       ),
     );
