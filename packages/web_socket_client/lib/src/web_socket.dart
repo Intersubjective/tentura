@@ -24,6 +24,9 @@ const _defaultTimeout = Duration(seconds: 60);
 /// {@endtemplate}
 class WebSocket {
   /// {@macro web_socket}
+  ///
+  /// [connectTimeout] limits each handshake independently of the cumulative
+  /// retry backoff limit [timeout]. If omitted, both use [timeout].
   WebSocket(
     Uri uri, {
     Iterable<String>? protocols,
@@ -31,6 +34,7 @@ class WebSocket {
     Map<String, dynamic>? headers,
     Backoff? backoff,
     Duration? timeout,
+    Duration? connectTimeout,
     String? binaryType,
   })  : _uri = uri,
         _protocols = protocols,
@@ -38,6 +42,7 @@ class WebSocket {
         _headers = headers,
         _backoff = backoff ?? _defaultBackoff,
         _timeout = timeout ?? _defaultTimeout,
+        _connectTimeout = connectTimeout ?? timeout ?? _defaultTimeout,
         _binaryType = binaryType {
     _connect();
   }
@@ -48,6 +53,7 @@ class WebSocket {
   final Duration? _pingInterval;
   final Backoff _backoff;
   final Duration _timeout;
+  final Duration _connectTimeout;
   final String? _binaryType;
 
   final _messageController = StreamController<dynamic>.broadcast();
@@ -101,7 +107,7 @@ class WebSocket {
         headers: _headers,
         pingInterval: _pingInterval,
         binaryType: _binaryType,
-      ).timeout(_timeout);
+      ).timeout(_connectTimeout);
 
       final connectionState = _connectionController.state;
       if (connectionState is Reconnecting) {

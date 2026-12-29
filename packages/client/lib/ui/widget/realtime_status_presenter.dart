@@ -1,86 +1,82 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/util/snack_bar_clearance.dart';
 
-const _kRealtimePausedSnackDuration = Duration(seconds: 6);
-
-/// Non-blocking app-root banner for offline (#513); paused live updates use a
-/// floating SnackBar so controls do not jump (#1061).
-class RealtimeStatusPresenter extends StatefulWidget {
+/// The paused notice floats over the current screen without moving its content
+/// (#1061). It follows realtime state, not the transient snack queue (which is
+/// intentionally cleared by navigation and other feedback).
+class RealtimeStatusPresenter extends StatelessWidget {
   const RealtimeStatusPresenter({required this.child, super.key});
 
   final Widget child;
 
   @override
-  State<RealtimeStatusPresenter> createState() =>
-      _RealtimeStatusPresenterState();
-}
-
-class _RealtimeStatusPresenterState extends State<RealtimeStatusPresenter> {
-  bool _pausedSnackShownThisEpisode = false;
-
-  void _onRealtimeState(BuildContext context, RealtimeStatusState state) {
-    final paused = state.showPausedBanner && !state.showConnectivityBanner;
-    if (paused && !_pausedSnackShownThisEpisode) {
-      _pausedSnackShownThisEpisode = true;
-      showSnackBar(
-        context,
-        text: L10n.of(context)!.realtimeUpdatesPausedBanner,
-        duration: _kRealtimePausedSnackDuration,
-      );
-    }
-    if (state.phase == RealtimeConnectionPhase.authenticated &&
-        !state.showPausedBanner) {
-      _pausedSnackShownThisEpisode = false;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) =>
-      BlocListener<RealtimeStatusCubit, RealtimeStatusState>(
-        listenWhen: (previous, current) =>
+      BlocBuilder<RealtimeStatusCubit, RealtimeStatusState>(
+        buildWhen: (previous, current) =>
             previous.showPausedBanner != current.showPausedBanner ||
             previous.showOfflineBanner != current.showOfflineBanner ||
-            previous.showBackOnlineBanner != current.showBackOnlineBanner ||
-            previous.phase != current.phase,
-        listener: _onRealtimeState,
-        child:
-            BlocSelector<
-              RealtimeStatusCubit,
-              RealtimeStatusState,
-              (
-                bool,
-                bool,
-              )
-            >(
-              selector: (state) => (
-                state.showOfflineBanner,
-                state.showBackOnlineBanner,
+            previous.showBackOnlineBanner != current.showBackOnlineBanner,
+        builder: (context, state) {
+          final showConnectivity = state.showConnectivityBanner;
+          return Column(
+            children: [
+              if (showConnectivity)
+                _connectivityBanner(context, offline: state.showOfflineBanner),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: showConnectivity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      child,
+                      if (state.showPausedBanner && !showConnectivity)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: _pausedNotice(context),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-              builder: (context, flags) {
-                final showOffline = flags.$1;
-                final showBackOnline = flags.$2;
-                final showBanner = showOffline || showBackOnline;
-                return Column(
-                  children: [
-                    if (showBanner)
-                      _connectivityBanner(context, offline: showOffline),
-                    Expanded(
-                      child: MediaQuery.removePadding(
-                        context: context,
-                        removeTop: showBanner,
-                        child: widget.child,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+            ],
+          );
+        },
       );
+
+  Widget _pausedNotice(BuildContext context) {
+    final message = L10n.of(context)!.realtimeUpdatesPausedBanner;
+    return ListenableBuilder(
+      listenable: snackBarClearanceChanges,
+      builder: (context, child) => SafeArea(
+        top: false,
+        minimum: EdgeInsets.only(bottom: snackBarBottomClearance()),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      child: IgnorePointer(
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          label: message,
+          // This status is not dismissible and does not own the messenger.
+          excludeSemantics: true,
+          child: SnackBar(
+            animation: kAlwaysCompleteAnimation,
+            behavior: SnackBarBehavior.floating,
+            dismissDirection: DismissDirection.none,
+            showCloseIcon: false,
+            content: Text(message),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _connectivityBanner(BuildContext context, {required bool offline}) {
     final tt = context.tt;
