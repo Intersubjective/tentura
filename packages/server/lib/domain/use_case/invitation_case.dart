@@ -201,6 +201,7 @@ final class InvitationCase extends UseCaseBase {
     String? callerUserId,
     String? requestId,
     bool opened = false,
+    bool recordBlockedOpening = false,
   }) async {
     const invalid = InvitePreviewResult(
       codeStatus: InviteCodeStatus.invalid,
@@ -220,12 +221,13 @@ final class InvitationCase extends UseCaseBase {
 
     if (callerUserId != null &&
         await _isBlockedInvite(invitation, callerUserId)) {
+      final recordsOpening = opened || recordBlockedOpening;
       final phantomId = invitation.phantomId;
       final pendingForwards = _pendingForwards;
       if (codeStatus == InviteCodeStatus.available &&
           phantomId != null &&
           pendingForwards != null &&
-          (requestId == null || opened) &&
+          (requestId == null || recordsOpening) &&
           await pendingForwards.hasPendingRequestAlreadyForwardedTo(
             phantomId: phantomId,
             senderId: invitation.issuer.id,
@@ -236,7 +238,7 @@ final class InvitationCase extends UseCaseBase {
             ? const InvitePreviewResult.previouslySharedRequest()
             : const InvitePreviewResult.blocked();
       }
-      if (opened &&
+      if (recordsOpening &&
           codeStatus == InviteCodeStatus.available &&
           requestId != null) {
         await _lapseBlockedInviteForwards(

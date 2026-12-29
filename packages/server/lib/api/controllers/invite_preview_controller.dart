@@ -17,7 +17,8 @@ final _log = Logger('InvitePreviewController');
 /// `GET /api/v2/invite/<code>/preview` — JSON preview of an invite for the
 /// caller, allowing both anonymous and signed-in previews.
 /// An authenticated POST records an attempted opening of a blocked Request
-/// invite and returns the same privacy-preserving preview.
+/// invite and returns the same privacy-preserving preview. The same-origin
+/// landing can opt in to recording only blocked openings on a signed-in GET.
 @Injectable(order: 3)
 final class InvitePreviewController extends BaseController {
   const InvitePreviewController(
@@ -43,6 +44,12 @@ final class InvitePreviewController extends BaseController {
       final result = await _invitationCase.preview(
         code: code,
         opened: request.method == 'POST',
+        recordBlockedOpening:
+            request.method == 'GET' &&
+            callerUserId != null &&
+            !request.headers.containsKey(kHeaderAuthorization) &&
+            request.headers['sec-fetch-site'] == 'same-origin' &&
+            request.headers['x-tentura-invite-opening'] == '1',
         callerUserId: callerUserId,
         requestId: requestId.isEmpty || requestId.contains('\u0000')
             ? null
