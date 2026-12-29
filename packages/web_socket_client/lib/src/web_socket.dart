@@ -101,13 +101,27 @@ class WebSocket {
     }
 
     try {
-      final ws = await connect(
+      final handshake = connect(
         _uri.toString(),
         protocols: _protocols,
         headers: _headers,
         pingInterval: _pingInterval,
         binaryType: _binaryType,
-      ).timeout(_connectTimeout);
+      );
+      final ws = await handshake.timeout(
+        _connectTimeout,
+        onTimeout: () {
+          // A timeout does not cancel the handshake. Close any socket it
+          // returns later without touching the channel owned by the retry.
+          unawaited(
+            handshake.then<void>(
+              (socket) => getWebSocketChannel(socket).sink.close(),
+              onError: (Object _) {}, // Already timed out.
+            ),
+          );
+          throw TimeoutException('Future not completed', _connectTimeout);
+        },
+      );
 
       final connectionState = _connectionController.state;
       if (connectionState is Reconnecting) {
