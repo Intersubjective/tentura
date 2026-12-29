@@ -45,6 +45,7 @@ class BeaconShowcaseSurface extends StatelessWidget {
     this.isPreview = false,
     this.showQuestionsEntry = true,
     this.titleInToolbar = false,
+    this.lifecycleInAppBar = false,
     super.key,
   });
 
@@ -57,6 +58,9 @@ class BeaconShowcaseSurface extends StatelessWidget {
   /// On a wide window the toolbar names the Request; the gist comes before
   /// the photos then, as in a member's Overview.
   final bool titleInToolbar;
+
+  /// Lifecycle pill is in the top app bar (compact outsider view).
+  final bool lifecycleInAppBar;
 
   /// The author previewing their own showcase: actions are inert.
   final bool isPreview;
@@ -127,6 +131,7 @@ class BeaconShowcaseSurface extends StatelessWidget {
                   state,
                 ).presentation,
                 titleInToolbar: titleInToolbar,
+                lifecycleInAppBar: lifecycleInAppBar,
                 showAuthor: true,
                 onAuthorTap: isPreview
                     ? null
@@ -157,7 +162,7 @@ class BeaconShowcaseSurface extends StatelessWidget {
               BeaconShowcaseTeamStrip(
                 team: team,
                 finished: beacon.status.isFinished,
-                suppressEmptyCaption: offerPending,
+                suppressEmptyCaption: false,
                 onTap: team.isEmpty
                     ? null
                     : () => unawaited(
@@ -467,9 +472,11 @@ class _ShowcaseBottomPanel extends StatelessWidget {
       ],
     );
     final content = Padding(
-      padding: EdgeInsetsDirectional.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.rowGap,
+      padding: EdgeInsetsDirectional.only(
+        start: inline ? 0 : tt.screenHPadding,
+        end: inline ? 0 : tt.screenHPadding,
+        top: tt.rowGap,
+        bottom: tt.rowGap,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -504,18 +511,17 @@ class _ShowcaseBottomPanel extends StatelessWidget {
             // offered while it waits.
             if (offerQuote != null) _OfferQuote(text: offerQuote),
             if (canWithdraw)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  key: const Key('beaconShowcaseWithdrawOffer'),
-                  onPressed: () => unawaited(
-                    beaconViewRunWithdrawHelpOfferDialog(
-                      context,
-                      beaconViewCubit,
-                      l10n,
-                    ),
+              TenturaTextAction(
+                key: const Key('beaconShowcaseWithdrawOffer'),
+                label: l10n.beaconShowcaseWithdrawOffer,
+                flushStart: true,
+                minInteractive: true,
+                onPressed: () => unawaited(
+                  beaconViewRunWithdrawHelpOfferDialog(
+                    context,
+                    beaconViewCubit,
+                    l10n,
                   ),
-                  child: Text(l10n.beaconShowcaseWithdrawOffer),
                 ),
               ),
           ],

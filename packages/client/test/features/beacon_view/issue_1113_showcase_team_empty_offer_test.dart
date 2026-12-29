@@ -80,15 +80,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('375×667 RU: pending offer hides empty-team CTA', (tester) async {
-    await pumpShowcase(tester, offered: true);
+  testWidgets(
+    '375×667 RU: pending offer still shows empty-team caption (#1691)',
+    (tester) async {
+      final l10n = lookupL10n(const Locale('ru'));
+      await pumpShowcase(tester, offered: true);
 
-    expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
-    expect(find.byKey(pendingKey), findsOneWidget);
-    expect(find.text('Пока никого. Будьте первым'), findsNothing);
-    expect(find.text('Nobody yet. Be the first'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+      expect(find.byKey(pendingKey), findsOneWidget);
+      expect(find.text(l10n.requestHelpersBeFirst), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   group('Incoming Request', () {
     for (final (language, copy, oldCopy) in [
