@@ -961,13 +961,40 @@
       line-height: 1.28;
       padding: 4px 0;
     }
-    .event svg {
-      color: var(--blue);
-      width: 18px;
-      height: 18px;
+    .eventVisual {
+      position: relative;
+      flex: none;
+      margin-right: 3px;
     }
-    .event .lucide-circle-check {
-      color: #047857;
+    .eventVisual,
+    .eventVisual .face {
+      width: 32px;
+      height: 32px;
+    }
+    .eventMark {
+      position: absolute;
+      right: -4px;
+      bottom: -3px;
+      display: grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--blue);
+      color: white;
+      box-shadow: 0 0 0 2px white;
+    }
+    .eventMark.closed { background: #047857; }
+    .eventMark.enough { background: #7543ab; }
+    .eventMark svg {
+      width: 13px;
+      height: 13px;
+      stroke-width: 3;
+    }
+    .eventMark.enough svg {
+      width: 15px;
+      height: 15px;
+      stroke-width: 2.4;
     }
     .more {
       color: var(--blue);
@@ -2224,7 +2251,13 @@ ${[
     }
     // A2 shares A's requests, visibility and seen state.
     const compact = () => s.v === 3 && !s.graph;
-    // Interleave the three types before filtering. Reading one never reshuffles the rest.
+    function eventVisual(r, type) {
+      const mark = type === "new"
+        ? ""
+        : `<span class="eventMark ${type}">${icon(type === "closed" ? "check" : "hand-helping")}</span>`;
+      return `<div class="eventVisual" aria-hidden="true">${face(r.person)}${mark}</div>`;
+    }
+    // Interleave before filtering to keep the remaining rows stable.
     function newsQueue(open, done) {
       const requests = open
         .filter((r) => recentEvent(r))
@@ -2232,7 +2265,7 @@ ${[
         .map((r) => ({
           r,
           id: seenKey(r),
-          key: "clipboard-list",
+          type: "new",
           label: "Новый запрос",
         }));
       const closed = done
@@ -2240,7 +2273,7 @@ ${[
         .map((r) => ({
           r,
           id: seenKey(r),
-          key: "circle-check",
+          type: "closed",
           label: "Запрос закрыт",
         }));
       const enough = open
@@ -2248,7 +2281,7 @@ ${[
         .map((r) => ({
           r,
           id: enoughKey(r),
-          key: "hand-helping",
+          type: "enough",
           label: "Достаточно помощи",
         }));
       const queue = [];
@@ -2264,11 +2297,11 @@ ${[
       '<button class="readAll" data-a="readAll" title="Пометить все прочитанными" aria-label="Пометить все прочитанными">' +
       icon("read-all") +
       "</button>";
-    function readRow({ r, key, label, id }) {
-      const title = label + " · " + r.title;
+    function readRow({ r, type, label, id }) {
+      const title = label + " · " + r.title + " · автор " + person(r);
       const body = btn(
         "detail:" + r.id,
-        icon(key) + '<span class="grow">' + r.title + "</span>",
+        eventVisual(r, type) + '<span class="grow">' + r.title + "</span>",
         "row grow",
         title,
       );
