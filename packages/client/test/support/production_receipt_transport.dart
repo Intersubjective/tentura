@@ -33,6 +33,7 @@ final class ProductionReceiptTransport {
     bool leftoverForwardRequestFixture = false,
     bool activityRowsFixture = false,
     bool activityTileFixture = false,
+    bool postParticipantsFixture = false,
   }) async {
     final process = await Process.start(
       'dart',
@@ -49,6 +50,8 @@ final class ProductionReceiptTransport {
           'TENTURA_RECEIPT_ACTIVITY_ROWS_FIXTURE': 'true',
         if (activityTileFixture)
           'TENTURA_RECEIPT_ACTIVITY_TILE_FIXTURE': 'true',
+        if (postParticipantsFixture)
+          'TENTURA_POST_PARTICIPANTS_FIXTURE': 'true',
         if (countedSiblingFixture)
           'TENTURA_RECEIPT_COUNTED_SIBLING_FIXTURE': 'true',
       },

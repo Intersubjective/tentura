@@ -90,6 +90,7 @@ class RoomCubit extends Cubit<RoomState> {
     this.capabilities = const RoomCapabilities.request(),
     this._focusFactId,
   }) : _case = beaconRoomCase ?? GetIt.I<BeaconThreadsCase>(),
+       _reachability = GetIt.I.maybeGet<NetworkReachabilityPort>(),
        _planCaseOverride = planCase,
        _newPlanStepId = newPlanStepId ?? plan_model.newPlanStepId,
        _itemSync =
@@ -140,15 +141,18 @@ class RoomCubit extends Cubit<RoomState> {
       );
     _outbox = sends.attach(this, beaconId, threadItemId);
     _outboxSub = _outbox.changes.listen(_onOutboxUpdate);
-    _reachabilitySub = GetIt.I.isRegistered<NetworkReachabilityPort>()
-        ? GetIt.I<NetworkReachabilityPort>().onlineChanges
-              .where((online) => online)
-              .listen((_) {
-                if (!_blocksDiscussionWrite && _hasSendAccount) {
-                  sends.retryOffline(this);
-                }
-              })
-        : null;
+    _reachabilitySub = _reachability?.onlineChanges.listen((online) {
+      if (online && !_blocksDiscussionWrite && _hasSendAccount) {
+        sends.retryOffline(this);
+      }
+      if (state.outbox case final view?
+          when view.isOffline != _isOffline &&
+              view.failures.any(
+                (failure) => failure.reason == RoomSendFailure.transport,
+              )) {
+        emit(_withSendView(state));
+      }
+    });
     _onOutboxUpdate((delivered: null, failed: null, error: null));
     _restoreComposerDraftFromStore();
     unawaited(load());
@@ -352,7 +356,10 @@ class RoomCubit extends Cubit<RoomState> {
 
   late final RoomOutbox _outbox;
   late final StreamSubscription<RoomOutboxUpdate> _outboxSub;
+  final NetworkReachabilityPort? _reachability;
   late final StreamSubscription<bool>? _reachabilitySub;
+
+  bool get _isOffline => _reachability?.isOnline == false;
   DateTime? _lastSubmittedAt;
 
   bool get _hasSendAccount =>
@@ -1815,6 +1822,16 @@ class RoomCubit extends Cubit<RoomState> {
     }
   }
 
+  RoomState _withSendView(RoomState next) {
+    final view = _outbox.view(isOffline: _isOffline);
+    final failure = view.failures.lastOrNull?.reason;
+    return next.copyWith(
+      outbox: view,
+      sendFailedOffline: view.isOfflineFailure(failure),
+      sendUnconfirmed: failure == RoomSendFailure.unconfirmed,
+    );
+  }
+
   void _onOutboxUpdate(RoomOutboxUpdate update) {
     final optimistic = _outbox.optimistic.toList();
     final current = _hasSendAccount;
@@ -1840,20 +1857,19 @@ class RoomCubit extends Cubit<RoomState> {
       final shown = messages.map((m) => m.id).toSet();
       messages.addAll(_outbox.confirmed.where((m) => !shown.contains(m.id)));
     }
-    final sendView = _outbox.view;
-    final failure = sendView.failures.lastOrNull?.reason;
     emit(
-      state.copyWith(
-        myUserId: current ? _outbox.accountId : state.myUserId,
-        outbox: sendView,
-        messages: _sortMessages(_dedupeMessages([...messages, ...optimistic])),
-        sendFailedOffline: failure == RoomSendFailure.offline,
-        sendUnconfirmed: failure == RoomSendFailure.unconfirmed,
-        unreadBandMessageId: delivered == null
-            ? state.unreadBandMessageId
-            : null,
-        unreadBandCount: delivered == null ? state.unreadBandCount : 0,
-        loadError: null,
+      _withSendView(
+        state.copyWith(
+          myUserId: current ? _outbox.accountId : state.myUserId,
+          messages: _sortMessages(
+            _dedupeMessages([...messages, ...optimistic]),
+          ),
+          unreadBandMessageId: delivered == null
+              ? state.unreadBandMessageId
+              : null,
+          unreadBandCount: delivered == null ? state.unreadBandCount : 0,
+          loadError: null,
+        ),
       ),
     );
     if (_pendingLocalMessageIds.isEmpty) _flushDeferredOwnPaints();

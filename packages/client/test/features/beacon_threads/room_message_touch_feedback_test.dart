@@ -275,8 +275,10 @@ void main() {
     }
     await finger.up();
     await mouse.hover(point + const Offset(0, 80));
+    await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
     expectAtRest();
+    expect(_actionsSheet, findsNothing);
 
     // Fling stopped by a touch.
     await scrollToMiddle(tester, list);
@@ -287,11 +289,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await finger.up();
     await mouse.hover(point);
+    await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
     expectAtRest();
     expect(_actionsSheet, findsNothing);
 
-    // Tap (does not open actions).
+    // A fresh tap opens actions without raising the bubble or toolbar.
     point = nextBubble();
     finger = await TimedPointer.create(tester);
     await finger.down(point);
@@ -300,7 +303,8 @@ void main() {
     await mouse.hover(point);
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
-    expect(_actionsSheet, findsNothing);
+    expectAtRest();
+    await _dismissActions(tester);
     expectAtRest();
 
     // Long press.

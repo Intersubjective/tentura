@@ -102,8 +102,10 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     read: true,
     undoable: undoable,
   );
-  Future<bool> markAll() =>
-      _change({for (final e in state.news) e.id}, read: true);
+
+  /// On retry, pass the immutable news [batch] captured at the original tap.
+  Future<bool> markAll({List<DashboardEntry>? batch}) =>
+      _change({for (final e in batch ?? state.news) e.id}, read: true);
   Future<bool> undo() => _change(_undo, read: false);
 
   /// Freeze IDs at tap time. Serialize persistence, not gestures, and reverse

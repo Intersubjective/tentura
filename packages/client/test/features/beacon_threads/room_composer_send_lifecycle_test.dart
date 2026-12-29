@@ -216,6 +216,7 @@ void main() {
         final room = session.newRoom();
         addTearDown(room.close);
         await session.mount(tester, room);
+        if (offline) session.disconnect();
         const original = 'Original message';
         await enterRoomSend(tester, original);
         await pumpSendFrames(tester);

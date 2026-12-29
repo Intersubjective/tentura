@@ -200,6 +200,62 @@ Future<void> main() async {
       });
     });
 
+    for (final edited in [false, true]) {
+      test(
+        'MyPosts reports the saved date for ${edited ? 'an edited' : 'a new'} draft',
+        () async {
+          await writer.execute('''
+            INSERT INTO public.beacon
+              (id, user_id, title, description, status, kind, is_discoverable,
+               created_at, updated_at)
+            VALUES ('$draftId', '$_author', '', 'Draft text', 3, 1, false,
+                    '2026-12-10T12:00:00Z', '2026-12-10T12:00:00Z')
+          ''');
+          final createdAt = DateTime.utc(2026, 12, 10, 12);
+          var savedAt = createdAt;
+          if (edited) {
+            // Draft rows already label recent activity as “edited”, so a
+            // later save must replace the creation date shown in that row.
+            final result = await writer.execute('''
+              UPDATE public.beacon SET description = 'Updated draft text'
+              WHERE id = '$draftId' RETURNING updated_at
+            ''');
+            final updatedAt = result.single.single;
+            if (updatedAt is! DateTime) fail('Expected a draft save time');
+            savedAt = updatedAt.toUtc();
+            expect(savedAt, isNot(createdAt), reason: 'fixture saved an edit');
+          }
+
+          final graphQL = GraphQL(
+            GraphQLSchema(
+              queryType: GraphQLObjectType('Query', null)
+                ..fields.addAll(QueryPost(postCase: posts).all),
+            ),
+          );
+          final response = await graphQL.parseAndExecute(
+            '{ myPosts { id rootExcerpt lastActivityAt } }',
+            globalVariables: {
+              kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+            },
+          );
+          expect(
+            response,
+            containsPair(
+              'myPosts',
+              anyElement(
+                equals({
+                  'id': draftId,
+                  'rootExcerpt': edited ? 'Updated draft text' : 'Draft text',
+                  'lastActivityAt': savedAt.toIso8601String(),
+                }),
+              ),
+            ),
+            reason: 'the Drafts row needs the actual save date to display',
+          );
+        },
+      );
+    }
+
     test(
       'description supplies the excerpt while published roots retain theirs',
       () async {

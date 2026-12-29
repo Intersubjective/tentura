@@ -39,6 +39,7 @@ void main() {
         expect(server.finishedAttempts, 0);
         final showedProgress = sendComposerProgress.evaluate().isNotEmpty;
 
+        if (!delivered) session.disconnect();
         gate.complete();
         await pumpSendFrames(tester);
 

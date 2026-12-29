@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 
@@ -82,6 +83,7 @@ class ConstellationMinimap extends StatefulWidget {
     required this.controller,
     required this.viewerGraphId,
     required this.expanded,
+    required this.onExpansionChanged,
     this.viewportInsets = EdgeInsets.zero,
     super.key,
   });
@@ -92,7 +94,8 @@ class ConstellationMinimap extends StatefulWidget {
   final String viewerGraphId;
 
   /// Kept by the owner so the choice survives zooming to the close level.
-  final ValueNotifier<bool> expanded;
+  final ValueListenable<bool> expanded;
+  final ValueChanged<bool> onExpansionChanged;
 
   /// Same insets the Field camera uses when fitting or framing nodes.
   final EdgeInsets viewportInsets;
@@ -268,7 +271,7 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
               tooltip: expanded
                   ? l10n.constellationMinimapHide
                   : l10n.constellationMinimapShow,
-              onPressed: () => widget.expanded.value = !expanded,
+              onPressed: () => widget.onExpansionChanged(!expanded),
               icon: Icon(expanded ? Icons.map : Icons.map_outlined),
             ),
             if (expanded)

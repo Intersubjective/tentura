@@ -92,6 +92,9 @@ void main() {
         find.text(sendTestCopy.beaconRoomSendFailedOffline),
       );
       final retry = inSendComposer(find.text(sendTestCopy.beaconRoomSendRetry));
+      final neutral = inSendComposer(
+        find.text(sendTestCopy.beaconRoomSendFailed),
+      );
       expect(offline, findsOneWidget);
       expect(retry, findsOneWidget);
 
@@ -102,22 +105,27 @@ void main() {
         (key: key, retry: false),
         (key: key, retry: true),
       ]);
-      expect(offline, findsOneWidget);
+      expect(offline, findsNothing);
+      expect(neutral, findsOneWidget);
       expect(retry, findsOneWidget);
 
       session.disconnect(epoch: 2);
-      await tester.pump();
+      await pumpUntilSendState(tester, () => offline.evaluate().isNotEmpty);
+      expect(offline, findsOneWidget);
+      expect(neutral, findsNothing);
       session.reconnect(epoch: 3);
       await pumpSendFrames(tester);
       expect(repo.requests, hasLength(2));
       expect(repo.committed, isEmpty);
-      expect(offline, findsOneWidget);
+      expect(offline, findsNothing);
+      expect(neutral, findsOneWidget);
       expect(retry, findsOneWidget);
     },
   );
 
   group('issue #513 RoomCubit.sendMessage offline state', () {
     test('a connectivity failure marks the send as not sent offline', () async {
+      registerOfflineRoomReachability();
       registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
       final fakeRoom = FakeBeaconThreadsRepository(
         userId: kRoomCubitFakeMyUserId,
@@ -395,6 +403,7 @@ void main() {
     });
 
     test('the next successful send clears the not sent state', () async {
+      registerOfflineRoomReachability();
       registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
       final fakeRoom = FakeBeaconThreadsRepository(
         userId: kRoomCubitFakeMyUserId,
@@ -416,6 +425,7 @@ void main() {
     test(
       'a refusal after an offline failure clears the offline state',
       () async {
+        registerOfflineRoomReachability();
         registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
         final fakeRoom = FakeBeaconThreadsRepository(
           userId: kRoomCubitFakeMyUserId,
