@@ -2881,7 +2881,7 @@
       "symbol": "needs:",
       "owner": "U10",
       "decision": "remove",
-      "hits": 2
+      "hits": 3
     },
     {
       "category": "tests",
@@ -3353,7 +3353,7 @@
       "symbol": "primaryNeedSlug",
       "owner": "X01",
       "decision": "remove",
-      "hits": 2
+      "hits": 3
     },
     {
       "category": "tests",
@@ -3960,6 +3960,14 @@
       "path": "packages/client/test/support/constellation_composer_screen_harness.dart",
       "symbol": "needs:",
       "owner": "U10",
+      "decision": "remove",
+      "hits": 1
+    },
+    {
+      "category": "fixtures",
+      "path": "packages/client/test/support/field_toolbar_checks.dart",
+      "symbol": "capabilitySearchClear",
+      "owner": "X01",
       "decision": "remove",
       "hits": 1
     },
