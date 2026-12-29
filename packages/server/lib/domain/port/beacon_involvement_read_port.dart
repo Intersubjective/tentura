@@ -9,7 +9,6 @@ typedef BeaconInvolvementRecords = ({
   Map<String, HelpOfferAdmissionEvent> latestAdmissions,
   List<String> rejectedIds,
   List<String> watchingIds,
-  List<String> onwardForwarderIds,
 });
 
 abstract interface class BeaconInvolvementReadPort {

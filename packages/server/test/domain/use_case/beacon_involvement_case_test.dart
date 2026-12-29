@@ -64,7 +64,6 @@ void main() {
     List<HelpOfferEntity> helpOffers = const [],
     List<String> rejectedIds = const [],
     List<String> watchingIds = const [],
-    List<String> onwardForwarderIds = const [],
   }) {
     when(forwardEdgeRepo.fetchByBeaconId(beaconId))
         .thenAnswer((_) async => edges);
@@ -76,8 +75,6 @@ void main() {
         .thenAnswer((_) async => rejectedIds);
     when(inboxRepo.fetchWatchingUserIdsByBeacon(beaconId))
         .thenAnswer((_) async => watchingIds);
-    when(forwardEdgeRepo.fetchDistinctSenderIdsByBeaconId(beaconId))
-        .thenAnswer((_) async => onwardForwarderIds);
     when(
       forwardEdgeRepo.markAsRead(any, any),
     ).thenAnswer((_) async {});
@@ -127,6 +124,7 @@ void main() {
         () async {
       stubRepos(
         edges: [
+          edge(id: 'F3', senderId: 'Usender', recipientId: 'Ur3'),
           edge(id: 'F1', senderId: authorId, recipientId: 'Ur1'),
           edge(id: 'F2', senderId: 'Usender', recipientId: 'Ur2'),
         ],
@@ -136,17 +134,17 @@ void main() {
         ],
         rejectedIds: ['Urej1', 'Urej2'],
         watchingIds: ['Uwatch'],
-        onwardForwarderIds: ['Usender', authorId],
       );
 
       final r = await case_.asMap(beaconId: beaconId, currentUserId: viewerId);
 
-      expect(r.forwardedToIds.toSet(), {'Ur1', 'Ur2'});
+      expect(r.forwardedToIds.toSet(), {'Ur1', 'Ur2', 'Ur3'});
       expect(r.helpOfferedIds, ['Uh1']);
       expect(r.withdrawnIds, ['Uh2']);
       expect(r.rejectedIds, ['Urej1', 'Urej2']);
       expect(r.watchingIds, ['Uwatch']);
       expect(r.onwardForwarderIds, ['Usender', authorId]);
+      verifyNever(forwardEdgeRepo.fetchDistinctSenderIdsByBeaconId(any));
       expect(r.myForwardedRecipients, isEmpty);
     });
 
