@@ -16,6 +16,7 @@ typedef HomeNavDestinationData = ({
   Widget icon,
   Widget selectedIcon,
   String label,
+  bool commandChrome,
 });
 
 /// Home's destinations in [HomeTabSpec.destinations] order; position equals
@@ -37,11 +38,13 @@ List<HomeNavDestinationData> homeNavDestinations(
             ? const MyWorkNavbarItem(selected: true)
             : const Icon(Icons.work),
         label: l10n.myWork,
+        commandChrome: false,
       ),
       HomeTab.conversations => (
         icon: const ConversationsNavbarItem(),
         selectedIcon: const ConversationsNavbarItem(selected: true),
         label: l10n.activityTabConversations,
+        commandChrome: false,
       ),
       HomeTab.inbox => (
         icon: badged
@@ -51,15 +54,17 @@ List<HomeNavDestinationData> homeNavDestinations(
             ? const InboxNavbarItem(selected: true)
             : const Icon(Icons.notifications),
         label: l10n.inbox,
+        commandChrome: false,
       ),
       HomeTab.constellation => (
         icon: badged
             ? const ConstellationNavbarItem()
             : const Icon(TenturaIcons.graph),
         selectedIcon: badged
-            ? const ConstellationNavbarItem(selected: true)
+            ? const ConstellationNavbarItem()
             : const Icon(TenturaIcons.graph),
         label: l10n.constellationNavLabel,
+        commandChrome: true,
       ),
       HomeTab.network => (
         icon: badged
@@ -69,6 +74,7 @@ List<HomeNavDestinationData> homeNavDestinations(
             ? const FriendsNavbarItem(selected: true)
             : const Icon(Icons.people),
         label: l10n.network,
+        commandChrome: false,
       ),
       // Not destinations: Updates is an Inbox alias, Me sits on the avatar.
       HomeTab.updates || HomeTab.me => throw StateError('${spec.tab}'),
@@ -92,8 +98,18 @@ List<NavigationRailDestination> homeRailDestinations(
   for (final d in homeNavDestinations(l10n, badged: badged))
     NavigationRailDestination(
       padding: padding,
-      icon: Semantics(button: true, child: d.icon),
-      selectedIcon: Semantics(button: true, child: d.selectedIcon),
+      icon: _railIcon(d, selected: false),
+      selectedIcon: _railIcon(d, selected: true),
       label: Text(d.label),
     ),
 ];
+
+Widget _railIcon(HomeNavDestinationData destination, {required bool selected}) {
+  final icon = selected ? destination.selectedIcon : destination.icon;
+  return Semantics(
+    button: true,
+    child: destination.commandChrome
+        ? CommandNavDisk(selected: selected, child: icon)
+        : icon,
+  );
+}

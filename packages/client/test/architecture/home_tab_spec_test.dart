@@ -9,10 +9,10 @@ void main() {
     expect(
       [for (final spec in HomeTabSpec.all) (spec.tab, spec.index, spec.path)],
       const [
-        (HomeTab.work, 0, '/home/work'),
-        (HomeTab.conversations, 1, '/home/conversations'),
-        (HomeTab.inbox, 2, '/home/inbox'),
-        (HomeTab.constellation, 3, '/home/constellation'),
+        (HomeTab.conversations, 0, '/home/conversations'),
+        (HomeTab.work, 1, '/home/work'),
+        (HomeTab.constellation, 2, '/home/constellation'),
+        (HomeTab.inbox, 3, '/home/inbox'),
         (HomeTab.network, 4, '/home/network'),
         (HomeTab.me, 5, '/home/profile'),
       ],
@@ -23,10 +23,10 @@ void main() {
     expect(
       [for (final spec in HomeTabSpec.destinations) spec.tab],
       const [
-        HomeTab.work,
         HomeTab.conversations,
-        HomeTab.inbox,
+        HomeTab.work,
         HomeTab.constellation,
+        HomeTab.inbox,
         HomeTab.network,
       ],
     );

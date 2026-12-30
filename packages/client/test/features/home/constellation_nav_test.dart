@@ -293,14 +293,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('HomeTabSpec', () {
-    test('five destinations with Constellation at index 3', () {
+    test('five destinations with Field in third position', () {
       expect(HomeTabSpec.destinations, hasLength(5));
-      expect(HomeTabSpec.forTab(HomeTab.constellation).index, 3);
+      expect(HomeTabSpec.forTab(HomeTab.constellation).index, 2);
     });
 
-    test('My Work remains the default landing tab', () {
-      expect(HomeTabSpec.all.first.tab, HomeTab.work);
-      expect(HomeTabSpec.all.first.index, 0);
+    test('Requests is the second destination', () {
+      expect(HomeTabSpec.destinations[1].tab, HomeTab.work);
     });
   });
 
@@ -341,7 +340,9 @@ void main() {
       await accounts.close();
     });
 
-    testWidgets('expanded rail shows five destinations', (tester) async {
+    testWidgets('expanded rail shows Field third in the five destinations', (
+      tester,
+    ) async {
       await _pumpHomeChrome(
         tester,
         logicalSize: const Size(900, 800),
@@ -350,23 +351,38 @@ void main() {
       );
 
       final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-      expect(rail.destinations, hasLength(5));
+      expect(rail.destinations.map((d) => (d.label as Text).data), [
+        'Posts',
+        'Requests',
+        'Field',
+        'Activity',
+        'People',
+      ]);
     });
 
-    testWidgets('compact bottom bar shows five destinations', (tester) async {
-      await _pumpHomeChrome(
-        tester,
-        logicalSize: const Size(390, 800),
-        attention: attention,
-        useSideNav: false,
-      );
+    testWidgets(
+      'compact bottom bar shows Field third in the five destinations',
+      (tester) async {
+        await _pumpHomeChrome(
+          tester,
+          logicalSize: const Size(390, 800),
+          attention: attention,
+          useSideNav: false,
+        );
 
-      expect(find.byType(HomeBottomNavigationBar), findsOneWidget);
-      final bar = tester.widget<HomeBottomNavigationBar>(
-        find.byType(HomeBottomNavigationBar),
-      );
-      expect(bar.destinations, hasLength(5));
-    });
+        expect(find.byType(HomeBottomNavigationBar), findsOneWidget);
+        final bar = tester.widget<HomeBottomNavigationBar>(
+          find.byType(HomeBottomNavigationBar),
+        );
+        expect(bar.destinations.map((d) => d.label), [
+          'Posts',
+          'Requests',
+          'Field',
+          'Activity',
+          'People',
+        ]);
+      },
+    );
 
     testWidgets('compact bottom bar labels the Field tab like the others', (
       tester,
@@ -378,45 +394,9 @@ void main() {
         useSideNav: false,
       );
 
-      // UI review #196: one destination style, label included.
+      // The Field glyph keeps its visible destination label.
       expect(find.text('Field'), findsOneWidget);
       expect(find.byIcon(TenturaIcons.graph), findsOneWidget);
-    });
-
-    testWidgets('compact Field tab uses the standard destination chrome', (
-      tester,
-    ) async {
-      await _pumpHomeChrome(
-        tester,
-        logicalSize: const Size(390, 800),
-        attention: attention,
-        useSideNav: false,
-      );
-
-      final bar = tester.widget<HomeBottomNavigationBar>(
-        find.byType(HomeBottomNavigationBar),
-      );
-      expect(
-        bar.destinations[_HomeChromeFixture.fieldIndex].commandChrome,
-        isFalse,
-      );
-      final circles = find.ancestor(
-        of: find.byIcon(TenturaIcons.graph),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is DecoratedBox &&
-              w.decoration is BoxDecoration &&
-              (w.decoration as BoxDecoration).shape == BoxShape.circle,
-        ),
-      );
-      expect(circles, findsNothing);
-
-      final glyphCenter = tester.getCenter(find.byIcon(TenturaIcons.graph));
-      final workCenter = tester.getCenter(find.text('Requests'));
-      final fieldLabel = tester.getCenter(find.text('Field'));
-      // Same vertical rhythm as its neighbours.
-      expect(fieldLabel.dy, closeTo(workCenter.dy, 1));
-      expect(glyphCenter.dy, lessThan(fieldLabel.dy));
     });
 
     testWidgets(

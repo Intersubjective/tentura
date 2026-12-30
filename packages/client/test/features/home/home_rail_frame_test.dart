@@ -11,7 +11,7 @@ import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import 'ui/rail_expectations.dart' show expandedWindow, expectRailFab, railFab;
+import 'ui/rail_expectations.dart';
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -54,9 +54,26 @@ String _webRole(SemanticsNode node) {
   return data.hasAction(SemanticsAction.tap) ? 'button' : 'generic';
 }
 
-const _destinationLabels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
+const _destinationLabels = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
 
 void main() {
+  for (final size in [regularWindow, expandedWindow]) {
+    testWidgets(
+      'root route rail gives only Field a disk at ${size.width.toInt()} pixels',
+      (tester) async {
+        await _pump(tester, selectedTab: HomeTab.work, size: size);
+        expectRailWidth(tester, extended: size == expandedWindow);
+        expectLabelInWindow(tester, inRail(find.text('Field')), size);
+        final unselected = expectOnlyFieldRailDisk(tester);
+        await _pump(tester, selectedTab: HomeTab.constellation, size: size);
+        await tester.pumpAndSettle();
+        expect(_rail(tester).selectedIndex, 2);
+        expectLabelInWindow(tester, inRail(find.text('Field')), size);
+        expect(expectOnlyFieldRailDisk(tester), isNot(unselected));
+      },
+    );
+  }
+
   group('Root route rail composer accessibility', () {
     for (final (language, name) in [
       ('en', 'New request'),
@@ -105,7 +122,7 @@ void main() {
     });
   });
 
-  testWidgets('rail: Work, Conversations, Activity, Field, People', (
+  testWidgets('rail shows Posts, Requests, Field, Activity, People in order', (
     tester,
   ) async {
     await _pump(tester, selectedTab: HomeTab.conversations);
@@ -114,9 +131,9 @@ void main() {
       [
         for (final d in _rail(tester).destinations) ((d.label as Text).data),
       ],
-      ['Requests', 'Posts', 'Activity', 'Field', 'People'],
+      ['Posts', 'Requests', 'Field', 'Activity', 'People'],
     );
-    expect(_rail(tester).selectedIndex, 1);
+    expect(_rail(tester).selectedIndex, 0);
     expect(_avatar(tester).selected, isFalse);
   });
 

@@ -10,6 +10,9 @@ import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
+
+import '../rail_expectations.dart';
 
 import '../../../my_work/my_work_test_support.dart';
 
@@ -18,7 +21,13 @@ class _Accounts implements AttentionAccountPort {
   Stream<String> get currentAccountChanges => const Stream.empty();
 }
 
-Future<void> _pump(WidgetTester tester, ThemeData theme) async {
+Future<void> _pump(
+  WidgetTester tester,
+  ThemeData theme, {
+  HomeTab selected = HomeTab.work,
+  Locale locale = const Locale('en'),
+  bool fieldDisk = false,
+}) async {
   tester.view
     ..physicalSize = const Size(375, 667)
     ..devicePixelRatio = 1;
@@ -33,7 +42,7 @@ Future<void> _pump(WidgetTester tester, ThemeData theme) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: theme,
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: BlocProvider.value(
@@ -41,7 +50,7 @@ Future<void> _pump(WidgetTester tester, ThemeData theme) async {
         child: Builder(
           builder: (context) => Scaffold(
             bottomNavigationBar: HomeBottomNavigationBar(
-              selectedIndex: 0,
+              selectedIndex: HomeTabSpec.forTab(selected).index,
               onDestinationSelected: (_) {},
               destinations: [
                 for (final item in homeNavDestinations(L10n.of(context)!))
@@ -49,6 +58,9 @@ Future<void> _pump(WidgetTester tester, ThemeData theme) async {
                     icon: item.icon,
                     selectedIcon: item.selectedIcon,
                     label: item.label,
+                    commandChrome:
+                        fieldDisk &&
+                        item.label == L10n.of(context)!.constellationNavLabel,
                   ),
               ],
             ),
@@ -60,6 +72,90 @@ Future<void> _pump(WidgetTester tester, ThemeData theme) async {
 }
 
 void main() {
+  for (final selected in [HomeTab.work, HomeTab.constellation]) {
+    testWidgets(
+      'a labeled Field disk fits Russian large text with $selected open',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pump(
+          tester,
+          TenturaTheme.light(),
+          selected: selected,
+          locale: const Locale('ru'),
+          fieldDisk: true,
+        );
+        expect(tester.takeException(), isNull);
+        final bar = find.byType(HomeBottomNavigationBar);
+        Finder inBar(Finder finder) =>
+            find.descendant(of: bar, matching: finder);
+        final tokens = tester.element(bar).tt;
+        final theme = Theme.of(tester.element(bar));
+        final graph = inBar(find.byIcon(TenturaIcons.graph));
+        final disk = circularGlyphDecoration(graph);
+        expect(disk, findsOneWidget);
+        final fieldSelected = selected == HomeTab.constellation;
+        final requestGlyph = inBar(
+          find.byIcon(fieldSelected ? Icons.work_outline : Icons.work),
+        );
+        final inactive =
+            NavigationBarTheme.of(
+              tester.element(bar),
+            ).iconTheme?.resolve(const {})?.color ??
+            theme.colorScheme.onSurfaceVariant;
+        final decoration =
+            tester.widget<DecoratedBox>(disk).decoration as BoxDecoration;
+        expect(
+          decoration.border,
+          Border.all(
+            width: fieldSelected ? 2 : 1,
+            color: fieldSelected ? tokens.skyBorder : inactive,
+          ),
+        );
+        expect(
+          tester.widget<Icon>(graph).color ??
+              IconTheme.of(tester.element(graph)).color,
+          fieldSelected ? tokens.info : inactive,
+        );
+        for (final glyph in [
+          requestGlyph,
+          inBar(find.byIcon(Icons.forum_outlined)),
+          inBar(find.byIcon(Icons.notifications_outlined)),
+          inBar(find.byIcon(Icons.people_outline)),
+        ]) {
+          expect(glyph, findsOneWidget);
+          expect(circularGlyphDecoration(glyph), findsNothing);
+        }
+        final field = inBar(find.text('Поле'));
+        expect(field, findsOneWidget);
+        expect(
+          tester.getRect(field).top,
+          greaterThanOrEqualTo(tester.getRect(disk).bottom - 0.5),
+        );
+        double baseline(Finder label) {
+          final paragraph = tester.renderObject<RenderParagraph>(label);
+          return tester.getTopLeft(label).dy +
+              paragraph.getDryBaseline(
+                paragraph.constraints,
+                TextBaseline.alphabetic,
+              )!;
+        }
+
+        for (final label in [
+          'Посты',
+          'Запросы',
+          'Поле',
+          'Активность',
+          'Люди',
+        ]) {
+          final text = inBar(find.text(label));
+          expectLabelInWindow(tester, text, const Size(375, 667));
+          expect(baseline(text), closeTo(baseline(field), 1), reason: label);
+        }
+      },
+    );
+  }
+
   for (final (mode, theme) in [
     ('light', TenturaTheme.light()),
     ('dark', TenturaTheme.dark()),

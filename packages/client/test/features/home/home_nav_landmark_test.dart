@@ -40,7 +40,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../my_work/my_work_test_support.dart';
 
-const _destinationLabels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
+const _destinationLabels = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
 const _pageButton = 'in content';
 
 /// The page beside the rail: one focusable control at its top-left corner.
@@ -234,10 +234,11 @@ List<SemanticsNode> _readingOrder(WidgetTester tester) {
 
 List<String> _labelsUnder(SemanticsNode node) {
   final out = <String>[node.label];
-  node.visitChildren((child) {
+  for (final child in node.debugListChildrenInOrder(
+    DebugSemanticsDumpOrder.traversalOrder,
+  )) {
     out.addAll(_labelsUnder(child));
-    return true;
-  });
+  }
   return out;
 }
 
@@ -261,6 +262,8 @@ void _expectNavLandmark(
   for (final label in [..._destinationLabels, ...alsoInside]) {
     expect(inside, contains(label), reason: '$label is in the landmark');
   }
+  final labels = _labelsUnder(nav).expand((label) => label.split('\n'));
+  expect(labels.where(_destinationLabels.contains), _destinationLabels);
   expect(inside, isNot(contains(_pageButton)), reason: 'the page is not');
   expect(
     inside,
@@ -459,6 +462,16 @@ Future<void> _skipThenTabLandsOnPageControl(
   _expectPageButtonFocused('next Tab after Skip: the first page control');
 }
 
+void _recordDestinationFocus(List<String> labels, Finder nav) {
+  for (final label in _destinationLabels) {
+    if (_focusedEncloses(
+      find.descendant(of: nav, matching: find.text(label)),
+    )) {
+      labels.add(label);
+    }
+  }
+}
+
 void main() {
   group('beside a root route (HomeRailFrame)', () {
     testWidgets('#500 the rail is one named navigation landmark', (
@@ -492,12 +505,17 @@ void main() {
 
       // Walk one full cycle (until skip comes round again).
       final stops = <String>['skip'];
+      final labels = <String>[];
       for (var i = 0; i < 20; i++) {
         await _tab(tester);
         final at = _focusAt(rail);
         if (at == 'skip') break;
         stops.add(at);
+        if (at == 'rail') {
+          _recordDestinationFocus(labels, find.byType(NavigationRail));
+        }
       }
+      expect(labels, _destinationLabels);
       // Five destinations and the account entry.
       expect(
         stops.where((s) => s == 'rail').length,
@@ -626,12 +644,20 @@ void main() {
         _expectSkipShown(tester);
 
         final stops = <String>['skip'];
+        final labels = <String>[];
         for (var i = 0; i < 20; i++) {
           await _tab(tester);
           final at = _focusAtCompact(bar);
           if (at == 'skip') break;
           stops.add(at);
+          if (at == 'bar') {
+            _recordDestinationFocus(
+              labels,
+              find.byType(HomeBottomNavigationBar),
+            );
+          }
         }
+        expect(labels, _destinationLabels);
         expect(stops[1], 'bar', reason: 'the bar right after skip: $stops');
         expect(
           stops.where((s) => s == 'bar').length,

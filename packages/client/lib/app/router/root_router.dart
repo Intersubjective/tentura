@@ -163,15 +163,6 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       page: HomeRoute.page,
       path: kPathHome,
       children: [
-        // My Work (default home tab)
-        AutoRoute(
-          initial: true,
-          page: workTabShell.page,
-          path: kPathMyWork.split('/').last,
-          children: [
-            AutoRoute(initial: true, page: MyWorkRoute.page, path: ''),
-          ],
-        ),
         // Conversations (Posts: list beside the open chat)
         AutoRoute(
           page: conversationsTabShell.page,
@@ -180,12 +171,13 @@ class RootRouter extends RootStackRouter implements AppNavigator {
             AutoRoute(initial: true, page: ConversationsRoute.page, path: ''),
           ],
         ),
-        // Inbox (tab body only; rejected archive is a root-level full-screen route)
+        // My Work (default home tab)
         AutoRoute(
-          page: inboxTabShell.page,
-          path: kPathInbox.split('/').last,
+          initial: true,
+          page: workTabShell.page,
+          path: kPathMyWork.split('/').last,
           children: [
-            AutoRoute(initial: true, page: InboxRoute.page, path: ''),
+            AutoRoute(initial: true, page: MyWorkRoute.page, path: ''),
           ],
         ),
         // Constellation (discoverable request field map)
@@ -207,6 +199,14 @@ class RootRouter extends RootStackRouter implements AppNavigator {
               page: FieldDashboardRoute.page,
               path: 'overview/:section',
             ),
+          ],
+        ),
+        // Inbox (tab body only; rejected archive is a root-level full-screen route)
+        AutoRoute(
+          page: inboxTabShell.page,
+          path: kPathInbox.split('/').last,
+          children: [
+            AutoRoute(initial: true, page: InboxRoute.page, path: ''),
           ],
         ),
         // Network (Friends)

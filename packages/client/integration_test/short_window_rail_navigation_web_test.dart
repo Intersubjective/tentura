@@ -134,16 +134,23 @@ void main() {
           expect(rect.bottom, lessThanOrEqualTo(bounds.bottom), reason: reason);
         }
 
+        expect(
+          tester
+              .widget<NavigationRail>(rail)
+              .destinations
+              .map((d) => (d.label as Text).data),
+          ['Посты', 'Запросы', 'Поле', 'Активность', 'Люди'],
+        );
         for (final control in [
           find.descendant(
             of: rail,
             matching: find.bySemanticsLabel(l10n.newBeacon),
           ),
           for (final label in [
-            l10n.myWork,
             l10n.activityTabConversations,
-            l10n.inbox,
+            l10n.myWork,
             l10n.constellationNavLabel,
+            l10n.inbox,
             l10n.network,
           ])
             find.descendant(of: rail, matching: find.text(label)),

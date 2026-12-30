@@ -23,18 +23,18 @@ final class HomeTabSpec {
   final String path;
 
   static const all = <HomeTabSpec>[
-    HomeTabSpec._(tab: HomeTab.work, index: 0, path: kPathMyWork),
     HomeTabSpec._(
       tab: HomeTab.conversations,
-      index: 1,
+      index: 0,
       path: kPathConversations,
     ),
-    HomeTabSpec._(tab: HomeTab.inbox, index: 2, path: kPathInbox),
+    HomeTabSpec._(tab: HomeTab.work, index: 1, path: kPathMyWork),
     HomeTabSpec._(
       tab: HomeTab.constellation,
-      index: 3,
+      index: 2,
       path: kPathConstellation,
     ),
+    HomeTabSpec._(tab: HomeTab.inbox, index: 3, path: kPathInbox),
     HomeTabSpec._(tab: HomeTab.network, index: 4, path: kPathNetwork),
     HomeTabSpec._(tab: HomeTab.me, index: 5, path: kPathProfile),
   ];

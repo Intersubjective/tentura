@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +20,7 @@ import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
@@ -72,6 +75,8 @@ class _RequestsAuthor extends Fake implements ProfileCubit {
 }
 
 const _mePage = Key('me-page');
+const _phone = Size(375, 667);
+const _english = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
 
 /// Retain the real shell and Requests top bar while isolating unrelated tabs
 /// and supplying the loading Requests state in place of account-scoped DI.
@@ -79,12 +84,12 @@ class _HomeRouter extends RootStackRouter {
   @override
   List<AutoRoute> get routes => [
     AutoRoute(
-      path: '/',
+      path: '/home',
       page: HomeRoute.page,
       children: [
         for (final spec in HomeTabSpec.all)
           AutoRoute(
-            path: spec.tab.name,
+            path: spec.path.split('/').last,
             page: spec.shell.page,
             initial: spec.tab == HomeTab.work,
             children: [
@@ -96,7 +101,7 @@ class _HomeRouter extends RootStackRouter {
                   builder: (_) => switch (spec.tab) {
                     HomeTab.work => const MyWorkScreen(),
                     HomeTab.me => const Scaffold(body: SizedBox(key: _mePage)),
-                    _ => const Scaffold(),
+                    _ => Scaffold(body: SizedBox(key: ValueKey(spec.tab))),
                   },
                 ),
               ),
@@ -113,6 +118,7 @@ Future<void> _pump(
   ThemeData? theme,
   MyWorkCubit? desk,
   Locale locale = const Locale('en'),
+  HomeTab? initialTab,
 }) async {
   tester.view
     ..devicePixelRatio = 1
@@ -175,13 +181,9 @@ Future<void> _pump(
                 ),
         ),
         routerConfig: router.config(
-          deepLinkBuilder: (_) => DeepLink([
-            HomeRoute(
-              children: [
-                workTabShell(children: [const MyWorkRoute()]),
-              ],
-            ),
-          ]),
+          deepLinkBuilder: (_) => DeepLink.path(
+            HomeTabSpec.forTab(initialTab ?? HomeTab.work).path,
+          ),
         ),
       ),
     ),
@@ -206,6 +208,120 @@ Iterable<SemanticsNode> _semanticsSubtree(SemanticsNode root) sync* {
 }
 
 void main() {
+  for (final size in [regularWindow, expandedWindow]) {
+    testWidgets(
+      'Russian large-text Home rail shows only the Field disk at ${size.width.toInt()} pixels',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pump(tester, size: size, locale: const Locale('ru'));
+        Object readDisk() {
+          expect(tester.takeException(), isNull);
+          expectRailWidth(tester, extended: size == expandedWindow);
+          const labels = ['Посты', 'Запросы', 'Поле', 'Активность', 'Люди'];
+          final widget = tester.widget<NavigationRail>(rail);
+          expect(
+            widget.destinations.map((d) => (d.label as Text).data),
+            labels,
+          );
+          for (final label in labels) {
+            expectLabelInWindow(tester, inRail(find.text(label)), size);
+          }
+          return expectOnlyFieldRailDisk(tester);
+        }
+
+        final before = readDisk();
+        await tester.tap(inRail(find.text('Поле')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<NavigationRail>(rail).selectedIndex, 2);
+        expect(readDisk(), isNot(before));
+      },
+    );
+  }
+
+  for (final (name, size, selector) in [
+    ('bottom bar', _phone, find.byType(HomeBottomNavigationBar)),
+    ('rail', regularWindow, rail),
+  ]) {
+    testWidgets(
+      'Field is the third accessible tab, not a create action, in the $name',
+      (tester) async {
+        final navigator = registerFakeAppNavigator();
+        await _pump(tester, size: size);
+        Finder label(String text) =>
+            find.descendant(of: selector, matching: find.text(text));
+        final field = label('Field');
+        final glyph = find.descendant(
+          of: selector,
+          matching: find.byIcon(TenturaIcons.graph),
+        );
+        final names = <List<String>>[];
+        final diskCounts = <int>[];
+        void readTabs(String open) {
+          final announcements = <String>[];
+          for (final title in _english) {
+            final data = tester.getSemantics(label(title)).getSemanticsData();
+            announcements.add(data.label);
+            expect(data.flagsCollection.isButton, isTrue);
+            expect(data.hasAction(SemanticsAction.tap), isTrue);
+            expect(
+              data.flagsCollection.isSelected == Tristate.isTrue,
+              title == open,
+            );
+          }
+          expect(glyph, findsOneWidget);
+          // The rail has a separate create FAB; no add icon belongs to Field.
+          final tile = find
+              .ancestor(of: field, matching: find.bySubtype<InkResponse>())
+              .first;
+          expect(
+            find.descendant(of: tile, matching: find.byIcon(Icons.add)),
+            findsNothing,
+          );
+          names.add(announcements);
+          diskCounts.add(circularGlyphDecoration(glyph).evaluate().length);
+        }
+
+        readTabs('Requests');
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        expect(
+          AutoTabsRouter.of(tester.element(selector)).root.currentUrl,
+          '/home/constellation',
+        );
+        expect(
+          find.byKey(const ValueKey(HomeTab.constellation)),
+          findsOneWidget,
+        );
+        expect(navigator.intents, isEmpty);
+        expect(find.byType(BottomSheet), findsNothing);
+        readTabs('Field');
+        final expected = [
+          for (final (i, title) in _english.indexed)
+            '$title\nTab ${i + 1} of 5',
+        ];
+        expect(names, [expected, expected]);
+        expect(diskCounts, [1, 1]);
+      },
+    );
+  }
+
+  testWidgets(
+    'a compact cold start on Me has five destinations and none selected',
+    (tester) async {
+      await _pump(tester, size: _phone, initialTab: HomeTab.me);
+      final bar = find.byType(HomeBottomNavigationBar);
+      expect(find.byKey(_mePage), findsOneWidget);
+      expect(
+        AutoTabsRouter.of(tester.element(bar)).root.currentUrl,
+        '/home/profile',
+      );
+      final nav = tester.widget<HomeBottomNavigationBar>(bar);
+      expect(nav.selectedIndex, isNull);
+      expect(nav.destinations.map((d) => d.label), _english);
+    },
+  );
+
   group('Requests rail composer accessibility', () {
     for (final (language, name) in [
       ('en', 'New request'),
@@ -364,28 +480,57 @@ void main() {
   }
 
   testWidgets(
-    'switching Home destinations keeps one global create action in the rail',
+    'rail destinations open their own URLs without starting creation',
     (tester) async {
+      final navigator = registerFakeAppNavigator();
       await _pump(tester);
       final l10n = L10n.of(tester.element(rail))!;
-      for (final (index, label) in railLabels(l10n).indexed.skip(1)) {
+      final positions = <int?>[];
+      for (final (label, tab, path) in const [
+        ('Posts', HomeTab.conversations, '/home/conversations'),
+        ('Requests', HomeTab.work, '/home/work'),
+        ('Field', HomeTab.constellation, '/home/constellation'),
+        ('Activity', HomeTab.inbox, '/home/inbox'),
+        ('People', HomeTab.network, '/home/network'),
+      ]) {
         final destination = inRail(find.text(label));
         expect(destination.hitTestable(), findsOneWidget);
         await tester.tap(destination);
         await tester.pumpAndSettle();
-        expect(tester.widget<NavigationRail>(rail).selectedIndex, index);
-        expect(railFab, findsOneWidget);
-        expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
-        expect(find.bySemanticsLabel(l10n.newBeacon), findsOneWidget);
+        final tabs = AutoTabsRouter.of(tester.element(rail));
+        expect(tabs.root.currentUrl, path);
+        expect(
+          tab == HomeTab.work
+              ? find.byType(MyWorkScreen)
+              : find.byKey(ValueKey(tab)),
+          findsOneWidget,
+        );
+        positions.add(tester.widget<NavigationRail>(rail).selectedIndex);
         expectRailFab(tester);
-        expect(find.byType(MyWorkScreen), findsNothing);
+        expect(
+          find.byTooltip(l10n.newBeacon),
+          findsNWidgets(tab == HomeTab.work ? 2 : 1),
+        );
+        expect(inRail(find.bySemanticsLabel(l10n.newBeacon)), findsOneWidget);
+        expect(navigator.intents, isEmpty);
+        expect(find.byType(BottomSheet), findsNothing);
       }
       await tester.tap(find.byKey(HomeRailAccountFooter.footerKey));
       await tester.pumpAndSettle();
       expect(find.byKey(_mePage), findsOneWidget);
+      expect(
+        AutoTabsRouter.of(tester.element(rail)).root.currentUrl,
+        '/home/profile',
+      );
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, isNull);
+      expect(
+        tester.widget<HomeRailAccountFooter>(railAccount).selected,
+        isTrue,
+      );
       expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
       expect(find.bySemanticsLabel(l10n.newBeacon), findsOneWidget);
       expectRailFab(tester);
+      expect(positions, [0, 1, 2, 3, 4]);
     },
   );
 

@@ -91,6 +91,20 @@ PageInfo _rootLabel(String name, String label) => PageInfo(
   builder: (_) => Text(label, textDirection: TextDirection.ltr),
 );
 
+// Keep the simulated branches in the same order as the real Home shell.
+Iterable<(HomeTabSpec, PageInfo)> _homeBranches() sync* {
+  for (final spec in HomeTabSpec.all) {
+    final root = switch (spec.tab) {
+      HomeTab.work => MyWorkRoute.page,
+      HomeTab.conversations => ConversationsRoute.page,
+      HomeTab.inbox => InboxRoute.page,
+      HomeTab.constellation => ConstellationRoute.page,
+      HomeTab.network || HomeTab.me || HomeTab.updates => null,
+    };
+    if (root != null) yield (spec, root);
+  }
+}
+
 class _ColdStartRouter extends RootStackRouter {
   @override
   List<AutoRoute> get routes => [
@@ -98,35 +112,13 @@ class _ColdStartRouter extends RootStackRouter {
       page: HomeRoute.page,
       path: '/home',
       children: [
-        AutoRoute(
-          initial: true,
-          page: workTabShell.page,
-          path: 'work',
-          children: [
-            AutoRoute(initial: true, page: MyWorkRoute.page, path: ''),
-          ],
-        ),
-        AutoRoute(
-          page: conversationsTabShell.page,
-          path: 'conversations',
-          children: [
-            AutoRoute(initial: true, page: ConversationsRoute.page, path: ''),
-          ],
-        ),
-        AutoRoute(
-          page: inboxTabShell.page,
-          path: 'inbox',
-          children: [
-            AutoRoute(initial: true, page: InboxRoute.page, path: ''),
-          ],
-        ),
-        AutoRoute(
-          page: constellationTabShell.page,
-          path: 'constellation',
-          children: [
-            AutoRoute(initial: true, page: ConstellationRoute.page, path: ''),
-          ],
-        ),
+        for (final (spec, root) in _homeBranches())
+          AutoRoute(
+            initial: spec.tab == HomeTab.work,
+            page: spec.shell.page,
+            path: spec.path.split('/').last,
+            children: [AutoRoute(initial: true, page: root, path: '')],
+          ),
       ],
     ),
     AutoRoute(
@@ -298,12 +290,7 @@ Future<_ColdStartRouter> _pumpBrowseStack(
   HomeRoute.page = PageInfo(
     HomeRoute.name,
     builder: (_) => AutoTabsRouter(
-      routes: [
-        workTabShell(),
-        conversationsTabShell(),
-        inboxTabShell(),
-        constellationTabShell(),
-      ],
+      routes: [for (final (spec, _) in _homeBranches()) spec.shell()],
       duration: Duration.zero,
       transitionBuilder: (_, child, _) => child,
       builder: (_, child) => child,

@@ -270,6 +270,7 @@ class _HomeShellState extends State<_HomeShell> {
                     icon: d.icon,
                     selectedIcon: d.selectedIcon,
                     label: d.label,
+                    commandChrome: d.commandChrome,
                   ),
               ],
             ),

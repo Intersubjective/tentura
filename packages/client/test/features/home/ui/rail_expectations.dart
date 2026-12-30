@@ -18,10 +18,10 @@ Finder inRail(Finder finder) => find.descendant(of: rail, matching: finder);
 Finder railCreate(String label) => inRail(find.bySemanticsLabel(label));
 
 List<String> railLabels(L10n l10n) => [
-  l10n.myWork,
   l10n.activityTabConversations,
-  l10n.inbox,
+  l10n.myWork,
   l10n.constellationNavLabel,
+  l10n.inbox,
   l10n.network,
 ];
 
@@ -185,4 +185,59 @@ Future<void> revealShortRailControls(WidgetTester tester) async {
     expect(control.hitTestable(), findsOneWidget);
   }
   expect(tester.takeException(), isNull);
+}
+
+// A circle enclosing the glyph, not a dot or a neighboring control.
+Object? _circleAppearance(Widget widget) {
+  return switch (widget) {
+    DecoratedBox(:final decoration) => _circleDecoration(decoration),
+    Ink(:final decoration) => _circleDecoration(decoration),
+    Material(:final CircleBorder shape, :final color) => (
+      shape,
+      color,
+    ),
+    _ => null,
+  };
+}
+
+Decoration? _circleDecoration(Decoration? value) => switch (value) {
+  BoxDecoration(shape: BoxShape.circle) => value,
+  ShapeDecoration(shape: CircleBorder()) => value,
+  _ => null,
+};
+
+Finder circularGlyphDecoration(Finder glyph) => find.ancestor(
+  of: glyph,
+  matching: find.byWidgetPredicate((w) => _circleAppearance(w) != null),
+);
+
+void expectLabelInWindow(WidgetTester tester, Finder text, Size size) {
+  expect(text, findsOneWidget);
+  final rect = tester.getRect(text);
+  expect(rect.shortestSide, greaterThan(0));
+  expect(rect.left, greaterThanOrEqualTo(0));
+  expect(rect.top, greaterThanOrEqualTo(0));
+  expect(rect.right, lessThanOrEqualTo(size.width));
+  expect(rect.bottom, lessThanOrEqualTo(size.height));
+}
+
+Object expectOnlyFieldRailDisk(WidgetTester tester) {
+  final field = inRail(find.byIcon(TenturaIcons.graph));
+  expect(field, findsOneWidget);
+  final disk = circularGlyphDecoration(field);
+  expect(disk, findsOneWidget);
+  for (final icons in [
+    [Icons.forum, Icons.forum_outlined],
+    [Icons.work, Icons.work_outline],
+    [Icons.notifications, Icons.notifications_outlined],
+    [Icons.people, Icons.people_outline],
+  ]) {
+    final other = inRail(
+      find.byWidgetPredicate((w) => w is Icon && icons.contains(w.icon)),
+    );
+    expect(other, findsOneWidget);
+    expect(circularGlyphDecoration(other), findsNothing);
+  }
+  expect(tester.getRect(disk).contains(tester.getCenter(field)), isTrue);
+  return _circleAppearance(tester.widget(disk))!;
 }

@@ -218,6 +218,62 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  void expectBranch(String path, String marker, HomeTab tab, int index) {
+    final page = find.text(marker);
+    expect(page, findsOneWidget);
+    expect(router.currentUrl, path);
+    final tabs = AutoTabsRouter.of(page.evaluate().single);
+    expect(tabs.activeIndex, HomeTabSpec.forTab(tab).index);
+    expect(tabs.activeIndex, index);
+  }
+
+  for (final path in ['/', '/home']) {
+    testWidgets('signed-in start at $path opens Requests in second position', (
+      tester,
+    ) async {
+      await pumpRouter(tester, initialPath: path);
+      expectBranch('/home/work', 'work-root', HomeTab.work, 1);
+    });
+  }
+
+  testWidgets('resetToHome without a tab returns from Field to Requests', (
+    tester,
+  ) async {
+    await pumpRouter(tester, initialPath: '/home/constellation');
+    expect(find.text('constellation-root'), findsOneWidget);
+    await router.resetToHome();
+    await tester.pumpAndSettle();
+    expectBranch('/home/work', 'work-root', HomeTab.work, 1);
+  });
+
+  for (final (path, marker, tab, index) in const [
+    ('/home/conversations', 'conversations-root', HomeTab.conversations, 0),
+    ('/home/work', 'work-root', HomeTab.work, 1),
+    ('/home/constellation', 'constellation-root', HomeTab.constellation, 2),
+    ('/home/inbox', 'inbox-root', HomeTab.inbox, 3),
+    ('/home/network', 'network-root', HomeTab.network, 4),
+    ('/home/profile', 'me-root', HomeTab.me, 5),
+  ]) {
+    testWidgets(
+      'cold start at $path selects its branch in the reordered Home',
+      (tester) async {
+        await pumpRouter(tester, initialPath: path);
+        expectBranch(path, marker, tab, index);
+        expect(
+          HomeTabSpec.destinationIndexFor(index),
+          tab == HomeTab.me ? null : index,
+        );
+        expect(HomeTabSpec.destinations.map((spec) => spec.tab), [
+          HomeTab.conversations,
+          HomeTab.work,
+          HomeTab.constellation,
+          HomeTab.inbox,
+          HomeTab.network,
+        ]);
+      },
+    );
+  }
+
   test('browse details have one canonical root registration', () {
     for (final name in [
       ProfileViewRoute.name,
