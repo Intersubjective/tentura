@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
@@ -83,6 +84,51 @@ Future<void> _openRequest(
   addTearDown(() => GetIt.I.unregister<BeaconLobbyCase>());
   await pumpBesideChat(tester);
   expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+}
+
+Finder _secondary(String label) => _inShowcase(
+  find.ancestor(
+    of: find.text(label),
+    matching: find.bySubtype<ButtonStyleButton>(),
+  ),
+);
+
+/// What a reader sees of one secondary action: its component, paint and size.
+({
+  Type component,
+  Color fill,
+  Color? labelColor,
+  Color? iconColor,
+  Color? hoverOverlay,
+  Size size,
+})
+_secondaryLook(WidgetTester tester, String label) {
+  final button = _secondary(label);
+  Finder inButton(Type type) =>
+      find.descendant(of: button, matching: find.byType(type));
+  final material = tester.widget<Material>(inButton(Material).first);
+  return (
+    component: tester.widget(button).runtimeType,
+    fill: material.type == MaterialType.transparency
+        ? Colors.transparent
+        : material.color ?? Colors.transparent,
+    labelColor: tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.descendant(of: button, matching: find.text(label)),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style
+        ?.color,
+    iconColor: IconTheme.of(tester.element(inButton(Icon))).color,
+    hoverOverlay: tester
+        .widget<InkWell>(inButton(InkWell))
+        .overlayColor
+        ?.resolve({WidgetState.hovered}),
+    size: tester.getSize(button),
+  );
 }
 
 void _expectOutsiderActions(L10n l10n) {
@@ -225,5 +271,33 @@ void main() {
         _expectOutsiderSecondaryActions(l10n);
       },
     );
+
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        '375px RU ${brightness.name}: Follow and Forward look the same at '
+        'rest and under the pointer',
+        (tester) async {
+          const locale = Locale('ru');
+          await _openRequest(
+            tester,
+            size: const Size(375, 667),
+            locale: locale,
+            brightness: brightness,
+          );
+          expect(tester.takeException(), isNull);
+          final l10n = lookupL10n(locale);
+          final follow = _secondaryLook(tester, l10n.beaconHeaderWatch);
+          final forward = _secondaryLook(tester, l10n.labelForward);
+          expect(forward, follow);
+          expect(follow.fill.a, 0, reason: 'no resting fill');
+          expect(follow.size.height, greaterThanOrEqualTo(48));
+          expect(
+            tester.getCenter(_secondary(l10n.labelForward)).dy,
+            tester.getCenter(_secondary(l10n.beaconHeaderWatch)).dy,
+            reason: 'the two share a row',
+          );
+        },
+      );
+    }
   });
 }

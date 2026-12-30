@@ -35,9 +35,11 @@ import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'request_open_round_trips_support.dart';
 import 'people_section_finders.dart';
+import 'reach_count_expectations.dart';
 
 const _requestId = 'B000000000042';
 const _title = 'Fix the bike';
@@ -642,6 +644,47 @@ void main() {
         }, recipients: [_bob, _avery]);
 
         expect(initialBadges, [2, 2]);
+      });
+    },
+    timeout: const Timeout(Duration(seconds: 45)),
+  );
+
+  testWidgets(
+    'Reach shows the whole forward count beside Forward on a 375x667 RU phone '
+    'at 1.3x text',
+    (tester) async {
+      const locale = Locale('ru');
+      await usePhoneSurface(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = kPhoneSurface;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.runAsync(() async {
+        await loadBundledBodyFont();
+        await _openRequest(
+          tester,
+          locale,
+          (page) async {
+            await page.pumpNow();
+            await page.settle();
+            page.expectLoaded();
+            expect(page.cubit.state.forwardRowCount, 3);
+            expect(page.cubit.state.hasUnansweredOrdinaryOffers, isFalse);
+            expect(tester.takeException(), isNull);
+            expectReachCountUncutBesideForward(
+              tester,
+              countText: 'Отправлено 3 людям',
+              forwardLabel: 'Переслать',
+            );
+          },
+          recipients: [_bob, _avery, _anna],
+          identityWire: (type, field, _) =>
+              (type, field) == ('beacon', 'viewer_can_forward')
+              ? true
+              : GraphqlRoundTripServer.auto,
+        );
       });
     },
     timeout: const Timeout(Duration(seconds: 45)),

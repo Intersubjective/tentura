@@ -468,7 +468,9 @@ class _ShowcaseBottomPanel extends StatelessWidget {
     );
     final content = Padding(
       padding: EdgeInsetsDirectional.symmetric(
-        horizontal: tt.screenHPadding,
+        // Inline the panel is a card, inset like the cards above it; pinned
+        // to the bottom it keeps the screen gutter.
+        horizontal: inline ? tt.cardPadding.horizontal / 2 : tt.screenHPadding,
         vertical: tt.rowGap,
       ),
       child: Column(
