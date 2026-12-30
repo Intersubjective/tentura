@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
+import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news.dart';
 import 'package:tentura/features/constellation/ui/screen/field_dashboard_screen.dart';
 
 import '../../../../support/field_journey.dart';
@@ -249,4 +250,178 @@ void main() {
       };
     },
   );
+
+  fieldTest(
+    'Week and weekend chips count each overlapping Request once',
+    (field) async {
+      await field.showOverview();
+      await field.choose(find.text('Все 2'));
+      expect(_networkPage, findsOneWidget);
+      final week = await _readFilter(field, 'На неделе');
+      final weekend = await _readFilter(field, 'В выходные');
+      expect(week['count'], '2');
+      expect(week['rows'], unorderedEquals(['Чиним тропу', 'Уборка парка']));
+      expect(weekend, {
+        'count': '1',
+        'rows': ['Уборка парка'],
+      });
+    },
+    locale: const Locale('ru'),
+    window: const Size(375, 667),
+    before: (_) => useDashboardMondayClock(),
+    arrange: (server) => server.parts = {
+      'requests': [
+        dashboardRangeWire(
+          'B-park',
+          'Уборка парка',
+          DateTime(2028, 9, 15, 10),
+          DateTime(2028, 9, 17, 18),
+        ),
+        dashboardRangeWire(
+          'B-path',
+          'Чиним тропу',
+          DateTime(2028, 9, 12, 10),
+          DateTime(2028, 9, 14, 18),
+        ),
+      ],
+    },
+  );
+
+  const enoughId = 'B-books';
+  const enoughTitle = 'Сбор книг';
+  const openTitle = 'Посадка деревьев';
+  fieldTest(
+    'Enough help removes only calendar membership, not the carousel, open list, news or search',
+    (field) async {
+      await field.showOverview();
+      final network = find.byType(DashboardNetwork);
+      final news = find.byType(DashboardNews);
+      Finder inSection(Finder section, String text) =>
+          find.descendant(of: section, matching: find.text(text));
+      final card = inSection(network, enoughTitle);
+      await field.tester.ensureVisible(card);
+      await field.app.settle();
+      expect(card.hitTestable(), findsOneWidget);
+      final newsEntry = inSection(news, enoughTitle);
+      await field.tester.ensureVisible(newsEntry);
+      await field.app.settle();
+      expect(newsEntry.hitTestable(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: news,
+          matching: find.descendant(
+            of: find.byType(TenturaCountBadge),
+            matching: find.text('2'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(inSection(network, 'Новых: 2'), findsOneWidget);
+      final agendaEnough = inSection(
+        find.byType(CalendarAgenda),
+        enoughTitle,
+      ).evaluate().length;
+      final agendaOpen = inSection(
+        find.byType(CalendarAgenda),
+        openTitle,
+      ).evaluate().length;
+
+      await field.choose(inSection(network, 'Все 2'));
+      expect(_networkPage, findsOneWidget);
+      final open = await _readFilter(field, 'Открыто');
+      expect(open['count'], '2');
+      expect(open['rows'], unorderedEquals([enoughTitle, openTitle]));
+      final week = await _readFilter(field, 'На неделе');
+      final weekend = await _readFilter(field, 'В выходные');
+      await field.app.goBack();
+      await field.search(enoughTitle);
+      final result = searchRow(FieldItem.request, enoughId);
+      await field.bring(result);
+      expect(
+        find.descendant(
+          of: result,
+          matching: find.text(enoughTitle, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+
+      expect(
+        {
+          'agenda': [agendaEnough, agendaOpen],
+          'week': week,
+          'weekend': weekend,
+        },
+        {
+          'agenda': [0, 1],
+          for (final period in ['week', 'weekend'])
+            period: {
+              'count': '1',
+              'rows': [openTitle],
+            },
+        },
+      );
+    },
+    locale: const Locale('ru'),
+    window: const Size(375, 667),
+    before: (_) => useDashboardMondayClock(),
+    arrange: (server) {
+      final end = DateTime(2028, 9, 17, 18);
+      server
+        ..parts = {
+          'requests': [
+            dashboardRangeWire(
+              enoughId,
+              enoughTitle,
+              dashboardMonday,
+              end,
+              status: 8,
+            ),
+            dashboardRangeWire('B-trees', openTitle, dashboardMonday, end),
+          ],
+        }
+        ..answer(
+          enoughTitle,
+          () => searchAnswer(
+            requests: [
+              {...searchRequest(enoughId, enoughTitle), 'status': 8},
+            ],
+          ),
+        );
+    },
+  );
+}
+
+Finder get _networkPage => find.descendant(
+  of: find.byType(FieldDashboardScreen),
+  matching: find.byType(DashboardNetwork),
+);
+
+Future<Map<String, Object?>> _readFilter(
+  FieldJourney field,
+  String label,
+) async {
+  final chip = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(ChoiceChip),
+  );
+  await field.choose(find.text(label));
+  final count = field.tester
+      .widget<Text>(
+        find.descendant(
+          of: chip,
+          matching: find.textContaining(RegExp(r'^\d+\+?$')),
+        ),
+      )
+      .data;
+  final rows = find.descendant(
+    of: _networkPage,
+    matching: find.byType(TenturaListRow),
+  );
+  return {
+    'count': count,
+    'rows': field.tester
+        .widgetList<TenturaListRow>(rows)
+        .map((row) => (row.title as Text).data)
+        .toList(),
+  };
 }

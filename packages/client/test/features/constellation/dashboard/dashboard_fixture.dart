@@ -1,10 +1,35 @@
-import '../../../support/constellation_field_wire_fixture.dart';
+import 'package:get_it/get_it.dart';
+import 'package:tentura/domain/port/clock_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/dashboard_read_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/field_dashboard_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 
+import '../../../support/constellation_field_wire_fixture.dart';
+import '../../../support/fake_clock_port.dart';
+import '../../../support/field_search_wire.dart';
+
 final dashboardMonday = DateTime(2028, 9, 11);
+
+/// Install before the signed-in app initializes its dependency graph.
+void useDashboardMondayClock() =>
+    GetIt.I.registerSingleton<ClockPort>(FakeClockPort(dashboardMonday));
+
+Map<String, Object?> dashboardRangeWire(
+  String id,
+  String title,
+  DateTime start,
+  DateTime end, {
+  int status = 0,
+}) => {
+  ...fieldRequest(
+    id,
+    title,
+    status: status,
+    endAt: end.toUtc().toIso8601String(),
+  ),
+  'startAt': start.toUtc().toIso8601String(),
+};
 
 ConstellationRequest dashboardRequest(
   String id, {
