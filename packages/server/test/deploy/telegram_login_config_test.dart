@@ -91,6 +91,7 @@ Future<String> _packagedConfig(
   final landing = Directory('${root.path}/packages/landing')
     ..createSync(recursive: true);
   Directory('${landing.path}/fonts').createSync();
+  Directory('${landing.path}/images').createSync();
   for (final file in Directory('../../packages/landing').listSync()) {
     if (file is File) {
       file.copySync('${landing.path}/${file.uri.pathSegments.last}');

@@ -189,6 +189,7 @@ test('the error hook sends only safe diagnostics, even for an SDK-enriched event
   const privateData = '198.51.100.11 someone@example.com invite-secret';
   const inviteUrl = `${location.origin}/invite/invite-secret?email=someone@example.com`;
   const frame = { filename: `${location.origin}/main.js`, lineno: 31, colno: 9 };
+  const uiFrame = { ...frame, filename: `${location.origin}/ui.js` };
   const event = options.beforeSend({
     event_id: 'a'.repeat(32), timestamp: 123, platform: 'javascript',
     user: { id: 'account-id', ip_address: '198.51.100.11', email: 'someone@example.com' },
@@ -207,6 +208,7 @@ test('the error hook sends only safe diagnostics, even for an SDK-enriched event
       stacktrace: { frames: [
         { filename: inviteUrl },
         { ...frame, filename: `${frame.filename}?token=invite-secret#private`, function: privateData },
+        { ...uiFrame, filename: `${uiFrame.filename}?token=invite-secret` },
         { ...frame, filename: 'https://third-party.test/main.js' },
       ] },
     }] },
@@ -216,7 +218,7 @@ test('the error hook sends only safe diagnostics, even for an SDK-enriched event
     environment: 'dev', release: 'landing@1.0.0',
     sdk: { settings: { infer_ip: 'never' } },
     breadcrumbs: [{ category: 'funnel', message: 'funnel:landing_view' }],
-    exception: { values: [{ type: 'Error', value: 'preview_error', stacktrace: { frames: [frame] } }] },
+    exception: { values: [{ type: 'Error', value: 'preview_error', stacktrace: { frames: [frame, uiFrame] } }] },
   });
   const uncaught = options.beforeSend({ message: privateData });
   assert.deepEqual(uncaught.exception.values, [{ type: 'Error', value: 'Unhandled landing error' }]);

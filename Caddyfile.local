@@ -212,7 +212,7 @@
 	# Signed-out `/` serves landing index.html with relative *.js / *.css at site root.
 	# Only match static landing files if root split is on, so LOCAL_ROOT_SPLIT=off lets Flutter dev server handle everything.
 	@landing_static_file {
-		path *.js *.css
+		path *.js *.css /fonts/*
 		not path /config.js /config.local.js
 		expression "{$LOCAL_ROOT_SPLIT:on}" != "off"
 		not header Cookie *__Host-tentura_session=*

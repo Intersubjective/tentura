@@ -3,24 +3,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { resetAnalyticsForTests } from '../analytics.js';
 
-// Like the other main.js rendering tests, use a minimal DOM: the static
-// landing deliberately has no npm dependencies or bundler.
-class FakeNode {
-  constructor(nodeType = 1) {
-    this.nodeType = nodeType;
-    this.children = [];
-    this.attrs = {};
-  }
-  setAttribute(key, value) { this.attrs[key] = String(value); }
-  addEventListener() {}
-  append(...nodes) { this.children.push(...nodes); }
-  replaceChildren(...nodes) { this.children = [...nodes]; }
-  get textContent() {
-    return this.nodeType === 3
-      ? this.data
-      : this.children.map((child) => child.textContent).join('');
-  }
-}
+import { FakeNode } from './landing_browser_fake.mjs';
 
 async function waitForLanding(predicate, message) {
   // main() is fire-and-forget. Wait for its visible result, including an
@@ -33,8 +16,8 @@ async function waitForLanding(predicate, message) {
 }
 
 test('restoring an invite refreshes the connection card while Sentry initializes once and never starts replay', async () => {
-  const card = new FakeNode();
-  const app = new FakeNode();
+  const card = new FakeNode(1, 'DIV');
+  const app = new FakeNode(1, 'DIV');
   const browser = new EventTarget();
   const storage = new Map();
   const capturedErrors = [];
@@ -82,7 +65,7 @@ test('restoring an invite refreshes the connection card while Sentry initializes
   globalThis.document = {
     title: '', documentElement: {},
     getElementById: (id) => id === 'card' ? card : app,
-    createElement: () => new FakeNode(),
+    createElement: (tag) => new FakeNode(1, tag.toUpperCase()),
     createDocumentFragment: () => new FakeNode(11),
     createTextNode: (text) => Object.assign(new FakeNode(3), { data: String(text) }),
     querySelector: () => null,

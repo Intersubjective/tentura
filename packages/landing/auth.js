@@ -1,13 +1,13 @@
 // Email magic-link auth for the static landing (Tier 1 + Tier 2).
 // New web accounts are created via email OTP or Google OAuth — not device-seed signup.
 
-import { t } from './onboarding.js';
+import { LocalizedError, t } from './onboarding.js';
 
 const API_BASE = (window.TENTURA || {}).apiBase || ''; // '' = same origin
 
-export class EmailLinkError extends Error {
+export class EmailLinkError extends LocalizedError {
   /**
-   * @param {string} message shown inline to the user
+   * @param {string|function(): string} message shown inline to the user
    * @param {{userInput?: boolean, expected?: boolean}} [opts] userInput: the address the user typed
    *   was rejected (empty or malformed). Expected input, not a fault, so
    *   analytics keeps it as a breadcrumb and does not open a Sentry issue.
@@ -42,15 +42,15 @@ async function inviteConflict(response) {
     : reason === 'invite_expired'
       ? 'This invite has expired.'
       : "This invite can't be opened";
-  return new EmailLinkError(t(message), { expected: true });
+  return new EmailLinkError(() => t(message), { expected: true });
 }
 
 /** Start magic-link sign-in/signup; server always responds generically when accepted. */
 export async function startEmailMagicLink({ email, code }) {
   const normalized = (email || '').trim().toLowerCase();
-  if (!normalized) throw new EmailLinkError(t('Please enter your email.'), { userInput: true });
+  if (!normalized) throw new EmailLinkError(() => t('Please enter your email.'), { userInput: true });
   if (!isValidEmailFormat(normalized)) {
-    throw new EmailLinkError(t('Please enter a valid email address.'), { userInput: true });
+    throw new EmailLinkError(() => t('Please enter a valid email address.'), { userInput: true });
   }
   const payload = { email: normalized };
   if (code) payload.inviteCode = code;
@@ -62,7 +62,7 @@ export async function startEmailMagicLink({ email, code }) {
       body: JSON.stringify(payload),
     });
   } catch (e) {
-    throw new EmailLinkError(t('Could not reach the server ({error}).', { error: e }));
+    throw new EmailLinkError(() => t('Could not reach the server ({error}).', { error: e }));
   }
   if (code && res.status === 409) throw await inviteConflict(res);
   if (res.status === 400) {
@@ -70,11 +70,11 @@ export async function startEmailMagicLink({ email, code }) {
     // limit or account lookup, so this reveals nothing about accounts).
     const data = await res.json().catch(() => null);
     if (data?.error === 'invalid_email') {
-      throw new EmailLinkError(t('Please enter a valid email address.'), { userInput: true });
+      throw new EmailLinkError(() => t('Please enter a valid email address.'), { userInput: true });
     }
   }
   if (!res.ok) {
-    throw new EmailLinkError(t('Something went wrong. Please try again.'));
+    throw new EmailLinkError(() => t('Something went wrong. Please try again.'));
   }
   const data = await res.json();
   return data?.attemptId ?? null;
@@ -83,7 +83,7 @@ export async function startEmailMagicLink({ email, code }) {
 /** QA immediate sign-in for allowlisted test domains (dev/staging only). */
 export async function startTestLogin({ email, code }) {
   const normalized = (email || '').trim().toLowerCase();
-  if (!normalized) throw new EmailLinkError(t('Please enter your email.'), { userInput: true });
+  if (!normalized) throw new EmailLinkError(() => t('Please enter your email.'), { userInput: true });
   const payload = { email: normalized };
   if (code) payload.inviteCode = code;
   let res;
@@ -94,7 +94,7 @@ export async function startTestLogin({ email, code }) {
       body: JSON.stringify(payload),
     });
   } catch (e) {
-    throw new EmailLinkError(t('Could not reach the server ({error}).', { error: e }));
+    throw new EmailLinkError(() => t('Could not reach the server ({error}).', { error: e }));
   }
   if (res.status === 409) throw await inviteConflict(res);
   if (!res.ok) {
@@ -104,7 +104,7 @@ export async function startTestLogin({ email, code }) {
     // means QA_SIMPLE_LOGIN_MODE is off on a server whose landing shows the
     // button (config mismatch), 403/429/other 4xx and 5xx likewise.
     throw new EmailLinkError(
-      t('Test login failed. Check the email domain and try again.'),
+      () => t('Test login failed. Check the email domain and try again.'),
       {
         expected: res.status === 400,
       },

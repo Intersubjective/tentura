@@ -24,7 +24,7 @@ test('landing HTML and CSS do not depend on root Flutter assets', () => {
 });
 
 for (const environment of ['dev', 'prod']) {
-  test(`${environment} landing archive includes all four Inter fonts at CSS-relative URLs`, () => {
+  test(`${environment} landing archive includes local artwork and variable font`, () => {
     const workflow = readFileSync(join(root, '.github/workflows',
       environment === 'dev' ? 'pipeline.yml' : 'pipeline-prod.yml'), 'utf8');
     // Match the existing static, dependency-free tar manifest convention.
@@ -32,11 +32,13 @@ for (const environment of ['dev', 'prod']) {
     assert.ok(manifest, 'The workflow must package the static landing');
     const packaged = manifest[1].trim().split(/\s+/);
     const css = readFileSync(join(landing, 'styles.css'), 'utf8');
+    for (const image of ['art-b.svg', 'google.svg', 'telegram.svg']) {
+      assert.ok(packaged.includes('images') && existsSync(join(landing, 'images', image)), image);
+    }
     const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)]
-      .filter((match) => /font-family:\s*['"]Inter['"]/.test(match[1]));
-    assert.equal(faces.length, 4, 'Inter regular, medium, semibold and bold must remain available');
-    assert.deepEqual(faces.map((face) => Number(face[1].match(/font-weight:\s*(\d+)/)?.[1])).sort(),
-      [400, 500, 600, 700]);
+      .filter((match) => /font-family:\s*Flex/.test(match[1]));
+    assert.equal(faces.length, 1);
+    assert.match(faces[0][1], /font-weight:\s*100 1000/);
     for (const face of faces) {
       const url = face[1].match(/url\(['"]?([^'"\s)]+)/)?.[1];
       assert.ok(url, 'Each font face needs a URL');

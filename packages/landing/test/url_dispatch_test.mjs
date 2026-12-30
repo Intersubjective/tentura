@@ -28,15 +28,6 @@ test('anonymous render does not offer generic open-app CTA or seed signup', () =
   assert.doesNotMatch(mainJs, /I'm new — sign up/);
 });
 
-test('anonymous render surfaces email and Google auth directly, seed link behind the existing-account toggle', () => {
-  const anonymousBlock = mainJs.slice(
-    mainJs.indexOf('function renderAnonymous'),
-    mainJs.indexOf('function render(p)'),
-  );
-  assert.match(anonymousBlock, /renderInviteAuthOptions\(code\)/);
-  assert.match(anonymousBlock, /createSignInReveal\(code/);
-});
-
 /** The Google links an anonymous visitor can see on an invite page. */
 async function visibleGoogleLinks(tag) {
   const card = await renderLanding(
@@ -68,39 +59,22 @@ test('Google CTA uses full same-origin returnTo for invite', async () => {
   );
 });
 
-test('renderNoInvite shows sign-in expanded by default', () => {
-  const block = mainJs.slice(
-    mainJs.indexOf('function renderNoInvite'),
-    mainJs.indexOf('async function main'),
-  );
-  assert.match(block, /setState\('no-invite'\)/);
-  assert.match(block, /renderInviteEntryForm/);
-  assert.match(block, /createSignInReveal\('', \{/);
-  assert.match(block, /expandedByDefault: true/);
-  assert.doesNotMatch(block, /hideOnReveal: \[inviteIntro, inviteForm\]/);
-  assert.match(block, /signInBlock,\n  \];/);
-  assert.doesNotMatch(block, /renderInviteAuthOptions\(''\)/);
-  assert.doesNotMatch(block, /cta_open_app_no_invite/);
-});
-
-test('createSignInReveal uses buildSignInOptionItems with Sign in label', () => {
-  const block = mainJs.slice(
-    mainJs.indexOf('function buildSignInOptionItems'),
-    mainJs.indexOf('function createSignInReveal'),
-  );
-  assert.match(block, /'Sign in'/);
-  assert.match(block, /renderEmailMagicLinkForm/);
-  assert.match(block, /ctaRecoverSeed\(inviteCode\)/);
-});
-
-test('createSignInReveal offers invite-mode undo', () => {
-  const block = mainJs.slice(
-    mainJs.indexOf('function createSignInReveal'),
-    mainJs.indexOf('function renderInviteAuthOptions'),
-  );
-  assert.match(block, /Have an invite link\?/);
-  assert.match(block, /track\('cta_invite_mode'\)/);
-  assert.match(block, /for \(const node of hideOnReveal\) node\.hidden = false/);
+test('invite sign-in and undo retain the entered email and restore the signup controls', async () => {
+  const card = await renderLanding({
+    pathname: '/invite/Iabc123',
+    preview: { codeStatus: 'available', suggestedAction: 'accept-as-new' },
+  }, 'undo-signin');
+  const toggle = card.querySelector('#signin-options').querySelector('.hint-link');
+  const email = card.querySelector('#email-signin');
+  email.value = 'me@example.org';
+  toggle.click();
+  assert.equal(card.querySelector('h2').textContent, 'Sign in');
+  assert.equal(toggle.textContent, 'Have an invite link?');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(card.querySelector('#email-signin').value, email.value);
+  assert.ok(!card.querySelectorAll('a').some(a => a.getAttribute('href').includes('/recover')));
 });
 
 test('renderInvalid keeps the invite code in the recovery entry field', async () => {
@@ -161,15 +135,12 @@ test('main redirects invite URLs with trailing dash', () => {
   assert.match(mainJs, /location\.replace\(next\)/);
 });
 
-test('renderNoInvite aligns title and heading with sign-in mode', () => {
-  const block = mainJs.slice(
-    mainJs.indexOf('function renderNoInvite'),
-    mainJs.indexOf('async function main'),
-  );
-  assert.match(block, /onSignInModeChange: applyLandingMode/);
-  assert.match(block, /Sign in — Tentura/);
-  assert.match(block, /Sign in to Tentura/);
-  assert.match(block, /applyLandingMode\(true\)/);
+test('root opens directly on sign-in and keeps the invite entry visible', async () => {
+  const card = await renderLanding({ pathname: '/' }, 'root-expanded');
+  assert.equal(document.title, 'Sign in — Tentura');
+  assert.equal(card.querySelector('h1').textContent, 'Sign in to Tentura');
+  assert.ok(card.querySelector('#email-signin').isShownIn(card));
+  assert.ok(card.querySelector('#invite-entry').isShownIn(card));
 });
 
 test('renderNoInvite shows Open Tentura when signed_in=1', () => {
@@ -255,7 +226,7 @@ test('already-friends uses completion copy after signed-in return', () => {
     block,
     /t\(\s*'Your account is ready, and \{name\} is connected with you\./,
   );
-  assert.match(block, /t\('You’re connected with \{name\}', \{ name \}\)/);
+  assert.match(block, /t\('You’re connected with \{name\}', \{ name: inviterName\(p\) \}\)/);
   assert.doesNotMatch(block, /already connected/i);
 });
 
