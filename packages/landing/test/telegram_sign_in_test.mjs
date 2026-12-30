@@ -381,12 +381,13 @@ test('each provider button records its own funnel step when clicked', async () =
 
 const source = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 
-test('the Telegram button loads no Telegram script, image or font', async () => {
+test('the Telegram button uses only a local icon and loads no assets from Telegram', async () => {
   for (const path of ['/', invitePath]) {
     const card = await render(path, { config: { telegramEnabled: true } });
     oneVisible(card, 'a', labels.en.telegram);
     for (const tag of ['script', 'link', 'img']) {
       for (const node of elements(card, tag)) {
+        if (tag === 'img' && node.attrs.src === '/invite/images/telegram.svg') continue;
         assert.doesNotMatch(JSON.stringify(node.attrs), /telegram|\/\/t\.me/i);
       }
     }

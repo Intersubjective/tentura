@@ -7,6 +7,7 @@
 // (`/api/v2/accounts/me/profile`, `credentials: 'include'`); landing JS never
 // handles JWTs.
 
+import { changingText, el, localize, screen, sceneUrl } from './ui.js';
 import { trackError } from './analytics.js';
 
 // --- Landing copy in the reader's language (#663) ---------------------------
@@ -248,13 +249,13 @@ export function getLocale() {
 }
 
 /**
- * Adds `?lang=` (or merges it) when the reader chose a non-English locale,
+ * Adds `?lang=` (or merges it) when the reader uses a non-English locale or explicitly chose English,
  * so redirects and links keep the landing in that language.
  * @param {string} urlString absolute or relative URL
  * @param {string} [base] optional base for relative paths
  */
 export function withPreservedLocale(urlString, base) {
-  if (current === DEFAULT_LOCALE) return urlString;
+  if (current === DEFAULT_LOCALE && !localeExplicitFromQuery) return urlString;
   try {
     const url = new URL(
       urlString,
@@ -334,6 +335,15 @@ export function t(text, params) {
   return out.replace(/\{(\w+)\}/g, (m, key) =>
     key in params ? String(params[key]) : m,
   );
+}
+
+// Preserve the original Error.message for diagnostics, while letting an
+// already visible message follow locale changes without resending the form.
+export class LocalizedError extends Error {
+  constructor(label) {
+    super(typeof label === 'function' ? label() : label);
+    this.label = typeof label === 'function' ? label : () => this.message;
+  }
 }
 
 // '' = same origin; window guard keeps the module importable under node:test.
@@ -618,40 +628,23 @@ export async function saveDisplayName(name, discoverability) {
   } catch {
     // The raw fetch error ("TypeError: Failed to fetch") means nothing to a
     // person (#660 review).
-    throw new Error(
-      t('Could not reach the server. Check your connection and try again.'),
+    throw new LocalizedError(
+      () => t('Could not reach the server. Check your connection and try again.'),
     );
   }
   if (!res.ok) {
     // The server's error body is developer text ("displayName must be …"),
     // so it is not shown as is.
     if (res.status === 400) {
-      const err = new Error(
-        t('That name could not be saved. Use 3 to 32 characters and try again.'),
+      const err = new LocalizedError(
+        () => t('That name could not be saved. Use 3 to 32 characters and try again.'),
       );
       err.expected = true;
       throw err;
     }
-    throw new Error(t('Could not save your name. Try again.'));
+    throw new LocalizedError(() => t('Could not save your name. Try again.'));
   }
   return res.json();
-}
-
-// --- DOM (kept local; main.js's `el` is not importable without a cycle) -----
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null) continue;
-    if (k === 'class') node.className = v;
-    else if (k.startsWith('on') && typeof v === 'function')
-      node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
-  }
-  for (const c of children) {
-    if (c == null) continue;
-    node.append(c.nodeType ? c : document.createTextNode(c));
-  }
-  return node;
 }
 
 /**
@@ -660,7 +653,7 @@ function el(tag, attrs = {}, ...children) {
  *   card: HTMLElement,
  *   profile: { id: string, displayName?: string },
  *   setState: (name: string) => void,
- *   setPageTitle: (title: string) => void,
+ *   setPageTitle: (title: () => string) => void,
  *   track: (name: string, data?: object) => void,
  *   openProductUrl: () => string,
  *   storage: Storage,
@@ -678,7 +671,7 @@ export function renderPostSignup({
   nameOnly = false,
 }) {
   setState('post-signup');
-  setPageTitle(t('Welcome to Tentura'));
+  setPageTitle(() => t('Welcome to Tentura'));
 
   let currentName = (profile.displayName || '').trim();
 
@@ -721,20 +714,21 @@ export function renderPostSignup({
 function renderOpenAppPrompt({ openProductUrl, track, storage }) {
   const openApp = el(
     'a',
-    { class: 'btn btn-primary', href: openProductUrl() },
-    t('Continue to Tentura'),
+    { class: 'btn btn-primary', href: openProductUrl },
+    () => t('Continue to Tentura'),
   );
   openApp.addEventListener('click', () => {
     markOnboardingDone(storage);
     track('onboarding_done');
   });
-  return el(
-    'div',
-    { class: 'content' },
-    el('h1', {}, t('You’re all set')),
-    el('p', {}, t('Open Tentura to continue.')),
-    openApp,
-  );
+  return screen({
+    scene: 'depart',
+    heading: [
+      el('h1', {}, () => t('You’re all set')),
+      el('p', {}, () => t('Open Tentura to continue.')),
+    ],
+    actions: [openApp],
+  });
 }
 
 function renderNameStep({ prefill, track, onDone }) {
@@ -746,20 +740,22 @@ function renderNameStep({ prefill, track, onDone }) {
     id: 'display-name',
     name: 'display-name',
     value: prefill,
-    placeholder: t('e.g. Anna K.'),
+    placeholder: () => t('e.g. Anna K.'),
     maxlength: '32',
     autocomplete: 'off',
     'data-lpignore': 'true',
     'aria-describedby': 'display-name-hint',
   });
   const errorEl = el('p', { class: 'error', role: 'alert' });
+  const setError = changingText(errorEl);
   const yes = el('input', { type: 'radio', name: 'discoverability', value: 'yes' });
   const no = el('input', { type: 'radio', name: 'discoverability', value: 'no' });
   const submit = el(
     'button',
     { class: 'btn btn-primary', type: 'submit' },
-    t('Save & continue'),
   );
+  const setSubmit = changingText(submit);
+  setSubmit(() => t('Save & continue'));
 
   // Shown once a save fails: with Skip gone (#660) a person who is offline,
   // or whose name keeps being rejected, still has a way on. The account keeps
@@ -767,7 +763,7 @@ function renderNameStep({ prefill, track, onDone }) {
   const continueWithoutName = el(
     'button',
     { class: 'btn btn-secondary name-continue', type: 'button' },
-    t('Continue without a name'),
+    () => t('Continue without a name'),
   );
   continueWithoutName.hidden = true;
   continueWithoutName.addEventListener('click', () => {
@@ -777,22 +773,22 @@ function renderNameStep({ prefill, track, onDone }) {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    errorEl.textContent = '';
+    setError();
     const name = input.value.trim();
     // An empty Save used to move on like Skip, saving nothing (#421).
     if (name.length === 0) {
-      errorEl.textContent = t('Enter a name.');
+      setError(() => t('Enter a name.'));
       input.focus();
       return;
     }
     const discoverability = yes.checked ? true : no.checked ? false : null;
     if (discoverability === null) {
-      errorEl.textContent = t('Choose Yes or No to continue.');
+      setError(() => t('Choose Yes or No to continue.'));
       yes.focus();
       return;
     }
     submit.disabled = true;
-    submit.textContent = t('Saving…');
+    setSubmit(() => t('Saving…'));
     try {
       const nameChanged = name !== prefill;
       await saveDisplayName(nameChanged ? name : undefined, discoverability);
@@ -804,45 +800,46 @@ function renderNameStep({ prefill, track, onDone }) {
       onDone(name);
     } catch (err) {
       trackError('signup_name_error', err);
-      errorEl.textContent = err.message;
+      setError(err.label ?? (() => err.message));
       submit.disabled = false;
-      submit.textContent = t('Try again');
+      setSubmit(() => t('Try again'));
       continueWithoutName.hidden = false;
     }
   };
 
-  return el(
-    'div',
-    { class: 'content' },
-    el('p', { class: 'eyebrow' }, t('Account created')),
-    el('h1', {}, t('Welcome to Tentura')),
-    el('p', {}, t('What should people call you?')),
-    el(
+  return screen({
+    scene: 'profile',
+    heading: [
+      el('p', { class: 'eyebrow' }, () => t('Account created')),
+      el('h1', {}, () => t('Welcome to Tentura')),
+      el('p', {}, () => t('What should people call you?')),
+    ],
+    actions: [el(
       'form',
       { class: 'signup-form', onsubmit: onSubmit, autocomplete: 'off' },
       el(
         'label',
         { class: 'field-label', for: 'display-name' },
-        t('Your name'),
+        () => t('Your name'),
       ),
       input,
       el(
         'p',
         { class: 'hint name-change-hint', id: 'display-name-hint' },
-        t('You can change your name any time in Profile.'),
+        () => t('You can change your name any time in Profile.'),
       ),
       el(
         'fieldset',
         { class: 'discoverability-options' },
-        el('legend', {}, t("People who have my email can see I'm on Tentura")),
-        el('label', {}, yes, t('Yes')),
-        el('label', {}, no, t('No')),
+        el('legend', {}, () => t("People who have my email can see I'm on Tentura")),
+        el('label', {}, yes, () => t('Yes')),
+        el('label', {}, no, () => t('No')),
       ),
       submit,
       errorEl,
       continueWithoutName,
-    ),
-  );
+    )],
+  });
 }
 
 // #522: each pager step is its own session-history entry, so the browser
@@ -901,14 +898,14 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
   const back = el(
     'button',
     { class: 'btn btn-secondary pager-back', type: 'button' },
-    t('Back'),
+    () => t('Back'),
   );
   const next = el('button', { class: 'btn btn-primary', type: 'button' });
 
   const openApp = el(
     'a',
-    { class: 'btn btn-primary', href: openProductUrl() },
-    t('Continue to Tentura'),
+    { class: 'btn btn-primary', href: openProductUrl },
+    () => t('Continue to Tentura'),
   );
   openApp.addEventListener('click', () => {
     markOnboardingDone(storage);
@@ -919,7 +916,7 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
   const skip = el(
     'button',
     { class: 'hint hint-link', type: 'button' },
-    t('Skip — open Tentura'),
+    () => t('Skip — open Tentura'),
   );
   skip.addEventListener('click', () => {
     markOnboardingDone(storage);
@@ -928,11 +925,13 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
     location.assign(openProductUrl());
   });
 
-  const show = (index) => {
-    const focused = globalThis.document?.activeElement;
-    // Clamp: defense against a stray click on a control that should be
-    // hidden — never step past the last page.
-    page = Math.max(0, Math.min(index, ONBOARDING_PAGES.length - 1));
+  const content = screen({
+    pager: true,
+    heading: [title, body],
+    actions: [el('div', { class: 'row pager-row' }, progress, dots), next, openApp, back, skip],
+  });
+  const scenes = ['help', 'relay', 'friends'];
+  const updateCopy = () => {
     const p = ONBOARDING_PAGES[page];
     title.textContent = t(p.title);
     body.textContent = t(p.body);
@@ -940,6 +939,17 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
       n: page + 1,
       total: ONBOARDING_PAGES.length,
     });
+    next.textContent = t('Next');
+  };
+  localize(content, updateCopy);
+
+  const show = (index) => {
+    const focused = globalThis.document?.activeElement;
+    // Clamp: defense against a stray click on a control that should be
+    // hidden — never step past the last page.
+    page = Math.max(0, Math.min(index, ONBOARDING_PAGES.length - 1));
+    updateCopy();
+    content.querySelector('.scene').src = sceneUrl(scenes[page]);
     dots.replaceChildren(
       ...ONBOARDING_PAGES.map((_, i) =>
         el('span', { class: i === page ? 'pager-dot active' : 'pager-dot' }),
@@ -950,7 +960,6 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
     // changed in Profile — so step 1 has nothing to go back to.
     back.hidden = page === 0;
     next.hidden = isLast;
-    next.textContent = t('Next');
     openApp.hidden = !isLast;
     // On the last page Continue is the exit; a Skip beside it did the same.
     skip.hidden = isLast;
@@ -998,15 +1007,5 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
     show(0);
   }
 
-  return el(
-    'div',
-    { class: 'content pager' },
-    el('div', { class: 'pager-page' }, title, body),
-    progress,
-    dots,
-    next,
-    openApp,
-    back,
-    skip,
-  );
+  return content;
 }

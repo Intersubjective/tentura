@@ -8,7 +8,7 @@ let ready = false;
 const LANDING_SCRIPTS = new Set([
   '/analytics.js', '/app_preload.js', '/auth.js', '/beacon_overlay.js',
   '/bfcache.js', '/browser_compatibility.js', '/invite_entry.js', '/main.js',
-  '/onboarding.js', '/preview.js', '/webview.js',
+  '/onboarding.js', '/preview.js', '/ui.js', '/webview.js',
 ]);
 
 function safeFrame(frame) {
