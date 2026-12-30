@@ -14,6 +14,7 @@
 // * RU 375×667, EN 320×568, EN 1440×900: title-keyline checks. Other
 //   context checks cover RU 1.3× and EN 1280×800. Mouse, touch and keyboard:
 //   N/A, no new input behaviour or browser claims.
+import 'dart:convert';
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:clock/clock.dart';
@@ -23,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
@@ -38,6 +40,7 @@ import 'package:tentura/ui/widget/beacon_hud_row_lead.dart'
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/attention_case_factory.dart' show buildAttentionCase;
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -120,6 +123,49 @@ Map<String, Object?> _request({
   };
 }
 
+// The optional author receipt written by the deadline sweep (also used by
+// QA's after_due phase). An overdue end_at alone does not produce this row.
+Map<String, dynamic> _quietReminderAttention(DateTime deadline, String title) =>
+    {
+      '__typename': 'query_root',
+      'myWorkAttention': [
+        {
+          '__typename': 'v2_MyWorkBeaconAttention',
+          'beaconId': _id,
+          'unseenCount': 1,
+          'firstEntryAt': _iso(_pinned),
+          'liveObligations': <Object>[],
+          'latestUnseen': {
+            '__typename': 'v2_AttentionReceipt',
+            'id': 'quiet-reminder',
+            'category': 'asksOfMe',
+            'kind': 'staleRemind',
+            'priority': 'normal',
+            'title': 'Your request has gone quiet',
+            'body': 'Close it, extend it or post an update.',
+            'actionUrl': '/#/beacon/view/$_id?is_deep_link=true',
+            'createdAt': _iso(_pinned),
+            'collapsedCount': 1,
+            'beaconId': _id,
+            'destinationKind': 'beacon',
+            'targetEntityId': _id,
+            'presentationKey': 'request_stale',
+            'presentationPayloadJson': jsonEncode({
+              'eventType': 'requestStale',
+              'beaconId': _id,
+              'staleReason': 'deadlinePassed',
+              'endAt': _iso(deadline),
+            }),
+            'requiresAction': false,
+            'beaconTitle': title,
+            'beaconKind': 0,
+            'surface': 'myWork',
+            'itemKind': 'receipt',
+          },
+        },
+      ],
+    };
+
 Future<void> _withRequest(
   WidgetTester tester, {
   required String? flag,
@@ -128,6 +174,8 @@ Future<void> _withRequest(
   bool helping = false,
   Size size = kPhoneSurface,
   Locale locale = const Locale('ru'),
+  Brightness brightness = Brightness.light,
+  bool quietReminder = false,
   bool pinWithoutNextStep = false,
   bool childOfBaseline = false,
   String title = _title,
@@ -141,12 +189,11 @@ Future<void> _withRequest(
   }
   final request = _request(helping: helping, deadline: deadline, title: title);
   // Measure dividers against a fully populated sibling in the same list.
-  final compareDividers = deadline == null || flag == null;
+  final compareDividers = !quietReminder && (deadline == null || flag == null);
+  final includeBaseline = compareDividers || childOfBaseline;
   final sent = <WireSent>[];
   final realtime = buildTestRealtimeSync();
-  final attention = buildStubAttentionCase(realtimeSyncCase: realtime.case_);
   addTearDown(realtime.port.dispose);
-  addTearDown(attention.dispose);
   final oldClock = RelativeTimestampTicker.debugClock;
   RelativeTimestampTicker.debugClock = () => _now;
   addTearDown(() => RelativeTimestampTicker.debugClock = oldClock);
@@ -157,7 +204,7 @@ Future<void> _withRequest(
           '__typename': 'query_root',
           'authoredNonArchived': [
             if (!helping) request,
-            if (compareDividers)
+            if (includeBaseline)
               {
                 ...request,
                 'id': _baselineId,
@@ -198,7 +245,7 @@ Future<void> _withRequest(
               if (childOfBaseline) 'parentBeaconId': _baselineId,
               if (childOfBaseline) 'parentTitle': _baselineTitle,
             },
-            if (compareDividers)
+            if (includeBaseline)
               {
                 '__typename': 'v2_InboxRoomContextRow',
                 'beaconId': _baselineId,
@@ -223,9 +270,22 @@ Future<void> _withRequest(
               },
           ],
         },
+        if (quietReminder) ...{
+          'AttentionLiveObligations': {
+            '__typename': 'query_root',
+            'liveObligationBeacons': <String>[],
+          },
+          'MyWorkAttention': _quietReminderAttention(deadline!, title),
+        },
       },
       sent,
       (remote) async {
+        final attention = quietReminder
+            ? buildAttentionCase(
+                repository: AttentionRepository(remote),
+                realtimeSyncCase: realtime.case_,
+              )
+            : buildStubAttentionCase(realtimeSyncCase: realtime.case_);
         final desk = MyWorkCubit(
           userId: requestsTestViewerId,
           myWorkCase: buildTestMyWorkCase(
@@ -246,6 +306,7 @@ Future<void> _withRequest(
               'MyWorkInit',
               'InboxRoomContextBatch',
               'MyWorkLastActivityEvent',
+              if (quietReminder) 'MyWorkAttention',
             ]),
           );
           await withClock(Clock.fixed(_now), () async {
@@ -254,6 +315,7 @@ Future<void> _withRequest(
               desk,
               size: size,
               locale: locale,
+              brightness: brightness,
               textScale: scale,
             );
             expect(find.byType(MyWorkScreen), findsOneWidget);
@@ -294,9 +356,21 @@ Future<void> _withRequest(
                 ).evaluate().length;
               }
             }
+            double? parentLeft;
+            if (quietReminder && childOfBaseline) {
+              await reveal(_baselineTitle);
+              parentLeft = tester.getTopLeft(_card(_baselineTitle)).dx;
+            }
             await reveal(title);
             final card = _card(title);
             expect(card, findsOneWidget);
+            if (parentLeft != null) {
+              expect(
+                tester.getTopLeft(card).dx,
+                greaterThan(parentLeft),
+                reason: 'The child Request is nested in the list',
+              );
+            }
             _expectNoFlexOverflow(tester, card);
             for (final MapEntry(key: type, value: count)
                 in baselineDividers.entries) {
@@ -311,6 +385,7 @@ Future<void> _withRequest(
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await desk.close();
+          await attention.dispose();
         }
       },
       useSeedAuth: kIsWeb,
@@ -612,6 +687,98 @@ void _expectContext(
 void main() {
   setUpRequestsTitleTests();
   final past = _now.subtract(const Duration(days: 1));
+  group('Quiet Request reminder follows the card title keyline', () {
+    setUpAll(loadBundledBodyFont);
+    // Load the settled Requests screen cold, like the reload-first report.
+    // This is the author's optional reminder, not a helper decision or an
+    // archived card. Browser reload and input handling are not under test.
+    for (final size in [
+      kNarrowPhoneSurface,
+      kPhoneSurface,
+      const Size(667, 375),
+      const Size(768, 1024),
+      requestsDesktop,
+    ]) {
+      for (final (locale, brightness) in [
+        for (final locale in [const Locale('en'), const Locale('ru')])
+          for (final brightness in Brightness.values) (locale, brightness),
+      ]) {
+        for (final child in [false, true]) {
+          final kind = child ? 'child' : 'top-level';
+          testWidgets(
+            '$kind card at ${size.width.toInt()}×${size.height.toInt()} '
+            '${locale.languageCode} ${brightness.name}, 1× text',
+            (tester) async {
+              final title = locale.languageCode == 'ru' ? 'Переезд' : 'Move';
+              await _withRequest(
+                tester,
+                title: title,
+                deadline: past,
+                flag: null,
+                quietReminder: true,
+                childOfBaseline: child,
+                size: size,
+                locale: locale,
+                brightness: brightness,
+                check: (card, l10n) {
+                  if (child) {
+                    expect(
+                      _label(card, l10n.myWorkPartOfParent(_baselineTitle)),
+                      findsOneWidget,
+                    );
+                  }
+                  final titleStart = _paintedStarts(
+                    tester,
+                    _label(card, title),
+                  ).first;
+                  final headline = _label(
+                    card,
+                    locale.languageCode == 'ru'
+                        ? 'В вашем запросе стало тихо'
+                        : 'Your request has gone quiet',
+                  );
+                  expect(headline, findsOneWidget);
+                  final textStarts = size == kPhoneSurface
+                      ? _paintedStarts(tester, headline)
+                      : [tester.getTopLeft(headline).dx];
+                  final bell = descendantOf(
+                    card,
+                    find.byIcon(TenturaIcons.updates),
+                  );
+                  expect(bell, findsOneWidget);
+                  // The glyph can be centered in a wider lead slot. Measure
+                  // the bell itself, not the invisible slot's left edge.
+                  final bellSize =
+                      tester.widget<Icon>(bell).size ??
+                      IconTheme.of(tester.element(bell)).size!;
+                  final bellCenter = tester.getCenter(bell).dx;
+                  expect(
+                    bellCenter - bellSize / 2,
+                    closeTo(titleStart, .5),
+                    reason:
+                        'The reminder bell must start on this card’s title keyline',
+                  );
+                  expect(
+                    textStarts,
+                    everyElement(
+                      greaterThanOrEqualTo(
+                        bellCenter +
+                            bellSize / 2 +
+                            tester.element(card).tt.iconTextGap -
+                            .5,
+                      ),
+                    ),
+                    reason:
+                        'The full reminder text follows the bell with normal icon spacing',
+                  );
+                },
+              );
+            },
+          );
+        }
+      }
+    }
+  });
   group('Request context from the wire', () {
     for (final scale in [1.0, 1.3]) {
       for (final (name, deadline, flag) in [

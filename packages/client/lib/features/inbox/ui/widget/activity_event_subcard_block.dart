@@ -52,6 +52,7 @@ class ActivityEventSubcardBlock extends StatefulWidget {
     this.trailingBuilder,
     this.requestTitle,
     this.nameOnlyOf,
+    this.glyphStartInsetOf,
     this.quotedBodyOf,
     this.canDismiss = attentionRowAlwaysDismissible,
     this.visibleCap,
@@ -117,6 +118,9 @@ class ActivityEventSubcardBlock extends StatefulWidget {
   /// Rows whose event a group header above the block already names; they
   /// render the actor alone ([AttentionMiniCard.nameOnly]).
   final bool Function(AttentionReceipt receipt)? nameOnlyOf;
+
+  /// Aligns selected system notices to the owning card's content keyline.
+  final double? Function(AttentionReceipt receipt)? glyphStartInsetOf;
 
   /// Which rows own a ×. Defaults to all of them; pass
   /// [attentionRowIsDismissible] on a surface that also renders obligations.
@@ -277,6 +281,7 @@ class _ActivityEventSubcardBlockState extends State<ActivityEventSubcardBlock> {
       trailing: widget.trailingBuilder?.call(receipt),
       requestTitle: widget.requestTitle,
       nameOnly: widget.nameOnlyOf?.call(receipt) ?? false,
+      glyphStartInset: widget.glyphStartInsetOf?.call(receipt),
       onTap:
           widget.onEventTap == null ||
               !(widget.canTapEvent?.call(receipt) ?? true)

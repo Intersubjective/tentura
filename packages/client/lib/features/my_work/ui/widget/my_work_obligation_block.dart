@@ -17,6 +17,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/util/relative_time.dart';
+import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/domain/entity/profile.dart';
 
@@ -199,6 +200,10 @@ class MyWorkObligationBlock extends StatelessWidget {
             eventTotal: groups.length + optionalTotal,
             eventsPreview: rows,
             visibleCap: visibleCap,
+            glyphStartInsetOf: (receipt) =>
+                receipt.presentationKey == 'request_stale'
+                ? beaconRequestPreviewTextStart(tt)
+                : null,
             beaconId: vm.beaconId,
             requestTitle: vm.beacon.title,
             // Offers made through the participant path show up only among
