@@ -17,6 +17,7 @@ import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
@@ -127,6 +128,7 @@ Future<void> _withRequestCard(
   Locale locale = const Locale('en'),
   Size size = requestsPhone,
   double textScale = 1,
+  int roomUnreadCount = 0,
 }) async {
   final sent = <WireSent>[];
   final realtime = buildTestRealtimeSync();
@@ -156,6 +158,18 @@ Future<void> _withRequestCard(
           'obligationBeacons': <Object>[],
           'archivedIdHints': <Object>[],
         },
+        if (roomUnreadCount > 0)
+          'InboxRoomContextBatch': {
+            'InboxRoomContextBatch': [
+              {
+                '__typename': 'v2_InboxRoomContextRow',
+                'beaconId': _requestId,
+                'isRoomMember': true,
+                'roomUnreadCount': roomUnreadCount,
+                'unreadRoom': 'discussion',
+              },
+            ],
+          },
         'MyWorkLastActivityEvent': {
           '__typename': 'query_root',
           'myWorkLastActivityEvent': [
@@ -178,6 +192,9 @@ Future<void> _withRequestCard(
           userId: requestsTestViewerId,
           myWorkCase: buildTestMyWorkCase(
             repo: MyWorkRepository(remote),
+            roomHints: roomUnreadCount > 0
+                ? BeaconRoomHintsRepository(remote)
+                : null,
             attentionCase: attention,
             realtimeSyncCase: realtime.case_,
             displayRepo: FakeBeaconDisplayRepository(
@@ -282,6 +299,57 @@ Future<void> withOfferedRequest(
 void main() {
   setUpRequestsTitleTests();
   setUpAll(loadBundledBodyFont);
+
+  group('Request card status keeps words intact with unread messages', () {
+    for (final (size, locale, scale) in const [
+      (kNarrowPhoneSurface, Locale('en'), 2.0),
+      (kNarrowPhoneSurface, Locale('ru'), 2.0),
+      (kNarrowPhoneSurface, Locale('ru'), 1.3),
+      (kPhoneSurface, Locale('ru'), 2.0),
+    ]) {
+      testWidgets(
+        '${size.width.toInt()}×${size.height.toInt()} ${locale.languageCode} '
+        'at $scale×',
+        (tester) async {
+          if (size == kPhoneSurface) await usePhoneSurface(tester);
+          const unread = 23;
+          final now = DateTime.utc(2026, 9, 10, 12);
+          final l10n = lookupL10n(locale);
+          await _withRequestCard(
+            tester,
+            _request(now: now, title: 'Ladder'),
+            (card) {
+              expect(tester.takeException(), isNull);
+              expect(
+                _text(card, l10n.myWorkUnreadCount(unread)),
+                findsOneWidget,
+              );
+              final status = l10n.beaconPhaseLookingForHelpers;
+              final label = _text(card, status);
+              expect(label, findsOneWidget);
+              final paragraph = tester.renderObject<RenderParagraph>(label);
+              expect(paragraph.didExceedMaxLines, isFalse);
+              for (final word in RegExp(r'\S+').allMatches(status)) {
+                final boxes = paragraph.getBoxesForSelection(
+                  TextSelection(baseOffset: word.start, extentOffset: word.end),
+                );
+                expect(
+                  boxes.map((box) => box.top).toSet(),
+                  hasLength(1),
+                  reason: '«${word[0]}» must render whole in «$status»',
+                );
+              }
+            },
+            now: now,
+            size: size,
+            locale: locale,
+            textScale: scale,
+            roomUnreadCount: unread,
+          );
+        },
+      );
+    }
+  });
 
   testWidgets(
     'the Request forwarding menu item replaces the old label on desktop',

@@ -172,6 +172,7 @@ class BeaconSurfaceTabs extends StatelessWidget {
     required List<bool> dots,
   }) => TenturaUnderlineTabs(
     tabs: visible.map((s) => _labelFor(s, l10n)).toList(),
+    wrapTabs: true,
     tabIds: visible.map(_tabIdFor).toList(),
     selectedIndex: selectedIndex,
     onChanged: (i) => _onTabTap(visible, i),
