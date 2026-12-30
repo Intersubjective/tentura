@@ -14,7 +14,6 @@ import 'package:tentura/features/constellation/ui/screen/constellation_screen.da
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../../support/field_journey.dart';
-import '../../../support/field_search_wire.dart';
 import '../../../support/field_toolbar_checks.dart';
 import '../../../support/phone_surface.dart';
 import '../../../support/root_title_expectations.dart';

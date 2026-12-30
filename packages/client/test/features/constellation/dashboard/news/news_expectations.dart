@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news_row.dart';
@@ -74,7 +73,7 @@ void expectCompactEvents(
     final requestText = inSurface(row, paragraphs)
         .evaluate()
         .where((element) => !chrome.contains(element))
-        .map((element) => element.renderObject as RenderParagraph)
+        .map((element) => element.renderObject! as RenderParagraph)
         .toList();
     expect(
       requestText.map(

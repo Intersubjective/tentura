@@ -96,7 +96,6 @@ ConstellationField _field() => ConstellationField(
     for (final id in _peerIds)
       ConstellationTrustEdgeEntity(src: 'ego', dst: id, tier: 1),
   ],
-  requests: const [],
 );
 
 void main() {

@@ -64,7 +64,7 @@ String? constellationCoverageSnippet(L10n l10n, ConstellationRequest request) {
 }
 
 /// One semantics announcement for a Field list Request card; status marker
-/// labels that already appear in [meta] are not repeated (#9gc4g).
+/// labels that already appear in the card metadata are not repeated (#9gc4g).
 String constellationRequestFieldListSemanticsLabel(
   L10n l10n,
   TenturaTokens tt,

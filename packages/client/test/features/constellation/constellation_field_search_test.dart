@@ -1357,11 +1357,7 @@ void main() {
           hidePortForCase: hidePort,
         );
         addTearDown(cubit.close);
-        await _pumpFieldMapScreen(
-          tester,
-          cubit,
-          locale: const Locale('ru'),
-        );
+        await _pumpFieldMapScreen(tester, cubit);
 
         final pick = await _pickSearchHitFromEmptyCorner(
           tester,
@@ -1504,11 +1500,7 @@ void main() {
           hidePortForCase: hidePort,
         );
         addTearDown(cubit.close);
-        await _pumpFieldMapScreen(
-          tester,
-          cubit,
-          locale: const Locale('ru'),
-        );
+        await _pumpFieldMapScreen(tester, cubit);
 
         final pick = await _pickSearchHitFromEmptyCorner(
           tester,

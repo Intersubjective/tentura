@@ -128,7 +128,7 @@ Future<void> startConstellationCreate(
           cubit.state.viewMode == ConstellationViewMode.overview) {
         final navigator = GetIt.I<AppNavigator>();
         await (isRequest ? navigator.createBeacon() : navigator.createPost());
-      } else if ((scenePosition ?? _viewportCentre(cubit)) case final point?) {
+      } else if (scenePosition ?? _viewportCentre(cubit) case final point?) {
         composer.start(isRequest ? BeaconKind.request : BeaconKind.post, point);
       }
     case ConstellationCreateAction.person:

@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -431,8 +430,8 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 Future<void> _tapZoom(WidgetTester tester, {required bool zoomIn}) async {
   final name = RegExp(
     zoomIn
-        ? r'zoom in|приблизить|увеличить масштаб'
-        : r'zoom out|отдалить|уменьшить масштаб',
+        ? 'zoom in|приблизить|увеличить масштаб'
+        : 'zoom out|отдалить|уменьшить масштаб',
     caseSensitive: false,
   );
   Finder command() {
@@ -932,7 +931,7 @@ void main() {
     'Russian sector actions fit the Home bottom slot at 375×667',
     (tester) async {
       const viewport = Size(375, 667);
-      await _pump(tester, size: viewport);
+      await _pump(tester);
       final home = find.byType(HomeScreen);
       expect(home, findsOneWidget);
       expect(tester.element(home).routeData.name, HomeRoute.name);

@@ -54,20 +54,27 @@ final class DashboardEvent {
         authorImage: entry.author?.image,
       );
 
-  DashboardEvent.transition(ConstellationFieldEvent<ImageEntity> event)
-    : this._(
-        id: event.key,
-        beaconId: event.beaconId,
-        type: switch (event.type) {
-          ConstellationFieldEventType.closure => DashboardEventType.closure,
-          ConstellationFieldEventType.enoughHelp =>
-            DashboardEventType.enoughHelp,
-        },
-        title: event.title,
-        authorId: event.authorId,
-        authorName: event.authorName,
-        authorImage: event.authorImage,
-      );
+  static DashboardEvent? transition(
+    ConstellationFieldEvent<ImageEntity> event,
+  ) {
+    final type = switch (event.type) {
+      ConstellationFieldEventType.closure => DashboardEventType.closure,
+      ConstellationFieldEventType.enoughHelp => DashboardEventType.enoughHelp,
+      // Publications are for Dashboard V2. Field already projects them from
+      // its Requests with the original on-device read IDs.
+      ConstellationFieldEventType.newRequest => null,
+    };
+    if (type == null) return null;
+    return DashboardEvent._(
+      id: event.key,
+      beaconId: event.beaconId,
+      type: type,
+      title: event.title,
+      authorId: event.authorId,
+      authorName: event.authorName,
+      authorImage: event.authorImage,
+    );
+  }
 
   final String id;
   final String beaconId;
@@ -130,7 +137,7 @@ final class FieldDashboard {
     groups.first.addAll(all.map(DashboardEvent.created));
     for (final transition in _transitions) {
       final event = DashboardEvent.transition(transition);
-      groups[event.type.index].add(event);
+      if (event != null) groups[event.type.index].add(event);
     }
     final longest = groups.fold(
       0,

@@ -12,6 +12,8 @@ import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../../../support/count_badge_expectations.dart';
 import '../../../../support/fake_app_navigator.dart';
+import '../../../../support/field_journey.dart';
+import '../../../../support/statement_app_harness.dart';
 import '../../../../support/unread_marker_expectations.dart';
 import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
@@ -32,7 +34,6 @@ Future<FieldDashboardCubit> _pumpNews(
   double scale = 1,
   Size size = const Size(375, 667),
   DashboardMemoryStore? store,
-  ThemeData? theme,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -47,7 +48,7 @@ Future<FieldDashboardCubit> _pumpNews(
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('ru'),
-      theme: theme ?? TenturaTheme.light(),
+      theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       builder: (context, child) => MediaQuery(
@@ -88,26 +89,57 @@ Future<FieldDashboardCubit> _pumpNews(
 
 void registerFieldNewsContrast() {
   for (final theme in unreadMarkerThemes) {
-    testWidgets(
-      'Unread marker: the full news list paints the Request dot in ${theme.brightness.name}',
-      (tester) async {
-        await _pumpNews(tester, fullPage: true, theme: theme);
-        final title = _title(0);
-        expect(title, findsOneWidget);
-        final row = find.ancestor(
-          of: title,
-          matching: find.byType(TenturaListRow),
-        );
-        final dot = find.descendant(
-          of: row,
-          matching: find.byType(TenturaUnreadDot),
-        );
+    fieldTest(
+      'Unread marker: reading an event clears its accent Request day dot in ${theme.brightness.name}',
+      (field) async {
+        final tester = field.tester;
+        await field.showOverview();
+        final news = find.byType(DashboardNews);
+        tester
+            .element(news)
+            .read<FieldDashboardCubit>()
+            .selectDay(dashboardMonday.add(const Duration(days: 1)));
+        await field.app.settle();
+        // Compact Events have an author avatar, not a second unread dot.
+        // The Request's day carries the dot until the event is read.
+        final day = find
+            .ancestor(
+              of: find.byType(TenturaUnreadDot),
+              matching: find.byType(Ink),
+            )
+            .first;
+        final dot = inSurface(day, find.byType(TenturaUnreadDot));
+        expect(inSurface(day, find.text('11')), findsOneWidget);
+        expect(Theme.of(tester.element(dot)).brightness, theme.brightness);
         expectUnreadMarker(
           tester,
           dot,
-          surfaces: [tester.element(row).tt.card],
+          surfaces: [
+            tester.element(day).tt.card,
+            (tester.widget<Ink>(day).decoration! as BoxDecoration).color!,
+          ],
         );
+        await tester.tap(inSurface(news, find.text('Все')));
+        await field.app.settle();
+        final row = eventRow(news, 'Need tools');
+        expect(row, findsOneWidget);
+        expect(inSurface(row, find.byType(TenturaAvatar)), findsOneWidget);
+        expect(inSurface(row, find.byType(TenturaUnreadDot)), findsNothing);
+        await tester.tap(inSurface(row, find.byType(TenturaDismissButton)));
+        await field.app.settle();
+        await field.app.goBack();
+        await field.app.settle();
+        expect(find.byType(DashboardNetwork), findsOneWidget);
+        expect(find.byType(TenturaUnreadDot), findsNothing);
       },
+      arrange: (server) => server.parts =
+          dashboardWire(viewerId: accountA.id)['constellationField']
+              as Map<String, dynamic>,
+      locale: const Locale('ru'),
+      window: const Size(375, 667),
+      theme: theme.brightness == Brightness.dark
+          ? ThemeMode.dark
+          : ThemeMode.light,
     );
     for (final inCarousel in [false, true]) {
       testWidgets(

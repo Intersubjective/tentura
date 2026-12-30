@@ -418,6 +418,23 @@ void main() {
     );
   }
 
+  fieldTest(
+    'Field counts a Request once even with a Dashboard publication event',
+    (field) async {
+      await field.showOverview();
+      _count(5);
+      expect(_titles(await _openAll(field)), _fullTitles);
+    },
+    before: _EventWire([
+      _transition('newRequest', 'request-1', 'Bring seeds'),
+      _closure,
+      _enough,
+    ]).install,
+    arrange: _arrange,
+    locale: _ru,
+    window: _wide,
+  );
+
   final mixed = _EventWire([_closure, _enough]);
   fieldTest(
     'Events alternate types before filtering read rows and share one unread count',

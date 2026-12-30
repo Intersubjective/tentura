@@ -149,8 +149,9 @@ void expectCompactFieldRow(
     );
     expect(rect.left, greaterThanOrEqualTo(0));
     expect(rect.right, lessThanOrEqualTo(width));
-    if (i > 0)
+    if (i > 0) {
       expect(_bounds(targets[i - 1]).right, lessThanOrEqualTo(rect.left));
+    }
   }
   for (final name in ['legend', 'filters', 'select', if (arranging) 'search']) {
     expect(fieldButton(name), findsNothing);

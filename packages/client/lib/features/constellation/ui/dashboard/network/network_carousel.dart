@@ -216,7 +216,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
       when,
       entry.address,
       entry.name,
-      if (participants != null) participants,
+      ?participants,
       if (entry.isNew) l10n.dashboardNew,
     ].where((s) => s.isNotEmpty).join(', ');
     return OneNodeButton(
