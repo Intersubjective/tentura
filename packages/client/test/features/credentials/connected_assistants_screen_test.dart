@@ -16,6 +16,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 
+import '../../support/expansion_tile_outline.dart';
 import 'connected_assistants_test_support.dart';
 
 const _assistant = 'Claude';
@@ -118,6 +119,77 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  accessWidgetTest(
+    'Revoked fold frames former assistants without moving visible content',
+    (
+      tester,
+      app,
+    ) async {
+      const previous = 'Previous assistant';
+      await _openList(tester, app, [
+        assistantGrant(),
+        assistantGrant(
+          id: '60e1679e-4e15-4f82-aab6-c720109efabf',
+          name: previous,
+          revoked: true,
+        ),
+      ]);
+      expect(app.server.reads, greaterThan(0));
+      final heading = find.text(lookupL10n(_english).assistantGrantRevoked);
+      final fold = find.widgetWithText(
+        ExpansionTile,
+        lookupL10n(_english).assistantGrantRevoked,
+      );
+      final active = _tile(_assistant);
+      final revoked = _tile(previous);
+      await tester.ensureVisible(heading);
+      await settleAccessScreen(tester);
+      expect(heading.hitTestable(), findsOneWidget);
+      expect(active.hitTestable(), findsOneWidget);
+      expect(revoked, findsNothing);
+
+      ({Offset heading, Offset active, double scrollOffset}) visibleContent() =>
+          (
+            heading: tester.getTopLeft(heading),
+            active: tester.getTopLeft(active),
+            scrollOffset: Scrollable.of(
+              tester.element(heading),
+            ).position.pixels,
+          );
+
+      final before = visibleContent();
+      expect(
+        before.scrollOffset,
+        greaterThan(0),
+        reason: 'exercise a scrolled list',
+      );
+      final collapsed = paintedExpansionOutline(tester, fold).shape;
+      await tapAccessControl(tester, heading);
+      expect(revoked, findsOneWidget);
+      final expanded = paintedExpansionOutline(tester, fold);
+      final revokedBounds = tester.getRect(revoked);
+      expect(revokedBounds.intersect(expanded.bounds), revokedBounds);
+      expect(
+        visibleContent(),
+        before,
+        reason: 'opening must not move existing content',
+      );
+
+      await tapAccessControl(tester, heading);
+      expect(revoked, findsNothing);
+      expect(
+        visibleContent(),
+        before,
+        reason: 'closing must restore the same view',
+      );
+      final outline = insetExpansionOutline(Theme.of(tester.element(heading)));
+      expect(
+        (collapsed: collapsed, expanded: expanded.shape),
+        (collapsed: outline, expanded: outline),
+      );
+    },
+  );
 
   // The spec requires a localized live count but does not quote its copy.
   // Pin the proposed singular and plural strings, not just a number or stem.

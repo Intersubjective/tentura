@@ -28,13 +28,19 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 
+import '../../support/expansion_tile_outline.dart';
+import '../../support/phone_surface.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit, RoomBodyHarnessProfileCubit;
 import 'fake_lobby_port.dart';
 
-Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
-  theme: TenturaTheme.light(),
+Widget _app(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+}) => MaterialApp(
+  theme: theme ?? TenturaTheme.light(),
   localizationsDelegates: L10n.localizationsDelegates,
   supportedLocales: L10n.supportedLocales,
   locale: locale,
@@ -57,6 +63,7 @@ Future<void> _pumpLobby(
   List<RoomMessage> messages = const [],
   Size size = const Size(700, 900),
   Locale locale = const Locale('en'),
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -116,6 +123,7 @@ Future<void> _pumpLobby(
           ),
         ),
         locale: locale,
+        theme: theme,
       ),
     ),
   );
@@ -293,6 +301,107 @@ void main() {
       await pumpRow(tester, FakeLobbyPort(viewerId: 'Ustranger'));
       expect(find.text('Questions'), findsNothing);
     });
+  });
+
+  group('Questions removed people fold', () {
+    final fold = find.byKey(const Key('beaconLobbyBannedFold'));
+
+    testWidgets('author sees the themed outline closed and open', (
+      tester,
+    ) async {
+      const locale = Locale('en');
+      final light = TenturaTheme.light();
+      const custom = RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(9)),
+        side: BorderSide(color: Color(0xFF2196F3), width: 2),
+      );
+      final alternate = light.copyWith(
+        expansionTileTheme: const ExpansionTileThemeData(
+          collapsedShape: custom,
+          shape: custom,
+        ),
+      );
+      for (final (theme, outline) in [
+        (alternate, custom),
+        (light, insetExpansionOutline(light)),
+      ]) {
+        final port = FakeLobbyPort(viewerId: 'Uauthor')..banned.add('Unina');
+        await _pumpLobby(tester, port, 'Uauthor', theme: theme);
+        final heading = find.text(lookupL10n(locale).beaconLobbyBannedHeading);
+        final person = find.text('Name of Unina');
+        expect(person, findsNothing);
+        final collapsed = paintedExpansionOutline(tester, fold).shape;
+        await tester.tap(heading);
+        await _pumpFrames(tester);
+        expect(person, findsOneWidget);
+        final expanded = paintedExpansionOutline(tester, fold).shape;
+        expect(
+          (collapsed: collapsed, expanded: expanded),
+          (collapsed: outline, expanded: outline),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets(
+      'a tall open fold contains the entire heading and count on a phone',
+      (
+        tester,
+      ) async {
+        const ru = Locale('ru');
+        const removed = 5;
+        final port = FakeLobbyPort(viewerId: 'Uauthor')
+          ..banned.addAll(List.generate(removed, (i) => '$i'));
+        await _pumpLobby(
+          tester,
+          port,
+          'Uauthor',
+          size: kPhoneSurface,
+          locale: ru,
+        );
+        final heading = find.descendant(
+          of: fold,
+          matching: find.text(lookupL10n(ru).beaconLobbyBannedHeading),
+        );
+        final count = find.descendant(
+          of: fold,
+          matching: find.text('$removed'),
+        );
+        await tester.tap(heading);
+        await _pumpFrames(tester);
+        expect(find.text('Name of ${removed - 1}'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final (:shape, :bounds) = paintedExpansionOutline(tester, fold);
+        expect(bounds.height, greaterThan(bounds.width));
+        final path = shape.getOuterPath(
+          bounds,
+          textDirection: Directionality.of(tester.element(fold)),
+        );
+        final outside = <String, List<Offset>>{};
+        for (final (label, text) in [('heading', heading), ('count', count)]) {
+          expect(
+            tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+            isFalse,
+          );
+          final rect = tester.getRect(text);
+          final corners = [
+            rect.topLeft,
+            rect.topRight,
+            rect.bottomLeft,
+            rect.bottomRight,
+          ];
+          final clipped = corners
+              .where((point) => !path.contains(point))
+              .toList();
+          if (clipped.isNotEmpty) outside[label] = clipped;
+        }
+        expect(
+          outside,
+          isEmpty,
+          reason: 'every heading and count corner must lie inside the outline',
+        );
+      },
+    );
   });
 
   group('Questions screen', () {

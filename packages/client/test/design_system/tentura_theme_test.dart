@@ -30,6 +30,23 @@ void main() {
       final tokens = theme.extension<TenturaTokens>()!;
       final card = scheme.surfaceContainerLowest;
 
+      test(
+        '$mode expansion tiles have an inset divider outline in both states',
+        () {
+          final expansion = theme.expansionTileTheme;
+          final outline = RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(
+              Radius.circular(TenturaRadii.inset),
+            ),
+            side: BorderSide(color: tokens.divider),
+          );
+          expect(
+            (collapsed: expansion.collapsedShape, expanded: expansion.shape),
+            (collapsed: outline, expanded: outline),
+          );
+        },
+      );
+
       test('$mode Material cards have a borderless 24 px card surface', () {
         final style = theme.cardTheme;
         expect(
