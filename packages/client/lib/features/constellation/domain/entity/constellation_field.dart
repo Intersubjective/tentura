@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
@@ -173,6 +174,8 @@ abstract class ConstellationRequest with _$ConstellationRequest {
     @Default(BeaconCoverSource.photo) BeaconCoverSource coverSource,
     ImageEntity? coverThumb,
     ImageEntity? coverImage,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
 
     /// The Post this Request budded from, when the viewer can read it.
     String? parentBeaconId,

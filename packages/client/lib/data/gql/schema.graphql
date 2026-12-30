@@ -8764,6 +8764,8 @@ type v2_ConstellationRequest {
   coverSource: Int!
   coverThumb: v2_image
   coverImage: v2_image
+  heroIconId: String
+  heroColorId: String
   deadlineDate: String
   endAt: String
   forwardedById: String
