@@ -131,6 +131,10 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
     final onTabSelected = widget.onTabSelected;
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
+    // Like the bottom bar, the narrow rail has fixed-width label slots.
+    final labelTextScaler = extended
+        ? null
+        : MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -154,6 +158,7 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
             destinations: homeRailDestinations(
               l10n,
               padding: extended ? null : EdgeInsets.zero,
+              labelTextScaler: labelTextScaler,
               badged: widget.badged,
             ),
             scrollable: true,

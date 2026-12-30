@@ -88,6 +88,7 @@ List<HomeNavDestinationData> homeNavDestinations(
 List<NavigationRailDestination> homeRailDestinations(
   L10n l10n, {
   EdgeInsetsGeometry? padding,
+  TextScaler? labelTextScaler,
   bool badged = true,
 }) => [
   for (final d in homeNavDestinations(l10n, badged: badged))
@@ -95,7 +96,7 @@ List<NavigationRailDestination> homeRailDestinations(
       padding: padding,
       icon: _railIcon(d, selected: false),
       selectedIcon: _railIcon(d, selected: true),
-      label: Text(d.label),
+      label: Text(d.label, textScaler: labelTextScaler),
     ),
 ];
 
