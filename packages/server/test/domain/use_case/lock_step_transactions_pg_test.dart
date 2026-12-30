@@ -17,9 +17,13 @@ import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
 import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
@@ -44,6 +48,9 @@ import '../../support/lock_step_hook_contract.dart';
 import '../../support/mocks/barrier_lock_step_hook.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/post_forward_delivery_fixture.dart'
+    show PostDeliveryFixture;
+import '../../support/post_pending_forward_pg_fixture.dart';
 import '../../support/session_database_di_harness.dart';
 
 const _acceptPoint = 'accept.afterClaim';
@@ -324,6 +331,263 @@ Future<void> main() async {
         expect(unarmed, noop);
       },
     );
+    group('Concurrent writes against a personal handover', () {
+      Future<BarrierLockStepHook> configure() {
+        getIt.registerSingleton<PhantomMergeWakePort>(
+          const PhantomMergeWakePort.disabled(),
+        );
+        return configureBarrierGraph();
+      }
+
+      for (final acceptFirst in [true, false]) {
+        test(
+          acceptFirst
+              ? 'a claimed personal link cannot be revoked and both shares deliver once'
+              : 'revocation wins over a waiting claim without creating a connection or delivering shares',
+          () async {
+            final hook = await configure();
+            final pair = await fixture._seedPair();
+            final invite = await fixture._invite(pair);
+            final request = await fixture.seedRequest(pair.owner);
+            final phantoms = getIt<PhantomCase>();
+            expect(
+              await phantoms.forwardRequest(
+                ownerId: pair.owner,
+                phantomId: invite.person,
+                beaconId: request,
+                note: 'For our neighbour',
+              ),
+              invite.code,
+            );
+            final post = await seedPendingPost(
+              fixture.observer,
+              owner: pair.owner,
+              phantoms: [invite.person],
+            );
+            final inbox = getIt<InvitationCase>();
+            Future<({InviteAcceptance? result, int? errorCode})> claim() async {
+              try {
+                final result = await inbox.acceptAsExisting(
+                  code: invite.code,
+                  userId: pair.joiner,
+                );
+                return (result: result, errorCode: null);
+              } on ExceptionBase catch (error) {
+                // Preserve caller-visible domain errors as outcomes so the
+                // refusal assertion cannot skip verification of side effects.
+                return (result: null, errorCode: error.code.codeNumber);
+              }
+            }
+
+            Future<bool> revoke() =>
+                inbox.delete(invitationId: invite.code, userId: pair.owner);
+            late final ({InviteAcceptance? result, int? errorCode}) acceptance;
+            if (acceptFirst) {
+              final (claimed, revoked) = await fixture.interleave(
+                hook,
+                LockStepHook.acceptAfterClaim,
+                claim,
+                revoke,
+              );
+              acceptance = claimed;
+              expect(revoked, isFalse);
+              expect(acceptance, (
+                result: InviteAcceptance.accepted,
+                errorCode: null,
+              ));
+              await fixture._runMerge().timeout(ownerGraphWriteLimit);
+            } else {
+              // There is no revoke checkpoint. Hold the real revoke write open
+              // so acceptance reads the pre-commit invitation on a second session.
+              final deleted = Completer<void>();
+              final commit = Completer<void>();
+              final revoking =
+                  getIt<OwnerGraphTransactionPort>()
+                      .run(
+                        {pair.owner},
+                        pair.owner,
+                        (_) async {
+                          final result = await revoke();
+                          deleted.complete();
+                          await commit.future;
+                          return result;
+                        },
+                      )
+                      .timeout(ownerGraphWriteLimit)
+                    ..ignore();
+              Future<({InviteAcceptance? result, int? errorCode})>? claiming;
+              try {
+                await Future.any([
+                  deleted.future,
+                  revoking.then((_) => fail('Revocation escaped the barrier')),
+                ]).timeout(ownerGraphWriteLimit);
+                claiming = claim().timeout(ownerGraphWriteLimit)..ignore();
+                await fixture.waitForCompetingWrite(claiming);
+              } finally {
+                commit.complete();
+                await Future.wait([
+                  revoking,
+                  ?claiming,
+                ]).timeout(ownerGraphWriteLimit);
+              }
+              expect(await revoking, isTrue);
+              acceptance = await claiming;
+              final pairIds = {'owner': pair.owner, 'joiner': pair.joiner};
+              expect(
+                await fixture._rows(
+                  '''
+SELECT id FROM public.phantom_merge_job
+WHERE invitation_id = @code OR phantom_id = @person OR user_id = @joiner
+''',
+                  {
+                    'code': invite.code,
+                    'person': invite.person,
+                    'joiner': pair.joiner,
+                  },
+                ),
+                isEmpty,
+              );
+              expect(
+                await fixture._rows('''
+SELECT subject, object FROM public.vote_user
+WHERE (subject, object) IN ((@owner, @joiner), (@joiner, @owner)) AND amount > 0
+''', pairIds),
+                isEmpty,
+              );
+              expect(
+                await fixture._rows('''
+SELECT viewer_id, subject_id FROM public.user_contact
+WHERE (viewer_id, subject_id) IN ((@owner, @joiner), (@joiner, @owner))
+''', pairIds),
+                isEmpty,
+              );
+            }
+            final rows = await pendingForwardSnapshot(
+              fixture.observer,
+              pair.owner,
+            );
+            expect(
+              rows.map((row) => row['beacon_id']),
+              unorderedEquals([request, post]),
+            );
+            for (final row in rows) {
+              final beacon = row['beacon_id']! as String;
+              final edges = await fixture.deliveryEdges(beacon, pair.joiner);
+              expect(row['state'], acceptFirst ? 'delivered' : 'lapsed');
+              expect(await fixture.canRead(beacon, pair.joiner), acceptFirst);
+              if (acceptFirst) {
+                expect(row['forward_edge_id'], isA<String>());
+                expect(edges, [
+                  [row['forward_edge_id'], null],
+                ]);
+              } else {
+                expect(row['forward_edge_id'], isNull);
+                expect(edges, isEmpty);
+              }
+            }
+            if (!acceptFirst) {
+              expect(
+                acceptance,
+                anyOf(
+                  (result: null, errorCode: 1002),
+                  (result: InviteAcceptance.notClaimed, errorCode: null),
+                ),
+                reason:
+                    'A revoked link must be reported as missing or not claimed.',
+              );
+            }
+          },
+        );
+      }
+
+      for (final authorBlocks in [true, false]) {
+        for (final deliverFirst in [true, false]) {
+          final blocker = authorBlocks ? 'author' : 'recipient';
+          test(
+            deliverFirst
+                ? 'a block by the $blocker cancels the just-delivered Post edge'
+                : 'a block by the $blocker lapses a claimed Post before it can create an edge',
+            () async {
+              final hook = await configure();
+              final pair = await fixture._seedPair();
+              final invite = await fixture._invite(pair);
+              final post = await seedPendingPost(
+                fixture.observer,
+                owner: pair.owner,
+                phantoms: [invite.person],
+              );
+              final recovery = PostDeliveryFixture()..writer = fixture.observer;
+              // Stop at the real post-commit delivery boundary, then race
+              // recovery of the claim against the direct block.
+              await recovery
+                  .interrupt(
+                    (post: post, contact: invite.person, invite: invite.code),
+                    recipient: pair.joiner,
+                  )
+                  .timeout(ownerGraphWriteLimit);
+              final initial = (await pendingForwardSnapshot(
+                fixture.observer,
+                pair.owner,
+              )).single;
+              expect(initial['state'], 'claimed');
+              expect(initial['recipient_id'], pair.joiner);
+              expect(await fixture.deliveryEdges(post, pair.joiner), isEmpty);
+              final delivery = getIt<PhantomForwardDeliveryCase>();
+              Future<void> block() => getIt<UserBlockCase>().block(
+                blockerId: authorBlocks ? pair.owner : pair.joiner,
+                blockedId: authorBlocks ? pair.joiner : pair.owner,
+                cascadeMode: 0,
+              );
+              if (deliverFirst) {
+                await fixture.interleave(
+                  hook,
+                  LockStepHook.deliveryAfterPostLock,
+                  delivery.sweep,
+                  block,
+                );
+              } else {
+                await fixture.interleave(
+                  hook,
+                  LockStepHook.blockAfterBlockWrite,
+                  block,
+                  delivery.sweep,
+                );
+              }
+              final after = await pendingForwardSnapshot(
+                fixture.observer,
+                pair.owner,
+              );
+              final row = after.single;
+              final edges = await fixture.deliveryEdges(post, pair.joiner);
+              expect(row['id'], initial['id']);
+              expect(await fixture.canRead(post, pair.joiner), isFalse);
+              if (deliverFirst) {
+                expect(row['state'], 'delivered');
+                expect(row['forward_edge_id'], isA<String>());
+                expect(edges, [
+                  [row['forward_edge_id'], isNotNull],
+                ]);
+              } else {
+                expect(row['state'], 'lapsed');
+                expect(
+                  row['lapse_reason'],
+                  PhantomForwardLapsed.forwardNoLongerAllowed.reason,
+                );
+                expect(row['forward_edge_id'], isNull);
+                expect(edges, isEmpty);
+              }
+              await delivery.sweep().timeout(ownerGraphWriteLimit);
+              expect(
+                await pendingForwardSnapshot(fixture.observer, pair.owner),
+                after,
+              );
+              expect(await fixture.deliveryEdges(post, pair.joiner), edges);
+              expect(await fixture.canRead(post, pair.joiner), isFalse);
+            },
+          );
+        }
+      }
+    });
   }, skip: skip);
 }
 
@@ -506,6 +770,79 @@ WHERE datname = current_database()
     }
     return pair;
   }
+
+  Future<(T, U)> interleave<T, U>(
+    BarrierLockStepHook hook,
+    String point,
+    Future<T> Function() first,
+    Future<U> Function() second,
+  ) async {
+    hook.arm(point);
+    final left = Future<T>.sync(first).timeout(ownerGraphWriteLimit)..ignore();
+    Future<U>? right;
+    try {
+      await Future.any([
+        hook.waitUntilReached(point),
+        left.then((_) => fail('First write did not pause at $point')),
+      ]).timeout(ownerGraphWriteLimit);
+      right = Future<U>.sync(second).timeout(ownerGraphWriteLimit)..ignore();
+      await waitForCompetingWrite(right);
+    } finally {
+      hook.release(point);
+      await Future.wait<Object?>([
+        left,
+        ?right,
+      ]).timeout(ownerGraphWriteLimit);
+    }
+    return (await left, await right);
+  }
+
+  Future<void> waitForCompetingWrite<T>(Future<T> contender) async {
+    var done = false;
+    final completion = contender.whenComplete(() => done = true)..ignore();
+    final clock = Stopwatch()..start();
+    while (clock.elapsed < ownerGraphWriteLimit) {
+      final blocked = await _sql('''
+SELECT EXISTS (
+  SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+  AND wait_event_type = 'Lock' AND cardinality(pg_blocking_pids(pid)) > 0
+)
+''');
+      if (blocked.single.single! as bool) return;
+      if (done) {
+        await completion;
+        return; // A valid early refusal is checked by the caller.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    fail('The competing write did not reach a PostgreSQL lock wait.');
+  }
+
+  Future<String> seedRequest(String owner) async =>
+      (await _sql(
+            '''
+INSERT INTO public.beacon
+  (user_id, title, description, status, forward_policy, is_discoverable, published_at)
+VALUES (@owner, 'Help with the garden', '', 0, 1, false, now()) RETURNING id
+''',
+            {'owner': owner},
+          )).single.single!
+          as String;
+
+  Future<_Rows> deliveryEdges(String beacon, String recipient) => _rows(
+    '''
+SELECT id, cancelled_at FROM public.beacon_forward_edge
+WHERE beacon_id = @beacon AND recipient_id = @recipient ORDER BY id
+''',
+    {'beacon': beacon, 'recipient': recipient},
+  );
+
+  Future<bool> canRead(String beacon, String recipient) async =>
+      (await _sql(
+            'SELECT public.beacon_can_read_content(@beacon, @recipient)',
+            {'beacon': beacon, 'recipient': recipient},
+          )).single.single!
+          as bool;
 
   Future<_Scenario> prepare(
     LockStepPath path, {

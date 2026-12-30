@@ -166,6 +166,127 @@ Future<void> main() async {
       }
     });
 
+    group('Blocked personal handover for mixed Request and Post shares', () {
+      for (final (label, blocker, blocked, inherited) in [
+        ('the author blocks the caller', _owner, _joiner, false),
+        ('the caller blocks the author', _joiner, _owner, false),
+        (
+          'the caller inherits a block against the author',
+          _joiner,
+          _owner,
+          true,
+        ),
+      ]) {
+        test(
+          'preview is inert and claiming refuses both shares when $label',
+          () async {
+            final share = await shareRequest();
+            final other = await getIt<PhantomCase>().create(
+              ownerId: _owner,
+              name: 'Other neighbour',
+            );
+            await getIt<PhantomCase>().saveInvite(
+              ownerId: _owner,
+              id: other,
+              rotate: false,
+            );
+            final post = await seedPendingPost(
+              fixture._writer,
+              owner: _owner,
+              phantoms: [share.person, other],
+            );
+            Future<List<_Row>> snapshot() =>
+                pendingForwardSnapshot(fixture._writer, _owner);
+            final before = await snapshot();
+            expect(
+              before.map((r) => (r['phantom_id'], r['beacon_id'], r['state'])),
+              unorderedEquals([
+                (share.person, share.request, 'pending'),
+                (share.person, post, 'pending'),
+                (other, post, 'pending'),
+              ]),
+            );
+            if (inherited) {
+              final origin = await fixture.addUser();
+              await fixture.insertBlock(blocker, origin);
+              await fixture.sql(
+                '''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@blocker, @blocked, @origin)
+''',
+                {'blocker': blocker, 'blocked': blocked, 'origin': origin},
+              );
+            } else {
+              await getIt<UserBlockCase>().block(
+                blockerId: blocker,
+                blockedId: blocked,
+                cascadeMode: 0,
+              );
+            }
+            final afterBlock = await snapshot();
+            final unknownCode = generateId('I');
+            final afterPreview = <String, List<_Row>>{};
+            for (final method in ['GET', 'POST']) {
+              final unknown = await _inviteRequest(
+                api,
+                method,
+                _previewPath(unknownCode, post),
+                _joiner,
+              );
+              final actual = await _inviteRequest(
+                api,
+                method,
+                _previewPath(share.invite, post),
+                _joiner,
+              );
+              expect(unknown, _unknownInvitePreview);
+              expect(actual, unknown, reason: method);
+              afterPreview[method] = await snapshot();
+            }
+            final unknown = await _inviteResponse(
+              api,
+              'POST',
+              _acceptPath(unknownCode),
+              _joiner,
+            );
+            final refused = await _inviteResponse(
+              api,
+              'POST',
+              _acceptPath(share.invite),
+              _joiner,
+            );
+            expect(unknown.status, 404, reason: unknown.body);
+            expect(refused.status, unknown.status, reason: refused.body);
+            expect(
+              jsonDecode(refused.body.replaceAll(share.invite, '<code>')),
+              jsonDecode(unknown.body.replaceAll(unknownCode, '<code>')),
+            );
+            expect(await snapshot(), [
+              for (final row in before)
+                if (row['phantom_id'] == share.person)
+                  _hasFields({
+                    'id': row['id'],
+                    'beacon_id': row['beacon_id'],
+                    'state': 'lapsed',
+                    'forward_edge_id': null,
+                  })
+                else
+                  row,
+            ]);
+            for (final id in [share.request, post]) {
+              expect(await fixture.edgesToRecipient(id, _joiner), isEmpty);
+              expect(await fixture.canRead(id, _joiner), isFalse);
+            }
+            await fixture.expectUnmerged(share);
+            expect(
+              {'block': afterBlock, ...afterPreview},
+              {'block': before, 'GET': before, 'POST': before},
+            );
+          },
+        );
+      }
+    });
+
     group('Placeholder forwards after a block', () {
       test(
         'the sent forward keeps the linked account name after a block',

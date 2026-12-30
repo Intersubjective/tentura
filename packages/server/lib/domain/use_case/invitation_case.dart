@@ -252,10 +252,16 @@ final class InvitationCase extends UseCaseBase {
           : invalid;
     }
 
+    // Only a Request shared through this personal link can scope its preview.
+    // Ignore any other r just like an absent r, without looking up the Post.
     final excerpt = await _previewBeaconForInvite(
       invitation,
       codeStatus,
-      requestId,
+      invitation.phantomId != null &&
+              requestId != null &&
+              !await _isRequestInvite(invitation, requestId)
+          ? null
+          : requestId,
       callerUserId,
     );
     final InvitePreviewBeacon? beacon;

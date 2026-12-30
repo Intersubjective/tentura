@@ -40,7 +40,12 @@ import 'vote_user_friendship_lookup.dart';
 
 export 'package:tentura_server/domain/entity/user_entity.dart';
 
-enum _InviteAcceptanceMode { friendship, forwardOnly, requestAdmission }
+enum _InviteAcceptanceMode {
+  friendship,
+  personalClaim,
+  forwardOnly,
+  requestAdmission,
+}
 
 @Singleton(
   as: UserRepositoryPort,
@@ -281,11 +286,17 @@ FROM (SELECT \$3::text AS recipient_id) r
   Future<bool> _lockActiveInviteParentChain(String parentEdgeId) =>
       lockActiveForwardParentChain(_database, parentEdgeId);
 
-  Future<Invitation> _requirePendingInvitation(String invitationId) async {
+  Future<Invitation> _requirePendingInvitation(
+    String invitationId, {
+    bool missingIsNotFound = false,
+  }) async {
     final invitation = await _database.managers.invitations
         .filter((e) => e.id(invitationId))
         .getSingleOrNull();
     if (invitation == null) {
+      if (missingIsNotFound) {
+        throw IdNotFoundException(id: invitationId);
+      }
       throw const InvitationWrongException(
         description: 'Invitation not found',
       );
@@ -322,7 +333,10 @@ FROM (SELECT \$3::text AS recipient_id) r
     if (updated == 0 && invitation.phantomId != null) {
       // The claim may have waited for a different joiner. Read the committed
       // outcome so a consumed code and a deleted code keep distinct results.
-      await _requirePendingInvitation(invitation.id);
+      await _requirePendingInvitation(
+        invitation.id,
+        missingIsNotFound: origin == InviteOrigin.existingAccount,
+      );
     }
     return updated != 0;
   }
@@ -1063,7 +1077,7 @@ WHERE s.subject_id = $1
   }) => _acceptInvite(
     invitationId: invitationId,
     userId: userId,
-    mode: _InviteAcceptanceMode.friendship,
+    mode: _InviteAcceptanceMode.personalClaim,
   );
 
   Future<InviteAcceptance> _acceptInvite({
@@ -1073,7 +1087,10 @@ WHERE s.subject_id = $1
     Future<void> Function()? onForwardCreated,
     bool previewedLapsed = false,
   }) => _database.withJoinedTransaction(() async {
-    final invitation = await _requirePendingInvitation(invitationId);
+    final invitation = await _requirePendingInvitation(
+      invitationId,
+      missingIsNotFound: mode == _InviteAcceptanceMode.personalClaim,
+    );
     final beaconId = invitation.beaconId;
     final parentEdgeId = invitation.parentForwardEdgeId;
     final requestId = mode == _InviteAcceptanceMode.requestAdmission
@@ -1138,7 +1155,9 @@ WHERE s.subject_id = $1
     await _lockStepHook?.pause(LockStepHook.acceptAfterClaim);
     if (requestLapsed) return InviteAcceptance.requestLapsed;
 
-    final createConnection = mode == _InviteAcceptanceMode.friendship;
+    final createConnection =
+        mode == _InviteAcceptanceMode.friendship ||
+        mode == _InviteAcceptanceMode.personalClaim;
     final phantomId = invitation.phantomId;
     // The claimed invitation row serializes this check with Request forwarding.
     final connectAfterMerge =

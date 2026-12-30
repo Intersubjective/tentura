@@ -16,6 +16,7 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/entity/post_publish_result.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
@@ -25,6 +26,8 @@ import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
+import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -37,6 +40,10 @@ import '../../../support/post_phantom_preparation_fixture.dart';
 
 const _owner = 'U8f3100000001';
 const _author = 'U8f3100000002';
+const _participant = 'U8f3100000004';
+const _unrelated = 'U8f3100000005';
+const _contactLabel = 'Private greenhouse contact';
+const _postNote = 'Private instructions for the greenhouse';
 const _joiner = 'U8f3100000003';
 const _origin = 'http://127.0.0.1:2080';
 const _note = 'for you';
@@ -274,6 +281,529 @@ Future<void> main() async {
                   ),
                 ),
             ]),
+          );
+        },
+      );
+    });
+
+    group('Personal handover for mixed Request and Post shares', () {
+      Future<String> createContact(String name) async =>
+          _field(
+                await api.post(
+                  r'mutation Contact($name: String!) { phantomCreate(name: $name) }',
+                  variables: {'name': name},
+                ),
+                'phantomCreate',
+              )!
+              as String;
+
+      Future<List<Map<String, Object?>>> pending() =>
+          pendingForwardSnapshot(fixtures._writer, _owner);
+
+      Future<({String request, String code})> shareRequest({
+        String author = _owner,
+      }) async {
+        final request = await fixtures.request(author: author);
+        if (author != _owner) {
+          await fixtures.edge(request, author, _owner);
+          await fixtures.sql(
+            '''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES (@request, @sender, 2, 0, 3)
+''',
+            {'request': request, 'sender': _owner},
+          );
+        }
+        expect(
+          _field(await api.forward(request, person), _forwardField),
+          _link(await fixtures.onlyLiveInviteCode(person), request),
+        );
+        return (
+          request: request,
+          code: await fixtures.onlyLiveInviteCode(person),
+        );
+      }
+
+      Future<PostPublishResult> publish({
+        List<String> accounts = const [],
+      }) async {
+        final draft =
+            (await fixtures.sql(
+                  '''
+INSERT INTO public.beacon
+  (user_id, title, description, kind, status, forward_policy, is_discoverable)
+VALUES (@owner, '', '', 1, @draft, 1, false) RETURNING id
+''',
+                  {
+                    'owner': _owner,
+                    'draft': BeaconStatus.draft.smallintValue,
+                  },
+                )).single.single!
+                as String;
+        return getIt<PostCase>().publish(
+          authorId: _owner,
+          beaconId: draft,
+          body: pendingPostBody,
+          mentionUserIds: [],
+          mentionOffsets: [],
+          mentionLengths: [],
+          recipientIds: accounts,
+          phantomRecipientIds: [person],
+          notes: {person: _postNote},
+        );
+      }
+
+      Future<void> accept(String code, {String actor = _joiner}) async {
+        final response = await api.acceptAsExisting(code, actor: actor);
+        final body = await response.readAsString();
+        expect(response.statusCode, 200, reason: body);
+        expect(jsonDecode(body), containsPair('ok', true));
+      }
+
+      Future<void> runMerge() => getIt<PhantomMergeCase>().runDue(
+        leaseOwner: 'mixed-handover-test',
+        clock: DateTime.timestamp,
+      );
+
+      Future<void> expectInvalid(String code) async {
+        expect(
+          jsonDecode(await api.preview(code)),
+          containsPair('codeStatus', 'invalid'),
+        );
+        final reply = await api.post(
+          r'mutation Accept($id: String!) { invitationAccept(id: $id) }',
+          variables: {'id': code},
+          actor: _joiner,
+        );
+        expect(reply['errors'], [
+          containsPair('extensions', containsPair('code', '1002')),
+        ]);
+        expect(
+          (reply['data'] as Map<String, Object?>?)?['invitationAccept'],
+          isNull,
+        );
+      }
+
+      Future<void> expectDelivered(String request, String post) async {
+        final rows = await pending();
+        expect(
+          rows.map((row) => row['beacon_id']),
+          unorderedEquals([request, post]),
+        );
+        for (final row in rows) {
+          final id = row['beacon_id']! as String;
+          final edges = await fixtures.edgeSnapshot(id);
+          expect(edges, hasLength(1));
+          expect(
+            edges.single,
+            allOf(
+              containsPair('id', row['forward_edge_id']),
+              containsPair('cancelled_at', null),
+            ),
+          );
+          expect(
+            row,
+            allOf(
+              containsPair('state', 'delivered'),
+              containsPair('recipient_id', _joiner),
+            ),
+          );
+          expect(await fixtures.canRead(id, viewer: _joiner), isTrue);
+        }
+      }
+
+      test(
+        'publication reuses the personal code and keeps unused and consumed previews private',
+        () async {
+          person = await createContact(_contactLabel);
+          final (:request, :code) = await shareRequest(author: _author);
+          await fixtures.addAccount(_participant, 4);
+          await fixtures.addAccount(_unrelated, 5);
+          await fixtures.sql(
+            '''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@owner, @recipient, 1), (@recipient, @owner, 1)
+''',
+            {'owner': _owner, 'recipient': _participant},
+          );
+          final publication = await publish(accounts: [_participant]);
+          final post = publication.beaconId;
+          expect(publication.phantomInviteCodes, {person: code});
+          expect(await fixtures.invitations(), [
+            allOf(
+              containsPair('id', code),
+              containsPair('phantom_id', person),
+              containsPair('beacon_id', null),
+              containsPair('parent_forward_edge_id', null),
+            ),
+          ]);
+          final queue = await pending();
+          expect(
+            queue,
+            unorderedEquals([
+              for (final id in [request, post])
+                allOf(
+                  containsPair('beacon_id', id),
+                  containsPair('phantom_id', person),
+                  containsPair('state', 'pending'),
+                  containsPair('note', id == post ? _postNote : _note),
+                ),
+            ]),
+          );
+          expect(await fixtures.edgeSnapshot(post), isEmpty);
+          final attachment = generateId('A');
+          await fixtures.sql(
+            '''
+INSERT INTO public.beacon_room_message_attachment (id, message_id, kind, file_url, file_name)
+VALUES (@id, @root, 2, 'https://example.test/greenhouse.pdf', 'greenhouse.pdf')
+''',
+            {'id': attachment, 'root': publication.rootMessageId},
+          );
+          expect(await fixtures.canRead(post, viewer: _participant), isTrue);
+          expect(await fixtures.canRead(post, viewer: _author), isFalse);
+          expect(await fixtures.canRead(post, viewer: _unrelated), isFalse);
+
+          void expectNoSecrets(String raw, {bool requestProjection = false}) {
+            for (final secret in [
+              post,
+              pendingPostBody,
+              _postNote,
+              attachment,
+              _participant,
+              if (!requestProjection) ...[_contactLabel, person],
+            ]) {
+              expect(raw, isNot(contains(secret)));
+            }
+          }
+
+          Future<void> checkPreviews(
+            String status,
+            List<String?> callers,
+          ) async {
+            for (final caller in callers) {
+              final plain = await api.preview(code, actor: caller);
+              final forged = await api.preview(
+                code,
+                actor: caller,
+                scope: post,
+              );
+              expect(
+                jsonDecode(forged),
+                jsonDecode(plain),
+                reason: 'caller: $caller',
+              );
+              expect(
+                jsonDecode(forged),
+                allOf(
+                  containsPair('codeStatus', status),
+                  isNot(contains('beacon')),
+                ),
+              );
+              expectNoSecrets(plain);
+              expectNoSecrets(forged);
+              if (status == 'available') {
+                final scoped = await api.preview(
+                  code,
+                  actor: caller,
+                  scope: request,
+                );
+                expect(
+                  jsonDecode(scoped),
+                  containsPair(
+                    'beacon',
+                    allOf(
+                      containsPair('id', request),
+                      containsPair('title', 'Help with the garden'),
+                    ),
+                  ),
+                );
+                expectNoSecrets(scoped);
+              }
+            }
+          }
+
+          Future<String> projection(String id, String actor) => api.postRaw(
+            r'query Pending($id: String!) { beaconPendingForwards(beaconId: $id) '
+            '{ id beaconId phantomId senderId displayName state isAccount mergeId } }',
+            variables: {'id': id},
+            actor: actor,
+          );
+          Future<void> expectPrivatePostProjection(String caller) async {
+            final reply = await projection(post, caller);
+            expect(
+              _field(
+                jsonDecode(reply) as Map<String, Object?>,
+                'beaconPendingForwards',
+              ),
+              isEmpty,
+              reason: 'Post pending projection for $caller',
+            );
+            expectNoSecrets(reply);
+          }
+
+          for (final caller in [_author, _participant, _unrelated]) {
+            await expectPrivatePostProjection(caller);
+          }
+          final authorReply = await projection(request, _author);
+          expect(
+            _field(
+              jsonDecode(authorReply) as Map<String, Object?>,
+              'beaconPendingForwards',
+            ),
+            [
+              allOf(
+                containsPair(
+                  'id',
+                  queue.singleWhere((row) => row['beacon_id'] == request)['id'],
+                ),
+                containsPair('beaconId', request),
+                containsPair('senderId', _owner),
+                containsPair('state', 'pending'),
+              ),
+            ],
+          );
+          expectNoSecrets(authorReply, requestProjection: true);
+
+          await checkPreviews('available', [
+            null,
+            _joiner,
+            _author,
+            _unrelated,
+          ]);
+          await accept(code);
+          await runMerge();
+          await expectDelivered(request, post);
+          await expectPrivatePostProjection(_joiner);
+          await checkPreviews('consumed', [null, _joiner, _author, _unrelated]);
+
+          // Ignoring r must also preserve the ordinary closed-Request fallback.
+          expect(
+            _field(
+              await api.post(
+                r'mutation Close($id: String!) { beaconClose(beaconId: $id) }',
+                actor: _author,
+                variables: {'id': request},
+              ),
+              'beaconClose',
+            ),
+            isTrue,
+          );
+          for (final caller in [null, _joiner, _author, _unrelated]) {
+            final plain = await api.preview(code, actor: caller);
+            final forged = await api.preview(code, actor: caller, scope: post);
+            expectNoSecrets(forged);
+            expect(
+              jsonDecode(forged),
+              jsonDecode(plain),
+              reason: 'caller: $caller',
+            );
+          }
+        },
+      );
+
+      test(
+        'revocation and contact deletion leave other recipients of the same Post pending',
+        () async {
+          final (:request, :code) = await shareRequest();
+          final other = await createContact('Other greenhouse contact');
+          final third = await createContact('Third greenhouse contact');
+          final otherCode = await api.ensureInvite(other);
+          final thirdShare = await api.forward(request, third);
+          final thirdCode = await fixtures.onlyLiveInviteCode(third);
+          expect(_field(thirdShare, _forwardField), _link(thirdCode, request));
+          final post = await seedPendingPost(
+            fixtures._writer,
+            owner: _owner,
+            phantoms: [person, other, third],
+          );
+          final before = await pending();
+          final invitations = await fixtures.invitations();
+          expect(
+            before.map((r) => (r['phantom_id'], r['beacon_id'], r['state'])),
+            unorderedEquals([
+              (person, request, 'pending'),
+              (person, post, 'pending'),
+              (other, post, 'pending'),
+              (third, request, 'pending'),
+              (third, post, 'pending'),
+            ]),
+          );
+
+          expect(await api.deleteInvite(code, actor: _author), isFalse);
+          expect(await pending(), before);
+          expect(await fixtures.invitations(), invitations);
+          expect(await api.deleteInvite(code), isTrue);
+          final afterRevoke = await pending();
+          expect(afterRevoke, [
+            for (final row in before)
+              if (row['phantom_id'] == person)
+                allOf(
+                  containsPair('id', row['id']),
+                  containsPair('beacon_id', row['beacon_id']),
+                  containsPair('state', 'lapsed'),
+                  containsPair(
+                    'lapse_reason',
+                    PhantomForwardLapsed.cancelledByOwner.reason,
+                  ),
+                )
+              else
+                row,
+          ]);
+          expect(
+            await fixtures.invitations(),
+            invitations.where((row) => row['id'] != code).toList(),
+          );
+          await expectInvalid(code);
+
+          expect(
+            _field(
+              await api.post(
+                r'mutation Remove($id: String!) { phantomDelete(id: $id) }',
+                variables: {'id': third},
+              ),
+              'phantomDelete',
+            ),
+            isTrue,
+          );
+          expect(
+            await pending(),
+            afterRevoke.where((row) => row['phantom_id'] != third).toList(),
+          );
+          expect(
+            await fixtures.invitations(),
+            invitations.where((row) => row['id'] == otherCode).toList(),
+          );
+          expect(
+            jsonDecode(await api.preview(thirdCode)),
+            containsPair('codeStatus', 'invalid'),
+          );
+          for (final id in [request, post]) {
+            expect(await fixtures.edgeSnapshot(id), isEmpty);
+          }
+        },
+      );
+
+      test(
+        'rotation preserves the queue and cancelling an unread Post does not redeliver it',
+        () async {
+          final (:request, :code) = await shareRequest();
+          final post = (await publish()).beaconId;
+          final before = await pending();
+          expect(
+            before.map((r) => (r['beacon_id'], r['state'])),
+            unorderedEquals([
+              (request, 'pending'),
+              (post, 'pending'),
+            ]),
+          );
+          final replacement =
+              _field(
+                    await api.post(
+                      r'mutation Rotate($id: String!) { phantomInviteRotate(id: $id) }',
+                      variables: {'id': person},
+                    ),
+                    'phantomInviteRotate',
+                  )!
+                  as String;
+          expect(replacement, allOf(isNotEmpty, isNot(code)));
+          expect(await pending(), before);
+          await expectInvalid(code);
+          await accept(replacement);
+          await runMerge();
+          await expectDelivered(request, post);
+
+          final delivered = await pending();
+          final requestEdges = await fixtures.edgeSnapshot(request);
+          final postEdge = (await fixtures.edgeSnapshot(post)).single['id'];
+          expect(
+            _field(
+              await api.post(
+                r'mutation Cancel($id: String!) { beaconForwardCancel(id: $id) }',
+                variables: {'id': postEdge},
+              ),
+              'beaconForwardCancel',
+            ),
+            isTrue,
+          );
+          final cancelled = await fixtures.edgeSnapshot(post);
+          expect(cancelled, [
+            allOf(
+              containsPair('id', postEdge),
+              containsPair('cancelled_at', isNotNull),
+            ),
+          ]);
+          final notices = await fixtures.postNotices(post);
+          for (var round = 0; round < 3; round++) {
+            if (round > 0) await getIt<PhantomForwardDeliveryCase>().sweep();
+            expect(await fixtures.canRead(post, viewer: _joiner), isFalse);
+            expect(await fixtures.canRead(request, viewer: _joiner), isTrue);
+            expect(await fixtures.edgeSnapshot(request), requestEdges);
+            expect(await fixtures.edgeSnapshot(post), cancelled);
+            expect(await pending(), delivered);
+            expect(await fixtures.postNotices(post), notices);
+          }
+        },
+      );
+
+      test(
+        'an explicit Post invitation previews and admits only to its Post without consuming the personal link',
+        () async {
+          final (:request, :code) = await shareRequest();
+          final post = await seedPendingPost(
+            fixtures._writer,
+            owner: _owner,
+            phantoms: [person],
+          );
+          final queue = await pending();
+          final personal = (await fixtures.invitations()).single;
+          final explicit =
+              (_field(
+                        await api.post(
+                          r'mutation Invite($id: String!) { invitationCreate(addresseeName: "Explicit guest", beaconId: $id) { id } }',
+                          variables: {'id': post},
+                        ),
+                        'invitationCreate',
+                      )!
+                      as Map<String, Object?>)['id']!
+                  as String;
+          expect(explicit, isNot(code));
+          expect(
+            await fixtures.invitations(),
+            unorderedEquals([
+              personal,
+              allOf(
+                containsPair('id', explicit),
+                containsPair('beacon_id', post),
+                containsPair('phantom_id', null),
+              ),
+            ]),
+          );
+          expect(
+            jsonDecode(await api.preview(explicit)),
+            containsPair(
+              'beacon',
+              allOf(
+                containsPair('id', post),
+                containsPair('description', pendingPostBody),
+              ),
+            ),
+          );
+          expect(await fixtures.canRead(post, viewer: _joiner), isFalse);
+          await accept(explicit);
+          expect(await fixtures.canRead(post, viewer: _joiner), isTrue);
+          expect(await fixtures.canRead(request, viewer: _joiner), isFalse);
+          expect(await fixtures.edgeSnapshot(request), isEmpty);
+          expect(await pending(), queue);
+          expect(
+            (await fixtures.invitations()).singleWhere((r) => r['id'] == code),
+            personal,
+          );
+          expect(
+            jsonDecode(await api.preview(code)),
+            allOf(
+              containsPair('codeStatus', 'available'),
+              isNot(contains('beacon')),
+            ),
           );
         },
       );
@@ -931,6 +1461,25 @@ final class _RequestApi {
     ),
   );
 
+  Future<String> preview(String code, {String? actor, String? scope}) async {
+    final response = await _handler(
+      Request(
+        'GET',
+        Uri.parse('$_origin/api/v2/invite/$code/preview').replace(
+          queryParameters: scope == null ? null : {'r': scope},
+        ),
+        headers: {
+          if (actor != null)
+            'authorization':
+                'Bearer ${getIt<AuthCase>().issueAccessToken(actor).rawToken}',
+        },
+      ),
+    );
+    final raw = await response.readAsString();
+    expect(response.statusCode, 200, reason: raw);
+    return raw;
+  }
+
   Future<Object?> people() async {
     final reply = await post('''
 query PeopleOnMap {
@@ -947,6 +1496,14 @@ query PeopleOnMap {
     String query, {
     Map<String, Object?> variables = const {},
     String actor = _owner,
+  }) async =>
+      jsonDecode(await postRaw(query, variables: variables, actor: actor))
+          as Map<String, Object?>;
+
+  Future<String> postRaw(
+    String query, {
+    required Map<String, Object?> variables,
+    required String actor,
   }) async {
     final token = getIt<AuthCase>().issueAccessToken(actor).rawToken;
     final response = await _handler(
@@ -962,7 +1519,7 @@ query PeopleOnMap {
     );
     final body = await response.readAsString();
     expect(response.statusCode, 200, reason: body);
-    return jsonDecode(body) as Map<String, Object?>;
+    return body;
   }
 }
 
@@ -979,15 +1536,17 @@ final class _Fixtures {
   Future<void> reset() async {
     await sql('TRUNCATE TABLE public."user" CASCADE');
     for (final (index, user) in [_owner, _author, _joiner].indexed) {
-      await sql(
-        '''
+      await addAccount(user, index + 1);
+    }
+  }
+
+  Future<void> addAccount(String user, int index) => sql(
+    '''
 INSERT INTO public."user" (id, display_name, public_key)
 VALUES (@user, @user, @key)
 ''',
-        {'user': user, 'key': pgTestPublicKey('forward-person', index + 1)},
-      );
-    }
-  }
+    {'user': user, 'key': pgTestPublicKey('forward-person', index)},
+  );
 
   Future<String> request({
     String author = _owner,
@@ -1164,6 +1723,36 @@ VALUES (@id, @person, @owner, @request, '', @state, now())
           'state': state,
         },
       );
+
+  Future<List<Map<String, Object?>>> edgeSnapshot(
+    String id,
+  ) async => [
+    for (final row in await sql(
+      '''
+SELECT id, cancelled_at FROM public.beacon_forward_edge
+WHERE beacon_id = @id AND recipient_id = @recipient
+ORDER BY id
+''',
+      {'id': id, 'recipient': _joiner},
+    ))
+      row.toColumnMap(),
+  ];
+
+  Future<List<String>> postNotices(String id) async => [
+    for (final row in await sql(
+      '''
+SELECT 'attention:' || o.id AS notice FROM public.attention_occurrence o
+JOIN public.attention_occurrence_recipient r ON r.occurrence_id = o.id
+WHERE o.immutable_payload ->> 'beaconId' = @id AND r.account_id = @recipient
+UNION ALL
+SELECT 'outbox:' || n.id FROM public.notification_outbox n
+WHERE n.beacon_id = @id AND n.account_id = @recipient
+ORDER BY notice
+''',
+      {'id': id, 'recipient': _joiner},
+    ))
+      row.single! as String,
+  ];
 
   Future<Result> forwardEdgesTo(String recipient, List<String> requests) => sql(
     '''
