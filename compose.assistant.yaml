@@ -1,0 +1,21 @@
+# Standalone project, not a blue/green overlay. See docs/assistant-deploy.md.
+services:
+  assistant:
+    image: ${ASSISTANT_IMAGE:-ghcr.io/intersubjective/tentura-assistant:latest}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file:
+      - ${ASSISTANT_ENV_FILE:-/etc/tentura/assistant.env}
+    environment:
+      LISTEN_ADDR: "0.0.0.0:8081"
+    networks: [assistant_edge, database]
+
+networks:
+  assistant_edge:
+    name: ${DEPLOY_INFRA_PROJECT:-tentura}_assistant_edge
+    external: true
+  database:
+    name: ${DEPLOY_INFRA_PROJECT:-tentura}_backend
+    external: true

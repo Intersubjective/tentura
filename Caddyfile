@@ -324,3 +324,21 @@ http://127.0.0.1:8082 {
 		header Access-Control-Allow-Origin "{$CORS:*}"
 	}
 }
+
+# When unset this is an unused snippet, not a listening site. No access
+# log here. Handle upstream failures locally too: Caddy's default error
+# logger includes the request URI (OAuth code and state).
+{$ASSISTANT_HOST:(assistant_disabled)} {
+	import {$TENTURA_CADDY_TLS:tentura_tls}
+
+	header /oauth/* {
+		Cache-Control "no-store"
+		defer
+		Referrer-Policy "no-referrer"
+	}
+	reverse_proxy assistant:8081
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "Assistant unavailable" 502
+	}
+}

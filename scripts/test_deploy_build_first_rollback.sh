@@ -64,7 +64,11 @@ run_deploy() {
   printf 'services: {}\n' > "$DEPLOY/compose.override.yaml"
   printf '{"metadata":{}}\n' > "$DEPLOY/hasura/metadata.json"
   printf 'SERVER_NAME=fixture.invalid\nHASURA_GRAPHQL_ADMIN_SECRET=fixture-only\n' > "$DEPLOY/.env"
+  if [[ "$mode" == trusted-cidr-* ]]; then
+    printf 'ASSISTANT_HOST=chat.fixture.invalid\n' >> "$DEPLOY/.env"
+  fi
   if [[ "$mode" == trusted-cidr-blue ]]; then
+    printf 'services:\n  pgadmin:\n    image: fixture-pgadmin\n' > "$DEPLOY/compose.override.yaml"
     printf 'TRUSTED_PROXY_CIDRS=10.8.0.0/16\n' >> "$DEPLOY/.env"
   fi
   if [[ "$previous" != tentura ]]; then
@@ -88,7 +92,7 @@ run_deploy() {
   printf 'previous deployment record\n' > "$DEPLOY/deploy.log"
   : > "$TRACE"
   status=0
-  timeout -k 2s 25s env -u COMPOSE_PROJECT_NAME -u TRUSTED_PROXY_CIDRS -u DEPLOY_INFRA_PROJECT PATH="$WORK/bin:$PATH" TMPDIR="$case_dir/tmp" \
+  timeout -k 2s 25s env -u ASSISTANT_HOST -u COMPOSE_PROJECT_NAME -u TRUSTED_PROXY_CIDRS -u DEPLOY_INFRA_PROJECT PATH="$WORK/bin:$PATH" TMPDIR="$case_dir/tmp" \
     DEPLOY_DIR="$DEPLOY" WEB_DIR='./web' LANDING_DIR='./landing' \
     LANDING_ARCHIVE="$case_dir/no-landing.tar.gz" SERVER_NAME=fixture.invalid \
     COMPOSE_FILE=compose.prod.yaml OVERRIDE_FILE=compose.override.yaml \
@@ -214,12 +218,22 @@ trusted_proxy_before_retirement() {
   ' "$TRACE"
 }
 
+assistant_bridge() {
+  local slot="$DEPLOY/.deploy-slots/$CANDIDATE_PROJECT.yaml"
+  sed -n '/^  proxy:/,/^  tentura:/p' "$slot" | grep -q '^      assistant_edge: {}' &&
+    grep -A2 '^  assistant_edge:' "$slot" | grep -q 'name: tentura_assistant_edge'
+}
+
 run_deploy trusted-cidr-blue trusted-cidr-blue "$SHA"
+check 'look up pgAdmin when the local override supplies it' grep -Fq 'ps -q pgadmin' "$TRACE"
+check 'blue proxy joins the persistent assistant bridge' assistant_bridge
 check 'the initial deployment to blue succeeds' test "$status" -eq 0
 check 'the blue API trusts its own bridge and preserves the operator CIDR' \
   api_received_cidrs "$CANDIDATE_PROJECT" 172.23.0.0/16 10.8.0.0/16
 
 ACTIVE_SLOT=tentura-blue run_deploy trusted-cidr-green trusted-cidr-green "$SHA"
+check 'do not query a missing pgAdmin service' test "$(grep -c 'ps -q pgadmin' "$TRACE")" = 0
+check 'green proxy joins the same assistant bridge' assistant_bridge
 check 'deployment from blue to green succeeds with no configured CIDR' test "$status" -eq 0
 check 'the green API trusts the green bridge, not the blue bridge' \
   api_received_cidrs "$CANDIDATE_PROJECT" 172.24.0.0/16 '!172.23.0.0/16'
@@ -302,6 +316,8 @@ audit_record() {
 }
 
 run_deploy success success "$SHA"
+check 'without ASSISTANT_HOST the slot needs no assistant network' \
+  test "$(grep -c assistant_edge "$DEPLOY/.deploy-slots/$CANDIDATE_PROJECT.yaml")" = 0
 check 'successful deployment exits zero' test "$status" -eq 0
 check 'no Docker call resolves a latest or untagged server image' no_mutable_ref
 check 'pulls the pinned server image' pinned_images pull
