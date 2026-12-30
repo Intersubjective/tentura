@@ -6,7 +6,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
 
 import '../../domain/entity/forward_candidate.dart';
 import '../../domain/forward_target_profile.dart';
@@ -45,21 +44,20 @@ Future<bool> showForwardSendForm({
             Navigator.of(context).pop(false);
           }
         },
-        child: UnfocusSheetBody(
-          child: ForwardSendForm(
-            profile: profile,
-            showPreapproval: showPreapproval,
-            showVisibility: showVisibility,
-            noteHint: noteHint,
-            title: title,
-            footer: (count) => ForwardSendFormActions(
-              label: sendLabel(count),
-              onSend: count == 0
-                  ? null
-                  : () => Navigator.of(sheetContext).pop(true),
-            ),
-            onClose: () => Navigator.of(sheetContext).pop(false),
+        // Keep focus on the sheet route so Tab can reach the recipient actions.
+        child: ForwardSendForm(
+          profile: profile,
+          showPreapproval: showPreapproval,
+          showVisibility: showVisibility,
+          noteHint: noteHint,
+          title: title,
+          footer: (count) => ForwardSendFormActions(
+            label: sendLabel(count),
+            onSend: count == 0
+                ? null
+                : () => Navigator.of(sheetContext).pop(true),
           ),
+          onClose: () => Navigator.of(sheetContext).pop(false),
         ),
       ),
     ),
