@@ -14,7 +14,6 @@ import 'package:tentura_server/data/repository/beacon_access_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/forward_attribution_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
@@ -24,7 +23,6 @@ import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/post_lock_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
 import 'package:tentura_server/domain/entity/forward_delivery_result.dart';
 import 'package:tentura_server/domain/invite_genealogy/invite_genealogy_node_key.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
@@ -508,10 +506,8 @@ ForwardCase _buildForwardStack(TenturaDb db, Env env) {
   final beacons = BeaconRepository(db);
   final helpOffers = HelpOfferRepository(db);
   final inbox = InboxRepository(db);
-  final capability = CapabilityEvidenceRepository(db);
   final forwardEdges = ForwardEdgeRepository(db);
-  final witnessWindow = WitnessWindowRepository(db);
-  final blocks = UserBlockRepository(env, db, witnessWindow: witnessWindow);
+  final blocks = UserBlockRepository(env, db);
   final users = UserRepository(
     env,
     db,
@@ -541,7 +537,6 @@ ForwardCase _buildForwardStack(TenturaDb db, Env env) {
     ForwardAttributionRepository(db),
     helpOffers,
     inbox,
-    capability,
     beacons,
     blocks,
     _AllVisiblePeers(),

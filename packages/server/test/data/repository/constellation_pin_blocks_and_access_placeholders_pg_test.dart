@@ -679,7 +679,6 @@ void _expectPlaceholder(
   expect(record.pinState, pinState);
   expect(record.title, isEmpty);
   expect(record.authorId, isEmpty);
-  expect(record.needs, isEmpty);
   expect(record.addressLabel, isNull);
   expect(record.coverThumb, isNull);
   expect(record.isMine, isFalse);

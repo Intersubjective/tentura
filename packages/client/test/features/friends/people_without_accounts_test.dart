@@ -2296,9 +2296,29 @@ Future<Finder> _pumpEmptyPendingInvitations(
   return find.byType(TenturaEmptyState);
 }
 
+/// Runs Profile entry-point tests against the same stateful server as People.
+/// Writes become visible to both the Field and invitation read projections.
+Future<void> withProfilePeopleWire(
+  WidgetTester tester,
+  Future<void> Function(RemoteApiService, List<WireSent>) exercise, {
+  required Map<String, dynamic> profileResponse,
+}) => _withPeopleScreen(
+  tester,
+  (screen) async {
+    screen
+      ..personalInvite = null
+      ..personalInviteAge = Duration.zero
+      ..storePersonalLinkWrites = true
+      ..includeInvites = true;
+    await exercise(screen.remote, screen.sent);
+  },
+  profileResponse: profileResponse,
+);
+
 Future<void> _withPeopleScreen(
   WidgetTester tester,
   Future<void> Function(_PeopleScreen) exercise, {
+  Map<String, dynamic>? profileResponse,
   bool withPersonNotes = false,
   bool preloadField = true,
   http.Client Function()? liveTransport,
@@ -2406,7 +2426,10 @@ Future<void> _withPeopleScreen(
         const {},
         screen.sent,
         run,
-        responseFor: screen.respond,
+        responseFor: (call) async =>
+            call.operationName == 'UserFetchById' && profileResponse != null
+            ? profileResponse
+            : screen.respond(call),
         errorFor: (call) => switch ((call.operationName, screen.ensureError)) {
           ('PhantomInviteEnsure', final int code) => wireCodeError(code),
           _ => null,

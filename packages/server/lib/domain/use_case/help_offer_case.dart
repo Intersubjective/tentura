@@ -8,7 +8,7 @@ import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/port/commitment_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
-import 'package:tentura_server/domain/coordination/help_type.dart';
+import 'package:tentura_root/consts.dart' show kMaxHelpOfferRoleLabelLength;
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -27,7 +27,6 @@ import 'package:tentura_server/utils/id.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'beacon_plan_case.dart';
-import 'capability_case.dart';
 import 'forward_preapproval_operation.dart';
 import '_use_case_base.dart';
 
@@ -38,7 +37,6 @@ final class HelpOfferCase extends UseCaseBase {
     this._beaconRepository,
     this._commitmentRepository,
     this._inboxRepository,
-    CapabilityCase legacyCapabilities,
     this._guard, {
     required super.env,
     required super.logger,

@@ -581,19 +581,39 @@ void main() {
 
     testWidgets('an arrival whose root has a photo shows that photo as a '
         'thumbnail', (tester) async {
-      await _pumpFeed(tester, [
-        _groupWire(
-          beaconId: _postId,
-          beaconKind: 1,
-          postRootExcerpt: 'Смотрите, какой кот у нас поселился',
-          postRootImageId: _rootImageId,
-          provenanceJson: _forwardProvenance,
-          events: [_arrivalEvent('Eevent000009')],
-        ),
-      ]);
+      const excerpt = 'Смотрите, какой кот у нас поселился';
+      await _pumpFeed(
+        tester,
+        [
+          _groupWire(
+            beaconId: _postId,
+            beaconKind: 1,
+            postRootExcerpt: excerpt,
+            postRootImageId: _rootImageId,
+            provenanceJson: _forwardProvenance,
+            events: [_arrivalEvent('Eevent000009')],
+          ),
+        ],
+        logicalSize: kPhoneSurface,
+        useHttpTransport: true,
+      );
 
-      expect(find.byType(PostAttentionRow), findsOneWidget);
-      expect(_rootThumbnail(), findsOneWidget);
+      final row = find.byType(PostAttentionRow);
+      expect(row, findsOneWidget);
+      final photo = _inRow(row, find.byType(TenturaPhoto));
+      final clip = _inRow(photo, find.byType(ClipRRect));
+      expect(_inRow(clip, _rootThumbnail()), findsOneWidget);
+      expect(
+        tester.getTopLeft(photo).dx,
+        greaterThan(tester.getTopLeft(_inRow(row, find.text(excerpt))).dx),
+      );
+      expect(tester.takeException(), isNull);
+      final photoClip = tester.widget<ClipRRect>(clip);
+      expect(photoClip.clipBehavior, isNot(Clip.none));
+      expect(
+        photoClip.borderRadius,
+        BorderRadius.circular(TenturaRadii.thumbnail),
+      );
     });
 
     testWidgets('an arrival whose root has no photo shows no thumbnail', (

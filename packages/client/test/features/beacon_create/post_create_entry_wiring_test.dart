@@ -1,4 +1,4 @@
-// The real Activity screen and the real My Work screen start a Post only when
+// The real Posts screen and the real My Work screen start a Post only when
 // `canCreatePost` (default `kPostsEnabled`) is on, and navigate to the Post
 // create route; with it off they never mention Posts and My Work «+» goes
 // straight to the Request form. Runs the full screens with a recording
@@ -58,6 +58,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../block/support/controllable_block_case.dart';
 import '../inbox/inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
+import '../inbox/posts_tab_wire_test_support.dart'
+    show postsEmptyState, postsFilterChip, selectedPostsChip;
 import '../my_work/my_work_test_support.dart' hide buildTestBeaconThreadsCase;
 import '../updates/support/noop_invite_setup_port.dart';
 
@@ -267,24 +269,23 @@ Widget _app({
   required List<BlocProvider> providers,
   required Widget screen,
   Size viewport = _viewport,
-}) =>
-    StackRouterScope(
-      controller: _HarnessRouter(),
-      stateHash: 0,
-      child: MultiBlocProvider(
-        providers: providers,
-        child: MaterialApp(
-          locale: const Locale('ru'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: MediaQueryData(size: viewport),
-            child: TenturaResponsiveScope(child: screen),
-          ),
-        ),
+}) => StackRouterScope(
+  controller: _HarnessRouter(),
+  stateHash: 0,
+  child: MultiBlocProvider(
+    providers: providers,
+    child: MaterialApp(
+      locale: const Locale('ru'),
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: MediaQuery(
+        data: MediaQueryData(size: viewport),
+        child: TenturaResponsiveScope(child: screen),
       ),
-    );
+    ),
+  ),
+);
 
 Future<FakeUiEffectPort> _pumpConversations(
   WidgetTester tester, {
@@ -410,7 +411,7 @@ Finder get _topBar => find.byType(TenturaTopBar);
 
 Finder get _conversationsNewPost => find.descendant(
   of: _topBar,
-  matching: find.widgetWithIcon(IconButton, Icons.add),
+  matching: find.widgetWithIcon(IconButton, Icons.edit_square),
 );
 
 Finder get _myWorkPlus =>
@@ -422,15 +423,57 @@ List<String> _pushed(FakeUiEffectPort effects) => [
 
 void main() {
   group('Conversations top bar', () {
-    testWidgets('has no new-Post button while Posts are disabled', (
-      tester,
-    ) async {
-      await _pumpConversations(tester, canCreatePost: false);
+    testWidgets(
+      'explicit denial hides creation and the omitted gate follows Posts availability',
+      (
+        tester,
+      ) async {
+        await _pumpConversations(tester, canCreatePost: false);
+        Finder inTopBar(Finder target) =>
+            find.descendant(of: _topBar, matching: target);
 
-      expect(_conversationsNewPost, findsNothing);
-    });
+        Finder emptyAction(String label) => find.descendant(
+          of: postsEmptyState,
+          matching: find.text(label),
+        );
 
-    testWidgets('«+» opens the Post create route when Posts are enabled', (
+        expect(_topBar, findsOneWidget);
+        void expectNoEmptyAction() {
+          expect(postsEmptyState, findsOneWidget);
+          expect(emptyAction('Новый чат'), findsNothing);
+          expect(
+            emptyAction(lookupL10n(const Locale('ru')).postsTabNewPost),
+            findsNothing,
+          );
+        }
+
+        expectNoEmptyAction();
+        expect(_conversationsNewPost, findsNothing);
+        expect(inTopBar(find.byIcon(Icons.edit_square)), findsNothing);
+        expect(inTopBar(find.byIcon(Icons.add)), findsNothing);
+        expect(inTopBar(find.byTooltip('Новый чат')), findsNothing);
+        expect(
+          inTopBar(
+            find.byTooltip(lookupL10n(const Locale('ru')).postsTabNewPost),
+          ),
+          findsNothing,
+        );
+
+        await tester.tap(postsFilterChip('Мои'));
+        await _settle(tester);
+        expect(selectedPostsChip('Мои'), findsOneWidget);
+        expectNoEmptyAction();
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpConversations(tester);
+        final expected = kPostsEnabled ? findsOneWidget : findsNothing;
+        expect(_conversationsNewPost, expected);
+        expect(inTopBar(find.byTooltip('Новый чат')), expected);
+        expect(emptyAction('Новый чат'), expected);
+      },
+    );
+
+    testWidgets('the pencil action pushes only the fresh Post route', (
       tester,
     ) async {
       final effects = await _pumpConversations(tester, canCreatePost: true);
@@ -440,6 +483,9 @@ void main() {
       await _settle(tester);
 
       expect(_pushed(effects), [kPathPostNew]);
+      expect(find.byType(PopupMenuItem<dynamic>), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
     });
   });
 

@@ -13,7 +13,6 @@ import 'package:tentura_server/data/repository/author_invite_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
@@ -25,7 +24,6 @@ import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_contact_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
@@ -671,8 +669,7 @@ extension on _Pair {
 }
 
 UserBlockCase _recordedBlockCase(Env env, TenturaDb db) {
-  final witnessWindow = WitnessWindowRepository(db);
-  final blocks = UserBlockRepository(env, db, witnessWindow: witnessWindow);
+  final blocks = UserBlockRepository(env, db);
   return UserBlockCase(
     MutatingUnitOfWork(db),
     blocks,
@@ -688,11 +685,9 @@ UserBlockCase _recordedBlockCase(Env env, TenturaDb db) {
     BeaconRepository(db),
     CommitmentRepository(db),
     InboxRepository(db),
-    CapabilityEvidenceRepository(db),
     BeaconHierarchyRepository(db),
     roomRepository: BeaconRoomRepository(db),
     trustLedger: TrustLedgerRepository(db),
-    witnessWindow: witnessWindow,
     authorInvites: AuthorInviteRepository(db),
     env: env,
     logger: getIt(),

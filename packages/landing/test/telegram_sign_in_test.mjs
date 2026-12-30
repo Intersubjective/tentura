@@ -128,11 +128,9 @@ for (const lang of ['en', 'ru']) {
         telegramEnabled: true,
       });
       const telegram = oneVisible(card, 'a', labels[lang].telegram);
-      const order = [];
-      card.walk((node) => order.push(node));
       const emailForm = elements(card, '.email-auth').find((f) => f.isShownIn(card));
       assert.ok(emailForm, 'no visible email form');
-      assert.ok(order.indexOf(emailForm) < order.indexOf(telegram));
+      assert.equal(neighbours(card, telegram).after, emailForm);
       assert.equal(providerLinks(card, 'google').length, 0);
     });
   }

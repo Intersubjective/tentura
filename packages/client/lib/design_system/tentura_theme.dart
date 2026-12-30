@@ -44,7 +44,7 @@ abstract final class TenturaTheme {
     );
 
     final expansionTileShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(TenturaRadii.button),
+      borderRadius: BorderRadius.circular(TenturaRadii.inset),
       side: BorderSide(color: tokens.divider),
     );
 
@@ -177,10 +177,10 @@ abstract final class TenturaTheme {
       badgeTheme: BadgeThemeData(
         smallSize: 8,
         largeSize: 18,
-        backgroundColor: tokens.neutralCounter,
-        textColor: tokens.onNeutralCounter,
+        backgroundColor: colorScheme.primary,
+        textColor: colorScheme.onPrimary,
         textStyle: TenturaText.withTabular(
-          TenturaText.labelMedium(tokens.onNeutralCounter),
+          TenturaText.labelMedium(colorScheme.onPrimary),
         ),
       ),
       tooltipTheme: TooltipThemeData(
@@ -432,17 +432,5 @@ extension TenturaBadgeStyles on BuildContext {
       backgroundColor: scheme.tertiary,
       textColor: scheme.onTertiary,
     );
-  }
-
-  /// Dot-only nav unread marker — `onNeutralCounter` fill, not the neutral
-  /// counter container colour used for count-badge pills.
-  static BadgeThemeData navUnreadDot(BuildContext context) {
-    final badge = BadgeTheme.of(context);
-    final tokens = Theme.of(context).extension<TenturaTokens>();
-    // Pill labels use [BadgeThemeData.textColor] for on-counter ink; dot fill
-    // matches that. Without [TenturaTokens] (e.g. bare MaterialApp in tests),
-    // keep the ambient badge theme instead of throwing on `context.tt`.
-    final fill = tokens?.onNeutralCounter ?? badge.textColor;
-    return badge.copyWith(backgroundColor: fill);
   }
 }

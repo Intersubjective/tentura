@@ -35,11 +35,11 @@ CATEGORIES = {
 }
 # Match complete identifiers (including SQL columns and Dart camelCase). Do not
 # treat ordinary personal tags, room / hierarchy permissions or OAuth scopes as
-# evidence. Scan source inputs, not build_runner or localization outputs.
+# evidence. Include the generated server graph, but not unrelated generated outputs.
 LEGACY = (
     r"\w*(?:capability|person_?top_?capabilities|help[_-]?tag|help_?type|"
     r"primary_?need|private_?label|subjective_?tag|tag_?(?:projection|evidence|explanation|slug)|"
-    r"routing_?(?:tag|mute|attest)|invite_?seed_?(?:prompt|attest)|forward_?(?:band|context|reason)|"
+    r"witness_?window|band_?candidate|routing_?(?:tag|mute|attest)|invite_?seed_?(?:prompt|attest)|forward_?(?:band|context|reason)|"
     r"invitePromptStates|person_?friend_?context|prioritize_?slugs|closureSaveAcknowledgements|revokeAcknowledgement)\w*"
     r'|\.needs\b|\bneeds\s*[:=]|["\x27]needs["\x27]'
 )
@@ -72,6 +72,8 @@ def references(root):
         "-g",
         "!*.{g,freezed,gr,config,schema,gql}.dart",
         "-g",
+        "packages/server/lib/app/di.config.dart",
+        "-g",
         "!_g/",
         "-g",
         "!_bundle/",
@@ -102,6 +104,12 @@ def references(root):
     hits = defaultdict(list)
     for line in subprocess.check_output(command, cwd=root, text=True).splitlines():
         path, symbol = line.split(":", 1)
+        # The graph is absent before code generation; prompt registration is
+        # intentional, while any engine dependency is a new, unreviewed hit.
+        if path == "packages/server/lib/app/di.config.dart" and re.fullmatch(
+            r"invite_?seed_?(?:prompt_?(?:port|repository)|attestation_?case)", symbol, re.I
+        ):
+            continue
         hits[path].append(symbol.strip())
     return hits
 

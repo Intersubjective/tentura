@@ -21,7 +21,6 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/entity/notification_priority.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 
 import 'help_offer_case_mocks.mocks.dart';
@@ -62,11 +61,9 @@ void main() {
   late _LockingBeaconRepo beaconRepo;
   late MockHelpOfferRepositoryPort helpOfferRepo;
   late MockInboxRepositoryPort inboxRepo;
-  late MockPersonCapabilityEventRepositoryPort capabilityRepo;
   late MockBeaconRoomRepositoryPort roomRepo;
   late MockCoordinationRepositoryPort coordinationRepo;
   late RecordingCommitmentRepository commitmentRepo;
-  late CapabilityCase capabilityCase;
   late TestAttentionHarness attention;
   late HelpOfferCase case_;
 
@@ -92,7 +89,6 @@ void main() {
     beaconRepo = _LockingBeaconRepo();
     helpOfferRepo = MockHelpOfferRepositoryPort();
     inboxRepo = MockInboxRepositoryPort();
-    capabilityRepo = MockPersonCapabilityEventRepositoryPort();
     roomRepo = MockBeaconRoomRepositoryPort();
     // #516: a leaving helper's withdrawal reads the next step.
     when(roomRepo.getBeaconRoomState(any)).thenAnswer((_) async => null);
@@ -102,17 +98,11 @@ void main() {
     attention = TestAttentionHarness(
       context: const BeaconNotificationContext(beaconAuthorId: 'Uauthor'),
     );
-    capabilityCase = CapabilityCase(
-      capabilityRepo,
-      env: Env(environment: Environment.test),
-      logger: Logger('CapabilityCaseTest'),
-    );
     case_ = HelpOfferCase(
       helpOfferRepo,
       beaconRepo,
       commitmentRepo,
       inboxRepo,
-      capabilityCase,
       FakeBeaconAccessGuard(),
       roomRepository: roomRepo,
       attentionIntents: attention.intents,
@@ -532,7 +522,7 @@ void main() {
             helpOfferRepo.upsert(
               beaconId: 'B1',
               userId: 'U1',
-              helpTypes: anyNamed('helpTypes'),
+              helpTypes: null,
             ),
           ).called(1);
           expect(commitmentRepo.recordCalls.map((c) => c.kind), [
@@ -541,7 +531,6 @@ void main() {
           expect(attention.recorded.map((intent) => intent.eventType.name), [
             'helpOfferSubmitted',
           ]);
-          verifyZeroInteractions(capabilityRepo);
         },
       );
     }
@@ -1131,7 +1120,6 @@ void main() {
           beaconRepo,
           RecordingCommitmentRepository(),
           inboxRepo,
-          capabilityCase,
           BlockAwareBeaconAccessGuard(
             blocks: blocks,
             beaconRepo: beaconRepo,

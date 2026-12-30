@@ -45,12 +45,18 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
+import '../../support/count_badge_expectations.dart';
 import 'people_without_accounts_test.dart'
     show withEmptyPendingInvitations, withRemovablePendingInvite;
 
 class _MockFriendsCubit extends Mock implements FriendsCubit {
+  _MockFriendsCubit({this.ready = false});
+
+  final bool ready;
+
   @override
-  FriendsState get state => const FriendsState(friends: {});
+  FriendsState get state =>
+      FriendsState(friends: const {}, firstLoadDone: ready);
 
   @override
   Stream<FriendsState> get stream => Stream<FriendsState>.value(state);
@@ -150,7 +156,10 @@ InvitationEntity _acceptedPeople({
   inviteOrigin: 'new_account',
 );
 
-Future<void> _registerFriendsHarness(InvitationRepository invitations) async {
+Future<void> _registerFriendsHarness(
+  InvitationRepository invitations, {
+  bool friendsLoaded = false,
+}) async {
   final authCase = buildTestAuthCase(
     _SignedInAuthLocal(),
     EmptyAuthRemote(),
@@ -165,7 +174,7 @@ Future<void> _registerFriendsHarness(InvitationRepository invitations) async {
     logger: Logger('test'),
   );
   GetIt.I
-    ..registerSingleton<FriendsCubit>(_MockFriendsCubit())
+    ..registerSingleton<FriendsCubit>(_MockFriendsCubit(ready: friendsLoaded))
     ..registerSingleton<AuthCase>(authCase)
     ..registerSingleton<InvitationRepository>(invitations)
     ..registerSingleton<FriendsCase>(
@@ -365,6 +374,40 @@ void main() {
       await screenCubit.close();
       await GetIt.I.reset();
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        'Unread marker: desktop Pending invitations keeps its neutral collection count in ${brightness.name}',
+        (tester) async {
+          await _useSurface(tester, const Size(1440, 900));
+          await _registerFriendsHarness(
+            _ConfigurableInvitationRepository(
+              pending: [_peoplePending(id: 'Ipeople001', addresseeName: 'Ann')],
+              accepted: const [],
+              pendingCount: 1,
+            ),
+            friendsLoaded: true,
+          );
+          await _pumpInvitesSegment(
+            tester,
+            locale: const Locale('ru'),
+            screenCubit: screenCubit,
+            brightness: brightness,
+          );
+          final pending = _segment('pending');
+          final badge = _inside(pending, countBadgeWithLabel('1'));
+          final tt = tester.element(pending).tt;
+          expectCountBadge(
+            tester,
+            badge: badge,
+            count: '1',
+            background: tt.neutralCounter,
+            foreground: tt.onNeutralCounter,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
 
     testWidgets(
       'Two single-select filter chips switch between the invitation lists',

@@ -23,14 +23,12 @@ import 'package:tentura_server/data/repository/coordination_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
 import 'package:tentura_server/data/repository/user_profile_batch_lookup.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
 import 'package:tentura_server/data/repository/vote_user_friendship_lookup.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dart';
@@ -368,11 +366,6 @@ final class _Harness {
         beacons,
         commitments,
         InboxRepository(db),
-        CapabilityCase(
-          PersonCapabilityEventRepository(db),
-          env: env,
-          logger: logger,
-        ),
         FakeBeaconAccessGuard(),
         roomRepository: room,
         attentionIntents: attentionIntents,

@@ -1,3 +1,6 @@
+import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
+
 import 'constellation_field.dart';
 
 enum DashboardFilter { all, week, weekend }
@@ -26,31 +29,129 @@ final class DashboardEntry {
   DateTime? get start => request.startAt?.toLocal();
 }
 
-/// A projection of one Field response; never combines stale and fresh rows.
+enum DashboardEventType { created, closure, enoughHelp }
+
+/// The identity used for the read mark is independent of its destination.
+final class DashboardEvent {
+  const DashboardEvent._({
+    required this.id,
+    required this.beaconId,
+    required this.type,
+    required this.title,
+    required this.authorId,
+    this.authorName,
+    this.authorImage,
+  });
+
+  DashboardEvent.created(DashboardEntry entry)
+    : this._(
+        id: entry.id, // Retain the on-device marks from the new-only queue.
+        beaconId: entry.id,
+        type: DashboardEventType.created,
+        title: entry.request.title,
+        authorId: entry.request.authorId,
+        authorName: entry.author?.displayName,
+        authorImage: entry.author?.image,
+      );
+
+  static DashboardEvent? transition(
+    ConstellationFieldEvent<ImageEntity> event,
+  ) {
+    final type = switch (event.type) {
+      ConstellationFieldEventType.closure => DashboardEventType.closure,
+      ConstellationFieldEventType.enoughHelp => DashboardEventType.enoughHelp,
+      // Publications are for Dashboard V2. Field already projects them from
+      // its Requests with the original on-device read IDs.
+      ConstellationFieldEventType.newRequest => null,
+    };
+    if (type == null) return null;
+    return DashboardEvent._(
+      id: event.key,
+      beaconId: event.beaconId,
+      type: type,
+      title: event.title,
+      authorId: event.authorId,
+      authorName: event.authorName,
+      authorImage: event.authorImage,
+    );
+  }
+
+  final String id;
+  final String beaconId;
+  final DashboardEventType type;
+  final String title;
+  final String authorId;
+  final String? authorName;
+  final ImageEntity? authorImage;
+}
+
+/// A projection of the Field and its authorized transition events.
 final class FieldDashboard {
   FieldDashboard({
     required Iterable<DashboardEntry> entries,
+    required ConstellationFieldEvents<ImageEntity> events,
+    required Set<String>? readIds,
+    required Set<String> undoIds,
     required this.capped,
     required this.today,
     required this.selectedDay,
     required this.filter,
     required this.cardIndex,
     required this.ready,
-    required this.canUndo,
-  }) : all = List.unmodifiable(entries);
+  }) : all = List.unmodifiable(entries),
+       _transitions = List.unmodifiable(events.events),
+       _readIds = readIds == null ? null : Set.unmodifiable(readIds),
+       _undoIds = Set.unmodifiable(undoIds),
+       _eventsCapped = events.capped;
 
   final bool ready;
   final bool capped;
-  final bool canUndo;
   final List<DashboardEntry> all;
+  final List<ConstellationFieldEvent<ImageEntity>> _transitions;
+  final Set<String>? _readIds;
+  final Set<String> _undoIds;
+  final bool _eventsCapped;
   final DateTime today;
   final DateTime selectedDay;
   final DashboardFilter filter;
   final int cardIndex;
   String count(int n) => capped ? '$n+' : '$n';
-  late final List<DashboardEntry> news = List.unmodifiable(
-    all.where((e) => e.isNew),
+  String get eventCount =>
+      capped || _eventsCapped ? '${news.length}+' : '${news.length}';
+  late final int newCount = all.where((e) => e.isNew).length;
+
+  late final Set<String> undoableIds = Set.unmodifiable(
+    _queue.map((e) => e.id).where(_undoIds.contains),
   );
+  bool get canUndo => undoableIds.isNotEmpty;
+
+  late final List<DashboardEvent> _queue = _alternate();
+  late final List<DashboardEvent> news = List.unmodifiable(
+    _queue.where((e) => _readIds?.contains(e.id) == false),
+  );
+
+  List<DashboardEvent> _alternate() {
+    final groups = [
+      for (final _ in DashboardEventType.values) <DashboardEvent>[],
+    ];
+    groups.first.addAll(all.map(DashboardEvent.created));
+    for (final transition in _transitions) {
+      final event = DashboardEvent.transition(transition);
+      if (event != null) groups[event.type.index].add(event);
+    }
+    final longest = groups.fold(
+      0,
+      (n, group) => group.length > n ? group.length : n,
+    );
+    // Alternate before filtering read rows: dismissing an event must not
+    // reorder the siblings that were already in the queue.
+    return [
+      for (var i = 0; i < longest; i++)
+        for (final group in groups)
+          if (i < group.length) group[i],
+    ];
+  }
+
   late final List<DashboardEntry> carousel = List.unmodifiable(all.take(5));
   List<DateTime> get week => dashboardWeek(selectedDay);
 

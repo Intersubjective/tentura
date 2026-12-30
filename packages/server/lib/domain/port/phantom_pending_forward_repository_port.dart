@@ -84,12 +84,14 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String? beaconId,
   });
 
-  /// Lapses pending shares after a block. When supplied, [unclaimedInviteId]
-  /// must still belong to this placeholder and be available to claim.
+  /// A blocked opening lapses only [beaconId]; a blocked claim or merge
+  /// concerns all pending shares. When supplied, [unclaimedInviteId] must
+  /// still belong to this placeholder and be available to claim.
   Future<void> lapseBlocked(
     OwnerGraphScope scope, {
     required String phantomId,
     required String senderId,
+    String? beaconId,
     String? unclaimedInviteId,
   });
 

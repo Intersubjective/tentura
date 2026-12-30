@@ -119,11 +119,38 @@ void main() {
     expect(ru.requestYouBatonAsks(5), '5 просьб в обсуждении');
   });
 
-  // #720 (option A, replacing D8/Q1 of #248): a new Post is a «New post»;
-  // the tab already says «Posts».
-  test('a new Post is started as a post', () {
-    expect(L10nEn().postsTabNewPost, 'New post');
-    expect(L10nRu().postsTabNewPost, 'Новый пост');
+  test('New chat starts a Post without renaming the object or destination', () {
+    final en = L10nEn();
+    final ru = L10nRu();
+    for (final (key, enGenerated, ruGenerated, english, russian) in [
+      (
+        'postCreateMenuPost',
+        en.postCreateMenuPost,
+        ru.postCreateMenuPost,
+        'Post',
+        'Пост',
+      ),
+      (
+        'activityTabConversations',
+        en.activityTabConversations,
+        ru.activityTabConversations,
+        'Posts',
+        'Посты',
+      ),
+      (
+        'postsTabNewPost',
+        en.postsTabNewPost,
+        ru.postsTabNewPost,
+        'New chat',
+        'Новый чат',
+      ),
+    ]) {
+      expect(
+        [enArb[key], ruArb[key], enGenerated, ruGenerated],
+        [english, russian, english, russian],
+        reason: key,
+      );
+    }
   });
 
   test('the empty Post reply prompt avoids conversation terminology', () {

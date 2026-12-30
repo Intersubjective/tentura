@@ -21,7 +21,7 @@ class FieldOverview extends StatelessWidget {
     return BlocBuilder<FieldDashboardCubit, FieldDashboard>(
       builder: (context, state) {
         if (!state.ready) return const Center(child: TenturaCircularProgress());
-        if (state.all.isEmpty) {
+        if (state.all.isEmpty && state.news.isEmpty) {
           return TenturaEmptyState(
             icon: Icons.grid_view_outlined,
             title: L10n.of(context)!.dashboardEmpty,

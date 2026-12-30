@@ -5,18 +5,18 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// `bumpMrEpoch` must flush MeritRank (`mr_sync`) before bumping the epoch.
+/// `ack` must flush MeritRank (`mr_sync`) before bumping the epoch.
 void main() {
-  group('WitnessWindowRepository.bumpMrEpoch', () {
+  group('TrustPublishRepository.ack', () {
     test('runs mr_sync before bumping mr_publish_epoch', () {
       final source = _readServerFile(
-        'lib/data/repository/witness_window_repository.dart',
+        'lib/data/repository/trust_publish_repository.dart',
       );
-      final bumpBlock = _extractBumpMrEpochBlock(source);
+      final bumpBlock = _extractAckBlock(source);
       expect(
         bumpBlock,
         contains('mr_sync'),
-        reason: 'bumpMrEpoch must SELECT mr_sync() before epoch increment',
+        reason: 'ack must SELECT mr_sync() before epoch increment',
       );
       final syncIndex = bumpBlock.indexOf('mr_sync');
       final epochBumpIndex = bumpBlock.indexOf('mr_publish_epoch');
@@ -25,7 +25,7 @@ void main() {
       expect(
         syncIndex,
         lessThan(epochBumpIndex),
-        reason: 'mr_sync must precede the publish-epoch update in bumpMrEpoch',
+        reason: 'mr_sync must precede the publish-epoch update in ack',
       );
     });
   });
@@ -50,10 +50,10 @@ String _readServerFile(String relativePath) {
   return file.readAsStringSync();
 }
 
-String _extractBumpMrEpochBlock(String source) {
-  final start = source.indexOf('Future<void> bumpMrEpoch()');
-  expect(start, greaterThan(-1), reason: 'bumpMrEpoch must exist');
-  final end = source.indexOf('Future<int> gcStaleWindows()', start);
+String _extractAckBlock(String source) {
+  final start = source.indexOf('Future<void> ack(');
+  expect(start, greaterThan(-1), reason: 'ack must exist');
+  final end = source.indexOf('Future<void> fail(', start);
   expect(end, greaterThan(start));
   return source.substring(start, end);
 }

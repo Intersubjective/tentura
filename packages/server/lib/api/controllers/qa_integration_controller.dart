@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/consts.dart';
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
@@ -14,7 +13,6 @@ import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
@@ -41,7 +39,6 @@ final class QaIntegrationController extends BaseController {
     this._realtimeSocketGate,
     this._userTrustEdgeCase,
     this._meritrank,
-    this._witnessWindow,
     this._closureRepository,
     this._closureFinalizeSweep,
   );
@@ -53,7 +50,6 @@ final class QaIntegrationController extends BaseController {
   final QaRealtimeSocketGate _realtimeSocketGate;
   final UserTrustEdgeCase _userTrustEdgeCase;
   final MeritrankRepositoryPort _meritrank;
-  final WitnessWindowPort _witnessWindow;
   final ClosureRepositoryPort _closureRepository;
   final ClosureFinalizeSweepCase _closureFinalizeSweep;
 
@@ -173,32 +169,11 @@ final class QaIntegrationController extends BaseController {
       objectUserId: bob.id,
       amount: 1,
     );
-    // Witness-window SQL only considers peers with forward_mr > 0. A one-way
-    // vote alone may not yield a usable MR score before G3b probes the band;
-    // seed the same Alice→Bob edge G3a uses, then invalidate cached windows.
     await _meritrank.putEdge(
       nodeA: alice.id,
       nodeB: bob.id,
       weight: 0.85,
     );
-    await _witnessWindow.invalidateFor(userId: alice.id);
-    await _witnessWindow.invalidateFor(userId: bob.id);
-    await _witnessWindow.bumpMrEpoch();
-    // Fresh close-ack e_out ≈ 1/3; network score is m*e_out vs theta 0.30, so
-    // Bob must be admitted with m≈1 or the band stays empty. Pre-seed Alice's
-    // window so G3b does not depend on floor/MR ordering races.
-    await _witnessWindow.storeWindow(
-      egoId: alice.id,
-      normalizedContext: '',
-      weights: [
-        WitnessWeight(
-          witnessUserId: bob.id,
-          m: 1,
-          admitted: true,
-        ),
-      ],
-    );
-
     return Response.ok(
       jsonEncode({
         'aliceEmail': emails['alice'],

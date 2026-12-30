@@ -44,6 +44,7 @@ import 'activity_offers_test_support.dart';
 import 'activity_stream_row_layout_test_support.dart';
 import 'activity_stream_test_support.dart';
 import 'inbox_case_test.dart' show FakeInboxRepository;
+import '../../support/unread_marker_expectations.dart';
 
 typedef _Boot = ActivityStreamHarness<ActivityTestAttentionRepo>;
 
@@ -147,6 +148,49 @@ void _expectDayCards({required int todayCount}) {
   }
   expect(cardFor('yesterday'), isNot(same(today)));
   expect(find.byType(TenturaTechCard), findsNWidgets(2));
+}
+
+void registerForYouRequestContrast() {
+  for (final themeMode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets(
+      'Unread marker: an unread For You Request has an accent dot on its card in ${themeMode.name}',
+      (tester) async {
+        final inbox = FakeInboxRepository();
+        final attention = ActivityTestAttentionRepo(
+          firstPage: [
+            activityTestReceipt(
+              id: 'request-update',
+              beaconId: 'updated-request',
+              itemKind: AttentionItemKind.requestActivity,
+              eventTotal: 1,
+              eventUnseenCount: 1,
+            ),
+          ],
+        );
+        wireActivityOffersV2(inbox: inbox, attention: attention, items: []);
+        final boot = await bootActivityStream(
+          inboxRepo: inbox,
+          attentionRepo: attention,
+        );
+        addTearDown(boot.dispose);
+        await pumpActivityStream(
+          tester,
+          boot: boot,
+          logicalSize: kPhoneSurface,
+          locale: const Locale('ru'),
+          themeMode: themeMode,
+        );
+        final card = find.byType(RequestAttentionCard);
+        expect(card, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expectUnreadMarker(
+          tester,
+          find.descendant(of: card, matching: find.byType(TenturaUnreadDot)),
+          surfaces: [tester.element(card).tt.card],
+        );
+      },
+    );
+  }
 }
 
 void main() {

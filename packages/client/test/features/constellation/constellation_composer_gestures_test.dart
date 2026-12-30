@@ -8,6 +8,7 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
@@ -27,6 +28,8 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/fake_app_navigator.dart';
+import '../../support/field_toolbar_checks.dart';
 import '../../support/popup_menu_geometry.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
@@ -93,7 +96,6 @@ ConstellationField _field() => ConstellationField(
     for (final id in _peerIds)
       ConstellationTrustEdgeEntity(src: 'ego', dst: id, tier: 1),
   ],
-  requests: const [],
 );
 
 void main() {
@@ -101,16 +103,20 @@ void main() {
   late ConstellationComposerCubit composer;
   late FakeUiEffectPort effects;
   late List<ForwardCubit> forwards;
+  late List<BeaconKind> starts;
 
   ConstellationComposerCubit makeComposer(Map<String, Offset> positions) =>
       ConstellationComposerCubit(
         positions: positions,
         eligible: _peerIds.toSet(),
-        createCubitFactory: (kind) => BeaconCreateCubit(
-          kind: kind,
-          beaconCreateCase: buildBeaconCreateCase(),
-          effects: effects,
-        ),
+        createCubitFactory: (kind) {
+          starts.add(kind);
+          return BeaconCreateCubit(
+            kind: kind,
+            beaconCreateCase: buildBeaconCreateCase(),
+            effects: effects,
+          );
+        },
         forwardCubitFactory: (id) {
           final f = ForwardCubit(
             beaconId: id,
@@ -229,6 +235,7 @@ void main() {
     cubit.dismissFieldHoldHint();
     effects = FakeUiEffectPort();
     forwards = [];
+    starts = [];
     composer = makeComposer(const {});
     await pumpTree(tester, size: size);
     await tester.pumpAndSettle();
@@ -337,6 +344,161 @@ void main() {
     }
   });
 
+  group('Field creation on a panned and zoomed Graph', () {
+    for (final (kind, label) in [
+      (BeaconKind.request, 'New request'),
+      (BeaconKind.post, 'New chat'),
+    ]) {
+      testWidgets(
+        '$label uses the viewport centre from the bar and the pressed point from either canvas gesture',
+        (tester) async {
+          final nav = registerFakeAppNavigator();
+          await pump(tester);
+          final graph = cubit.graphController;
+          Offset centre() => graph.viewportLocalToScene(
+            graph.viewportSize!.center(Offset.zero),
+          );
+          final originalScale = graph.cameraScale;
+          final originalCentre = centre();
+          graph.zoomOut(0.8);
+          if (graph.cameraScale == originalScale) graph.zoomIn(1.25);
+          graph.jumpToPosition(originalCentre + const Offset(45, 70));
+          await tester.pumpAndSettle();
+          final scale = graph.cameraScale;
+          final translation = graph.sceneToViewportLocal(Offset.zero);
+          final before = centre();
+          expect(scale, isNot(originalScale));
+          expect(before, isNot(originalCentre));
+          final cancel = find.byKey(
+            const Key('constellation.app_bar.cancel_composer'),
+          );
+          Future<void> checkDraft(Offset expected, int total) async {
+            expect(starts, List.filled(total, kind));
+            expect(composer.createCubit, isNotNull);
+            expect(composer.kind, kind);
+            expect(
+              (composer.selection.center.offset - expected).distance,
+              lessThan(1),
+            );
+            expect(nav.intents, isEmpty);
+            expect(cubit.state.isComposing, isTrue);
+            expect(cancel.hitTestable(), findsOneWidget);
+            await tester.tap(cancel);
+            await tester.pumpAndSettle();
+            expect(composer.createCubit, isNull);
+            final field = tester
+                .element(find.byType(ConstellationBody))
+                .read<ConstellationCubit>();
+            expect(field, same(cubit));
+            expect(field.state.viewMode, ConstellationViewMode.map);
+            expect(field.state.isComposing, isFalse);
+            expect(graph.cameraScale, scale);
+            expect(graph.sceneToViewportLocal(Offset.zero), translation);
+            expect(centre(), before);
+          }
+
+          for (final (i, touch) in [true, false].indexed) {
+            final bounds = canvas(tester);
+            final pointer = Offset(bounds.center.dx + 100, bounds.top + 180);
+            final scene = graph.viewportLocalToScene(pointer - bounds.topLeft);
+            expect((scene - before).distance, greaterThan(10));
+            if (touch) {
+              await tester.longPressAt(pointer);
+              await tester.pump();
+            } else {
+              await secondaryTapAt(tester, pointer);
+            }
+            final request = find.byKey(_kindMenuRequest).hitTestable();
+            final post = find.byKey(_kindMenuPost).hitTestable();
+            expect(request, findsOneWidget);
+            expect(post, findsOneWidget);
+            expect(
+              find.text('Add someone not on Tentura yet').hitTestable(),
+              findsOneWidget,
+            );
+            expect(fieldCreationMenuLabels(tester), hasLength(3));
+            expectPopupAtPointer(popupMenuRect(tester, request), pointer);
+            expect(starts, List.filled(i, kind));
+            await tester.tap(kind == BeaconKind.request ? request : post);
+            await tester.pumpAndSettle();
+            await checkDraft(scene, i + 1);
+          }
+
+          final plus = find.byKey(_createHereButton).hitTestable();
+          expect(plus, findsOneWidget);
+          await tester.tap(plus);
+          await tester.pumpAndSettle();
+          expect(starts, [kind, kind]);
+          expect(fieldCreationMenuLabels(tester), [
+            'New request',
+            'New chat',
+            'Add person',
+          ]);
+          await tester.tap(find.text(label).hitTestable());
+          await tester.pumpAndSettle();
+          await checkDraft(before, 3);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
+  group('Graph toolbar creation', () {
+    Future<L10n> openMenu(WidgetTester tester) async {
+      final plus = find.byKey(_createHereButton).hitTestable();
+      expect(plus, findsOneWidget);
+      final l10n = L10n.of(tester.element(plus))!;
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      return l10n;
+    }
+
+    testWidgets(
+      'the Graph plus starts a Request draft at the viewport centre',
+      (
+        tester,
+      ) async {
+        await pump(tester);
+        final centre = cubit.graphController.viewportLocalToScene(
+          canvas(tester).size.center(Offset.zero),
+        );
+
+        final l10n = await openMenu(tester);
+        final request = find
+            .descendant(
+              of: find.bySubtype<PopupMenuItem<dynamic>>(),
+              matching: find.text(l10n.newBeacon),
+            )
+            .hitTestable();
+        expect(request, findsOneWidget);
+        expect(composer.createCubit, isNull);
+
+        await tester.tap(request);
+        await tester.pump();
+
+        expect(composer.createCubit, isNotNull);
+        expect(composer.kind, BeaconKind.request);
+        expect(
+          (composer.selection.center.offset - centre).distance,
+          lessThan(2),
+        );
+      },
+    );
+
+    testWidgets('the Graph plus shows the three universal creation actions', (
+      tester,
+    ) async {
+      await pump(tester);
+
+      final l10n = await openMenu(tester);
+      expect(fieldCreationMenuLabels(tester), [
+        l10n.newBeacon,
+        l10n.postsTabNewPost,
+        l10n.personCreateEntry,
+      ]);
+    });
+  });
+
   group('canvas entry gestures', () {
     testWidgets('secondary tap on empty canvas opens the kind menu and starts '
         'the composer at that point', (tester) async {
@@ -385,26 +547,6 @@ void main() {
       expect((composer.selection.center.offset - scene).distance, lessThan(1));
     });
 
-    testWidgets('the app bar create-here button offers the kind menu and '
-        'starts the composer at the viewport centre', (tester) async {
-      await pump(tester);
-      final centre = cubit.graphController.viewportLocalToScene(
-        canvas(tester).size.center(Offset.zero),
-      );
-
-      await tester.tap(find.byKey(_createHereButton));
-      await tester.pump();
-      expect(find.byKey(_kindMenuRequest), findsOneWidget);
-      expect(composer.createCubit, isNull);
-
-      await tester.tap(find.byKey(_kindMenuRequest));
-      await tester.pump();
-
-      expect(composer.createCubit, isNotNull);
-      expect(composer.kind.name, 'request');
-      expect((composer.selection.center.offset - centre).distance, lessThan(2));
-    });
-
     group('the kind menu offers both choices now posts are enabled', () {
       testWidgets('opened by secondary tap', (tester) async {
         expect(kPostsEnabled, isTrue, reason: 'this guards the enabled state');
@@ -426,16 +568,6 @@ void main() {
         await g.down(canvas(tester).topLeft + emptyLocal(tester));
         await tester.pump(kLongPressTimeout + const Duration(milliseconds: 1));
         await g.up();
-        await tester.pump();
-
-        expect(find.byKey(_kindMenuRequest), findsOneWidget);
-        expect(find.byKey(_kindMenuPost), findsOneWidget);
-      });
-
-      testWidgets('opened by the app bar button', (tester) async {
-        await pump(tester);
-
-        await tester.tap(find.byKey(_createHereButton));
         await tester.pump();
 
         expect(find.byKey(_kindMenuRequest), findsOneWidget);

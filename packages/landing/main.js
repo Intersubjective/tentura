@@ -271,17 +271,12 @@ function providerSignInButtons(inviteCode) {
 function buildSignInOptionItems(inviteCode) {
   const items = [
     el('p', { class: 'section-label' }, t('Sign in')),
-    renderEmailMagicLinkForm(),
+    ...providerSignInButtons(inviteCode),
   ];
-  if (QA_TEST_LOGIN) {
-    items.push(renderQaTestLoginForm(inviteCode));
-  }
-  if (env.inApp) {
-    items.push(ctaOpenInBrowser());
-  } else {
-    items.push(...providerSignInButtons(inviteCode));
-    items.push(ctaRecoverSeed(inviteCode));
-  }
+  if (env.inApp) items.push(ctaOpenInBrowser());
+  items.push(renderEmailMagicLinkForm());
+  if (QA_TEST_LOGIN) items.push(renderQaTestLoginForm(inviteCode));
+  if (!env.inApp) items.push(ctaRecoverSeed(inviteCode));
   return items;
 }
 
@@ -340,7 +335,8 @@ function createSignInReveal(inviteCode, {
     existingToggle.setAttribute('aria-expanded', 'true');
     existingToggle.hidden = true;
     for (const node of hideOnReveal) node.hidden = true;
-    signInBlock.querySelector('input')?.focus();
+    // Focus the first option, without opening the keyboard over provider links.
+    signInBlock.querySelector('a, button, input')?.focus();
     onSignInModeChange?.(true);
   });
 
@@ -359,16 +355,11 @@ function createSignInReveal(inviteCode, {
 function renderInviteAuthOptions(inviteCode) {
   const items = [
     el('p', { class: 'section-label' }, t('Get started')),
-    renderEmailMagicLinkForm(),
+    ...providerSignInButtons(inviteCode),
   ];
-  if (QA_TEST_LOGIN) {
-    items.push(renderQaTestLoginForm(inviteCode));
-  }
-  if (env.inApp) {
-    items.push(ctaOpenInBrowser());
-  } else {
-    items.push(...providerSignInButtons(inviteCode));
-  }
+  if (env.inApp) items.push(ctaOpenInBrowser());
+  items.push(renderEmailMagicLinkForm());
+  if (QA_TEST_LOGIN) items.push(renderQaTestLoginForm(inviteCode));
   return items;
 }
 

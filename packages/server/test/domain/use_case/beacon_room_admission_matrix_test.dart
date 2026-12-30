@@ -34,7 +34,6 @@ import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/upload_quota_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -295,11 +294,6 @@ void main() {
               beaconRepo,
               commitments,
               inbox,
-              CapabilityCase(
-                MockPersonCapabilityEventRepositoryPort(),
-                env: Env(environment: Environment.test),
-                logger: Logger('ExitAccessTest'),
-              ),
               FakeBeaconAccessGuard(),
               roomRepository: room,
               attentionIntents: attention.intents,
@@ -1024,7 +1018,6 @@ void main() {
       late MockHelpOfferRepositoryPort helpOfferRepo;
       late MockCoordinationRepositoryPort coordinationRepo;
       late MockInboxRepositoryPort inboxRepo;
-      late MockPersonCapabilityEventRepositoryPort capabilityRepo;
       late MockBeaconRoomRepositoryPort roomRepo;
       late RecordingCommitmentRepository commitmentRepo;
       late TestAttentionHarness attention;
@@ -1035,21 +1028,14 @@ void main() {
         helpOfferRepo = MockHelpOfferRepositoryPort();
         coordinationRepo = MockCoordinationRepositoryPort();
         inboxRepo = MockInboxRepositoryPort();
-        capabilityRepo = MockPersonCapabilityEventRepositoryPort();
         roomRepo = MockBeaconRoomRepositoryPort();
         commitmentRepo = RecordingCommitmentRepository();
         attention = TestAttentionHarness();
-        final capabilityCase = CapabilityCase(
-          capabilityRepo,
-          env: Env(environment: Environment.test),
-          logger: Logger('BeaconRoomAdmissionMatrixTest'),
-        );
         sut = HelpOfferCase(
           helpOfferRepo,
           beaconRepo,
           commitmentRepo,
           inboxRepo,
-          capabilityCase,
           FakeBeaconAccessGuard(),
         roomRepository: roomRepo,
           attentionIntents: attention.intents,
@@ -1122,4 +1108,3 @@ void main() {
 class _UnusedImage extends Fake implements ImageRepositoryPort {}
 
 class _UnusedTasks extends Fake implements TaskRepositoryPort {}
-

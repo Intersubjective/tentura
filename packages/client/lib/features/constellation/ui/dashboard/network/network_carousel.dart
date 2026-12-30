@@ -60,7 +60,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
     final index = state.cardIndex;
     final length = state.carousel.length;
     final total = l10n.dashboardAllCount(state.count(state.all.length));
-    final fresh = l10n.dashboardNewCount(state.count(state.news.length));
+    final fresh = l10n.dashboardNewCount(state.count(state.newCount));
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -100,10 +100,10 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
             spacing: tt.tightGap,
             children: [
               Text(total),
-              if (state.news.isNotEmpty) ...[
+              if (state.newCount > 0) ...[
                 const Text('·'),
-                TenturaCountBadge.neutral(
-                  count: state.news.length,
+                TenturaCountBadge.unread(
+                  count: state.newCount,
                   text: fresh,
                 ),
               ],
@@ -216,7 +216,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
       when,
       entry.address,
       entry.name,
-      if (participants != null) participants,
+      ?participants,
       if (entry.isNew) l10n.dashboardNew,
     ].where((s) => s.isNotEmpty).join(', ');
     return OneNodeButton(

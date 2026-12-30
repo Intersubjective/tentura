@@ -42,7 +42,6 @@ class _ConstellationPersonFieldItemsSectionState
   static const _debounce = Duration(milliseconds: 300);
 
   var _bucket = ConstellationPersonFieldBucket.active;
-  final _search = TextEditingController();
   Timer? _debounceTimer;
   var _query = '';
   var _pendingQuery = '';
@@ -56,12 +55,6 @@ class _ConstellationPersonFieldItemsSectionState
   String? _nextCursor;
   var _counts = emptyConstellationPersonFieldItemsPage.counts;
   var _initialized = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(_onSearchChanged);
-  }
 
   @override
   void didChangeDependencies() {
@@ -83,13 +76,12 @@ class _ConstellationPersonFieldItemsSectionState
   @override
   void dispose() {
     _debounceTimer?.cancel();
-    _search.dispose();
     super.dispose();
   }
 
-  void _onSearchChanged() {
-    final next = _search.value.committedSearchText?.trim();
-    if (next == null || next == _pendingQuery) return;
+  void _onSearchChanged(String text) {
+    final next = text.trim();
+    if (next == _pendingQuery) return;
     _pendingQuery = next;
     _debounceTimer?.cancel();
     if (next == _query) return;
@@ -256,27 +248,10 @@ class _ConstellationPersonFieldItemsSectionState
           ],
         ),
         SizedBox(height: tt.rowGap),
-        ValueListenableBuilder(
-          valueListenable: _search,
-          builder: (context, value, _) => SearchBar(
-            key: TestIds.key(TestIds.constellationPersonItemsSearch),
-            controller: _search,
-            hintText: l10n.constellationPersonItemsSearchHint,
-            leading: const Icon(Icons.search),
-            trailing: [
-              if (value.text.isNotEmpty)
-                IconButton(
-                  tooltip: l10n.constellationSearchClear,
-                  onPressed: () {
-                    _search.clear();
-                    _debounceTimer?.cancel();
-                    _query = '';
-                    unawaited(_reload(reset: true));
-                  },
-                  icon: const Icon(Icons.clear),
-                ),
-            ],
-          ),
+        TenturaSearchField(
+          fieldKey: TestIds.key(TestIds.constellationPersonItemsSearch),
+          hintText: l10n.constellationPersonItemsSearchHint,
+          onChanged: _onSearchChanged,
         ),
         SizedBox(height: tt.rowGap),
         if (_loading)

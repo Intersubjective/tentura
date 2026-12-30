@@ -123,17 +123,28 @@ class TenturaPageTitle extends StatelessWidget {
     child: child,
   );
 
-  static Widget toolbarTitle(BuildContext context, String? title) =>
-      title == null
-      ? const SizedBox.shrink()
-      : Text(
+  static Widget toolbarTitle(BuildContext context, String? title) {
+    if (title == null) return const SizedBox.shrink();
+    final style = TenturaText.titleLarge(
+      Theme.of(context).colorScheme.onSurface,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final text = Text(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TenturaText.titleLarge(
-            Theme.of(context).colorScheme.onSurface,
-          ),
+          style: style,
         );
+        if (!constraints.hasBoundedWidth) return text;
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: text,
+        );
+      },
+    );
+  }
 
   double _tallest(BuildContext context, TextStyle style, double maxWidth) {
     final painter = TextPainter(

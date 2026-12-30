@@ -17,7 +17,6 @@ import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -137,24 +136,12 @@ UserBlockCase _userBlockCase(_RecordingBlockRepository blocks) => UserBlockCase(
   _FakeBeacons(),
   NoOpCommitmentRepository(),
   _FakeInbox(),
-  _NoopCapabilityEvidence(),
   FakeBeaconHierarchyRepository(),
   roomRepository: RecordingRoomAccessRepository(),
   trustLedger: TrustLedgerRepositoryMock(),
   env: Env.test(),
   logger: Logger('user-block-graphql-test'),
 );
-
-final class _NoopCapabilityEvidence extends Fake
-    implements CapabilityEvidencePort {
-  @override
-  Future<void> reconcileForwardReasons({
-    required String forwardEdgeId,
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) async {}
-}
 
 final class _FakeHelpOffers extends Fake implements HelpOfferRepositoryPort {
   @override

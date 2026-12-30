@@ -35,6 +35,7 @@ import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart'
     show registerRoomCubitProfileCubit, roomCubitMakeCase;
+import '../../support/unread_marker_expectations.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
 import 'help_offer_author_seen_test_support.dart'
@@ -140,9 +141,10 @@ Widget _harness({
   ThreadsCubit? threadsCubit,
   ThreadsState? threadsState,
   PlanState? planState,
+  ThemeData? theme,
 }) {
   final wc = windowClassForWidth(width);
-  final baseTheme = TenturaTheme.light();
+  final baseTheme = theme ?? TenturaTheme.light();
   final tokens = (baseTheme.extension<TenturaTokens>() ?? TenturaTokens.light)
       .applyWindowClass(wc);
   return MaterialApp(
@@ -184,6 +186,157 @@ Widget _harness({
       ),
     ),
   );
+}
+
+void registerDiscussionAndPeopleBadgeContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: four text-only tabs distinguish offers from unread messages in ${theme.brightness.name}',
+      (
+        tester,
+      ) async {
+        final l10n = lookupL10n(const Locale('en'));
+        Future<void> pumpTabs(BeaconViewState state) => tester.pumpWidget(
+          _harness(
+            width: 720,
+            theme: theme,
+            beaconState: state,
+            threadsState: _threadsState(unread: 3),
+            child: BeaconSurfaceTabs(
+              isSplit: false,
+              selectedSurface: BeaconSurface.now,
+              onSurfaceSelected: (_) {},
+            ),
+          ),
+        );
+        final author = _beaconState(unanswered: 2);
+        final people = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+        final chat = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+        Finder badgeUnder(Finder tab) =>
+            find.descendant(of: tab, matching: find.byType(TenturaCountBadge));
+
+        await pumpTabs(
+          author.copyWith(myProfile: const Profile(id: 'non-author')),
+        );
+        await tester.pumpAndSettle();
+        expect(people, findsOneWidget);
+        expect(badgeUnder(people), findsNothing);
+
+        await pumpTabs(author);
+        await tester.pumpAndSettle();
+        final tokens = tester.element(people).tt;
+        expectCountBadge(
+          tester,
+          badge: badgeUnder(people),
+          count: '2',
+          background: tokens.attentionCounter,
+          foreground: tokens.onAttentionCounter,
+        );
+        await pumpTabs(_beaconState(unanswered: 2, needCoordination: 3));
+        await tester.pumpAndSettle();
+        expect(badgeUnder(people), findsNWidgets(2));
+        expectCountBadge(
+          tester,
+          badge: find.descendant(
+            of: people,
+            matching: countBadgeWithLabel('2'),
+          ),
+          count: '2',
+          background: tokens.attentionCounter,
+          foreground: tokens.onAttentionCounter,
+        );
+        expectCountBadge(
+          tester,
+          badge: find.descendant(
+            of: people,
+            matching: countBadgeWithLabel('3'),
+          ),
+          count: '3',
+          background: tokens.neutralCounter,
+          foreground: tokens.onNeutralCounter,
+        );
+        _expectTextOnlyTabs({
+          TestIds.beaconTabNow: l10n.labelBeaconTabNow,
+          TestIds.beaconTabPlan: l10n.labelBeaconTabPlan,
+          TestIds.beaconTabRoom: l10n.labelBeaconTabChat,
+          TestIds.beaconTabPeople: l10n.labelBeaconTabPeople,
+        });
+        final discussionText = find.descendant(
+          of: chat,
+          matching: find.text(l10n.labelBeaconTabChat),
+        );
+        final chatBadge = badgeUnder(chat);
+        expect(
+          tester.getRect(chatBadge).left,
+          greaterThanOrEqualTo(tester.getRect(discussionText).right),
+        );
+        expect(
+          tester.getCenter(chatBadge).dy,
+          closeTo(tester.getCenter(discussionText).dy, 2),
+        );
+        expectUnreadMarker(
+          tester,
+          badgeUnder(chat),
+          label: '3',
+          surfaces: [theme.scaffoldBackgroundColor],
+        );
+        expectCountBadge(
+          tester,
+          badge: badgeUnder(chat),
+          count: '3',
+          background: theme.colorScheme.primary,
+          foreground: theme.colorScheme.onPrimary,
+        );
+      },
+    );
+
+    testWidgets(
+      'Unread marker: Discussion keeps its accent count on the tab label corner in ${theme.brightness.name}',
+      (tester) async {
+        // A pane narrower than a phone forces corner counts with the same four labels.
+        await tester.binding.setSurfaceSize(const Size(272, 667));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          _harness(
+            width: 272,
+            height: 667,
+            locale: const Locale('ru'),
+            theme: theme,
+            beaconState: _beaconState(),
+            threadsState: _threadsState(unread: 3),
+            child: BeaconSurfaceTabs(
+              isSplit: false,
+              selectedSurface: BeaconSurface.now,
+              onSurfaceSelected: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final tab = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+        final label = find.descendant(
+          of: tab,
+          matching: find.text(
+            lookupL10n(const Locale('ru')).labelBeaconTabChat,
+          ),
+        );
+        final badge = find.descendant(
+          of: tab,
+          matching: countBadgeWithLabel('3'),
+        );
+        expect(
+          tester.getRect(badge).center.dy,
+          lessThan(tester.getRect(label).center.dy),
+        );
+        expect(tester.takeException(), isNull);
+        expectUnreadMarker(
+          tester,
+          badge,
+          label: '3',
+          surfaces: [theme.scaffoldBackgroundColor],
+        );
+      },
+    );
+  }
 }
 
 void main() {
@@ -343,75 +496,6 @@ void main() {
       },
     );
   }
-
-  testWidgets('four text-only tabs distinguish offers from unread messages', (
-    tester,
-  ) async {
-    final l10n = lookupL10n(const Locale('en'));
-    Future<void> pumpTabs(BeaconViewState state) => tester.pumpWidget(
-      _harness(
-        width: 720,
-        beaconState: state,
-        threadsState: _threadsState(unread: 3),
-        child: BeaconSurfaceTabs(
-          isSplit: false,
-          selectedSurface: BeaconSurface.now,
-          onSurfaceSelected: (_) {},
-        ),
-      ),
-    );
-    final author = _beaconState(unanswered: 2);
-    final people = find.byKey(TestIds.key(TestIds.beaconTabPeople));
-    final chat = find.byKey(TestIds.key(TestIds.beaconTabRoom));
-    Finder badgeUnder(Finder tab) =>
-        find.descendant(of: tab, matching: find.byType(TenturaCountBadge));
-
-    await pumpTabs(author.copyWith(myProfile: const Profile(id: 'non-author')));
-    await tester.pumpAndSettle();
-    expect(people, findsOneWidget);
-    expect(badgeUnder(people), findsNothing);
-
-    await pumpTabs(author);
-    await tester.pumpAndSettle();
-    final tokens = tester.element(people).tt;
-    expectCountBadge(
-      tester,
-      badge: badgeUnder(people),
-      count: '2',
-      background: tokens.attentionCounter,
-      foreground: tokens.onAttentionCounter,
-    );
-    expectCountBadge(
-      tester,
-      badge: badgeUnder(chat),
-      count: '3',
-      background: tokens.neutralCounter,
-      foreground: tokens.onNeutralCounter,
-    );
-    await pumpTabs(_beaconState(unanswered: 2, needCoordination: 3));
-    await tester.pumpAndSettle();
-    expect(badgeUnder(people), findsNWidgets(2));
-    expectCountBadge(
-      tester,
-      badge: find.descendant(of: people, matching: countBadgeWithLabel('2')),
-      count: '2',
-      background: tokens.attentionCounter,
-      foreground: tokens.onAttentionCounter,
-    );
-    expectCountBadge(
-      tester,
-      badge: find.descendant(of: people, matching: countBadgeWithLabel('3')),
-      count: '3',
-      background: tokens.neutralCounter,
-      foreground: tokens.onNeutralCounter,
-    );
-    _expectTextOnlyTabs({
-      TestIds.beaconTabNow: l10n.labelBeaconTabNow,
-      TestIds.beaconTabPlan: l10n.labelBeaconTabPlan,
-      TestIds.beaconTabRoom: l10n.labelBeaconTabChat,
-      TestIds.beaconTabPeople: l10n.labelBeaconTabPeople,
-    });
-  });
 
   testWidgets('split Requests show text-only Overview and People tabs', (
     tester,

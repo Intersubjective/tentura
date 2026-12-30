@@ -4,14 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../support/expansion_panel_expectations.dart';
 import '../support/phone_surface.dart';
 import '../support/typography_expectations.dart';
+import '../support/unread_marker_expectations.dart';
 
-Future<void> _pumpControl(WidgetTester tester, Widget control) async {
+Future<void> _pumpControl(
+  WidgetTester tester,
+  Widget control, {
+  ThemeData? theme,
+}) async {
   await usePhoneSurface(tester);
   await tester.pumpWidget(
     MaterialApp(
-      theme: TenturaTheme.light(),
+      theme: theme ?? TenturaTheme.light(),
       locale: const Locale('ru'),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -29,6 +35,17 @@ void main() {
       final scheme = theme.colorScheme;
       final tokens = theme.extension<TenturaTokens>()!;
       final card = scheme.surfaceContainerLowest;
+
+      test('$mode expansion panel theme uses 16 px divider frames', () {
+        expect(TenturaRadii.inset, 16);
+        final style = theme.expansionTileTheme;
+        final frame = insetDividerFrame(tokens.divider);
+        expect(
+          [style.collapsedShape, style.shape],
+          orderedEquals([frame, frame]),
+          reason: 'collapsed and expanded theme shapes, respectively',
+        );
+      });
 
       test('$mode Material cards have a borderless 24 px card surface', () {
         final style = theme.cardTheme;
@@ -507,57 +524,71 @@ void main() {
       },
     );
 
-    testWidgets(
-      'Material badges show neutral dots and readable tabular counts',
-      (
-        tester,
-      ) async {
-        const dotKey = Key('dot');
-        const countKey = Key('count');
-        await _pumpControl(
+    for (final theme in unreadMarkerThemes) {
+      testWidgets(
+        'Unread marker: Material badges paint accent dots and readable tabular counts in ${theme.brightness.name}',
+        (
           tester,
-          const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Badge(key: dotKey),
-              Badge(key: countKey, label: Text('3')),
-            ],
-          ),
-        );
+        ) async {
+          const dotKey = Key('dot');
+          const countKey = Key('count');
+          await _pumpControl(
+            tester,
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Badge(key: dotKey),
+                Badge(key: countKey, label: Text('3')),
+              ],
+            ),
+            theme: theme,
+          );
 
-        final dot = _materialBadgePill(dotKey);
-        final count = _materialBadgePill(countKey);
-        final context = tester.element(count);
-        final tokens = context.tt;
-        final badgeTheme = Theme.of(context).badgeTheme;
-        expect(
-          (badgeTheme.backgroundColor, badgeTheme.textColor),
-          (tokens.neutralCounter, tokens.onNeutralCounter),
-        );
-        expect(tester.getSize(dot), const Size.square(8));
-        expect(tester.getSize(count).height, greaterThanOrEqualTo(18));
-        for (final pill in [dot, count]) {
-          final decoration =
-              tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
-          expect(decoration.color, tokens.neutralCounter);
-        }
-        final style = tester
-            .renderObject<RenderParagraph>(find.text('3'))
-            .text
-            .style;
-        expectRobotoFlexStyle(
-          style,
-          size: 12,
-          lineHeight: 16,
-          weight: 600,
-          color: tokens.onNeutralCounter,
-        );
-        expect(
-          style!.fontFeatures,
-          contains(const FontFeature.tabularFigures()),
-        );
-      },
-    );
+          final dot = _materialBadgePill(dotKey);
+          final count = _materialBadgePill(countKey);
+          final context = tester.element(count);
+          final scheme = Theme.of(context).colorScheme;
+          final badgeTheme = Theme.of(context).badgeTheme;
+          expect(
+            (badgeTheme.backgroundColor, badgeTheme.textColor),
+            (scheme.primary, scheme.onPrimary),
+          );
+          expect(tester.getSize(dot), const Size.square(8));
+          expect(tester.getSize(count).height, greaterThanOrEqualTo(18));
+          for (final pill in [dot, count]) {
+            final decoration =
+                tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+            expect(decoration.color, scheme.primary);
+          }
+          expectUnreadMarker(
+            tester,
+            find.byKey(dotKey),
+            surfaces: [theme.scaffoldBackgroundColor],
+          );
+          expectUnreadMarker(
+            tester,
+            find.byKey(countKey),
+            label: '3',
+            surfaces: [theme.scaffoldBackgroundColor],
+          );
+          final style = tester
+              .renderObject<RenderParagraph>(find.text('3'))
+              .text
+              .style;
+          expectRobotoFlexStyle(
+            style,
+            size: 12,
+            lineHeight: 16,
+            weight: 600,
+            color: scheme.onPrimary,
+          );
+          expect(
+            style!.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+        },
+      );
+    }
   });
 
   for (final (width, windowClass, pageSize, pageLine, detailSize, detailLine)

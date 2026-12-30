@@ -163,21 +163,19 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
             leading: Tooltip(
               message: l10n.newBeacon,
               excludeFromSemantics: true,
-              child: Semantics(
-                label: l10n.newBeacon,
-                child: SizedBox.square(
-                  dimension: tt.railFabSize,
-                  child: FloatingActionButton(
-                    heroTag: null,
-                    backgroundColor: scheme.primaryContainer,
-                    foregroundColor: scheme.onPrimaryContainer,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(TenturaRadii.railFab),
-                    ),
-                    onPressed: () =>
-                        unawaited(GetIt.I<AppNavigator>().createBeacon()),
-                    child: const Icon(Icons.add),
+              child: SizedBox.square(
+                dimension: tt.railFabSize,
+                child: FloatingActionButton(
+                  heroTag: null,
+                  backgroundColor: scheme.primaryContainer,
+                  foregroundColor: scheme.onPrimaryContainer,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(TenturaRadii.railFab),
                   ),
+                  onPressed: () =>
+                      unawaited(GetIt.I<AppNavigator>().createBeacon()),
+                  // The FAB merges its child's label into the button node.
+                  child: Icon(Icons.add, semanticLabel: l10n.newBeacon),
                 ),
               ),
             ),

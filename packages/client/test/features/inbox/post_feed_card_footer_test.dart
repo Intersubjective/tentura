@@ -21,6 +21,8 @@ import '../../support/typography_expectations.dart';
 
 import 'post_feed_card_test_support.dart';
 import 'posts_tab_wire_test_support.dart';
+import '../../support/unread_marker_expectations.dart';
+import '../../support/count_badge_expectations.dart';
 
 const _postId = 'Bpostparticipants01';
 
@@ -45,11 +47,12 @@ Future<void> _pumpRow(
   required PostSummary post,
   required Locale locale,
   VoidCallback? onOpen,
+  ThemeData? theme,
 }) async {
   await usePhoneSurface(tester);
   await tester.pumpWidget(
     MaterialApp(
-      theme: TenturaTheme.light(),
+      theme: theme ?? TenturaTheme.light(),
       locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -231,6 +234,35 @@ Future<PostSummary> _loadFooterPost({
   return post;
 }
 
+void registerPostFooterContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: the Post footer shows two new replies in accent colors in ${theme.brightness.name}',
+      (tester) async {
+        const locale = Locale('ru');
+        final post = await tester.runAsync(
+          () => _loadFooterPost(
+            otherPeople: 1,
+            replies: 3,
+            unread: 2,
+            previews: 0,
+          ),
+        );
+        await _pumpRow(tester, post: post!, locale: locale, theme: theme);
+        final label = lookupL10n(locale).postCardNewReplies(2);
+        final badge = countBadgeWithLabel(label);
+        expect(tester.takeException(), isNull);
+        expectUnreadMarker(
+          tester,
+          badge,
+          label: label,
+          surfaces: [tester.element(badge).tt.card],
+        );
+      },
+    );
+  }
+}
+
 void main() {
   testWidgets(
     'Post cards keep feed order, Open destination and inline footer baselines',
@@ -300,7 +332,7 @@ void main() {
 
   group('Post feed card footer', () {
     testWidgets(
-      'shows reply and people totals, neutral new count and mute without conflating them',
+      'Unread marker: distinguishes the new reply accent from reply and people totals and mute',
       (tester) async {
         final unread = await tester.runAsync(
           () => _loadFooterPost(
@@ -342,19 +374,8 @@ void main() {
           find.descendant(of: badge, matching: find.text('1 new')),
           findsOneWidget,
         );
-        final tt = tester.element(badge).tt;
-        expect(
-          find.descendant(
-            of: badge,
-            matching: find.byWidgetPredicate(
-              (w) =>
-                  w is DecoratedBox &&
-                  w.decoration is BoxDecoration &&
-                  (w.decoration as BoxDecoration).color == tt.neutralCounter,
-            ),
-          ),
-          findsOneWidget,
-        );
+        final scheme = Theme.of(tester.element(badge)).colorScheme;
+        final fill = paintedMarkerFill(tester, badge);
         expect(muted, findsOneWidget);
 
         await _pumpRow(tester, post: read!, locale: locale);
@@ -365,6 +386,7 @@ void main() {
         expect(badge, findsNothing);
         expect(find.text('0 new'), findsNothing);
         expect(muted, findsNothing);
+        expect(fill, scheme.primary);
       },
     );
 

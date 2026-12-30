@@ -15,6 +15,8 @@ const shortWindow = Size(667, 375);
 
 Finder inRail(Finder finder) => find.descendant(of: rail, matching: finder);
 
+Finder railCreate(String label) => inRail(find.bySemanticsLabel(label));
+
 List<String> railLabels(L10n l10n) => [
   l10n.myWork,
   l10n.activityTabConversations,
@@ -121,7 +123,7 @@ void expectRailFab(WidgetTester tester) {
     icon.color ?? IconTheme.of(iconContext).color,
     scheme.onPrimaryContainer,
   );
-  expect(inRail(find.bySemanticsLabel(l10n.newBeacon)), findsOneWidget);
+  expect(railCreate(l10n.newBeacon), findsOneWidget);
 }
 
 void expectRailAndPaneFrame(WidgetTester tester) {

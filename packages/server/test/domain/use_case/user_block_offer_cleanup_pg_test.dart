@@ -10,7 +10,6 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
@@ -20,7 +19,6 @@ import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_contact_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
@@ -66,10 +64,9 @@ Future<void> main() async {
       final env = target.databaseEnv;
       final logger = Logger('UserBlockOfferCleanupPgTest');
       helpOffers = HelpOfferRepository(database);
-      final witnessWindow = WitnessWindowRepository(database);
       blocks = UserBlockCase(
         MutatingUnitOfWork(database),
-        UserBlockRepository(env, database, witnessWindow: witnessWindow),
+        UserBlockRepository(env, database),
         helpOffers,
         ForwardEdgeRepository(database),
         UserContactRepository(database),
@@ -82,11 +79,9 @@ Future<void> main() async {
         BeaconRepository(database),
         CommitmentRepository(database),
         InboxRepository(database),
-        CapabilityEvidenceRepository(database),
         BeaconHierarchyRepository(database),
         roomRepository: BeaconRoomRepository(database),
         trustLedger: TrustLedgerRepository(database),
-        witnessWindow: witnessWindow,
         env: env,
         logger: logger,
       );

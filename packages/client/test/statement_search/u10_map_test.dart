@@ -1231,11 +1231,50 @@ void main() {
                       widget is ButtonStyleButton || widget is IconButton,
                 ),
               );
+              final itemsSearch = find.descendant(
+                of: surface,
+                matching: find.byKey(
+                  TestIds.key(TestIds.constellationPersonItemsSearch),
+                ),
+              );
+              final clearItemsSearch = find.descendant(
+                of: itemsSearch,
+                matching: find.widgetWithIcon(IconButton, Icons.clear),
+              );
+              if (kind == FieldItem.person) {
+                expect(clearItemsSearch, findsOneWidget);
+                expect(
+                  field.tester.widget<TextField>(itemsSearch).controller?.text,
+                  isEmpty,
+                );
+                expect(
+                  field.tester.widget<IconButton>(clearItemsSearch).onPressed,
+                  isNull,
+                );
+              }
+              // Clear stays mounted for IME stability but is not an available
+              // action while the person-items search is empty. Include the
+              // Material button built inside IconButton in that assertion.
+              final emptySearchClear = find
+                  .descendant(
+                    of: clearItemsSearch,
+                    matching: controls,
+                    matchRoot: true,
+                  )
+                  .evaluate()
+                  .toSet();
               for (final element in controls.evaluate().toList()) {
                 final control = find.byElementPredicate((e) => e == element);
                 await field.tester.ensureVisible(control);
                 await field.app.settle(rounds: 1);
-                expect(control.hitTestable(), findsOneWidget);
+                expect(
+                  control.hitTestable(),
+                  emptySearchClear.contains(element)
+                      ? findsNothing
+                      : findsOneWidget,
+                  reason:
+                      '${kind.name} preview: ${element.widget.toStringShort()}',
+                );
               }
               await field.press(_backNames[locale]!);
               expect(field.tester.takeException(), isNull);

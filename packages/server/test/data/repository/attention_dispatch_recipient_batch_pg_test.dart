@@ -16,7 +16,6 @@ import 'package:tentura_server/data/repository/beacon_access_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
@@ -96,7 +95,6 @@ Future<void> main() async {
           _NoopForwardAttribution(),
           helpOffers,
           InboxRepository(database),
-          CapabilityEvidenceRepository(database),
           BeaconRepository(database),
           FakeUserBlockRepository(),
           _AllVisiblePeers(),

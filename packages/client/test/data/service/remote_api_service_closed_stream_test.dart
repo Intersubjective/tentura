@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/my_work/data/gql/_g/my_work_fetch.req.gql.dart';
@@ -12,6 +14,27 @@ import 'package:tentura/features/my_work/data/gql/_g/my_work_fetch.req.gql.dart'
 import '../../support/remote_load_failure_matcher.dart';
 
 void main() {
+  test('closing with reachability completes on the fake clock', () {
+    fakeAsync((clock) {
+      final network = NetworkReachability.forTesting();
+      final remote = RemoteApiService.withReachability(
+        const Env(),
+        const WebSocketClientRealtimeSocketFactory(),
+        network,
+      );
+      var closed = false;
+      unawaited(
+        remote.close().then((_) {
+          closed = true;
+        }),
+      );
+      clock.flushMicrotasks();
+      expect(closed, isTrue);
+      unawaited(network.dispose());
+      clock.flushMicrotasks();
+    });
+  });
+
   test(
     'closing a queued Home desk request reports a remote failure without No element',
     () async {

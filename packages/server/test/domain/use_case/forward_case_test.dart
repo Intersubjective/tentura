@@ -56,7 +56,6 @@ void main() {
   late MockForwardAttributionRepositoryPort forwardAttributionRepo;
   late MockHelpOfferRepositoryPort helpOfferRepo;
   late MockInboxRepositoryPort inboxRepo;
-  late MockCapabilityEvidencePort capabilityEvidence;
   late MockBeaconRepositoryPort beaconRepo;
   late MockPersonVisibilityRepositoryPort personVisibilityRepo;
   late FakeBeaconAccessGuard guard;
@@ -74,7 +73,6 @@ void main() {
     when(
       inboxRepo.fetchRejectedUserIdsByBeacon(any),
     ).thenAnswer((_) async => const <String>[]);
-    capabilityEvidence = MockCapabilityEvidencePort();
     beaconRepo = MockBeaconRepositoryPort();
     personVisibilityRepo = MockPersonVisibilityRepositoryPort();
     guard = FakeBeaconAccessGuard();
@@ -86,7 +84,6 @@ void main() {
       forwardAttributionRepo,
       helpOfferRepo,
       inboxRepo,
-      capabilityEvidence,
       beaconRepo,
       userBlocks,
       personVisibilityRepo,
@@ -177,15 +174,6 @@ void main() {
     });
 
     when(
-      capabilityEvidence.reconcileForwardReasons(
-        forwardEdgeId: anyNamed('forwardEdgeId'),
-        observerId: anyNamed('observerId'),
-        subjectId: anyNamed('subjectId'),
-        slugs: anyNamed('slugs'),
-      ),
-    ).thenAnswer((_) async {});
-
-    when(
       personVisibilityRepo.personVisiblePeerIds(
         viewerId: anyNamed('viewerId'),
         peerIds: anyNamed('peerIds'),
@@ -198,16 +186,16 @@ void main() {
   });
 
   group('forward — reason routing', () {
-    test('no reasons: capability evidence is not reconciled', () async {
-      await case_.forward(
+    test('no reasons: delivers to both recipients', () async {
+      final result = await case_.forward(
         senderId: 'U1',
         beaconId: 'B1',
         recipientIds: ['R1', 'R2'],
       );
-      verifyZeroInteractions(capabilityEvidence);
+      expect(result.deliveredRecipientIds, ['R1', 'R2']);
     });
 
-    test('shared reasons do not affect delivery or write evidence', () async {
+    test('shared reasons do not affect delivery', () async {
       final result = await case_.forward(
         senderId: 'U1',
         beaconId: 'B1',
@@ -216,7 +204,6 @@ void main() {
       );
 
       expect(result.deliveredRecipientIds, ['R1', 'R2']);
-      verifyZeroInteractions(capabilityEvidence);
     });
 
     test('per-recipient and shared reasons are both ignored', () async {
@@ -231,11 +218,10 @@ void main() {
       );
 
       expect(result.deliveredRecipientIds, ['R1', 'R2']);
-      verifyZeroInteractions(capabilityEvidence);
     });
 
     test(
-      'empty per-recipient reasons do not clear evidence',
+      'empty per-recipient reasons do not affect delivery',
       () async {
         final result = await case_.forward(
           senderId: 'U1',
@@ -248,7 +234,6 @@ void main() {
         );
 
         expect(result.deliveredRecipientIds, ['R1', 'R2']);
-        verifyZeroInteractions(capabilityEvidence);
       },
     );
   });
@@ -310,7 +295,6 @@ void main() {
         );
 
         expect(attention.recorded, isEmpty);
-        verifyZeroInteractions(capabilityEvidence);
       },
     );
   });
@@ -393,7 +377,6 @@ void main() {
         isTrue,
       );
       verify(forwardEdgeRepo.updateNote('E1', 'U1', 'updated note')).called(1);
-      verifyZeroInteractions(capabilityEvidence);
     });
 
     test('null reasonSlugs skips reconciliation', () async {
@@ -405,26 +388,10 @@ void main() {
         ),
         isTrue,
       );
-      verifyNever(
-        capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: anyNamed('forwardEdgeId'),
-          observerId: anyNamed('observerId'),
-          subjectId: anyNamed('subjectId'),
-          slugs: anyNamed('slugs'),
-        ),
-      );
+      verify(forwardEdgeRepo.updateNote('E1', 'U1', 'updated note')).called(1);
     });
 
-    test('note edits are independent of evidence store outages', () async {
-      when(
-        capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: anyNamed('forwardEdgeId'),
-          observerId: anyNamed('observerId'),
-          subjectId: anyNamed('subjectId'),
-          slugs: anyNamed('slugs'),
-        ),
-      ).thenThrow(Exception('capability DB error'));
-
+    test('a single historical reason does not prevent a note edit', () async {
       await expectLater(
         case_.updateForward(
           edgeId: 'E1',
@@ -434,7 +401,6 @@ void main() {
         ),
         completion(isTrue),
       );
-      verifyZeroInteractions(capabilityEvidence);
       verify(forwardEdgeRepo.updateNote('E1', 'U1', 'updated note')).called(1);
     });
   });
@@ -1006,8 +972,6 @@ void main() {
         recipientIds: ['Rdelivered', 'Rskipped'],
         sharedReasonSlugs: ['transport'],
       );
-
-      verifyZeroInteractions(capabilityEvidence);
 
       final intent = attention.recorded.single;
       expect(

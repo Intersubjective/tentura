@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -207,8 +208,7 @@ void main() {
   for (final locale in const [Locale('en'), Locale('ru')]) {
     group('375px logical width tests ($locale)', () {
       testWidgets(
-        'Requests app bar title and filter label render untruncated while '
-        'paused, the same as when not paused, and the pill is present and resumes',
+        'paused Requests keeps its title, filter and add action visible and can resume',
         (tester) async {
           tester.view.physicalSize = iphoneSeSize;
           tester.view.devicePixelRatio = 1.0;
@@ -309,6 +309,16 @@ void main() {
           final filterText = find.text(l10n.myWorkFilterActive);
           expect(filterText, findsOneWidget);
 
+          final add = find.descendant(
+            of: find.byType(TenturaTopBar),
+            matching: find.byTooltip(l10n.newBeacon),
+          );
+          expect(add.hitTestable(), findsOneWidget);
+          final titleParagraph = tester.renderObject<RenderParagraph>(
+            titleText,
+          );
+          expect(titleParagraph.didExceedMaxLines, isFalse);
+
           // 3. Paused pill is present and carries chipKey.
           final pill = find.byKey(OwnPausedChip.chipKey);
           expect(pill, findsOneWidget);
@@ -335,6 +345,9 @@ void main() {
           // 7. Title and filter remain present and untruncated after resuming.
           expect(find.text(l10n.myWork), findsOneWidget);
           expect(find.text(l10n.myWorkFilterActive), findsOneWidget);
+
+          expect(add.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
 
           // 8. Pausing again while open dynamically expands AppBar height back to 84px with chip.
           profileCubit.pauseUntil(resumeOn);

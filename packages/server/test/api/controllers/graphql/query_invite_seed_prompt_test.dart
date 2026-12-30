@@ -7,7 +7,6 @@ import 'package:tentura_server/domain/capability/capability_evidence_models.dart
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 
-import '../../../domain/use_case/capability_projection_case_mocks.mocks.dart';
 import 'invite_seed_resolver_mocks.mocks.dart';
 import 'invite_seed_resolver_test_helper.dart';
 

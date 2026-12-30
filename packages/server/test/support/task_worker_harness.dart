@@ -10,8 +10,6 @@ import 'package:tentura_server/domain/port/beacon_notification_port.dart';
 import 'package:tentura_server/domain/port/beacon_plan_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/bud_anchor_sweep_port.dart';
-import 'package:tentura_server/domain/port/capability_cell_port.dart';
-import 'package:tentura_server/domain/port/capability_telemetry_port.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_reminder_sweep_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
@@ -24,14 +22,12 @@ import 'package:tentura_server/domain/port/notification_outbox_repository_port.d
 import 'package:tentura_server/domain/port/plan_attention_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/quiet_forwards_port.dart';
-import 'package:tentura_server/domain/port/routing_mute_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/port/trust_maintenance_port.dart';
 import 'package:tentura_server/domain/port/trust_publish_port.dart';
 import 'package:tentura_server/domain/port/user_availability_repository_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/use_case/anchor_inherit_operation.dart';
 import 'package:tentura_server/domain/use_case/attention_capture_settlement_case.dart';
 import 'package:tentura_server/domain/use_case/attention_channel_delivery_case.dart';
@@ -40,8 +36,6 @@ import 'package:tentura_server/domain/use_case/beacon_hierarchy_delivery_case.da
 import 'package:tentura_server/domain/use_case/block_cascade_case.dart';
 import 'package:tentura_server/domain/use_case/block_release_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/bud_anchor_sweep_case.dart';
-import 'package:tentura_server/domain/use_case/capability_cell_expiry_sweep_case.dart';
-import 'package:tentura_server/domain/use_case/capability_telemetry_case.dart';
 import 'package:tentura_server/domain/use_case/closure_draft_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
@@ -130,22 +124,6 @@ class _TrustMaintenance extends _Logged implements TrustMaintenancePort {
 
 class _UserBlocks extends _Logged implements UserBlockRepositoryPort {
   _UserBlocks(super.harness, super.job);
-}
-
-class _Cells extends _Logged implements CapabilityCellPort {
-  _Cells(super.harness, super.job);
-}
-
-class _RoutingMute extends _Logged implements RoutingMutePort {
-  _RoutingMute(super.harness, super.job);
-}
-
-class _Telemetry extends _Logged implements CapabilityTelemetryPort {
-  _Telemetry(super.harness, super.job);
-}
-
-class _WitnessWindow extends _Logged implements WitnessWindowPort {
-  _WitnessWindow(super.harness, super.job);
 }
 
 class _Availability extends _Logged implements UserAvailabilityRepositoryPort {
@@ -280,19 +258,6 @@ final class TaskWorkerHarness {
       env: env,
       logger: logger,
     );
-    capabilityCellExpirySweep = CapabilityCellExpirySweepCase(
-      _Cells(log, 'capabilityCellExpiry'),
-      env: env,
-      logger: logger,
-    );
-    capabilityTelemetry = CapabilityTelemetryCase(
-      _RoutingMute(log, 'capabilityTelemetry'),
-      _Telemetry(log, unexpected('telemetry')),
-      env: env,
-      logger: logger,
-    );
-    witnessWindow = _WitnessWindow(log, 'witnessWindowGc');
-    capabilityCellPort = _Cells(log, 'capabilityGenerationGc');
     userAvailabilityCase = UserAvailabilityCase(
       _Availability(log, 'availabilityCleanup'),
       env: env,
@@ -421,10 +386,6 @@ final class TaskWorkerHarness {
   late final TrustMaintenancePort trustMaintenance;
   late final BlockCascadeCase blockCascade;
   late final BlockReleaseSweepCase blockReleaseSweep;
-  late final CapabilityCellExpirySweepCase capabilityCellExpirySweep;
-  late final CapabilityTelemetryCase capabilityTelemetry;
-  late final WitnessWindowPort witnessWindow;
-  late final CapabilityCellPort capabilityCellPort;
   late final UserAvailabilityCase userAvailabilityCase;
   late final DeadlineReminderSweepCase deadlineReminderSweep;
   late final TrustPublisherCase trustPublisher;
@@ -453,10 +414,6 @@ final class TaskWorkerHarness {
     trustMaintenance: trustMaintenance,
     blockCascade: blockCascade,
     blockReleaseSweep: blockReleaseSweep,
-    capabilityCellExpirySweep: capabilityCellExpirySweep,
-    capabilityTelemetry: capabilityTelemetry,
-    witnessWindow: witnessWindow,
-    capabilityCellPort: capabilityCellPort,
     userAvailabilityCase: userAvailabilityCase,
     deadlineReminderSweep: deadlineReminderSweep,
     trustPublisher: trustPublisher,
@@ -496,10 +453,6 @@ final class TaskWorkerHarness {
         trustMaintenance,
         blockCascade,
         blockReleaseSweep,
-        capabilityCellExpirySweep,
-        capabilityTelemetry,
-        witnessWindow,
-        capabilityCellPort,
         userAvailabilityCase,
         deadlineReminderSweep,
         trustPublisher,

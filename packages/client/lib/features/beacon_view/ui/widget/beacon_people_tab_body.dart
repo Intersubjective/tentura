@@ -970,7 +970,8 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
         SizedBox(height: tt.rowGap),
         authorCard,
         // The author is offered each helper they accepted, once per helper.
-        for (final helperId in acceptedHelperIds)
+        for (final helperId in acceptedHelperIds) ...[
+          SizedBox(height: tt.cardGap),
           TagSuggestionCard(
             event: PeopleTagSuggestionEvent.acceptedHelp(
               '${beacon.id}:$helperId',
@@ -981,6 +982,7 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
                 .profile
                 .shownName,
           ),
+        ],
         if (postOriginRows.isNotEmpty) ...[
           Text(
             l10n.postOriginPeopleSection(postOriginRows.length),

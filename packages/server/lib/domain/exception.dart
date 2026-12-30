@@ -454,30 +454,6 @@ final class PollDuplicateVariantException extends ExceptionBase {
       );
 }
 
-/// `primaryNeedSlug` is not one of the 37 allowed capability slugs.
-final class BeaconPrimaryNeedInvalidException extends ExceptionBase {
-  const BeaconPrimaryNeedInvalidException({String? description})
-    : super(
-        code: const BeaconExceptionCodes(
-          BeaconExceptionCode.beaconPrimaryNeedInvalid,
-        ),
-        description: description ?? 'Unknown capability slug',
-      );
-}
-
-/// A non-null `primaryNeedSlug` is absent from the submitted `needs`, or the
-/// primary is null while `needs` is non-empty.
-final class BeaconPrimaryNeedNotInNeedsException extends ExceptionBase {
-  const BeaconPrimaryNeedNotInNeedsException({String? description})
-    : super(
-        code: const BeaconExceptionCodes(
-          BeaconExceptionCode.beaconPrimaryNeedNotInNeeds,
-        ),
-        description:
-            description ?? 'Primary capability must be one of the needs',
-      );
-}
-
 /// A media id in `beaconSetMedia` is outside the attached-or-staged set.
 final class BeaconImageNotAttachedException extends ExceptionBase {
   const BeaconImageNotAttachedException({String? description})

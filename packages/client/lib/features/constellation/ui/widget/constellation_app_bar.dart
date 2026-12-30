@@ -26,9 +26,8 @@ import 'constellation_suggested_tie.dart';
 /// Default limit for fitting the phone title to the available space (#659).
 const double _kTitleShrinkMaxTextScale = 1.05;
 
-/// App-bar row for the constellation field: title, optional legend, filters,
-/// and Field/Overview mode switch.
-class ConstellationAppBarRow extends StatelessWidget {
+/// Field toolbar: the Overview/Graph title toggle and mode-specific actions.
+class ConstellationAppBarRow extends StatefulWidget {
   const ConstellationAppBarRow({
     required this.legendExpanded,
     required this.onToggleLegend,
@@ -39,6 +38,15 @@ class ConstellationAppBarRow extends StatelessWidget {
   final bool legendExpanded;
   final VoidCallback onToggleLegend;
   final bool peopleTagsEnabled;
+
+  @override
+  State<ConstellationAppBarRow> createState() => _ConstellationAppBarRowState();
+}
+
+class _ConstellationAppBarRowState extends State<ConstellationAppBarRow> {
+  // PopupMenuButton owns the button's focus node. The icon is built inside
+  // that focus scope, so we can restore focus without adding a tab stop.
+  final _createIcon = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -135,9 +143,11 @@ class ConstellationAppBarRow extends StatelessWidget {
     final compact =
         context.windowClass == WindowClass.compact ||
         windowClassForWidth(constraints.maxWidth) == WindowClass.compact;
-    final title = arranging
-        ? l10n.constellationArrangingTitle
-        : l10n.constellationTitle;
+    final toggle = _ConstellationViewModeToggle(
+      viewMode: state.viewMode,
+      onChanged: cubit.setViewMode,
+    );
+    final title = l10n.constellationArrangingTitle;
     final close = MaterialLocalizations.of(context).closeButtonTooltip;
     Widget launcher({bool iconOnly = false}) {
       if (selectionCubit != null && arranging) {
@@ -164,14 +174,13 @@ class ConstellationAppBarRow extends StatelessWidget {
       return const ConstellationPersonSearchButton();
     }
 
-    Widget more({bool showCreate = false}) => _ConstellationOverflowMenu(
+    Widget more() => _ConstellationOverflowMenu(
       compact: compact,
       showMapActions: showLegend,
-      showCreate: showCreate,
       arranging: arranging,
-      peopleTagsEnabled: peopleTagsEnabled,
-      legendExpanded: legendExpanded,
-      onToggleLegend: onToggleLegend,
+      peopleTagsEnabled: widget.peopleTagsEnabled,
+      legendExpanded: widget.legendExpanded,
+      onToggleLegend: widget.onToggleLegend,
     );
 
     final createButton = composer == null
@@ -181,10 +190,17 @@ class ConstellationAppBarRow extends StatelessWidget {
             tooltip: l10n.constellationCreateHere,
             icon: Icon(
               Icons.add,
+              key: _createIcon,
               color: theme.colorScheme.primary,
               semanticLabel: l10n.constellationCreateHere,
             ),
             requestFocus: true,
+            onCanceled: () {
+              // A pointer click need not focus the plus before the route opens.
+              if (_createIcon.currentContext case final iconContext?) {
+                Focus.maybeOf(iconContext)?.requestFocus();
+              }
+            },
             popUpAnimationStyle: AnimationStyle.noAnimation,
             itemBuilder: (_) => constellationCreateMenuItems(
               l10n,
@@ -199,83 +215,32 @@ class ConstellationAppBarRow extends StatelessWidget {
               ),
             ),
           );
+    final titleSlot = Expanded(
+      child: Align(alignment: AlignmentDirectional.centerStart, child: toggle),
+    );
     if (!showLegend && !arranging) {
-      // Let the switch drop its labels before the scaled title ellipsizes.
-      final titleWidth = _measureTextWidth(
-        title,
-        theme.textTheme.titleLarge,
-        MediaQuery.textScalerOf(context),
-        Directionality.of(context),
-      ).ceilToDouble();
-      final switchWidth =
-          constraints.maxWidth -
-          kMinInteractiveDimension -
-          tt.iconTextGap -
-          titleWidth;
-      return Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleLarge,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                SizedBox(width: tt.iconTextGap),
-                SizedBox(
-                  width: switchWidth.clamp(
-                    2 * kMinInteractiveDimension,
-                    6 * kMinInteractiveDimension,
-                  ),
-                  child: _ConstellationViewModeToggle(
-                    viewMode: state.viewMode,
-                    onChanged: cubit.setViewMode,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          launcher(),
-        ],
-      );
+      return Row(children: [titleSlot, launcher(), ?createButton]);
     }
     if (compact) {
+      if (!arranging) {
+        return Row(children: [titleSlot, launcher(), more(), ?createButton]);
+      }
       final textScaler = MediaQuery.textScalerOf(context);
       final titleStyle = theme.textTheme.titleLarge;
-      // Keep Create beside the other actions when the notice invites
-      // adding people. One view switch leaves room for the Field title.
       final noAccounts = ConstellationNoContactsBanner.showsNoAccounts(
         state,
         cubit.viewerId,
       );
+      // Arranging retains its temporary title and action slots.
       final singleSwitch =
           noAccounts ||
           constraints.maxWidth <
               (createButton == null ? 5 : 6) * kMinInteractiveDimension;
-      final showCreateInline =
-          createButton != null &&
-          (singleSwitch ||
-              arranging ||
-              (cubit.phantomsEnabled &&
-                  constraints.maxWidth >=
-                      5 * kMinInteractiveDimension +
-                          _measureTextWidth(
-                            title,
-                            titleStyle,
-                            textScaler,
-                            Directionality.of(context),
-                          )));
       return Row(
         children: [
-          // Preserve enlarged type unless the five-action onboarding row
-          // needs to fit the short Field title whole.
+          // Keep the arranging title at the chosen large text size.
           Expanded(
-            child:
-                textScaler.scale(1) > _kTitleShrinkMaxTextScale &&
-                    (!noAccounts || arranging)
+            child: textScaler.scale(1) > _kTitleShrinkMaxTextScale
                 ? Text(
                     title,
                     style: titleStyle,
@@ -295,7 +260,7 @@ class ConstellationAppBarRow extends StatelessWidget {
           launcher(
             iconOnly:
                 singleSwitch ||
-                showCreateInline ||
+                createButton != null ||
                 textScaler.scale(1) > _kTitleShrinkMaxTextScale,
           ),
           // A Row gives non-flex children unbounded width. Budget exactly
@@ -309,26 +274,27 @@ class ConstellationAppBarRow extends StatelessWidget {
               onChanged: cubit.setViewMode,
             ),
           ),
-          more(showCreate: createButton != null && !showCreateInline),
-          if (showCreateInline) createButton,
+          more(),
+          ?createButton,
         ],
       );
     }
 
-    final legendLabel = legendExpanded
+    final legendLabel = widget.legendExpanded
         ? l10n.graphLegendClose
         : l10n.graphLegendOpen;
     return Row(
       children: [
-        Expanded(
-          child: Text(
-            title,
-            style: theme.textTheme.titleLarge,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        // Keep a fixed slot so the view-mode toggle does not shift when
-        // Field→Overview hides the legend control (RenderFlex / Flexible reflow).
+        if (arranging)
+          Expanded(
+            child: Text(
+              title,
+              style: theme.textTheme.titleLarge,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        else
+          titleSlot,
         Visibility(
           visible: showLegend,
           maintainSize: true,
@@ -340,7 +306,7 @@ class ConstellationAppBarRow extends StatelessWidget {
             message: legendLabel,
             child: IconButton(
               key: const Key('constellation.app_bar.legend'),
-              onPressed: onToggleLegend,
+              onPressed: widget.onToggleLegend,
               icon: Icon(
                 Icons.legend_toggle,
                 color: tt.icon,
@@ -363,7 +329,8 @@ class ConstellationAppBarRow extends StatelessWidget {
           child: const ConstellationSelectionToggle(),
         ),
         // People tags lives in More, so the wide bar has one overflow menu.
-        if (arranging || cubit.phantomsEnabled || peopleTagsEnabled) more(),
+        if (arranging || cubit.phantomsEnabled || widget.peopleTagsEnabled)
+          more(),
         ?createButton,
         SemanticsFreeTooltip(
           message: l10n.constellationFiltersOpen,
@@ -388,13 +355,7 @@ class ConstellationAppBarRow extends StatelessWidget {
             ),
           ),
         ),
-        Flexible(
-          flex: 3,
-          child: _ConstellationViewModeToggle(
-            viewMode: state.viewMode,
-            onChanged: cubit.setViewMode,
-          ),
-        ),
+        if (arranging) Flexible(flex: 3, child: toggle),
       ],
     );
   }
@@ -444,15 +405,16 @@ class _ConstellationViewModeToggle extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final showLabels = _labelsFit(
-          context,
-          constraints.maxWidth,
-          mapLabel: mapLabel,
-          overviewLabel: overviewLabel,
-        );
+        final tt = context.tt;
+        final labelWidth = _labelWidth(context, mapLabel, overviewLabel);
+        final available = constraints.maxWidth / 2 - 2 * tt.tightGap;
+        final showLabels = labelWidth <= available;
+        final showIcons =
+            !showLabels ||
+            labelWidth + tt.controlIconSize + TenturaSpacing.photoGap <=
+                available;
         // A separate ButtonSegment.icon forces 28 dp of horizontal padding
-        // per segment, wrapping even short RU labels on a 375 dp phone.
-        // Compose one label and keep the tooltip out of semantics (#678).
+        // per segment. Compose one label and keep the tooltip out of semantics.
         Widget label(String id, IconData icon, String name) =>
             SemanticsFreeTooltip(
               message: name,
@@ -465,7 +427,7 @@ class _ConstellationViewModeToggle extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   spacing: TenturaSpacing.photoGap,
                   children: [
-                    Icon(icon, size: context.tt.controlIconSize),
+                    if (showIcons) Icon(icon, size: tt.controlIconSize),
                     if (showLabels) Text(name, maxLines: 1),
                   ],
                 ),
@@ -509,50 +471,21 @@ class _ConstellationViewModeToggle extends StatelessWidget {
     );
   }
 
-  static bool _labelsFit(
-    BuildContext context,
-    double maxWidth, {
-    required String mapLabel,
-    required String overviewLabel,
-  }) {
-    if (!maxWidth.isFinite || maxWidth <= 0) {
-      return false;
-    }
+  static double _labelWidth(BuildContext context, String map, String overview) {
     final style =
         SegmentedButtonTheme.of(context).style?.textStyle?.resolve({}) ??
         Theme.of(context).textTheme.labelLarge;
-    final tt = context.tt;
-    final textScaler = MediaQuery.textScalerOf(context);
-    final textDirection = Directionality.of(context);
     // Segments divide the width equally, even for different label widths.
-    final available =
-        maxWidth / 2 -
-        tt.controlIconSize -
-        TenturaSpacing.photoGap -
-        2 * tt.tightGap;
-    return [mapLabel, overviewLabel].every(
-      (label) =>
-          _measureTextWidth(label, style, textScaler, textDirection).ceil() <=
-          available,
-    );
+    return [map, overview]
+        .map(
+          (label) => TenturaTopBarControl.textWidth(
+            context,
+            label,
+            style ?? DefaultTextStyle.of(context).style,
+          ).ceilToDouble(),
+        )
+        .reduce((a, b) => a > b ? a : b);
   }
-}
-
-double _measureTextWidth(
-  String text,
-  TextStyle? style,
-  TextScaler textScaler,
-  TextDirection textDirection,
-) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: textDirection,
-    textScaler: textScaler,
-    maxLines: 1,
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
-  return width;
 }
 
 void _openPeopleTags() => unawaited(GetIt.I<AppNavigator>().openPeopleTags());
@@ -564,7 +497,6 @@ enum _ConstellationOverflowAction {
   select,
   arrange,
   layouts,
-  createHere,
   filters,
   zoomIn,
   zoomOut,
@@ -577,7 +509,6 @@ class _ConstellationOverflowMenu extends StatefulWidget {
     required this.showMapActions,
     required this.compact,
     required this.arranging,
-    required this.showCreate,
     required this.legendExpanded,
     required this.onToggleLegend,
     this.peopleTagsEnabled = false,
@@ -586,7 +517,6 @@ class _ConstellationOverflowMenu extends StatefulWidget {
   final bool showMapActions;
   final bool compact;
   final bool peopleTagsEnabled;
-  final bool showCreate;
   final bool legendExpanded;
   final VoidCallback onToggleLegend;
 
@@ -639,22 +569,18 @@ class _ConstellationOverflowMenuState
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final cubit = context.read<ConstellationCubit>();
-    final composer = maybeConstellationComposer(context);
     final selection = widget.showMapActions
         ? maybeConstellationSelection(context)
         : null;
 
-    PopupMenuItem<_ConstellationOverflowAction> item(
-      BuildContext menuContext, {
+    PopupMenuItem<_ConstellationOverflowAction> item({
       required _ConstellationOverflowAction action,
       required IconData icon,
       required String label,
       bool badge = false,
       bool? checked,
     }) {
-      final color = action == _ConstellationOverflowAction.createHere
-          ? Theme.of(menuContext).colorScheme.primary
-          : tt.icon;
+      final color = tt.icon;
       return PopupMenuItem(
         key: Key('constellation.app_bar.more.${action.name}'),
         value: action,
@@ -684,21 +610,18 @@ class _ConstellationOverflowMenuState
       items: [
         if (search != null)
           item(
-            context,
             action: _ConstellationOverflowAction.search,
             icon: Icons.person_search_outlined,
             label: l10n.constellationSearchPeople,
           ),
         if (cubit.phantomsEnabled)
           item(
-            context,
             action: _ConstellationOverflowAction.suggestTie,
             icon: Icons.link,
             label: l10n.suggestedTieAction,
           ),
         if (widget.compact) ...[
           item(
-            context,
             action: _ConstellationOverflowAction.filters,
             icon: Icons.tune,
             label: l10n.constellationFiltersOpen,
@@ -706,40 +629,28 @@ class _ConstellationOverflowMenuState
           ),
           if (selection != null && cubit.canArrange)
             item(
-              context,
               action: _ConstellationOverflowAction.select,
               icon: Icons.select_all,
               label: l10n.constellationSelectMany,
               checked: selection.state.selecting,
             ),
-          if (widget.showCreate)
-            item(
-              context,
-              action: _ConstellationOverflowAction.createHere,
-              icon: Icons.add,
-              label: l10n.constellationCreateHere,
-            ),
           if (widget.showMapActions) ...[
             item(
-              context,
               action: _ConstellationOverflowAction.layouts,
               icon: Icons.history,
               label: l10n.constellationLayoutHistory,
             ),
             item(
-              context,
               action: _ConstellationOverflowAction.zoomIn,
               icon: Icons.zoom_in,
               label: l10n.constellationZoomIn,
             ),
             item(
-              context,
               action: _ConstellationOverflowAction.zoomOut,
               icon: Icons.zoom_out,
               label: l10n.constellationZoomOut,
             ),
             item(
-              context,
               action: _ConstellationOverflowAction.legend,
               icon: Icons.legend_toggle,
               label: widget.legendExpanded
@@ -748,7 +659,6 @@ class _ConstellationOverflowMenuState
             ),
             if (selection != null && cubit.canArrange && !widget.arranging)
               item(
-                context,
                 action: _ConstellationOverflowAction.arrange,
                 icon: Icons.open_with,
                 label: l10n.constellationArrangeEntry,
@@ -758,7 +668,6 @@ class _ConstellationOverflowMenuState
         // Both graph toolbar layouts.
         if (widget.peopleTagsEnabled)
           item(
-            context,
             action: _ConstellationOverflowAction.peopleTags,
             icon: Icons.label_outline,
             label: l10n.peopleTagsScreenTitle,
@@ -791,29 +700,10 @@ class _ConstellationOverflowMenuState
         selection?.enterArranging(selecting: true);
       case _ConstellationOverflowAction.arrange:
         selection?.enterArranging();
-      case _ConstellationOverflowAction.createHere:
-        await _offerCreate(context, cubit: cubit, composer: composer);
       case _ConstellationOverflowAction.filters:
         await showConstellationFilterSheet(context, cubit: cubit);
       case _ConstellationOverflowAction.peopleTags:
         _openPeopleTags();
     }
-  }
-
-  /// The kind menu, anchored at this button; the composer starts at the
-  /// centre of the map, as the wide bar's create button does.
-  static Future<void> _offerCreate(
-    BuildContext context, {
-    required ConstellationCubit cubit,
-    required ConstellationComposerCubit? composer,
-  }) async {
-    final box = context.findRenderObject();
-    if (composer == null || box is! RenderBox) return;
-    await showConstellationCreateMenu(
-      context,
-      cubit: cubit,
-      composer: composer,
-      globalPosition: box.localToGlobal(box.size.bottomCenter(Offset.zero)),
-    );
   }
 }

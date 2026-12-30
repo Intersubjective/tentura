@@ -30,7 +30,7 @@ void main() {
       await session.run(() async {
         Finder newsTitle(String title) => find.descendant(
           of: find.byType(DashboardNews),
-          matching: find.text('Новый запрос · $title', findRichText: true),
+          matching: find.text(title, findRichText: true),
         );
 
         // Establish that both rows are visible and eligible for the dashboard.

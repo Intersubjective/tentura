@@ -7,7 +7,6 @@ import 'package:tentura_server/domain/port/author_invite_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/commitment_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
@@ -19,8 +18,6 @@ import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
-import 'package:tentura_server/domain/policy/witness_window_invalidation.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
@@ -44,12 +41,10 @@ final class UserBlockCase extends UseCaseBase {
     this._beacons,
     this._commitmentRepository,
     this._inbox,
-    CapabilityEvidencePort legacyEvidence,
     this._hierarchyRepository, {
     required TrustLedgerPort trustLedger,
     AttentionIntentCase? attentionIntents,
     AttentionDispatchPort? attentionDispatch,
-    WitnessWindowPort? witnessWindow,
     ClosureCase? closureCase,
     AuthorInvitePort? authorInvites,
     AttentionSystemSettlementPort? attentionSystemSettlement,
@@ -62,7 +57,6 @@ final class UserBlockCase extends UseCaseBase {
   }) : _trustLedger = trustLedger,
        _attentionIntents = attentionIntents,
        _attentionDispatch = attentionDispatch,
-       _witnessWindow = witnessWindow,
        _closureCase = closureCase,
        _authorInvites = authorInvites,
        _attentionSystemSettlement = attentionSystemSettlement,
@@ -83,7 +77,6 @@ final class UserBlockCase extends UseCaseBase {
   final TrustLedgerPort _trustLedger;
   final AttentionIntentCase? _attentionIntents;
   final AttentionDispatchPort? _attentionDispatch;
-  final WitnessWindowPort? _witnessWindow;
   final ClosureCase? _closureCase;
   final AuthorInvitePort? _authorInvites;
   final AttentionSystemSettlementPort? _attentionSystemSettlement;
@@ -128,11 +121,6 @@ final class UserBlockCase extends UseCaseBase {
         blockerId: blockerId,
         blockedId: blockedId,
       );
-      await invalidateWitnessWindowsForPair(
-        _witnessWindow,
-        blockerId,
-        blockedId,
-      );
       await _trustLedger.project([(blockerId, blockedId)]);
     }
 
@@ -154,11 +142,6 @@ final class UserBlockCase extends UseCaseBase {
       await _blocks.unblock(
         blockerId: blockerId,
         blockedId: blockedId,
-      );
-      await invalidateWitnessWindowsForPair(
-        _witnessWindow,
-        blockerId,
-        blockedId,
       );
       await _trustLedger.project([(blockerId, blockedId)]);
     },

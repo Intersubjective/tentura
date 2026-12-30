@@ -166,7 +166,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
         actions: [
           // First: it comes and goes, and the others keep their places.
           if (useCompactTopBar) const _SetupButton(),
-          if (useCompactTopBar) createButton,
+          createButton,
           if (useCompactTopBar)
             IconButton(
               tooltip: l10n.myWorkFilterSortTitle,

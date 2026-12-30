@@ -1,10 +1,141 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
 
+import '../../support/expansion_panel_expectations.dart';
+import '../../support/phone_surface.dart';
+
+const _panelTitle = 'Дополнительные сведения';
+const _panelBody = 'Сведения о запросе';
+final _header = find.text(_panelTitle);
+final _body = find.text(_panelBody);
+final _fold = find.byType(AccordionExpansionTile);
+
+Future<void> _pumpPanel(
+  WidgetTester tester, {
+  required ThemeData theme,
+  required bool accordionMode,
+  bool unframed = false,
+}) async {
+  await usePhoneSurface(tester);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      locale: const Locale('ru'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: Scaffold(
+        body: AccordionExpansionGroup(
+          accordionMode: accordionMode,
+          child: unframed
+              ? const AccordionExpansionTile(
+                  id: 'details',
+                  framed: false,
+                  title: Text(_panelTitle),
+                  children: [Text(_panelBody)],
+                )
+              : const AccordionExpansionTile(
+                  id: 'details',
+                  title: Text(_panelTitle),
+                  children: [Text(_panelBody)],
+                ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(_header, findsOneWidget);
+  expect(_body, findsNothing);
+}
+
+Future<void> _openPanel(WidgetTester tester) async {
+  await tester.tap(_header);
+  await tester.pumpAndSettle();
+  expect(_body.hitTestable(), findsOneWidget);
+  expect(tester.takeException(), isNull);
+}
+
 void main() {
+  for (final (mode, accordionMode) in [
+    ('exclusive', true),
+    ('independent', false),
+  ]) {
+    group('$mode expansion panel', () {
+      testWidgets('draws 16 px divider frames when closed and open', (
+        tester,
+      ) async {
+        await _pumpPanel(
+          tester,
+          theme: TenturaTheme.light(),
+          accordionMode: accordionMode,
+        );
+        final divider = tester.element(_fold).tt.divider;
+        final collapsed = paintedExpansionFrame(tester, _fold, _header);
+        await _openPanel(tester);
+        final expanded = paintedExpansionFrame(tester, _fold, _header);
+
+        final frame = insetDividerFrame(divider);
+        expect([collapsed, expanded], orderedEquals([frame, frame]));
+      });
+
+      testWidgets(
+        'draws the surrounding theme’s distinct closed and open frames',
+        (tester) async {
+          const collapsedShape = RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(7)),
+            side: BorderSide(color: Colors.teal, width: 2),
+          );
+          const expandedShape = RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(5)),
+            side: BorderSide(color: Colors.purple, width: 3),
+          );
+          await _pumpPanel(
+            tester,
+            theme: TenturaTheme.light().copyWith(
+              expansionTileTheme: const ExpansionTileThemeData(
+                collapsedShape: collapsedShape,
+                shape: expandedShape,
+              ),
+            ),
+            accordionMode: accordionMode,
+          );
+          final collapsed = paintedExpansionFrame(tester, _fold, _header);
+          await _openPanel(tester);
+          final expanded = paintedExpansionFrame(tester, _fold, _header);
+
+          expect([collapsed, expanded], [collapsedShape, expandedShape]);
+        },
+      );
+
+      testWidgets(
+        'unframed header keeps no frame or tile padding when closed and open',
+        (tester) async {
+          await _pumpPanel(
+            tester,
+            theme: TenturaTheme.light(),
+            accordionMode: accordionMode,
+            unframed: true,
+          );
+          (ShapeBorder, EdgeInsetsGeometry?) appearance() => (
+            paintedExpansionFrame(tester, _fold, _header),
+            tester
+                .widget<ListTile>(find.widgetWithText(ListTile, _panelTitle))
+                .contentPadding,
+          );
+          final collapsed = appearance();
+          await _openPanel(tester);
+          final expanded = appearance();
+
+          const unframed = (Border(), EdgeInsets.zero);
+          expect([collapsed, expanded], [unframed, unframed]);
+        },
+      );
+    });
+  }
+
   Widget wrap(Widget child, {required Size size}) {
     return MediaQuery(
       data: MediaQueryData(size: size),

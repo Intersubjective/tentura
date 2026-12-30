@@ -9,7 +9,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
+import 'package:tentura_server/data/repository/friend_context_repository.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
@@ -38,7 +38,7 @@ Future<void> main() async {
   }
 
   late TenturaDb db;
-  late PersonCapabilityEventRepository repo;
+  late FriendContextRepository repo;
 
   const viewerId = 'Ufcbatchview1';
   const friendId = 'Ufcbatchfrnd1';
@@ -49,7 +49,7 @@ Future<void> main() async {
   if (skipReason == false) {
     setUpAll(() async {
       db = TenturaDb(_testEnv());
-      repo = PersonCapabilityEventRepository(db);
+      repo = FriendContextRepository(db);
     });
 
     tearDownAll(() async {

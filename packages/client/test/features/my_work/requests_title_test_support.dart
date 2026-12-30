@@ -191,6 +191,8 @@ Future<void> mountRequests(
   LocalizationsDelegate<L10n>? localizationsOverride,
   double textScale = 1,
   Widget Function(Widget child)? wrap,
+  ScreenCubit? screen,
+  Widget Function(Widget requests)? shell,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -216,38 +218,43 @@ Future<void> mountRequests(
   addTearDown(attention.dispose);
   addTearDown(homeAttention.close);
   addTearDown(activation.close);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: brightness == Brightness.light
-          ? TenturaTheme.light()
-          : TenturaTheme.dark(),
-      localizationsDelegates: [
-        ?localizationsOverride,
-        ...L10n.localizationsDelegates,
-      ],
-      supportedLocales: L10n.supportedLocales,
-      locale: locale,
-      builder: (context, child) => BlocProvider<ProfileCubit>.value(
-        value: GetIt.I<ProfileCubit>(),
-        child: child,
-      ),
-      home: TenturaResponsiveScope(
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider<MyWorkCubit>.value(value: desk),
-            BlocProvider<HomeActivationCubit>.value(value: activation),
-            BlocProvider<HomeAttentionCubit>.value(value: homeAttention),
-            BlocProvider(create: (_) => HomeTabReselectCubit()),
-            BlocProvider(create: (_) => ScreenCubit.local()),
-            BlocProvider(
-              create: (_) =>
-                  InboxOperationalCubit()
-                    ..report(needsMeCount: 0, loadComplete: true),
-            ),
-          ],
-          child: wrap?.call(const MyWorkScreen()) ?? const MyWorkScreen(),
+  final requests = TenturaResponsiveScope(
+    child: MultiBlocProvider(
+      providers: [
+        BlocProvider<MyWorkCubit>.value(value: desk),
+        BlocProvider<HomeActivationCubit>.value(value: activation),
+        BlocProvider<HomeAttentionCubit>.value(value: homeAttention),
+        BlocProvider(create: (_) => HomeTabReselectCubit()),
+        if (screen == null)
+          BlocProvider(create: (_) => ScreenCubit.local())
+        else
+          BlocProvider<ScreenCubit>.value(value: screen),
+        BlocProvider(
+          create: (_) =>
+              InboxOperationalCubit()
+                ..report(needsMeCount: 0, loadComplete: true),
         ),
-      ),
+      ],
+      child: wrap?.call(const MyWorkScreen()) ?? const MyWorkScreen(),
+    ),
+  );
+  await tester.pumpWidget(
+    BlocProvider<ProfileCubit>.value(
+      value: GetIt.I<ProfileCubit>(),
+      child:
+          shell?.call(requests) ??
+          MaterialApp(
+            theme: brightness == Brightness.light
+                ? TenturaTheme.light()
+                : TenturaTheme.dark(),
+            localizationsDelegates: [
+              ?localizationsOverride,
+              ...L10n.localizationsDelegates,
+            ],
+            supportedLocales: L10n.supportedLocales,
+            locale: locale,
+            home: requests,
+          ),
     ),
   );
   await tester.pump(const Duration(milliseconds: 200));
@@ -329,10 +336,24 @@ RequestsDeskStub stubRequestsDesk(MyWorkState state) {
 /// The title above the filters; a phone has it in [requestsBar] instead.
 Finder get requestsPageTitle => find.byType(TenturaPageTitle);
 Finder get requestsBar => find.byType(TenturaTopBar);
+Finder requestsAdd(String tooltip) => descendantOf(
+  requestsBar,
+  find.byTooltip(tooltip),
+);
+
 Finder descendantOf(Finder parent, Finder child) =>
     find.descendant(of: parent, matching: child);
 
 Finder get requestsChipRow => find.byKey(TenturaFilterChipRow.scrollKey);
+
+Finder get requestsListScrollable => descendantOf(
+  find.byType(CustomScrollView),
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable &&
+        axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+  ),
+);
 
 /// Beside the cards on a wide window: title, filters and sorting.
 Finder get requestsFilterPane => find.byKey(MyWorkScreen.filterPaneKey);

@@ -15,8 +15,6 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/meritrank_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_trust_edge_repository.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/forward_edge_entity.dart';
@@ -25,7 +23,6 @@ import 'package:tentura_server/domain/entity/inbox_item_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -43,7 +40,6 @@ import '../../support/disposable_pg_target.dart';
 
 const _alice = 'Ucapb3alice01';
 const _bob = 'Ucapb3bob0001';
-const _ctx = '';
 
 const _allIds = [_alice, _bob];
 
@@ -59,7 +55,6 @@ Future<void> main() async {
 
   late Connection writer;
   late TenturaDb database;
-  late WitnessWindowRepository witnessWindow;
   late MeritrankRepository meritRank;
   late UserTrustEdgeRepository trustEdgeRepo;
   late UserTrustEdgeCase trustEdgeCase;
@@ -77,12 +72,10 @@ Future<void> main() async {
       await writer.execute('CREATE EXTENSION IF NOT EXISTS pgmer2');
       await migrateDbSchema(writer);
       database = TenturaDb(target.databaseEnv);
-      witnessWindow = WitnessWindowRepository(database);
       meritRank = MeritrankRepository(database);
       trustEdgeRepo = UserTrustEdgeRepository(
         database,
         meritRank,
-        witnessWindow: witnessWindow,
       );
       final attention = TestAttentionHarness();
       trustEdgeCase = UserTrustEdgeCase(
@@ -91,14 +84,12 @@ Future<void> main() async {
         _FakeTrustMaintenance(),
         attentionIntents: attention.intents,
         attention: attention.transactional,
-        witnessWindow: witnessWindow,
         env: target.databaseEnv,
         logger: Logger('mr_publish_epoch_pg_test'),
       );
       blockRepo = UserBlockRepository(
         target.databaseEnv,
         database,
-        witnessWindow: witnessWindow,
       );
       blockCase = UserBlockCase(
         _PassThroughUoW(),
@@ -110,11 +101,9 @@ Future<void> main() async {
         _FakeBeacons(),
         NoOpCommitmentRepository(),
         _FakeInbox(),
-        _NoopCapabilityEvidence(),
         FakeBeaconHierarchyRepository(),
         roomRepository: BeaconRoomRepository(database),
         trustLedger: TrustLedgerRepository(database),
-        witnessWindow: witnessWindow,
         env: target.databaseEnv,
         logger: Logger('mr_publish_epoch_pg_test'),
       );
@@ -161,10 +150,10 @@ VALUES ('$_alice', '$_bob', 1, now(), now())
 
   group('mr_publish_epoch use cases', () {
     test(
-      'setUserVote queues the pair, leaves the epoch to the publisher and drops '
+      'setUserVote queues the pair, leaves the epoch to the publisher and preserves '
       'stale cached witness window',
       () async {
-        await _seedCachedWindow(database, witnessWindow, ego: _alice);
+        await _seedCachedWindow(database, ego: _alice);
 
         await trustEdgeCase.setUserVote(
           subjectUserId: _alice,
@@ -176,26 +165,19 @@ VALUES ('$_alice', '$_bob', 1, now(), now())
         // the epoch bump; the write path only queues the pair.
         expect(await _queuedPairs(database), [(_alice, _bob)]);
         expect(await _readEpoch(database), BigInt.zero);
-        expect(
-          await witnessWindow.cachedWindow(
-            egoId: _alice,
-            normalizedContext: _ctx,
-          ),
-          isEmpty,
-        );
-        expect(await _windowRowCount(database), 0);
+        expect(await _windowRowCount(database), 1);
       },
       skip: skipReason,
     );
 
     test(
-      'block queues the withdrawal and invalidates cached windows for both '
+      'block queues the withdrawal and preserves cached windows for both '
       'users',
       () async {
         await _seedHonestTrustEdge(database, subject: _alice, object: _bob);
         await _seedHonestTrustEdge(database, subject: _bob, object: _alice);
-        await _seedCachedWindow(database, witnessWindow, ego: _alice);
-        await _seedCachedWindow(database, witnessWindow, ego: _bob);
+        await _seedCachedWindow(database, ego: _alice);
+        await _seedCachedWindow(database, ego: _bob);
         await database.customStatement(
           'DELETE FROM public.trust_publish_queue',
         );
@@ -209,7 +191,7 @@ VALUES ('$_alice', '$_bob', 1, now(), now())
 
         expect(await _queuedPairs(database), contains((_alice, _bob)));
         expect(await _readEpoch(database), epochBefore);
-        expect(await _windowRowCount(database), 0);
+        expect(await _windowRowCount(database), 2);
       },
       skip: skipReason,
     );
@@ -247,21 +229,13 @@ WHERE subject = $1 AND object = $2
 }
 
 Future<void> _seedCachedWindow(
-  TenturaDb db,
-  WitnessWindowRepository repo, {
+  TenturaDb db, {
   required String ego,
 }) async {
-  await repo.storeWindow(
-    egoId: ego,
-    normalizedContext: _ctx,
-    weights: const [
-      WitnessWeight(
-        witnessUserId: _bob,
-        m: 1,
-        admitted: true,
-      ),
-    ],
-  );
+  await db.customStatement('''
+INSERT INTO ego_witness_window(ego_user_id,context,witness_user_id,m,admitted,computed_at,mr_epoch)
+VALUES ('$ego','','$_bob',1,true,now(),0)
+''');
   expect(await _windowRowCount(db), greaterThan(0));
 }
 
@@ -420,17 +394,6 @@ final class _FakeBeacons extends Fake implements BeaconRepositoryPort {
     updatedAt: DateTime.utc(2026),
     status: BeaconStatus.open,
   );
-}
-
-final class _NoopCapabilityEvidence extends Fake
-    implements CapabilityEvidencePort {
-  @override
-  Future<void> reconcileForwardReasons({
-    required String forwardEdgeId,
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) async {}
 }
 
 final class _FakeInbox extends Fake implements InboxRepositoryPort {

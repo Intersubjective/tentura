@@ -198,6 +198,9 @@ class _PongSocket implements RealtimeSocket, RealtimeSocketFactory {
   void send(Object message) {}
 
   @override
+  void nudgeReconnect() {}
+
+  @override
   Future<void> close() async {
     await _incoming.close();
     await _connection.close();

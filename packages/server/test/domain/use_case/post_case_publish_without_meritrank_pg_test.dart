@@ -15,7 +15,6 @@ import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart'
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
@@ -292,7 +291,6 @@ final class _Harness {
       ForwardAttributionRepository(db),
       help,
       InboxRepository(db),
-      CapabilityEvidenceRepository(db),
       beaconRepository,
       blocks,
       PersonVisibilityRepository(db),

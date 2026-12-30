@@ -318,8 +318,9 @@ void main() {
       );
       expect(
         inside(requestDetailHeader, find.byType(TenturaStatusPill)),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(requestStatusPill.hitTestable(), findsOneWidget);
       expect(find.text(_address, findRichText: true), findsNothing);
       expect(
         find.byWidgetPredicate(

@@ -78,6 +78,10 @@ class NetworkReachability implements NetworkReachabilityPort {
   @override
   Stream<bool> get onlineChanges => _changes.stream;
 
+  /// Optional hook when the server becomes reachable again (#1492 realtime wake).
+  /// Prefer this over an extra [onlineChanges] listener on shared test instances.
+  void Function()? onBecameOnline;
+
   /// A request could not reach the server (no network, DNS, timeout, ...).
   void reportTransportFailure() => _setOnline(false);
 
@@ -102,6 +106,9 @@ class NetworkReachability implements NetworkReachabilityPort {
       _startProbing();
     }
     _changes.add(online);
+    if (online) {
+      onBecameOnline?.call();
+    }
   }
 
   void _startProbing() {
@@ -168,6 +175,7 @@ class NetworkReachability implements NetworkReachabilityPort {
 
   @disposeMethod
   Future<void> dispose() async {
+    onBecameOnline = null;
     _stopProbing();
     await _browserSub?.cancel();
     await _changes.close();

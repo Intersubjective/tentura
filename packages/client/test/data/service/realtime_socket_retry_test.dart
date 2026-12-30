@@ -24,7 +24,7 @@ import '../../support/phone_surface.dart';
 
 // A generous recovery budget compared with the reported ~40 s; it does not
 // prescribe the individual dial timeout or retry intervals.
-const _recoveryLimit = Duration(seconds: 15);
+const _recoveryLimit = Duration(seconds: 5);
 const _accountId = 'Uviewer000001';
 
 enum _ServerState { accepting, refusing, stalled }
@@ -58,6 +58,7 @@ final class _LiveApp {
   final _pending = <Completer<ConnectionTask<Socket>>>[];
   _ServerState state = _ServerState.accepting;
   bool connected = false;
+  late final NetworkReachability network;
   late final RealtimeStatusCubit cubit;
   late final Future<void> Function() _dispose;
   late final StreamSubscription<HttpRequest> _listener;
@@ -92,7 +93,7 @@ final class _LiveApp {
     clock.run((_) {
       IOOverrides.runZoned(
         () => HttpOverrides.runWithHttpOverrides(() {
-          final network = NetworkReachability.forTesting();
+          network = NetworkReachability.forTesting();
           final remote = RemoteApiService(
             const Env(wsPingInterval: Duration(minutes: 2)),
             _LoopbackSocketFactory(peer),
@@ -208,6 +209,29 @@ final class _LiveApp {
 }
 
 void main() {
+  test('going online during a stalled retry wakes the real socket', () async {
+    final app = await _LiveApp.start();
+    try {
+      await app.disconnect(_ServerState.stalled);
+      app.advanceUntil(
+        () => app.attempts.contains(_ServerState.stalled),
+        _recoveryLimit,
+      );
+      expect(app.attempts.last, _ServerState.stalled);
+      app.clock.run((_) {
+        app.network
+          ..reportTransportFailure()
+          ..reportSuccess();
+      });
+      await app.restore();
+      expect(app.messages, ['live-1', 'live-2']);
+      expect(app.catchUps, hasLength(1));
+      expect(app.catchUps.single.isReconnect, isTrue);
+    } finally {
+      await app.close();
+    }
+  });
+
   for (final afterRefusals in [false, true]) {
     test(
       afterRefusals

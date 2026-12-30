@@ -31,14 +31,10 @@ void main() {
     'outboxRetention',
     'imageGc',
     'stageExpiry',
-    'capabilityCellExpiry',
-    'capabilityTelemetry',
-    'witnessWindowGc',
-    'capabilityGenerationGc',
     'availabilityCleanup',
   ];
 
-  test('the first tick runs every job once, in schedule order', () async {
+  test('active worker schedule runs once in order at startup', () async {
     final h = TaskWorkerHarness();
     expect(await h.tickAt(h.now), allJobsInOrder);
   });
@@ -52,7 +48,7 @@ void main() {
     },
   );
 
-  test('each job runs exactly when its interval has elapsed', () async {
+  test('active worker schedule keeps exact seven-hour counts', () async {
     final h = TaskWorkerHarness();
     final start = h.now;
     // Ticks every 5 s for 7 h: a job with interval I runs 1 + floor(7h / I)
@@ -88,10 +84,6 @@ void main() {
       'outboxRetention': 2, // 6 h
       'imageGc': 841, // 30 s
       'stageExpiry': 85, // 5 min
-      'capabilityCellExpiry': 29, // 15 min
-      'capabilityTelemetry': 10, // 45 min
-      'witnessWindowGc': 8, // 1 h
-      'capabilityGenerationGc': 2, // 6 h
       'availabilityCleanup': 2, // 6 h
     });
   });

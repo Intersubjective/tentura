@@ -21,7 +21,6 @@ import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
@@ -104,7 +103,6 @@ Future<void> main() async {
       final forwardAttributionRepo = MockForwardAttributionRepositoryPort();
       final helpOfferRepo = MockHelpOfferRepositoryPort();
       final inboxRepo = MockInboxRepositoryPort();
-      final capabilityEvidence = MockCapabilityEvidencePort();
       final beaconRepo = MockBeaconRepositoryPort();
       final personVisibilityRepo = MockPersonVisibilityRepositoryPort();
 
@@ -113,7 +111,6 @@ Future<void> main() async {
         forwardAttributionRepo,
         helpOfferRepo,
         inboxRepo,
-        capabilityEvidence,
         beaconRepo,
         FakeUserBlockRepository(),
         personVisibilityRepo,
@@ -222,7 +219,6 @@ Future<void> main() async {
         _NoopForwardAttribution(),
         helpOfferRepo,
         _NoopInbox(),
-        _NoopCapabilityEvidence(),
         beaconRepo,
         UserBlockRepository(target.databaseEnv, db),
         _AllVisiblePeers(),
@@ -651,15 +647,5 @@ class _NoopInbox extends Fake implements InboxRepositoryPort {
   Future<void> markForwardCancelledForRecipient({
     required String beaconId,
     required String recipientId,
-  }) async {}
-}
-
-class _NoopCapabilityEvidence extends Fake implements CapabilityEvidencePort {
-  @override
-  Future<void> reconcileForwardReasons({
-    required String forwardEdgeId,
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
   }) async {}
 }

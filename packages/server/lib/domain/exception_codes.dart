@@ -211,24 +211,6 @@ class HelpOfferCoordinationExceptionCodes extends ExceptionCodes {
   int get codeNumber => codeSpace + exceptionCode.index;
 }
 
-// Capability
-
-enum CapabilityExceptionCode {
-  invalidSlug,
-  selfLabelForbidden,
-}
-
-class CapabilityExceptionCodes extends ExceptionCodes {
-  static const codeSpace = 1600;
-
-  const CapabilityExceptionCodes(this.exceptionCode);
-
-  final CapabilityExceptionCode exceptionCode;
-
-  @override
-  int get codeNumber => codeSpace + exceptionCode.index;
-}
-
 // Constellation pinning (C4)
 
 enum ConstellationExceptionCode {

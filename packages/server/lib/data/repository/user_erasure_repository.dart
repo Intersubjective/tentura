@@ -200,21 +200,6 @@ FROM public.beacon WHERE kind = 0 AND $ownedDrafts
   }
 
   @override
-  Future<void> deleteUserScopedEvaluationAndCapabilityRows({
-    required String userId,
-  }) async {
-    // The review-era tables were dropped by m0203 (A6); only the
-    // capability-event cleanup remains.
-    await _database.customStatement(
-      r'''
-DELETE FROM public.person_capability_event
-WHERE observer_user_id = $1 OR subject_user_id = $1
-''',
-      [userId],
-    );
-  }
-
-  @override
   Future<void> deleteOrdinaryRoomMessagesAuthoredByUser({
     required String userId,
   }) => deleteRoomMessagesWithMedia(

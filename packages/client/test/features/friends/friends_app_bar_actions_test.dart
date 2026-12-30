@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -8,8 +7,8 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,6 +60,7 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../support/vcard_contact_picker.dart';
 import '../../support/typography_expectations.dart';
 import '../auth/auth_test_helpers.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
@@ -452,6 +452,91 @@ void main() {
       );
     }
 
+    for (final (entry, action, hasFriend, invitationsTab) in [
+      ('the top-bar icon', icon, false, false),
+      ('the list footer', footer, true, false),
+      ('the People empty state', emptyAction, false, false),
+      (
+        'the Invitations empty state',
+        find.byKey(TenturaEmptyState.actionKey),
+        false,
+        true,
+      ),
+    ]) {
+      testWidgets(
+        'Saving from $entry refreshes People once and lists the new person',
+        (tester) async {
+          await _withPeople(
+            tester,
+            friends: hasFriend ? {friend.id: friend} : const {},
+            (people) async {
+              final copy = people.l10n;
+              if (invitationsTab) {
+                await people.tap(find.text(copy.invitationScreenTitle));
+                expect(
+                  find.text(copy.friendsInvitesPendingEmptyTitle),
+                  findsOneWidget,
+                );
+              }
+              final reads = people.fieldReads;
+              await people.tap(action);
+              expect(find.text(copy.personCreateTitle), findsOneWidget);
+              int selectedTab() => tester
+                  .widget<TabBarView>(find.byType(TabBarView))
+                  .controller!
+                  .index;
+              expect(selectedTab(), invitationsTab ? 1 : 0);
+              final name = find.widgetWithText(
+                TextField,
+                copy.personCreateName,
+              );
+              final editable = find.descendant(
+                of: name,
+                matching: find.byType(EditableText),
+              );
+              final save = find.widgetWithText(
+                FilledButton,
+                copy.personCreateAddToMap,
+              );
+              expect(
+                tester.widget<EditableText>(editable).controller.text,
+                isEmpty,
+              );
+              expect(tester.widget<FilledButton>(save).onPressed, isNull);
+              expect(people.fieldReads, reads);
+              await tester.ensureVisible(name);
+              const addedName = 'Anna Neighbor';
+              await tester.enterText(name, addedName);
+              await tester.pump();
+              await people.tap(save);
+              expect(
+                people.creates.single.variables,
+                containsPair('name', addedName),
+              );
+              expect(people.creates.single.variables['position'], isNull);
+              expect(
+                find.text(copy.personAddedToMapHeading(addedName)),
+                findsOneWidget,
+              );
+              await people.tap(find.text(copy.personCreateNotNow));
+              expect(people.fieldReads, reads + 1);
+              expect(selectedTab(), invitationsTab ? 1 : 0);
+              if (invitationsTab) {
+                await people.tap(find.text(copy.friendsTitle));
+              }
+              expect(
+                find.descendant(
+                  of: find.byType(PeopleWithoutAccounts),
+                  matching: find.text(addedName),
+                ),
+                findsOneWidget,
+              );
+            },
+          );
+        },
+      );
+    }
+
     testWidgets('closing the form leaves People and the Field unchanged', (
       tester,
     ) async {
@@ -555,6 +640,23 @@ void main() {
     testWidgets(
       'contact import recognizes friends and placeholders and counts only placeholders toward capacity',
       (tester) async {
+        final clipboard = <MethodCall>[];
+        final shared = <MethodCall>[];
+        const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+        final messenger = tester.binding.defaultBinaryMessenger
+          ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') clipboard.add(call);
+            return null;
+          })
+          ..setMockMethodCallHandler(shareChannel, (call) async {
+            shared.add(call);
+            return 'dev.fluttercommunity.plus/share/success';
+          });
+        addTearDown(() {
+          messenger
+            ..setMockMethodCallHandler(SystemChannels.platform, null)
+            ..setMockMethodCallHandler(shareChannel, null);
+        });
         const otherFriend = Profile(
           id: 'Ufriend000002',
           displayName: 'Alex Silva',
@@ -572,7 +674,7 @@ void main() {
         final capacity = kMaxActivePhantomsPerOwner - placeholders.length;
         const newcomer = 'Nora Vale';
         final picker = FilePickerPlatform.instance;
-        FilePickerPlatform.instance = _PeopleContactPicker([
+        FilePickerPlatform.instance = VCardContactPicker([
           ...existingNames,
           newcomer,
         ]);
@@ -584,6 +686,7 @@ void main() {
           placeholders: placeholders,
           replayedPlaceholderId: placeholders.keys.first,
           (people) async {
+            final mutationsBefore = people.mutations.length;
             await people.openAddPerson(icon);
             await people.tap(
               find.widgetWithText(
@@ -664,6 +767,12 @@ void main() {
             expect(batches().single.variables['rows'], [
               containsPair('name', newcomer),
             ]);
+            expect(people.mutations.skip(mutationsBefore), [
+              'PhantomCreateBatch',
+            ]);
+            expect(clipboard, isEmpty);
+            expect(shared, isEmpty);
+            expect(people.invitations.creates, 0);
             expect(
               tester.widget<Checkbox>(checkbox(newcomer)).onChanged,
               isNull,
@@ -954,6 +1063,7 @@ Future<void> _withPeople(
   await usePhoneSurface(tester);
   SharedPreferences.setMockInitialValues({});
   final operations = <WireSent>[];
+  final mutations = <String>[];
   final people = {...placeholders};
   await withRemoteWire(
     const {},
@@ -1058,12 +1168,18 @@ Future<void> _withPeople(
             invitations,
             observer,
             operations,
+            mutations,
             field,
           ),
         );
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
+      }
+    },
+    onOperation: (call, document) {
+      if (RegExp(r'^mutation\b').hasMatch(document.trimLeft())) {
+        mutations.add(call.operationName);
       }
     },
     responseFor: (call) async {
@@ -1122,6 +1238,7 @@ class _PeopleOpenFlow {
     this.invitations,
     this.observer,
     this.operations,
+    this.mutations,
     this.field,
   );
 
@@ -1130,6 +1247,7 @@ class _PeopleOpenFlow {
   final _RecordingInvitesRepository invitations;
   final _InvitationCallObserver observer;
   final List<WireSent> operations;
+  final List<String> mutations;
   final ConstellationStoreFixture field;
 
   List<WireSent> get creates => operations
@@ -1282,50 +1400,4 @@ class _RecordingInvitesRepository extends _FakeInvitationRepository {
       addresseeName: addresseeName,
     );
   }
-}
-
-class _PeopleContactPicker extends FilePickerPlatform {
-  _PeopleContactPicker(this.names);
-
-  final List<String> names;
-
-  @override
-  Future<List<PlatformFile>> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    void Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async => [_PeopleContactFile(names)];
-}
-
-final class _PeopleContactFile extends PlatformFile {
-  _PeopleContactFile(List<String> names)
-    : bytes = Uint8List.fromList(
-        utf8.encode(
-          [
-            for (final (index, name) in names.indexed)
-              'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$name\r\nTEL:+1202555010$index\r\nEND:VCARD\r\n',
-          ].join(),
-        ),
-      );
-
-  @override
-  String get name => 'contacts.vcf';
-  final Uint8List bytes;
-  @override
-  Uri get uri => Uri.dataFromBytes(bytes);
-  @override
-  XFile get xFile => XFile.fromData(bytes, name: name);
-  @override
-  Future<int> length() async => bytes.length;
-  @override
-  Future<Uint8List> readAsBytes() async => bytes;
-  @override
-  Stream<Uint8List> readAsByteStream() => Stream.value(bytes);
 }

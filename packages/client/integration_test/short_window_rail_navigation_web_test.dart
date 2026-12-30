@@ -4,6 +4,8 @@ import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -16,7 +18,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'short Russian rails scroll to each control and open Me on one account tap',
+    'short Russian Requests keeps its own add action and both rails scroll to each control and open Me',
     (tester) async {
       expect(kIsWeb, isTrue);
       await launchApp(app.main);
@@ -30,6 +32,7 @@ void main() {
 
       final rail = find.byType(NavigationRail);
       final footer = find.byKey(HomeRailAccountFooter.footerKey);
+      (int, int)? requestsBarAddCounts;
       for (final (path, pushed) in [
         (kPathMyWork, false),
         ('$kPathBeaconView/${fixture.beaconId}', true),
@@ -42,8 +45,8 @@ void main() {
         );
         expect(rail, findsOneWidget);
         final context = tester.element(rail);
-        // The driver sets the outer Chrome window (667 × 514 on this runner).
-        // Chrome subtracts 139 px of browser chrome from the content height.
+        // The driver sets the outer window. Match the actual viewport: use
+        // 667 × 514 for 139 px of Chrome UI, or 667 × 518 for 143 px.
         final viewport = MediaQuery.sizeOf(context);
         expect(viewport, const Size(667, 375));
         expect(Localizations.localeOf(context).languageCode, 'ru');
@@ -53,6 +56,22 @@ void main() {
           reason: 'short rail must fit its viewport',
         );
         final l10n = L10n.of(context)!;
+        if (!pushed) {
+          final requests = find.byType(MyWorkScreen);
+          expect(requests, findsOneWidget);
+          final bar = find.descendant(
+            of: requests,
+            matching: find.byType(TenturaTopBar),
+          );
+          final add = find.descendant(
+            of: bar,
+            matching: find.byTooltip(l10n.newBeacon),
+          );
+          requestsBarAddCounts = (
+            add.evaluate().length,
+            add.hitTestable().evaluate().length,
+          );
+        }
         final scrollable = find.descendant(
           of: rail,
           matching: find.byWidgetPredicate(
@@ -139,6 +158,12 @@ void main() {
           reason: 'one tap on the signed-in account footer must open Me',
         );
       }
+      expect(
+        requestsBarAddCounts,
+        (1, 1),
+        reason:
+            'short Requests must have one hit-testable add action in its own bar',
+      );
     },
   );
 }

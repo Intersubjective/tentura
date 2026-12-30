@@ -13,10 +13,7 @@ import '../gql/_g/constellation_field_requests_fetch.req.gql.dart';
 import '../gql/_g/constellation_viewer_relations.req.gql.dart';
 import '../model/constellation_field_mapper.dart';
 
-@LazySingleton(
-  as: ConstellationTargetedReadPort,
-  env: [Environment.dev, Environment.prod],
-)
+@lazySingleton
 final class ConstellationTargetedReadRepository
     implements ConstellationTargetedReadPort {
   ConstellationTargetedReadRepository(this._remoteApiService);

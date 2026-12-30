@@ -14,7 +14,6 @@ import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/bud_anchor_sweep_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
@@ -231,7 +230,6 @@ final class PostPublishHarness {
       ForwardAttributionRepository(db),
       help,
       InboxRepository(db),
-      CapabilityEvidenceRepository(db),
       beaconRepository,
       blocks,
       PersonVisibilityRepository(db),

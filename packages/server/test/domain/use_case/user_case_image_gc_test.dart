@@ -61,11 +61,7 @@ class _FakeErasurePort extends Fake implements UserErasurePort {
       const [];
 
   @override
-  Future<void> deleteUserScopedEvaluationAndCapabilityRows({
-    required String userId,
-  }) async {}
 
-  @override
   Future<void> deleteOrdinaryRoomMessagesAuthoredByUser({
     required String userId,
   }) async {}

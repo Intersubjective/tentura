@@ -70,110 +70,119 @@ void main() {
     expect(factoryBodies, contains(contains('PhantomCreationCase')));
     expect(_duplicateCreationImplementations(), isEmpty);
 
-    final people = _nodes(_parse(_peoplePath));
+    final flow = _PeopleLaunchBoundary();
     final field = _nodes(_parse(_fieldPath));
-    final ui = [
-      for (final file in _dartSources('lib/features/phantoms/ui'))
-        _nodes(_parse(file.path)),
-    ];
-    final functions = [for (final unit in ui) ...unit.callables];
-    final sharedCalls = people.calls
-        .map((call) => call.methodName.name)
-        .toSet()
-        .intersection(field.calls.map((call) => call.methodName.name).toSet());
     final openers = [
-      for (final (name, body) in functions)
-        if (!name.startsWith('_'))
-          if (_reachableTokens(body, functions).containsAll({
-            'newPhantomCreation',
-            '_PhantomCreateSheet',
-          }))
-            name,
+      for (final (name, body) in flow.dependencies)
+        if (!name.startsWith('_') &&
+            _tokens(
+              body,
+            ).containsAll({'newPhantomCreation', '_PhantomCreateSheet'}))
+          name,
     ];
+    expect(openers, [
+      'showAddPerson',
+    ], reason: 'One function owns opening the creation sheet');
     expect(
-      openers,
-      hasLength(1),
-      reason: 'People and Field call one shared sheet opener',
-    );
-    expect(
-      functions.map((function) => function.$1),
+      flow.dependencies.map((function) => function.$1),
       isNot(contains('showPhantomCreateSheet')),
     );
-    expect(sharedCalls, contains(openers.single));
-  });
-
-  test('People refreshes through the opened form saved callback', () {
-    final people = _nodes(_parse(_peoplePath));
-    final saves = people.namedArguments.where(
-      (argument) => argument.name.lexeme == 'onSaved',
+    expect(
+      field.calls.map((call) => call.methodName.name),
+      contains(openers.single),
     );
     expect(
-      saves,
+      flow.launchers,
       hasLength(1),
-      reason: 'People supplies its own saved callback',
-    );
-    final callback = _reachableTokens(
-      saves.single.argumentExpression,
-      people.callables,
-    );
-    expect(callback, containsAll(['PhantomFieldAccess', 'enabled', 'refresh']));
-
-    final sheet = _nodes(_parse(_sheetPath));
-    expect(
-      sheet.namedArguments
-          .where((arg) => arg.name.lexeme == 'onSaved')
-          .map((arg) => _tokens(arg.argumentExpression)),
-      contains(contains('onSaved')),
-      reason: 'The shared opener forwards the callback to the existing sheet',
-    );
-    final saveHandlers = [
-      for (final (_, body) in sheet.callables)
-        if (_nodes(body).calls.any(
-          (call) =>
-              call.methodName.name == 'save' &&
-              call.target != null &&
-              _tokens(call.target!).contains('create'),
-        ))
-          body,
-    ];
-    expect(saveHandlers, hasLength(1));
-    expect(
-      _nodes(saveHandlers.single).calls.where(
-        (call) =>
-            call.target != null && _tokens(call.target!).contains('onSaved'),
-      ),
-      hasLength(1),
-      reason: 'The creation handler calls the saved callback once',
+      reason: 'People uses a single reusable non-map entry to that same sheet',
     );
   });
 
   test(
-    'the People add-person form hands off to the contact import preview',
+    'People refreshes through the shared launcher and sheet saved callback',
     () {
-      final nodes = _nodes(_parse(_peoplePath));
-      final imports = nodes.namedArguments.where(
-        (argument) => argument.name.lexeme == 'onImportContacts',
-      );
+      final flow = _PeopleLaunchBoundary();
+      expect(flow.launchers, hasLength(1));
+      final launcher = flow.launchers.single;
       expect(
-        imports,
+        _reachableTokens(launcher, flow.dependencies),
+        containsAll(['PhantomFieldAccess', 'enabled']),
+        reason: 'The launcher uses the existing Field facade',
+      );
+      final saves = [
+        for (final body in _reachableBodies(launcher, flow.dependencies))
+          for (final argument in _nodes(body).namedArguments)
+            if (argument.name.lexeme == 'onSaved') argument.argumentExpression,
+      ];
+      expect(
+        saves.map(
+          (body) => _reachableTokens(body, [
+            ...flow.dependencies,
+            ...flow.people.callables,
+          ]),
+        ),
+        contains(contains('refresh')),
+        reason: 'The non-map opener hands the Field refresh to the saved sheet',
+      );
+
+      final sheet = _nodes(_parse(_sheetPath));
+      expect(
+        sheet.namedArguments
+            .where((arg) => arg.name.lexeme == 'onSaved')
+            .map((arg) => _tokens(arg.argumentExpression)),
+        contains(contains('onSaved')),
+        reason: 'The shared opener forwards the callback to the existing sheet',
+      );
+      final saveHandlers = [
+        for (final (_, body) in sheet.callables)
+          if (_nodes(body).calls.any(
+            (call) =>
+                call.methodName.name == 'save' &&
+                call.target != null &&
+                _tokens(call.target!).contains('create'),
+          ))
+            body,
+      ];
+      expect(saveHandlers, hasLength(1));
+      expect(
+        _nodes(saveHandlers.single).calls.where(
+          (call) =>
+              call.target != null && _tokens(call.target!).contains('onSaved'),
+        ),
         hasLength(1),
-        reason: 'People supplies the import callback',
+        reason: 'The creation handler calls the saved callback once',
       );
+    },
+  );
+
+  test(
+    'People delegates the add-person import hand-off to the shared launcher',
+    () {
+      final flow = _PeopleLaunchBoundary();
       expect(
-        _reachableTokens(imports.single.argumentExpression, nodes.callables),
-        contains('showContactImportSheet'),
+        flow.people.calls.map((call) => call.methodName.name),
+        isNot(contains('showContactImportSheet')),
+        reason: 'FriendsScreen no longer owns contact-import wiring',
       );
+      expect(flow.launchers, hasLength(1));
+      final calls = [
+        for (final body in _reachableBodies(
+          flow.launchers.single,
+          flow.dependencies,
+        ))
+          ..._nodes(body).calls,
+      ];
       expect(
-        nodes.calls
+        calls
             .where((call) => call.methodName.name == 'showContactImportSheet')
             .map(
               (call) => call.argumentList.arguments
                   .whereType<NamedArgument>()
-                  .map((argument) => argument.name.lexeme),
+                  .map((arg) => arg.name.lexeme),
             ),
         contains(containsAll(['activePersonIds', 'namesOnMap'])),
         reason:
-            'The import widget test checks the actual values in both arguments',
+            'The shared launcher hands the contact preview its capacity and matching inputs',
       );
     },
   );
@@ -206,6 +215,35 @@ void main() {
   });
 }
 
+/// Follow the People entry into another source unit; no launcher name or
+/// file is prescribed. Existing widget tests exercise the actual callbacks.
+class _PeopleLaunchBoundary {
+  final people = _nodes(_parse(_peoplePath));
+  late final dependencies = [
+    for (final file in _dartSources('lib'))
+      if (file.path != _peoplePath &&
+          (file.path.contains('/ui/') || file.path.startsWith('lib/app/di/')))
+        if (file.readAsStringSync() case final source
+            when source.contains('showAddPerson') ||
+                source.contains('showContactImportSheet') ||
+                source.contains('PhantomFieldAccess'))
+          ..._nodes(_parse(file.path, source)).callables,
+  ];
+
+  late final launchers = [
+    for (final (name, body) in dependencies)
+      if (!name.startsWith('_') &&
+          people.calls.any((call) => call.methodName.name == name) &&
+          _reachableTokens(
+            body,
+            dependencies,
+          ).contains('showContactImportSheet') &&
+          (name == 'showAddPerson' ||
+              _reachableTokens(body, dependencies).contains('showAddPerson')))
+        body,
+  ];
+}
+
 Iterable<File> _placeholderUi() => _dartSources('lib/features/phantoms/ui');
 
 Iterable<File> _dartSources(String path) => Directory(path)
@@ -236,21 +274,28 @@ Set<String> _tokens(AstNode node) {
   return tokens;
 }
 
-Set<String> _reachableTokens(AstNode root, List<(String, AstNode)> callables) {
-  final tokens = _tokens(root);
-  final visited = <AstNode>{root};
-  var foundHelper = true;
-  while (foundHelper) {
-    foundHelper = false;
-    for (final (name, body) in callables) {
-      if (tokens.contains(name) && visited.add(body)) {
-        tokens.addAll(_tokens(body));
-        foundHelper = true;
-      }
-    }
+Iterable<AstNode> _reachableBodies(
+  AstNode root,
+  List<(String, AstNode)> callables,
+) sync* {
+  final pending = [root];
+  final visited = <AstNode>{};
+  while (pending.isNotEmpty) {
+    final body = pending.removeLast();
+    if (!visited.add(body)) continue;
+    yield body;
+    final tokens = _tokens(body);
+    pending.addAll([
+      for (final (name, candidate) in callables)
+        if (tokens.contains(name) && !visited.contains(candidate)) candidate,
+    ]);
   }
-  return tokens;
 }
+
+Set<String> _reachableTokens(AstNode root, List<(String, AstNode)> callables) =>
+    {
+      for (final body in _reachableBodies(root, callables)) ..._tokens(body),
+    };
 
 Iterable<String> _duplicateCreationImplementations() sync* {
   const relevantTokens = {

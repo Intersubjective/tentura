@@ -10,7 +10,6 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
@@ -64,7 +63,6 @@ Future<void> main() async {
       forwardEdgeRepo = ForwardEdgeRepository(database);
       final beaconRepo = BeaconRepository(database);
       final helpOfferRepo = HelpOfferRepository(database);
-      final capEvidenceRepo = CapabilityEvidenceRepository(database);
       final unitOfWork = MutatingUnitOfWork(database);
       final dispatch = _NoopAttentionDispatch();
       final attention = TransactionalAttentionCase(unitOfWork, dispatch);
@@ -80,7 +78,6 @@ Future<void> main() async {
         _NoopForwardAttribution(),
         helpOfferRepo,
         _NoopInbox(),
-        capEvidenceRepo,
         beaconRepo,
         FakeUserBlockRepository(),
         _AllVisiblePeers(),
