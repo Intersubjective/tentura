@@ -186,6 +186,8 @@ DELETE FROM public.vote_user WHERE subject = '$subject' AND object = '$object'
     "SELECT mr_put_edge('$subject', '$object', 0::double precision, ''::text, 0)",
   );
 
+  Future<void> flushMrWrites() => db.customStatement('SELECT mr_sync(5000)');
+
   Future<void> applySignals(String peerId, _PeerSignals signals) async {
     await deleteTrust(viewerId, peerId);
     await deleteTrust(peerId, viewerId);
@@ -203,6 +205,8 @@ DELETE FROM public.vote_user WHERE subject = '$subject' AND object = '$object'
     if (signals.mrIn) {
       await mrEdge(peerId, viewerId);
     }
+    // Visibility assertions require published signals, not queued writes.
+    await flushMrWrites();
   }
 
   Future<Map<String, dynamic>?> peerRow(String peerId, {String? ctx}) async {
@@ -273,53 +277,73 @@ WHERE peer_id = \$3
     });
   }
 
+  Future<void> expectTruthTable() async {
+    var index = 0;
+    for (final entry in truthTable.entries) {
+      final peerId = scenarioPeers[index++];
+      await applySignals(peerId, entry.key);
+      final row = await peerRow(peerId);
+      final signals = entry.key;
+      final expected = entry.value;
+      final rowOmitted =
+          !signals.trustOut && !signals.trustIn && !signals.mrOut;
+      if (rowOmitted) {
+        expect(
+          row,
+          isNull,
+          reason:
+              'no outbound trust/MR (incoming-only MR omitted, m0151) '
+              'should omit peer row for $peerId',
+        );
+        expect(
+          await isMutuallyVisible(peerId),
+          isFalse,
+          reason: 'mutual for absent $peerId',
+        );
+        continue;
+      }
+      expect(
+        row,
+        isNotNull,
+        reason: 'missing row for $peerId / ${entry.key}',
+      );
+      expect(
+        row!['viewer_can_see_subject'],
+        expected.visibleOut,
+        reason: 'viewer→ for $peerId',
+      );
+      expect(
+        row['subject_can_see_viewer'],
+        expected.visibleIn,
+        reason: 'viewer← for $peerId',
+      );
+      expect(
+        row['is_mutually_visible'],
+        expected.mutual,
+        reason: 'mutual for $peerId',
+      );
+    }
+  }
+
   test(
     'person_visibility_peers truth table for all four independent signals',
     () async {
-      var index = 0;
-      for (final entry in truthTable.entries) {
-        final peerId = scenarioPeers[index++];
-        await applySignals(peerId, entry.key);
-        final row = await peerRow(peerId);
-        final signals = entry.key;
-        final expected = entry.value;
-        final rowOmitted =
-            !signals.trustOut && !signals.trustIn && !signals.mrOut;
-        if (rowOmitted) {
-          expect(
-            row,
-            isNull,
-            reason:
-                'no outbound trust/MR (incoming-only MR omitted, m0151) '
-                'should omit peer row for $peerId',
-          );
-          expect(
-            await isMutuallyVisible(peerId),
-            isFalse,
-            reason: 'mutual for absent $peerId',
-          );
-          continue;
+      await expectTruthTable();
+
+      // An opt-in repeat probe runs the same rows against the same actor IDs.
+      // Drain cleanup writes before reseeding the next graph.
+      if (Platform.environment['TENTURA_REPEAT_VISIBILITY_TRUTH_TABLE'] !=
+          '1') {
+        return;
+      }
+      const replays = 128;
+      for (var trial = 0; trial < replays; trial++) {
+        await cleanup();
+        await flushMrWrites();
+        for (final id in allUserIds) {
+          await insertUser(id);
         }
-        expect(
-          row,
-          isNotNull,
-          reason: 'missing row for $peerId / ${entry.key}',
-        );
-        expect(
-          row!['viewer_can_see_subject'],
-          expected.visibleOut,
-          reason: 'viewer→ for $peerId',
-        );
-        expect(
-          row['subject_can_see_viewer'],
-          expected.visibleIn,
-          reason: 'viewer← for $peerId',
-        );
-        expect(
-          row['is_mutually_visible'],
-          expected.mutual,
-          reason: 'mutual for $peerId',
-        );
+        await expectTruthTable();
       }
     },
     skip: skipReason,
