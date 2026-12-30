@@ -23,6 +23,7 @@ import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/pg_wait.dart';
+import '../../support/post_contact_publication.dart';
 import '../../support/post_publish_pg_support.dart';
 
 final _author = postPublishAuthor(0);
@@ -127,7 +128,10 @@ Future<void> main() async {
           parameters: {'id': post},
         )).single.toList();
 
-    Future<void> failPublication({required bool recipientFailure}) async {
+    Future<void> failPublication({
+      required bool recipientFailure,
+      Future<PostPublishResult> Function()? send,
+    }) async {
       final table = recipientFailure
           ? 'beacon_participant'
           : 'beacon_room_message';
@@ -152,12 +156,13 @@ Future<void> main() async {
         FOR EACH ROW EXECUTE FUNCTION public.refuse_post_publish()
       ''');
       await expectLater(
-        _publish(
-          posts,
-          _post,
-          body: 'Draft text',
-          recipients: recipientFailure ? [postPublishRecipient] : [],
-        ),
+        send?.call() ??
+            _publish(
+              posts,
+              _post,
+              body: 'Draft text',
+              recipients: recipientFailure ? [postPublishRecipient] : [],
+            ),
         throwsA(
           isA<ServerException>()
               .having((e) => e.code, 'SQLSTATE', '23514')
@@ -254,6 +259,237 @@ Future<void> main() async {
         );
         expect(result.expiresAt, expiresAt);
       }
+
+      group('Post contact publication', () {
+        late PostContactPublication send;
+        const accounts = [postPublishRecipient];
+        setUpAll(() => configurePostContactGraph(target.databaseEnv));
+        setUp(() {
+          send = PostContactPublication(writer, _author, _post, 'Draft text');
+        });
+
+        for (final recipientFailure in [true, false]) {
+          final step = recipientFailure ? 'account admission' : 'root creation';
+          test(
+            '$step failure rolls back links and delivery but preserves the Request and draft for retry',
+            () async {
+              final fresh = await send.contact('Fresh');
+              final shared = await send.contact('Already invited');
+              final request =
+                  (await writer.execute(
+                        Sql.named('''
+INSERT INTO public.beacon (user_id, title, description, status, published_at)
+VALUES (@author, 'Help at the garden', '', 0, now()) RETURNING id
+'''),
+                        parameters: {'author': _author},
+                      )).single.single!
+                      as String;
+              final code = await send.people.forwardRequest(
+                ownerId: _author,
+                phantomId: shared,
+                beaconId: request,
+                note: 'For the Request',
+              );
+              await _addAttachment(send.posts, _post, 'draft.txt');
+              final original = await send.savedAttachment();
+              final before = await send.snapshot();
+              final requestRow = before['phantom_pending_forward']!.single;
+              expect(
+                requestRow,
+                allOf(
+                  containsPair('beacon_id', request),
+                  containsPair('phantom_id', shared),
+                  containsPair('state', 'pending'),
+                ),
+              );
+              expect(before['invitation']!.single['id'], code);
+              final notes = {fresh: 'New', shared: 'For the Post'};
+              Future<PostPublishResult> publishMixed() => send.publish(
+                accounts: accounts,
+                contacts: [fresh, shared],
+                notes: notes,
+              );
+              await failPublication(
+                recipientFailure: recipientFailure,
+                send: publishMixed,
+              );
+              expect(await draftState(_post), [0, null, 'Draft text', 6, 0]);
+              await send.expectDelivery();
+              final failed = await send.snapshot();
+              for (final table in [
+                'invitation',
+                'phantom_pending_forward',
+                'post_draft_attachment',
+                'beacon_room_message_attachment',
+              ]) {
+                expect(failed[table], before[table], reason: table);
+              }
+              await allowPublication();
+              final result = await publishMixed();
+              expect(result.alreadyPublished, isFalse);
+              await send.expectPublished(
+                result,
+                account: postPublishRecipient,
+                pending: notes,
+              );
+              await send.expectRootAttachment(original);
+              await expectExpiry(result, 6);
+              expect(handover(result)[shared], code);
+              expect(
+                (await send.snapshot())['phantom_pending_forward'],
+                contains(equals(requestRow)),
+              );
+            },
+          );
+        }
+
+        test(
+          'delivery retry refuses a now-joining contact and succeeds with just the account',
+          () async {
+            final id = await send.contact('Joining');
+            final code = await send.invite(id);
+            Future<PostPublishResult> publishMixed() =>
+                send.publish(accounts: accounts, contacts: [id]);
+            await failPublication(recipientFailure: false, send: publishMixed);
+            await allowPublication();
+            await send.expectDelivery();
+            await send.accept(code, postPublishAuthor(1));
+            final before = await send.snapshot();
+            expect(before['invitation']!.single['id'], code);
+            expect(before['phantom_pending_forward'], isEmpty);
+            await expectLater(
+              publishMixed(),
+              throwsA(isA<PhantomJoiningException>()),
+            );
+            await send.expectDelivery();
+            expect(await send.snapshot(), before);
+            final result = await send.publish(accounts: accounts);
+            await send.expectDelivery(
+              root: result.rootMessageId,
+              account: postPublishRecipient,
+            );
+            await expectExpiry(result, 6);
+            expect(handover(result), isEmpty);
+            final delivered = await send.snapshot();
+            expect(delivered['invitation'], before['invitation']);
+            expect(delivered['phantom_pending_forward'], isEmpty);
+          },
+        );
+
+        Future<void> expectReplay(
+          PostPublishResult first,
+          Map<String, String> expected,
+          Future<PostPublishResult> Function() replay,
+        ) async {
+          final before = await send.snapshot();
+          final result = await replay();
+          expect(result.beaconId, first.beaconId);
+          expect(result.rootMessageId, first.rootMessageId);
+          expect(result.alreadyPublished, isTrue);
+          expect(handover(result), expected);
+          expect(await send.snapshot(), before);
+        }
+
+        for (final changed in [false, true]) {
+          test(
+            changed
+                ? 'replay ignores a replacement contact, extra account, edited note and lifetime'
+                : 'lost-response replay returns the original root and handover without restamping any rows',
+            () async {
+              final original = await send.contact('Original');
+              final retained = await send.contact('Retained');
+              final notes = {original: 'Original note', retained: 'Keep this'};
+              Future<PostPublishResult> publishMixed() => send.publish(
+                accounts: accounts,
+                contacts: [original, retained],
+                notes: notes,
+                lifetimeHours: 3,
+              );
+              final first = await publishMixed();
+              expect(first.alreadyPublished, isFalse);
+              await send.expectPublished(
+                first,
+                account: postPublishRecipient,
+                pending: notes,
+              );
+              await expectExpiry(first, 3);
+              final expected = Map.of(handover(first));
+              if (!changed) {
+                await expectReplay(first, expected, publishMixed);
+                return;
+              }
+              final extra = postPublishAuthor(1);
+              await writer.execute(
+                Sql.named('''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@author, @extra, 1), (@extra, @author, 1)
+'''),
+                parameters: {'author': _author, 'extra': extra},
+              );
+              final added = await send.contact('Added');
+              await expectReplay(
+                first,
+                expected,
+                () => send.publish(
+                  accounts: [...accounts, extra],
+                  contacts: [retained, added],
+                  notes: {retained: 'Edited', added: 'Add me'},
+                  lifetimeHours: 24,
+                ),
+              );
+            },
+          );
+        }
+
+        test(
+          'replay excludes revoked, reissued and accepted links but uses a rotated pending code',
+          () async {
+            final a = await send.contact('Revoked');
+            final b = await send.contact('Reissued');
+            final c = await send.contact('Accepted');
+            final d = await send.contact('Rotated');
+            final ids = [a, b, c, d];
+            final first = await send.publish(accounts: accounts, contacts: ids);
+            await send.expectPublished(
+              first,
+              account: postPublishRecipient,
+              pending: {for (final id in ids) id: ''},
+            );
+            final codes = Map.of(handover(first));
+            for (final id in [a, b]) {
+              expect(
+                await send.invitations.delete(
+                  invitationId: codes[id]!,
+                  userId: _author,
+                ),
+                isTrue,
+              );
+            }
+            final reissued = await send.invite(b);
+            expect(reissued, isNot(codes[b]));
+            await send.accept(codes[c]!, postPublishAuthor(1));
+            final rotated = await send.invite(d, rotate: true);
+            expect(rotated, isNot(codes[d]));
+            expect(
+              await send.rows('''
+SELECT phantom_id, state FROM public.phantom_pending_forward WHERE beacon_id = @post
+'''),
+              unorderedEquals([
+                [a, 'lapsed'],
+                [b, 'lapsed'],
+                [c, 'pending'],
+                [d, 'pending'],
+              ]),
+            );
+            await expectReplay(first, {
+              d: rotated,
+            }, () => send.publish(accounts: accounts, contacts: ids));
+            await expectReplay(first, {
+              d: rotated,
+            }, () => send.publish(accounts: accounts));
+          },
+        );
+      });
 
       Future<void> saveForwardingOpen() async {
         expect(

@@ -28,6 +28,7 @@ class _RecordingPostCase extends Fake implements PostCase {
     required List<int> mentionLengths,
     required List<String> recipientIds,
     required Map<String, String> notes,
+    List<String> phantomRecipientIds = const [],
     BeaconForwardPolicyValue? forwardPolicy,
     Stream<Uint8List>? attachmentBytes,
     String? attachmentFilename,

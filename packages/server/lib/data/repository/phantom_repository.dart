@@ -737,8 +737,7 @@ LEFT JOIN public.invitation i
     required String ownerId,
     required List<String> ids,
     required String? requestId,
-    required bool createMissing,
-    bool requireAll = false,
+    required PhantomInviteBatchMode mode,
   }) async {
     await _lockInvites(scope, ownerId, ids);
     final people = await _database
@@ -778,13 +777,14 @@ WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
         _ when person.read<bool>('merged') => PhantomInviteSkip.merged,
         _ when person.read<bool>('joining') => PhantomInviteSkip.joining,
         _
-            when !createMissing &&
+            when mode == PhantomInviteBatchMode.lookup &&
                 person.readNullable<String>('invitation_id') == null =>
           PhantomInviteSkip.notFound,
         _ => null,
       };
       if (skip == null) continue;
-      if (requireAll) {
+      if (mode == PhantomInviteBatchMode.ensureAll ||
+          mode == PhantomInviteBatchMode.checkAll) {
         if (skip == PhantomInviteSkip.joining && person != null) {
           throw PhantomJoiningException(person.read<String>('display_name'));
         }
@@ -792,6 +792,7 @@ WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
       }
       refused[id] = PhantomInvite.skipped(id, skip);
     }
+    if (mode == PhantomInviteBatchMode.checkAll) return const [];
 
     return [
       for (final id in ids)

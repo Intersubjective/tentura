@@ -1096,6 +1096,32 @@ WHERE id = $1 AND kind = 1''',
   );
 
   @override
+  Future<Map<String, String>> postPendingInviteCodes({
+    required String postId,
+    required String authorId,
+  }) async {
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT f.phantom_id, i.id
+FROM public.phantom_pending_forward f
+JOIN public.invitation i ON i.phantom_id = f.phantom_id AND i.user_id = f.sender_id
+WHERE f.beacon_id = $1 AND f.sender_id = $2 AND f.state = 'pending'
+  AND i.invited_id IS NULL
+''',
+          variables: [
+            Variable.withString(postId),
+            Variable.withString(authorId),
+          ],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('phantom_id'): row.read<String>('id'),
+    };
+  }
+
+  @override
   Future<DateTime?> postExpiresAt(String postId) async {
     // `timestamptz` through customSelect: read the text, Drift would misdecode.
     final rows = await _database

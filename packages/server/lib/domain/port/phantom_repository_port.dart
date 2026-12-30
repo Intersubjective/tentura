@@ -34,6 +34,17 @@ const phantomImportReplayRejected = IdWrongException(
   description: 'Reuse the import operation ID only with the same rows.',
 );
 
+enum PhantomInviteBatchMode {
+  lookup,
+  ensure,
+
+  /// Refuse the whole batch before creating any invitations.
+  ensureAll,
+
+  /// Same eligibility as [ensureAll], but write nothing and return no codes.
+  checkAll,
+}
+
 abstract interface class PhantomRepositoryPort {
   Future<String?> findForeignOwner(String viewerId, String id);
 
@@ -177,15 +188,12 @@ abstract interface class PhantomRepositoryPort {
   });
 
   /// Locks all owned invitations in code order before checking for claims.
-  /// With [requireAll], refuses the entire batch before creating any invites
-  /// if any person cannot have a live invitation.
   Future<List<PhantomInvite>> ensureInvites(
     OwnerGraphScope scope, {
     required String ownerId,
     required List<String> ids,
     required String? requestId,
-    required bool createMissing,
-    bool requireAll = false,
+    required PhantomInviteBatchMode mode,
   });
 
   /// Ensures a live invite for an owned, active person. Rotation also requires

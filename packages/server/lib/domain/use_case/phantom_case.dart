@@ -932,19 +932,27 @@ final class PhantomCase {
     }
   }
 
+  /// Each publication phase takes the owner scope before any Post locks.
+  Future<T> withPostRecipientScope<T>(
+    String ownerId,
+    Future<T> Function(OwnerGraphScope) action,
+  ) => _ownerGraph.run({ownerId}, ownerId, action);
+
   /// Prepares personal invite codes and pending deliveries for an open Post.
-  /// Does not send invitations or admit recipients to the Post.
+  /// Does not send invitations or admit recipients to the Post. [checkOnly]
+  /// runs the same refusals before status commit without issuing any codes.
   Future<Map<String, String>> preparePostRecipients({
     required String ownerId,
     required String beaconId,
     required List<String> ids,
     Map<String, String> notes = const {},
+    bool checkOnly = false,
   }) {
     _validateInviteBatch(ids);
     final noteById = {for (final id in ids) id: notes[id] ?? ''};
     final recipientIds = noteById.keys.toList(growable: false);
     noteById.values.forEach(_validateForwardNote);
-    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+    return withPostRecipientScope(ownerId, (scope) async {
       await _forwardCase.checkPostPhantomPreparation(
         beaconId: beaconId,
         authorId: ownerId,
@@ -954,8 +962,9 @@ final class PhantomCase {
         ownerId: ownerId,
         ids: recipientIds,
         requestId: null,
-        createMissing: true,
-        requireAll: true,
+        mode: checkOnly
+            ? PhantomInviteBatchMode.checkAll
+            : PhantomInviteBatchMode.ensureAll,
       );
       final codes = <String, String>{};
       for (final invite in invites) {
@@ -1003,7 +1012,9 @@ final class PhantomCase {
         ownerId: ownerId,
         ids: ids,
         requestId: requestId,
-        createMissing: createMissing,
+        mode: createMissing
+            ? PhantomInviteBatchMode.ensure
+            : PhantomInviteBatchMode.lookup,
       );
       final unshared = [
         for (final invite in invites)
@@ -1035,7 +1046,7 @@ final class PhantomCase {
           ownerId: ownerId,
           ids: ids,
           requestId: share,
-          createMissing: false,
+          mode: PhantomInviteBatchMode.lookup,
         ))
           if (invite.code case final code?)
             PhantomInvite.ready(
