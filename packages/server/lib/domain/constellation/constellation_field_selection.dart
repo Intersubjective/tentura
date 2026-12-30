@@ -40,37 +40,32 @@ ConstellationPinnedBeaconLayer classifyAuthorizedPinnedBeacon({
   return ConstellationPinnedBeaconLayer.visiblePinned;
 }
 
-/// SQL fragment: true when [viewerId] participates on beacon alias [beaconAlias].
-/// [beaconAlias] must be a bare table alias (e.g. `b`).
-String constellationViewerParticipatesSql({
-  required String viewerParam,
-  required String beaconAlias,
-}) {
-  return '''
+/// Field queries use Request alias `b` and viewer parameter `$1`.
+const fieldViewerParticipatesSql = r'''
 (
-  $beaconAlias.user_id = $viewerParam
+  b.user_id = $1
   OR EXISTS (
     SELECT 1 FROM public.beacon_commitment_event e
-    WHERE e.beacon_id = $beaconAlias.id
-      AND e.user_id = $viewerParam
+    WHERE e.beacon_id = b.id
+      AND e.user_id = $1
       AND e.kind = 1
   )
   OR EXISTS (
     SELECT 1 FROM public.beacon_help_offer_admission_event ae
-    WHERE ae.beacon_id = $beaconAlias.id
-      AND ae.offer_user_id = $viewerParam
+    WHERE ae.beacon_id = b.id
+      AND ae.offer_user_id = $1
       AND ae.action IN (0, 1)
   )
   OR EXISTS (
     SELECT 1 FROM public.beacon_participant bp
-    WHERE bp.beacon_id = $beaconAlias.id
-      AND bp.user_id = $viewerParam
+    WHERE bp.beacon_id = b.id
+      AND bp.user_id = $1
       AND (bp.role = 1 OR bp.room_access = 3)
   )
   OR EXISTS (
     SELECT 1 FROM public.beacon_help_offer ho
-    WHERE ho.beacon_id = $beaconAlias.id
-      AND ho.user_id = $viewerParam
+    WHERE ho.beacon_id = b.id
+      AND ho.user_id = $1
       AND ho.status = 0
       AND NOT EXISTS (
         SELECT 1 FROM public.beacon_help_offer_admission_event ae2
@@ -93,7 +88,14 @@ String constellationViewerParticipatesSql({
   )
 )
 ''';
-}
+
+/// Bind the Field predicate to a different alias or parameter if needed.
+String constellationViewerParticipatesSql({
+  required String viewerParam,
+  required String beaconAlias,
+}) => fieldViewerParticipatesSql
+    .replaceAll('b.', '$beaconAlias.')
+    .replaceAll(r'$1', viewerParam);
 
 /// Publication + content-read + both block directions. Shared by stored-anchor
 /// authorization and upsert; upsert adds [constellationBeaconUpsertStatusSql].

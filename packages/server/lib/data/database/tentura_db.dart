@@ -128,6 +128,8 @@ part 'tentura_db.g.dart';
     AccountSessions,
     DashboardActivations,
     DashboardEventReads,
+    DashboardEventSnapshots,
+    DashboardEventSnapshotItems,
     AgentClients,
     AgentGrants,
     AgentTokenFamilies,

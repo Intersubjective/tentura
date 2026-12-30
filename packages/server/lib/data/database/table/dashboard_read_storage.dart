@@ -50,3 +50,43 @@ class DashboardEventReads extends Table {
   @override
   String get tableName => 'dashboard_event_read';
 }
+
+@DataClassName('DashboardEventSnapshotRow')
+class DashboardEventSnapshots extends Table {
+  late final selection = text().withDefault(
+    const CustomExpression('gen_random_uuid()::text'),
+  )();
+  late final viewerId = text().references(
+    Users,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+  late final expiresAt = customType(PgTypes.timestampWithTimezone)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {selection};
+
+  @override
+  String get tableName => 'dashboard_event_snapshot';
+}
+
+class DashboardEventSnapshotItems extends Table {
+  late final selection = text().references(
+    DashboardEventSnapshots,
+    #selection,
+    onDelete: KeyAction.cascade,
+  )();
+  late final position = int64()();
+  late final cursorId = text().unique().withDefault(
+    const CustomExpression('gen_random_uuid()::text'),
+  )();
+  late final beaconId = text()();
+  late final createdAt = customType(PgTypes.timestampWithTimezone)();
+  late final destination = text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {selection, position};
+
+  @override
+  String get tableName => 'dashboard_event_snapshot_item';
+}

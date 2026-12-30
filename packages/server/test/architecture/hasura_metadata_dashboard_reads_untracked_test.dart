@@ -10,23 +10,7 @@ import '../support/dashboard_read_storage_contract.dart';
 
 void main() {
   test('Hasura exposes none of the registered Dashboard read storage', () {
-    final dump =
-        jsonDecode(
-              File('../../hasura/metadata.json').readAsStringSync(),
-            )
-            as Map<String, dynamic>;
-    final metadata = dump['metadata'] as Map<String, dynamic>;
-    final tracked = {
-      for (final source
-          in (metadata['sources'] as List).cast<Map<String, dynamic>>())
-        for (final entry
-            in (source['tables'] as List).cast<Map<String, dynamic>>())
-          (
-            schema:
-                (entry['table'] as Map<String, dynamic>)['schema'] as String?,
-            name: (entry['table'] as Map<String, dynamic>)['name'] as String?,
-          ),
-    };
+    final tracked = _trackedTables();
     final created = dashboardStorageMigrations().values
         .expand((e) => e)
         .toSet();
@@ -42,4 +26,45 @@ void main() {
       isEmpty,
     );
   });
+
+  test(
+    'Dashboard snapshot storage stays private in every registered migration',
+    () {
+      final migrations = dashboardSnapshotStorageMigrations();
+      expect(
+        migrations,
+        isNotEmpty,
+        reason: 'Missing Dashboard snapshot storage migration',
+      );
+      final tracked = _trackedTables();
+      for (final migration in migrations.entries) {
+        expect(int.parse(migration.key), greaterThan(437));
+        expect(
+          migration.value.where(tracked.contains),
+          isEmpty,
+          reason:
+              'Hasura must not expose snapshot storage from ${migration.key}',
+        );
+      }
+    },
+  );
+}
+
+Set<({String? schema, String? name})> _trackedTables() {
+  final dump =
+      jsonDecode(
+            File('../../hasura/metadata.json').readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final metadata = dump['metadata'] as Map<String, dynamic>;
+  return {
+    for (final source
+        in (metadata['sources'] as List).cast<Map<String, dynamic>>())
+      for (final entry
+          in (source['tables'] as List).cast<Map<String, dynamic>>())
+        (
+          schema: (entry['table'] as Map<String, dynamic>)['schema'] as String?,
+          name: (entry['table'] as Map<String, dynamic>)['name'] as String?,
+        ),
+  };
 }

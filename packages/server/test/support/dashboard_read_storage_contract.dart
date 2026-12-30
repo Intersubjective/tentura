@@ -54,3 +54,28 @@ Map<String, Set<String>> dashboardStorageMigrations() {
       },
   }..removeWhere((_, tables) => tables.isEmpty);
 }
+
+typedef DashboardRelation = ({String schema, String name});
+
+/// Snapshot DDL has its own inventory: activation and marks must still be
+/// created together in the original migration. Include *all* relations in a
+/// snapshot migration, even auxiliary tables not touched by the first read.
+Map<String, Set<DashboardRelation>> dashboardSnapshotStorageMigrations() {
+  final snapshot = RegExp(
+    r'dashboard[^;]*(?:snapshot|selection)|(?:snapshot|selection)[^;]*dashboard',
+    caseSensitive: false,
+  );
+  final ddl = RegExp(
+    r'\b(?:CREATE\s+(?:UNLOGGED\s+)?|ALTER\s+)TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:ONLY\s+)?(?:"?(\w+)"?\.)?"?(\w+)',
+    caseSensitive: false,
+  );
+  return {
+    for (final migration in migrationsForTesting)
+      if (snapshot.hasMatch(migration.statements.join('\n')))
+        migration.version: {
+          for (final sql in migration.statements)
+            for (final match in ddl.allMatches(sql))
+              (schema: match[1] ?? 'public', name: match[2]!),
+        },
+  }..removeWhere((_, tables) => tables.isEmpty);
+}
