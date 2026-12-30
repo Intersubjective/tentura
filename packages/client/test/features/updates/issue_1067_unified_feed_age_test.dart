@@ -3,7 +3,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -182,6 +184,88 @@ void main() {
       locale: const Locale('ru'),
     );
     expect(activityRowAge('6 дн.'), findsOneWidget);
+  });
+
+  testWidgets('thumbnail corners on the Request photo from the Activity feed', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const authorId = 'Uauthor000001';
+    const imageId = 'Icover0000001';
+    const title = 'Починить велосипед';
+    late AttentionReceipt receipt;
+    await tester.runAsync(
+      () => withRemoteWire(
+        {
+          'AttentionFeed': {
+            '__typename': 'query_root',
+            'attentionFeed': {
+              '__typename': 'v2_AttentionFeed',
+              'summary': {
+                '__typename': 'v2_AttentionSummary',
+                'unreadTotal': 1,
+                'needsYouTotal': 0,
+              },
+              'page': {
+                '__typename': 'v2_AttentionPage',
+                'nextCursor': null,
+                'items': [
+                  {
+                    ..._wireInvite(1, _now.toIso8601String()),
+                    'category': 'requestProgress',
+                    'kind': 'helpOfferSubmitted',
+                    'title': 'Предложение помощи',
+                    'body': title,
+                    'beaconId': 'Bbike00000001',
+                    'destinationKind': 'beacon',
+                    'targetEntityId': 'Bbike00000001',
+                    'sourceEventKey': null,
+                    'presentationKey': 'help_offer_submitted',
+                    'presentationPayloadJson':
+                        '{"eventType":"helpOfferSubmitted","beaconTitle":"$title"}',
+                    'beaconTitle': title,
+                    'beaconKind': 0,
+                    'beaconAuthorId': authorId,
+                    'beaconImageId': imageId,
+                  },
+                ],
+              },
+            },
+          },
+        },
+        <WireSent>[],
+        (remote) async {
+          final feed = await AttentionRepository(remote).fetch(
+            view: AttentionView.all,
+            surface: AttentionSurface.activity,
+          );
+          receipt = feed.page.items.single;
+        },
+      ),
+    );
+    await _pumpTile(
+      tester,
+      receipt: receipt,
+      activityRow: true,
+      locale: const Locale('ru'),
+    );
+
+    final photo = find.byType(TenturaPhoto);
+    expect(photo, findsOneWidget);
+    expect(find.text(title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final image = tester.widget<Image>(
+      find.descendant(of: photo, matching: find.byType(Image)),
+    );
+    expect(
+      image.image,
+      isA<UploadedImageProvider>().having(
+        (provider) => provider.uri,
+        'Request image URI',
+        Uri.parse(serverImageUrl(authorId: authorId, imageId: imageId)),
+      ),
+    );
+    expect(tester.widget<TenturaPhoto>(photo).radius, 12);
   });
 
   testWidgets(
