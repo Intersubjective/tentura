@@ -16,6 +16,7 @@ class Assistant(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.send_header('Cache-Control', 'public')
+        self.send_header('X-Got-Cookie', self.headers.get('Cookie', ''))
         self.end_headers()
         self.wfile.write(self.path.encode())
 
@@ -31,9 +32,49 @@ def adapt(host=None):
     return subprocess.check_output(['caddy', 'adapt', '--config', 'Caddyfile'], env=env)
 
 
+def same_host(config):
+    with http.server.HTTPServer(('127.0.0.1', 0), Assistant) as bot:
+        threading.Thread(target=bot.serve_forever, daemon=True).start()
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        cfg = json.loads(config.replace(b'assistant:8081', f'127.0.0.1:{bot.server_port}'.encode()))
+        http_app = cfg['apps']['http']
+        server, = (s for s in http_app['servers'].values() if ':443' in s['listen'])
+        server.update(listen=[f'127.0.0.1:{port}'], automatic_https={'disable': True})
+        server.pop('tls_connection_policies', None)
+        http_app['servers'] = {'test': server}
+        cfg['apps'].pop('tls', None)
+        proc = subprocess.Popen(['caddy', 'run', '--config', '-'], stdin=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            proc.stdin.write(json.dumps(cfg).encode())
+            proc.stdin.close()
+            for _ in range(100):
+                try:
+                    socket.create_connection(('127.0.0.1', port), timeout=1).close()
+                    break
+                except OSError:
+                    time.sleep(.05)
+            for path in ['/oauth/client.json', '/oauth/callback?code=c&state=s']:
+                conn = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+                conn.request('GET', path, headers={'Host': 'app.example.org', 'Cookie': 'session=secret'})
+                response = conn.getresponse()
+                assert response.status == 200, (path, response.status)
+                assert response.read().decode() == path
+                assert response.getheader('Cache-Control') == 'no-store'
+                assert not response.getheader('X-Got-Cookie')
+        finally:
+            proc.terminate()
+            proc.wait()
+        bot.shutdown()
+
+
 def main():
     os.chdir(pathlib.Path(__file__).resolve().parents[1])
-    assert b'assistant:8081' not in adapt()
+    # Without a second hostname only the main site's two OAuth paths reach the
+    # bot, and Tentura's cookies do not.
+    same_host(adapt())
     host = 'bot.example.org'
     config = adapt(host)
     assert b'assistant:8081' in config

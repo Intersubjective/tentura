@@ -6,6 +6,15 @@ hosts. If moving the same bot, stop the old poller **first**; users must connect
 again. Do not copy dev credentials or grants to prod. Rehearse the last section
 before the 2 Jan demo.
 
+## Without a second hostname
+
+The main site already routes `/oauth/client.json` and `/oauth/callback` to
+`assistant:8081`. To use it, set `PUBLIC_ORIGIN` in `assistant.env` to the
+Tentura origin itself (for dev `https://dev.tentura.io`), leave
+`ASSISTANT_HOST` unset and skip the DNS record and the separate-host route
+below. `/healthz` is then checked inside the Docker network only. Until the
+assistant runs, the two paths answer 502.
+
 ## Inputs to collect first
 
 * Per host: control of DNS for the app and bot, operator SSH access, a dedicated

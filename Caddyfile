@@ -147,7 +147,24 @@
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
 
-	@agent_api path /mcp /oauth/* /.well-known/oauth-*
+	# Telegram assistant sharing this host (docs/assistant-deploy.md): only its
+	# two OAuth paths. Tentura's session cookies are not passed to it.
+	@assistant path /oauth/client.json /oauth/callback
+	handle @assistant {
+		header {
+			Cache-Control "no-store"
+			Referrer-Policy "no-referrer"
+			defer
+		}
+		reverse_proxy assistant:8081 {
+			header_up -Cookie
+		}
+	}
+
+	@agent_api {
+		path /mcp /oauth/* /.well-known/oauth-*
+		not path /oauth/client.json /oauth/callback
+	}
 	handle @agent_api {
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
