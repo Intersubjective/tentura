@@ -16,6 +16,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/constellation_people.dart';
 import '../../domain/entity/constellation_field_search_result.dart';
 import '../bloc/constellation_cubit.dart';
+import 'constellation_create_entry.dart';
 import 'person_search_quote.dart';
 
 /// Most people a name search lists at once; typing narrows it further.
@@ -179,6 +180,7 @@ class _ConstellationFieldSearchResultsState
   Widget _emptyResult(
     BuildContext context, {
     required bool onlyViewer,
+    required VoidCallback? onAddPerson,
   }) {
     final l10n = L10n.of(context)!;
     final (title, body) = switch (_session.results.emptyReason) {
@@ -196,23 +198,40 @@ class _ConstellationFieldSearchResultsState
         l10n.constellationFieldSearchNoResultsAdvice,
       ),
     };
+    final emptyReason = _session.results.emptyReason;
     final canInvite =
         !onlyViewer &&
-        _session.results.emptyReason ==
-            ConstellationFieldSearchEmptyReason.noVisiblePeople;
+        emptyReason == ConstellationFieldSearchEmptyReason.noVisiblePeople;
+    final canAdd =
+        onAddPerson != null &&
+        !onlyViewer &&
+        (canInvite ||
+            emptyReason == ConstellationFieldSearchEmptyReason.noMatches);
+    void openInvitations() {
+      _session.close();
+      unawaited(GetIt.I<AppNavigator>().openInvitations());
+    }
+
     return TenturaEmptyState(
       key: const Key('constellation.field_search.empty'),
       icon: Icons.search_off,
       title: title,
       body: body,
       inline: true,
-      actionLabel: canInvite ? l10n.constellationFieldSearchInvite : null,
-      onAction: canInvite
-          ? () {
-              _session.close();
-              unawaited(GetIt.I<AppNavigator>().openInvitations());
-            }
+      actionLabel: canAdd
+          ? l10n.personCreateEntry
+          : canInvite
+          ? l10n.constellationFieldSearchInvite
           : null,
+      onAction: canAdd
+          ? onAddPerson
+          : canInvite
+          ? openInvitations
+          : null,
+      secondaryActionLabel: canAdd && canInvite
+          ? l10n.constellationFieldSearchInvite
+          : null,
+      onSecondaryAction: canAdd && canInvite ? openInvitations : null,
     );
   }
 
@@ -286,10 +305,15 @@ class _ConstellationFieldSearchResultsState
         if (subject case PhantomNoteSubject(:final id)) id,
     };
 
+    final placeholders =
+        cubit.shownField?.mapPlaceholders ?? const <MapPlaceholder>[];
+    final nameMatchedPhantomIds = {
+      for (final phantom in placeholders)
+        if (constellationNameMatches(phantom.displayName, query)) phantom.id,
+    };
     final phantomSuggestions = [
-      for (final phantom
-          in cubit.shownField?.mapPlaceholders ?? const <MapPlaceholder>[])
-        if (constellationNameMatches(phantom.displayName, query) ||
+      for (final phantom in placeholders)
+        if (nameMatchedPhantomIds.contains(phantom.id) ||
             notePhantomIds.contains(phantom.id))
           ListTile(
             key: Key('constellation.field_search.phantom.${phantom.id}'),
@@ -513,13 +537,31 @@ class _ConstellationFieldSearchResultsState
       }
     }
 
+    void addPerson() => unawaited(
+      showConstellationAddPerson(context, cubit: cubit, initialName: query),
+    );
+    final onAddPerson = cubit.phantomsEnabled ? addPerson : null;
     if (widgets.isEmpty) {
       widgets.add(
         _emptyResult(
           context,
+          onAddPerson: onAddPerson,
           onlyViewer:
               serverPeople.isNotEmpty &&
               serverPeople.every((hit) => hit.id == viewerId),
+        ),
+      );
+    } else if (onAddPerson != null &&
+        (nameMatchedPhantomIds.isNotEmpty ||
+            serverPeople.any(
+              (hit) =>
+                  hit.id != viewerId &&
+                  hit.reason == ConstellationFieldSearchReason.direct,
+            ))) {
+      widgets.add(
+        TenturaTextAction(
+          label: l10n.personCreateEntry,
+          onPressed: onAddPerson,
         ),
       );
     }

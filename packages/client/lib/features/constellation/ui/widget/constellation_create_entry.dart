@@ -144,6 +144,7 @@ Future<void> showConstellationAddPerson(
   BuildContext context, {
   required ConstellationCubit cubit,
   Offset? scenePosition,
+  String? initialName,
 }) async {
   final point = scenePosition ?? _viewportCentre(cubit);
   final preferred = point == null
@@ -160,6 +161,7 @@ Future<void> showConstellationAddPerson(
   await showAddPerson(
     context,
     position: position,
+    initialName: initialName,
     onPersonCreated: cubit.markSessionNewOnField,
     onSaved: cubit.refreshAfterPhantomWrite,
     onImportContacts: (context) => showContactImportSheet(
