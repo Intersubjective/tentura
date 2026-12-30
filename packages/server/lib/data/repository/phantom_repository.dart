@@ -737,7 +737,7 @@ LEFT JOIN public.invitation i
     required String ownerId,
     required List<String> ids,
     required String? requestId,
-    required bool createMissing,
+    required PhantomInviteBatchMode mode,
   }) async {
     await _lockInvites(scope, ownerId, ids);
     final people = await _database
@@ -769,45 +769,61 @@ WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
     final byId = {
       for (final person in people) person.read<String>('id'): person,
     };
-    final result = <PhantomInvite>[];
+    final refused = <String, PhantomInvite>{};
     for (final id in ids) {
       final person = byId[id];
-      if (person == null) {
-        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.notFound));
-      } else if (person.read<bool>('merged')) {
-        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.merged));
-      } else if (person.read<bool>('joining')) {
-        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.joining));
-      } else {
-        final live = person.readNullable<String>('invitation_id');
-        if (live == null && !createMissing) {
-          result.add(PhantomInvite.skipped(id, PhantomInviteSkip.notFound));
-          continue;
+      final skip = switch (person) {
+        null => PhantomInviteSkip.notFound,
+        _ when person.read<bool>('merged') => PhantomInviteSkip.merged,
+        _ when person.read<bool>('joining') => PhantomInviteSkip.joining,
+        _
+            when mode == PhantomInviteBatchMode.lookup &&
+                person.readNullable<String>('invitation_id') == null =>
+          PhantomInviteSkip.notFound,
+        _ => null,
+      };
+      if (skip == null) continue;
+      if (mode == PhantomInviteBatchMode.ensureAll ||
+          mode == PhantomInviteBatchMode.checkAll) {
+        if (skip == PhantomInviteSkip.joining && person != null) {
+          throw PhantomJoiningException(person.read<String>('display_name'));
         }
-        final request = person.readNullable<String>('request_id');
-        result.add(
-          PhantomInvite.ready(
-            id,
-            live ??
-                await _insertInvite(
-                  ownerId,
-                  id,
-                  person.read<String>('display_name'),
-                ),
-            created: live == null,
-            share: request == null
-                ? null
-                : (
-                    id: request,
-                    title: person.read<String>('title'),
-                    authorId: person.read<String>('author_id'),
-                    author: person.read<String>('author'),
-                  ),
-          ),
-        );
+        throw IdNotFoundException(id: id);
       }
+      refused[id] = PhantomInvite.skipped(id, skip);
     }
-    return result;
+    if (mode == PhantomInviteBatchMode.checkAll) return const [];
+
+    return [
+      for (final id in ids)
+        if (refused[id] case final refusal?)
+          refusal
+        else if (byId[id] case final person?)
+          await _ensureBatchInvite(ownerId, id, person),
+    ];
+  }
+
+  Future<PhantomInvite> _ensureBatchInvite(
+    String ownerId,
+    String id,
+    QueryRow person,
+  ) async {
+    final live = person.readNullable<String>('invitation_id');
+    final request = person.readNullable<String>('request_id');
+    return PhantomInvite.ready(
+      id,
+      live ??
+          await _insertInvite(ownerId, id, person.read<String>('display_name')),
+      created: live == null,
+      share: request == null
+          ? null
+          : (
+              id: request,
+              title: person.read<String>('title'),
+              authorId: person.read<String>('author_id'),
+              author: person.read<String>('author'),
+            ),
+    );
   }
 
   @override

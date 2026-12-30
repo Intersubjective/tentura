@@ -3,6 +3,8 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/attention/attention_policy.dart';
 
+import 'post_availability_sql.dart';
+
 /// U09a step 2 — the one definition of "rows that carry their own ×".
 ///
 /// Owner decision A is a safety property, not a convenience: *Dismiss all*
@@ -104,6 +106,7 @@ visible_raw AS (
            AND f.merge_id = (authorized.receipt).presentation_payload->>'mergeId'
            AND f.state = 'offered'
            AND b.status IN ($forwardableStatusList)
+           AND NOT $postUnavailableSql
        )
      )
 ),

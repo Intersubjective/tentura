@@ -903,12 +903,7 @@ final class PhantomCase {
     });
   }
 
-  Future<List<PhantomInvite>> phantomInviteEnsureBatch({
-    required String ownerId,
-    required List<String> ids,
-    String? requestId,
-    bool createMissing = true,
-  }) {
+  static void _validateInviteBatch(List<String> ids) {
     if (ids.isEmpty ||
         ids.length > kPhantomInviteBatchLimit ||
         ids.toSet().length != ids.length) {
@@ -916,6 +911,69 @@ final class PhantomCase {
         description: 'Expected 1 to $kPhantomInviteBatchLimit distinct people',
       );
     }
+  }
+
+  /// Each publication phase takes the owner scope before any Post locks.
+  Future<T> withPostRecipientScope<T>(
+    String ownerId,
+    Future<T> Function(OwnerGraphScope) action,
+  ) => _ownerGraph.run({ownerId}, ownerId, action);
+
+  /// Prepares personal invite codes and pending deliveries for an open Post.
+  /// Does not send invitations or admit recipients to the Post. [checkOnly]
+  /// runs the same refusals before status commit without issuing any codes.
+  Future<Map<String, String>> preparePostRecipients({
+    required String ownerId,
+    required String beaconId,
+    required List<String> ids,
+    Map<String, String> notes = const {},
+    bool checkOnly = false,
+  }) {
+    _validateInviteBatch(ids);
+    final noteById = {for (final id in ids) id: notes[id] ?? ''};
+    final recipientIds = noteById.keys.toList(growable: false);
+    noteById.values.forEach(_validateForwardNote);
+    return withPostRecipientScope(ownerId, (scope) async {
+      await _forwardCase.checkPostPhantomPreparation(
+        beaconId: beaconId,
+        authorId: ownerId,
+      );
+      final invites = await _repository.ensureInvites(
+        scope,
+        ownerId: ownerId,
+        ids: recipientIds,
+        requestId: null,
+        mode: checkOnly
+            ? PhantomInviteBatchMode.checkAll
+            : PhantomInviteBatchMode.ensureAll,
+      );
+      final codes = <String, String>{};
+      for (final invite in invites) {
+        final id = invite.phantomId;
+        final code =
+            invite.code ?? (throw StateError('Expected a live invite for $id'));
+        await _pendingForwards.record(
+          scope,
+          id: generateId('PF'),
+          phantomId: id,
+          senderId: ownerId,
+          beaconId: beaconId,
+          parentForwardEdgeId: null,
+          note: noteById[id] ?? '',
+        );
+        codes[id] = code;
+      }
+      return codes;
+    });
+  }
+
+  Future<List<PhantomInvite>> phantomInviteEnsureBatch({
+    required String ownerId,
+    required List<String> ids,
+    String? requestId,
+    bool createMissing = true,
+  }) {
+    _validateInviteBatch(ids);
     return _ownerGraph.run({ownerId}, ownerId, (scope) async {
       // A new draft for a Request queues its share, so the link opens it and
       // the person receives it on signup. Same lock order as [shareRequest].
@@ -935,7 +993,9 @@ final class PhantomCase {
         ownerId: ownerId,
         ids: ids,
         requestId: requestId,
-        createMissing: createMissing,
+        mode: createMissing
+            ? PhantomInviteBatchMode.ensure
+            : PhantomInviteBatchMode.lookup,
       );
       final unshared = [
         for (final invite in invites)
@@ -967,7 +1027,7 @@ final class PhantomCase {
           ownerId: ownerId,
           ids: ids,
           requestId: share,
-          createMissing: false,
+          mode: PhantomInviteBatchMode.lookup,
         ))
           if (invite.code case final code?)
             PhantomInvite.ready(
@@ -1091,12 +1151,7 @@ final class PhantomCase {
     bool preapprove = false,
     AgentOperationKey? agentOperation,
   }) {
-    if (note.runes.length > kForwardNoteMaxLength) {
-      throw const PayloadTooLargeException(
-        description:
-            'A forward note must be at most $kForwardNoteMaxLength characters long',
-      );
-    }
+    _validateForwardNote(note);
     final id = generateId('PF');
     final approval = preapprove ? agentOperation : null;
     return _withInviteLocks(
@@ -1130,6 +1185,15 @@ final class PhantomCase {
       },
       forwardBeaconId: beaconId,
     );
+  }
+
+  static void _validateForwardNote(String note) {
+    if (note.runes.length > kForwardNoteMaxLength) {
+      throw const PayloadTooLargeException(
+        description:
+            'A forward note must be at most $kForwardNoteMaxLength characters long',
+      );
+    }
   }
 
   Future<bool> delete({required String ownerId, required String id}) =>

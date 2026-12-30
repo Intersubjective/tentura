@@ -60,6 +60,7 @@ final class DashboardEvent {
         id: event.key,
         beaconId: event.beaconId,
         type: switch (event.type) {
+          ConstellationFieldEventType.newRequest => DashboardEventType.created,
           ConstellationFieldEventType.closure => DashboardEventType.closure,
           ConstellationFieldEventType.enoughHelp =>
             DashboardEventType.enoughHelp,

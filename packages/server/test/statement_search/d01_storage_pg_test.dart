@@ -79,7 +79,7 @@ void main() {
     );
     // With no storage migration yet, head itself is the predecessor. An
     // explicit version forces an empty database instead of a template clone.
-    const head = '0436'; // Last schema containing the legacy fixture.
+    const head = '0438'; // Last schema containing the legacy fixture.
     if (first == 0) {
       fail(
         'Cannot test an upgrade: statement storage has no predecessor migration.',

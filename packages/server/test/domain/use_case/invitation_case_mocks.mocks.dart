@@ -1446,6 +1446,22 @@ class MockBeaconRepositoryPort extends _i1.Mock
           as _i6.Future<void>);
 
   @override
+  _i6.Future<Map<String, String>> postPendingInviteCodes({
+    required String? postId,
+    required String? authorId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#postPendingInviteCodes, [], {
+              #postId: postId,
+              #authorId: authorId,
+            }),
+            returnValue: _i6.Future<Map<String, String>>.value(
+              <String, String>{},
+            ),
+          )
+          as _i6.Future<Map<String, String>>);
+
+  @override
   _i6.Future<DateTime?> postExpiresAt(String? postId) =>
       (super.noSuchMethod(
             Invocation.method(#postExpiresAt, [postId]),

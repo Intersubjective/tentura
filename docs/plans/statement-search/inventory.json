@@ -7426,7 +7426,7 @@
     },
     {
       "category": "migrations",
-      "path": "packages/server/lib/data/database/migration/m0437.dart",
+      "path": "packages/server/lib/data/database/migration/m0439.dart",
       "symbol": "person_capability_event",
       "owner": "X07",
       "decision": "preserve",

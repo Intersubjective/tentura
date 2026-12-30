@@ -59,6 +59,7 @@ import 'table/beacon_participants.dart';
 import 'table/beacon_room_message_attachments.dart';
 import 'table/beacon_room_message_reactions.dart';
 import 'table/coordination_items.dart';
+import 'table/dashboard_read_storage.dart';
 import 'table/beacon_room_messages.dart';
 import 'table/beacon_items_seen.dart';
 import 'table/beacon_people_seen.dart';
@@ -120,6 +121,10 @@ part 'tentura_db.g.dart';
     AccountCredentials,
     AccountVerifiedContacts,
     AccountSessions,
+    DashboardActivations,
+    DashboardEventReads,
+    DashboardEventSnapshots,
+    DashboardEventSnapshotItems,
     AgentClients,
     AgentGrants,
     AgentTokenFamilies,

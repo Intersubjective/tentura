@@ -238,6 +238,12 @@ abstract class BeaconRepositoryPort {
   /// still in the future, so "when did it end" is readable from the row.
   Future<void> endPostNow(String postId);
 
+  /// Current live invitations for the author's still-pending Post deliveries.
+  Future<Map<String, String>> postPendingInviteCodes({
+    required String postId,
+    required String authorId,
+  });
+
   /// The Post's current `expires_at`, or null when it has none.
   Future<DateTime?> postExpiresAt(String postId);
 

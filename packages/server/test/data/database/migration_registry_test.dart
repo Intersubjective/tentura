@@ -18,7 +18,7 @@ void main() {
   final migrations = migrationsForTesting;
 
   test('storage retirement follows the unchanged migration history', () {
-    // Freeze the sources and names at 3c331fa21b7b. CI checkouts can be
+    // Freeze the sources and names at 2d26db2de629. CI checkouts can be
     // shallow, so compare the frozen history without relying on git refs.
     final history =
         Directory('lib/data/database/migration')
@@ -28,7 +28,7 @@ void main() {
               (file) =>
                   file.uri.pathSegments.last.startsWith('m') &&
                   file.path.endsWith('.dart') &&
-                  file.uri.pathSegments.last.compareTo('m0436.dart') <= 0,
+                  file.uri.pathSegments.last.compareTo('m0438.dart') <= 0,
             )
             .toList()
           ..sort((a, b) => a.path.compareTo(b.path));
@@ -40,7 +40,7 @@ void main() {
         .join();
     expect(
       sha256.convert(utf8.encode(manifest)).toString(),
-      '4756c82b5631a698ec2921f1ae4a5aeeba3a5169b469b350259ffb490087a8d1',
+      '44a7e4c3aebeaf306957a218bf72da46f81bc5d09c854db37cd0e4662277fed5',
       reason: 'Historical migrations must stay byte-for-byte unchanged',
     );
     final versions = migrations.map((m) => m.version).toList();
@@ -55,6 +55,7 @@ void main() {
       reason: 'Register exactly one forward migration',
     );
     final version = appended.single;
+    expect(version, '0439');
     for (final historical in versions.take(history.length)) {
       expect(historical.compareTo(version), lessThan(0));
     }

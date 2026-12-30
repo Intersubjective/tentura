@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'multi-connection'])
 library;
 
 import 'dart:async';
@@ -9,6 +9,7 @@ import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_hierarchy_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
@@ -16,13 +17,17 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/post_lock_repository.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
+import 'package:tentura_server/domain/port/user_repository_port.dart';
+import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/use_case/post_close_operation.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/post_forward_delivery_fixture.dart';
 
 const _author = 'Uexpsweepauth01';
 const _member = 'Uexpsweepmemb01';
@@ -38,6 +43,15 @@ const _child = 'Bexpsweepchd001';
 /// Posts, only expired ones, each exactly once, and one bad row never blocks
 /// the rest.
 Future<void> main() async {
+  await postDeliveryGroup(
+    '$deferredPostAvailability through closure and recovery',
+    'post_deferred_sweep',
+    _deferredClosureTests,
+  );
+  await _expirySweepTests();
+}
+
+Future<void> _expirySweepTests() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_POST_EXPIRY_SWEEP_TEST_DB',
     defaultNamePrefix: 'tentura_test_post_expiry_sweep',
@@ -49,88 +63,88 @@ Future<void> main() async {
     return;
   }
 
-  late DisposablePgWriterSession session;
-  late TenturaDb database;
-  late Connection writer;
-  late MutatingUnitOfWork uow;
-  late PostCloseOperation close;
-  late PostExpirySweepCase sweep;
-  late _RecordingPostLock lock;
-  late List<String> events;
-  late List<LogRecord> severeLogs;
-  late StreamSubscription<LogRecord> logSubscription;
+  group('PostExpirySweepCase.runDue', () {
+    late DisposablePgWriterSession session;
+    late TenturaDb database;
+    late Connection writer;
+    late MutatingUnitOfWork uow;
+    late PostCloseOperation close;
+    late PostExpirySweepCase sweep;
+    late _RecordingPostLock lock;
+    late List<String> events;
+    late List<LogRecord> severeLogs;
+    late StreamSubscription<LogRecord> logSubscription;
 
-  setUpAll(() async {
-    session = await setUpDisposablePgWriter(target: target);
-    writer = session.writer;
-    database = openDisposablePgDatabase(target);
-    uow = MutatingUnitOfWork(database);
-    final beacons = BeaconRepository(database);
-    close = PostCloseOperation(beacons);
-    final logger = Logger('PostExpirySweepPgTest');
-    severeLogs = [];
-    logSubscription = logger.onRecord
-        .where((record) => record.level >= Level.SEVERE)
-        .listen(severeLogs.add);
-    events = [];
-    lock = _RecordingPostLock(PostLockRepository(database), events);
-    sweep = PostExpirySweepCase(
-      unitOfWork: uow,
-      beaconRepository: beacons,
-      postLock: lock,
-      postClose: close,
-      env: Env(environment: Environment.test, printEnv: false),
-      logger: logger,
-    );
-  });
+    setUpAll(() async {
+      session = await setUpDisposablePgWriter(target: target);
+      writer = session.writer;
+      database = openDisposablePgDatabase(target);
+      uow = MutatingUnitOfWork(database);
+      final beacons = BeaconRepository(database);
+      close = PostCloseOperation(beacons);
+      final logger = Logger('PostExpirySweepPgTest');
+      severeLogs = [];
+      logSubscription = logger.onRecord
+          .where((record) => record.level >= Level.SEVERE)
+          .listen(severeLogs.add);
+      events = [];
+      lock = _RecordingPostLock(PostLockRepository(database), events);
+      sweep = PostExpirySweepCase(
+        unitOfWork: uow,
+        beaconRepository: beacons,
+        postLock: lock,
+        postClose: close,
+        env: Env(environment: Environment.test, printEnv: false),
+        logger: logger,
+      );
+    });
 
-  setUp(() async {
-    severeLogs.clear();
-    events.clear();
-    lock.failFor = null;
-    sweep.afterSelect = null;
-    await _seed(writer);
-  });
+    setUp(() async {
+      severeLogs.clear();
+      events.clear();
+      lock.failFor = null;
+      sweep.afterSelect = null;
+      await _seed(writer);
+    });
 
-  tearDownAll(() async {
-    await logSubscription.cancel();
-    await tearDownDisposablePgWriter(session: session, drift: database);
-  });
+    tearDownAll(() async {
+      await logSubscription.cancel();
+      await tearDownDisposablePgWriter(session: session, drift: database);
+    });
 
-  Future<int> status(String beaconId) async =>
-      (await writer.execute(
-            "SELECT status FROM public.beacon WHERE id = '$beaconId'",
-          )).single.single!
-          as int;
+    Future<int> status(String beaconId) async =>
+        (await writer.execute(
+              "SELECT status FROM public.beacon WHERE id = '$beaconId'",
+            )).single.single!
+            as int;
 
-  Future<List<Map<String, Object?>>> notices(String beaconId) async {
-    final rows = await writer.execute('''
+    Future<List<Map<String, Object?>>> notices(String beaconId) async {
+      final rows = await writer.execute('''
 SELECT system_payload FROM public.beacon_room_message
 WHERE beacon_id = '$beaconId'
   AND system_message_kind = ${BeaconRoomSystemMessageKind.postClosed}
 ''');
-    return [for (final row in rows) _json(row.single)];
-  }
+      return [for (final row in rows) _json(row.single)];
+    }
 
-  Future<List<Map<String, Object?>>> lifecycleDiffs(String beaconId) async {
-    final rows = await writer.execute('''
+    Future<List<Map<String, Object?>>> lifecycleDiffs(String beaconId) async {
+      final rows = await writer.execute('''
 SELECT diff FROM public.beacon_activity_event
 WHERE beacon_id = '$beaconId'
   AND type = ${BeaconActivityEventTypeBits.beaconLifecycleChanged}
 ''');
-    return [for (final row in rows) _json(row.single)];
-  }
+      return [for (final row in rows) _json(row.single)];
+    }
 
-  /// Installs [race] as the between-select-and-lock hook and records when it
-  /// ran relative to the per-row locks.
-  void raceBetweenSelectAndLock(Future<void> Function() race) {
-    sweep.afterSelect = () {
-      events.add('afterSelect');
-      return race();
-    };
-  }
+    /// Installs [race] as the between-select-and-lock hook and records when it
+    /// ran relative to the per-row locks.
+    void raceBetweenSelectAndLock(Future<void> Function() race) {
+      sweep.afterSelect = () {
+        events.add('afterSelect');
+        return race();
+      };
+    }
 
-  group('PostExpirySweepCase.runDue', () {
     test('closes exactly the expired open Posts, with a postExpired '
         'transition and one expired notice each', () async {
       await sweep.runDue();
@@ -253,6 +267,126 @@ WHERE id = '$_expiredB'
       },
     );
   });
+}
+
+void _deferredClosureTests(PostDeliveryFixture db) {
+  test(
+    'an unswept Post rejects a personal invite without revoking an earlier addressee',
+    () async {
+      final share = await db.publish();
+      await db.connect(peer);
+      await db.direct(share.post, peer);
+      final members = await db.participants(share.post, peer);
+      final edges = await db.edges(share.post, peer);
+      expect(members, [
+        fields({'role': 6, 'room_access': 3}),
+      ]);
+      expect(edges, hasLength(1));
+
+      final root = (await db.lifecycle(share.post))['post_root_message_id'];
+      expect(root, isA<String>());
+      Future<void> expectArchiveKept() async {
+        expect(await db.canRead(share.post, peer), isTrue);
+        expect(
+          await db.readPostRoot(share.post, peer),
+          containsPair('id', root),
+        );
+        expect(await db.participants(share.post, peer), members);
+        expect(await db.edges(share.post, peer), edges);
+      }
+
+      await expectArchiveKept();
+      await db.makeUnavailable(share.post, PostUnavailable.expired);
+      await expectArchiveKept();
+      final merge = await db.redeem(share);
+      expect(await db.lifecycle(share.post), containsPair('status', 0));
+      await db.expectUnavailable(share.post, joiner, mergeId: merge);
+      await expectArchiveKept();
+      final lapsed = await db.snapshot(share.post, joiner);
+
+      await getIt<PostExpirySweepCase>().runDue();
+      expect(await db.lifecycle(share.post), containsPair('status', 6));
+      await expectArchiveKept();
+      await db.expectUnavailable(share.post, joiner, mergeId: merge);
+      expect(await db.snapshot(share.post, joiner), lapsed);
+    },
+  );
+
+  for (final bud in [false, true]) {
+    test(
+      'a personal invite lapses after ${bud ? 'budding closes the Post' : 'the author closes the Post'}',
+      () async {
+        final share = await db.publish();
+        String? child;
+        if (bud) {
+          final result = await getIt<PostBudCase>().budFromPost(
+            actorUserId: author,
+            postId: share.post,
+            clientCommandId: 'bud-greenhouse-request',
+            title: 'Find volunteers for the greenhouse',
+            closePost: true,
+          );
+          child = result.childBeaconId;
+          expect(
+            await db.rows(
+              'SELECT kind, parent_beacon_id FROM public.beacon WHERE id = @id',
+              {'id': child},
+            ),
+            [
+              fields({'kind': 0, 'parent_beacon_id': share.post}),
+            ],
+          );
+        } else {
+          await db.makeUnavailable(share.post, PostUnavailable.closed);
+        }
+        expect(await db.lifecycle(share.post), containsPair('status', 6));
+        final merge = await db.redeem(share);
+        if (child != null) {
+          expect(await db.edges(child, joiner), isEmpty);
+          expect(await db.participants(child, joiner), isEmpty);
+        }
+        await db.expectUnavailable(share.post, joiner, mergeId: merge);
+      },
+    );
+  }
+
+  test(
+    'delivery recovery after the deadline lapses the claim exactly once',
+    () async {
+      final share = await db.publish();
+      final user = await getIt<UserRepositoryPort>()
+          .createInvitedWithCredential(
+            invitationId: share.invite,
+            type: CredentialType.emailOtp,
+            identifier: 'delayed-delivery@example.test',
+            displayName: 'Avery',
+          );
+      final merge = await db.interruptAfterAcceptance(
+        share,
+        recipient: user.id,
+      );
+      expect(
+        ((await db.lifecycle(share.post))['expires_at']! as DateTime).isAfter(
+          DateTime.timestamp(),
+        ),
+        isTrue,
+      );
+      await db.makeUnavailable(share.post, PostUnavailable.expired);
+      // Prove the worker can still process a deliverable claim in this batch.
+      final live = await db.publish(contact: await db.createContact('Blair'));
+      final liveMerge = await db.interrupt(live, recipient: peer);
+
+      await db.sweep();
+      expect(await db.lifecycle(share.post), containsPair('status', 0));
+      await db.expectUnavailable(share.post, user.id, mergeId: merge);
+      await db.expectDelivered(live.post, liveMerge, recipient: peer);
+      final settled = await db.snapshot(share.post, user.id);
+
+      await db.sweep();
+      expect(await db.snapshot(share.post, user.id), settled);
+      await db.expectUnavailable(share.post, user.id, mergeId: merge);
+    },
+  );
 }
 
 Map<String, Object?> _json(Object? value) => switch (value) {

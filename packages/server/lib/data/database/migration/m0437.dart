@@ -1,82 +1,64 @@
 part of '_migrations.dart';
 
-/// Retire the label ledger without turning its contents into statements.
-/// Reuse the last definitions so the audience, block and ranking predicates
-/// stay identical. CREATE OR REPLACE keeps the surviving functions' grants.
+/// Private Dashboard state. Existing sessions initialize it on first use.
 final m0437 = Migration('0437', [
-  m0193.statements
-      .singleWhere(
-        (sql) =>
-            sql.contains('CREATE FUNCTION public.attention_provenance_data('),
-      )
-      .replaceFirst('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION')
-      .replaceFirst(RegExp(r'  sender_reason_slugs AS \([\s\S]*?\n  \),\n'), '')
-      .replaceAll(RegExp(r'    LEFT JOIN sender_reason_slugs .*\n'), '')
-      .replaceFirst("      'reasonSlugs', coalesce(srs.slugs, '{}'),\n", '')
-      .replaceFirst(",\n      coalesce(srs.slugs, '{}') AS reason_slugs", '')
-      .replaceFirst(",\n            'reasonSlugs', reason_slugs", ''),
   '''
-COMMENT ON FUNCTION public.attention_provenance_data(text,text,text,text,boolean)
-IS 'Forward senders, count, strongest note and latest note share the same filtered edges.'
+CREATE TABLE public.dashboard_activation (
+  viewer_id text PRIMARY KEY REFERENCES public."user"(id) ON DELETE CASCADE,
+  activated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+)
 ''',
-  m0326.statements[1].replaceFirst(
-    '''
-  ELSIF entity_type = 'person_capability_event' THEN
-    entity_id := COALESCE(NEW.subject_user_id, OLD.subject_user_id);
-    user_ids := ARRAY[
-      COALESCE(NEW.subject_user_id, OLD.subject_user_id),
-      COALESCE(NEW.observer_user_id, OLD.observer_user_id)
-    ];
-
+  '''
+CREATE TABLE public.dashboard_event_read (
+  viewer_id text NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE,
+  beacon_id text NOT NULL REFERENCES public.beacon(id) ON DELETE CASCADE,
+  event_key text NOT NULL,
+  operation_id text NOT NULL,
+  read_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (viewer_id, event_key)
+)
 ''',
-    '\n',
-  ),
-  m0329.statements.single.replaceFirst(
-    '''
-    OR OLD.primary_need_slug IS DISTINCT FROM NEW.primary_need_slug
-    OR OLD.needs IS DISTINCT FROM NEW.needs
+  '''
+CREATE INDEX dashboard_event_read__beacon_id
+ON public.dashboard_event_read (beacon_id)
 ''',
-    '\n',
-  ),
   r'''
-CREATE OR REPLACE FUNCTION public.beacon_help_offer_mark_edited() RETURNS trigger
-LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.ensure_dashboard_activation(p_viewer_id text)
+RETURNS timestamptz LANGUAGE plpgsql VOLATILE AS $$
+DECLARE
+  activation timestamptz;
 BEGIN
-  IF OLD.status = 0 AND NEW.status = 0 AND NEW.message IS DISTINCT FROM OLD.message THEN
-    NEW.edited_at := now();
-  ELSE
-    NEW.edited_at := OLD.edited_at;
+  SELECT activated_at INTO activation FROM public.dashboard_activation
+  WHERE viewer_id = p_viewer_id;
+  IF FOUND THEN
+    RETURN activation;
   END IF;
+
+  INSERT INTO public.dashboard_activation (viewer_id) VALUES (p_viewer_id)
+  ON CONFLICT (viewer_id) DO NOTHING
+  RETURNING activated_at INTO activation;
+  IF NOT FOUND THEN
+    -- At read committed this new statement sees the concurrent winner. Do not
+    -- use a no-op UPDATE to retrieve it: the existing activation is immutable.
+    SELECT activated_at INTO STRICT activation FROM public.dashboard_activation
+    WHERE viewer_id = p_viewer_id;
+  END IF;
+  RETURN activation;
+END;
+$$
+''',
+  r'''
+CREATE FUNCTION public.initialize_dashboard_on_session_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM public.ensure_dashboard_activation(NEW.account_id);
   RETURN NEW;
 END;
 $$
 ''',
-  r'''
-DO $$
-DECLARE
-  entry record;
-BEGIN
-  FOR entry IN
-    SELECT id, owner_id FROM public.phantom_merge WHERE undo ? 'copiedLabels'
-  LOOP
-    PERFORM set_config('tentura.owner_scopes', jsonb_build_array(entry.owner_id)::text, true);
-    UPDATE public.phantom_merge SET undo = undo - 'copiedLabels' WHERE id = entry.id;
-  END LOOP;
-END;
-$$
-''',
-  'DROP FUNCTION public.cap_cell_rebuild(text,text,text,integer,double precision,double precision)',
-  'DROP FUNCTION public.cap_cell_lock(text,text,text)',
-  'DROP FUNCTION public.cap_generation_bump(text,text,text)',
-  'DROP FUNCTION public.cap_strength(double precision,double precision,timestamptz,double precision)',
-  // DROP removes the owned triggers, constraints, indexes and ACLs. No CASCADE:
-  // a dependency outside these tables must be handled explicitly.
   '''
-DROP TABLE public.capability_evidence_edge, public.capability_evidence_generation,
-  public.capability_routing_mute, public.ego_witness_window,
-  public.beacon_closure_acknowledgement, public.phantom_capability_label,
-  public.person_capability_event
+CREATE TRIGGER initialize_dashboard_on_session_insert
+AFTER INSERT ON public.account_session
+FOR EACH ROW EXECUTE FUNCTION public.initialize_dashboard_on_session_insert()
 ''',
-  'ALTER TABLE public.beacon DROP COLUMN primary_need_slug, DROP COLUMN needs',
-  'ALTER TABLE public.beacon_help_offer DROP COLUMN help_type',
 ]);

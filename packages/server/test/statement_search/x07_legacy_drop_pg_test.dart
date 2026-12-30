@@ -320,12 +320,27 @@ void main() {
       db = old.writer;
     });
     test('the first forward migration retires storage in one step', () async {
-      await _seed(db);
-      await migrateDbSchemaThrough(db, '0436');
+      final request = await _seed(db);
+      await migrateDbSchemaThrough(db, '0438');
+      await db.execute("SELECT ensure_dashboard_activation('$_owner')");
+      await db.execute('''
+        INSERT INTO dashboard_event_read(viewer_id, beacon_id, event_key, operation_id)
+        VALUES ('$_owner', '$request', 'event', 'operation')''');
+      await db.execute('''
+        INSERT INTO dashboard_event_snapshot_item(selection, position, beacon_id, created_at)
+        SELECT reserve_dashboard_snapshot('$_owner', 600, 5), 1, '$request', now()''');
+      Future<List<String>> dashboardRows() => _values(db, '''
+        SELECT to_jsonb(a)::text FROM dashboard_activation a
+        UNION ALL SELECT to_jsonb(r)::text FROM dashboard_event_read r
+        UNION ALL SELECT to_jsonb(s)::text FROM dashboard_event_snapshot s
+        UNION ALL SELECT to_jsonb(i)::text FROM dashboard_event_snapshot_item i
+        ORDER BY 1''');
+      final dashboard = await dashboardRows();
+      expect(dashboard, hasLength(4));
       final before = await _retained(db, before: true);
       expect((await _counts(db, _legacy)).values, everyElement(greaterThan(0)));
       final next = migrationsForTesting.where(
-        (m) => m.version.compareTo('0436') > 0,
+        (m) => m.version.compareTo('0438') > 0,
       );
       expect(
         next,
@@ -338,6 +353,7 @@ void main() {
       await _noColumns(db);
       await _noDependencies(db);
       await _preserved(db, before);
+      expect(await dashboardRows(), dashboard);
     });
   });
   _catalogTests();

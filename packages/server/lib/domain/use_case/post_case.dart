@@ -21,6 +21,7 @@ import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'beacon_case.dart';
 import 'beacon_room_case.dart';
 import 'forward_case.dart';
+import 'phantom_case.dart';
 import 'post_close_operation.dart';
 import 'transactional_attention_case.dart';
 
@@ -49,6 +50,7 @@ class PostCase {
     required this._beaconRepository,
     required this._postLock,
     required this._attention,
+    this._phantomCase,
     BeaconCase? beaconCase,
   }) : _injectedBeaconCase = beaconCase,
        _agentSend = null;
@@ -61,6 +63,7 @@ class PostCase {
     required String clientMessageId,
     required Set<String> attachmentIds,
   }) : _injectedBeaconCase = source._injectedBeaconCase,
+       _phantomCase = source._phantomCase,
        _forwardCase = source._forwardCase,
        _roomCase = source._roomCase,
        _beaconRepository = source._beaconRepository,
@@ -90,6 +93,7 @@ class PostCase {
 
   /// Resolved lazily: `BeaconCase` is pre-resolved by DI after this case.
   BeaconCase get _beaconCase => _injectedBeaconCase ?? GetIt.I<BeaconCase>();
+  final PhantomCase? _phantomCase;
   final ForwardCase _forwardCase;
   final BeaconRoomCase _roomCase;
   final BeaconRepositoryPort _beaconRepository;
@@ -101,7 +105,8 @@ class PostCase {
   /// message takes the attachments saved on the draft, which nothing uploads
   /// again. [lifetimeHours] (1…72, default 72) sets when the Post expires. An
   /// open Post without a root retries delivery alone; after success the
-  /// author gets the existing ids.
+  /// author gets the existing ids and current pending invitation codes.
+  /// [phantomRecipientIds] are queued for registration, never admitted here.
   Future<PostPublishResult> publish({
     required String authorId,
     required String beaconId,
@@ -111,6 +116,7 @@ class PostCase {
     required List<int> mentionLengths,
     required List<String> recipientIds,
     required Map<String, String> notes,
+    List<String> phantomRecipientIds = const [],
     BeaconForwardPolicyValue? forwardPolicy,
     int? lifetimeHours,
   }) async {
@@ -131,11 +137,19 @@ class PostCase {
       body,
       kind: BeaconKind.post,
     );
+    final phantoms = phantomRecipientIds.isEmpty
+        ? null
+        : _phantomCase ?? GetIt.I<PhantomCase>();
+    // The owner transaction must be outermost and end at each phase boundary.
+    Future<T> runPhase<T>({required Future<T> Function() action}) =>
+        phantoms == null
+        ? _attention.runAction(actorUserId: authorId, action: (_) => action())
+        : phantoms.withPostRecipientScope(authorId, (_) => action());
+
     final stampedInThisCall = post.status == BeaconStatus.draft;
     if (stampedInThisCall) {
-      await _attention.runAction<void>(
-        actorUserId: authorId,
-        action: (_) async {
+      await runPhase<void>(
+        action: () async {
           await _postLock.lockForPostMutation(beaconId);
           final current = await postForPublication(
             authorId: authorId,
@@ -173,12 +187,18 @@ class PostCase {
               recipientIds: recipientIds,
             );
           }
+          await phantoms?.preparePostRecipients(
+            ownerId: authorId,
+            beaconId: beaconId,
+            ids: phantomRecipientIds,
+            notes: notes,
+            checkOnly: true,
+          );
         },
       );
     }
-    return _attention.runAction(
-      actorUserId: authorId,
-      action: (_) async {
+    return runPhase(
+      action: () async {
         await _postLock.lockForPostDelivery(beaconId, senderId: authorId);
         final current = await postForPublication(
           authorId: authorId,
@@ -202,6 +222,12 @@ class PostCase {
             );
           }
         }
+        final codes = await phantoms?.preparePostRecipients(
+          ownerId: authorId,
+          beaconId: beaconId,
+          ids: phantomRecipientIds,
+          notes: notes,
+        );
         // Without recipients the Post stays visible only to its author —
         // `beacon_can_read_content` already admits the author unconditionally.
         if (recipientIds.isNotEmpty) {
@@ -255,6 +281,7 @@ class PostCase {
         return PostPublishResult(
           beaconId: beaconId,
           rootMessageId: rootMessageId,
+          phantomInviteCodes: codes ?? const {},
           expiresAt: expiresAt,
         );
       },
@@ -526,6 +553,10 @@ class PostCase {
       beaconId: beacon.id,
       rootMessageId: root,
       alreadyPublished: true,
+      phantomInviteCodes: await _beaconRepository.postPendingInviteCodes(
+        postId: beacon.id,
+        authorId: beacon.author.id,
+      ),
       expiresAt: expiresAt,
     );
   }

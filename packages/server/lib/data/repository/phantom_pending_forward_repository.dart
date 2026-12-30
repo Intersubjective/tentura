@@ -14,6 +14,7 @@ import 'beacon_hierarchy_repository.dart';
 import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'post_availability_sql.dart';
 
 // Former PENDING_REVIEW, still decoded as closed by BeaconStatus.
 const _legacyClosedStatus = 4;
@@ -366,15 +367,21 @@ WHERE excluded.preapproved_at IS NOT NULL AND phantom_pending_forward.preapprove
   }) async {
     requireOwnerGraphScope(_database, scope, senderId);
     final rows = await _database.customWriteReturning(
-      r'''
+      '''
 WITH assigned AS (
-  UPDATE public.phantom_pending_forward
-  SET state = $5, merge_id = $3, recipient_id = $4
-  WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
-  RETURNING id, sender_id, beacon_id, parent_forward_edge_id, merge_id, created_at
+  UPDATE public.phantom_pending_forward f
+  SET state = CASE WHEN unavailable THEN 'lapsed' ELSE \$5 END,
+      merge_id = \$3, recipient_id = \$4,
+      lapse_reason = CASE WHEN unavailable THEN \$6 END,
+      resolved_at = CASE WHEN unavailable THEN statement_timestamp() END
+  FROM public.beacon b
+  CROSS JOIN LATERAL (SELECT \$5 = 'offered' AND $postUnavailableSql AS unavailable) availability
+  WHERE f.phantom_id = \$1 AND f.sender_id = \$2 AND f.state = 'pending'
+    AND b.id = f.beacon_id
+  RETURNING f.id, f.sender_id, f.beacon_id, f.parent_forward_edge_id, f.merge_id, f.created_at, f.state
 )
 SELECT id, sender_id, beacon_id, parent_forward_edge_id, merge_id
-FROM assigned ORDER BY created_at, id
+FROM assigned WHERE state = \$5 ORDER BY created_at, id
 ''',
       variables: [
         Variable.withString(phantomId),
@@ -382,6 +389,7 @@ FROM assigned ORDER BY created_at, id
         Variable.withString(mergeId),
         Variable.withString(recipientId),
         Variable.withString(source.state.name),
+        Variable.withString(PhantomForwardLapsed.forwardNoLongerAllowed.reason),
       ],
       updates: {_database.phantomPendingForwards},
       updateKind: UpdateKind.update,
@@ -496,10 +504,11 @@ FOR KEY SHARE
     final row = await _database
         .customSelect(
           r'''
-SELECT f.note,
+SELECT f.note, b.kind,
        CASE WHEN f.merge_id = p.current_merge_id AND f.recipient_id = p.merged_user_id
             THEN f.recipient_id END AS current_recipient_id
 FROM public.phantom_pending_forward f
+JOIN public.beacon b ON b.id = f.beacon_id
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
 WHERE f.id = $1 AND f.sender_id = $2 AND f.merge_id IS NOT DISTINCT FROM $3
   AND f.state = $6 AND f.beacon_id = $4
@@ -521,6 +530,7 @@ FOR UPDATE OF f
     return recipientId == null
         ? const PhantomForwardRecipientGone()
         : PhantomForwardDelivery(
+            kind: BeaconKind.fromValue(row.read<int>('kind')),
             recipientId: recipientId,
             note: row.read<String>('note'),
           );

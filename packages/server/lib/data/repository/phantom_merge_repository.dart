@@ -7,6 +7,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
+import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
@@ -25,6 +26,7 @@ import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
+import 'post_availability_sql.dart';
 import 'post_lock_repository.dart';
 import 'statement_review_delivery_repository.dart';
 
@@ -892,11 +894,16 @@ WITH reactivated AS (
          WHERE existing.tag_id = member.tag_id) >= \$4
   RETURNING member.tag_id
 ), restored_forwards AS (
-  UPDATE public.phantom_pending_forward
-  SET state = 'pending', merge_id = NULL, recipient_id = NULL
-  WHERE sender_id = \$1 AND merge_id = \$2
-    AND phantom_id IN (SELECT id FROM reactivated)
-    AND state IN ('claimed', 'offered')
+  UPDATE public.phantom_pending_forward f
+  SET state = CASE WHEN unavailable THEN 'lapsed' ELSE 'pending' END,
+      merge_id = NULL, recipient_id = NULL,
+      lapse_reason = CASE WHEN unavailable THEN \$5 END,
+      resolved_at = CASE WHEN unavailable THEN statement_timestamp() END
+  FROM public.beacon b
+  CROSS JOIN LATERAL (SELECT $postUnavailableSql AS unavailable) availability
+  WHERE f.sender_id = \$1 AND f.merge_id = \$2
+    AND f.phantom_id IN (SELECT id FROM reactivated)
+    AND f.state IN ('claimed', 'offered') AND b.id = f.beacon_id
 ), withdrawn_proposal AS (
   UPDATE public.phantom_link_proposal SET state = 'withdrawn'
   WHERE merge_id = \$2 AND state = 'pending'
@@ -910,7 +917,13 @@ SET undone_at = now(),
     ), '{}'::jsonb)
 WHERE id = \$2 AND phantom_id IN (SELECT id FROM reactivated)
 ''',
-      [ownerId, mergeId, target.phantomId, kPersonTagMaxMembers],
+      [
+        ownerId,
+        mergeId,
+        target.phantomId,
+        kPersonTagMaxMembers,
+        PhantomForwardLapsed.forwardNoLongerAllowed.reason,
+      ],
     );
     await _restorePins(scope, target, pin);
     final copiedAvatarKey = merge.readNullable<String>('copied_avatar_key');
