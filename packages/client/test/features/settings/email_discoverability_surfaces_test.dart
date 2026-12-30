@@ -978,7 +978,10 @@ class EmailPrivacyTestApp {
     await _settle(tester);
     expect(find.byType(HomeScreen, skipOffstage: false), findsNothing);
 
-    await router.replaceAll([const HomeRoute()], updateExistingRoutes: false);
+    await router.replaceAll(
+      [homeForTab(HomeTab.work)],
+      updateExistingRoutes: false,
+    );
     await _settle(tester);
     await _waitForHome();
   }

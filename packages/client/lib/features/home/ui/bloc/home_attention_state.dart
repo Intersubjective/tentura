@@ -18,7 +18,7 @@ abstract class HomeAttentionState with _$HomeAttentionState {
     @Default(false) bool inboxLoaded,
     @Default(false) bool myWorkLoaded,
     @Default(false) bool markerQueryComplete,
-    @Default(HomeTab.work) HomeTab activeHomeTab,
+    @Default(HomeTabSpec.defaultTab) HomeTab activeHomeTab,
 
     /// §6 `my desk.dot` / `for you.dot`, as the server computed them from the
     /// predicates behind the lists (M1). They are booleans and not totals on

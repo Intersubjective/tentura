@@ -40,6 +40,10 @@ final class HomeTabSpec {
 
   static const destinations = all;
 
+  static const defaultTab = HomeTab.constellation;
+
+  static HomeTabSpec get defaultSpec => forTab(defaultTab);
+
   static int? destinationIndexFor(int index) => fromIndex(index)?.index;
 
   static HomeTabSpec forTab(HomeTab tab) {

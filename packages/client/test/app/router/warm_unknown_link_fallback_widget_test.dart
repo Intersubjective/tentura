@@ -136,7 +136,7 @@ void main() {
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
       PostJoinNavigationCubit(),
-    );
+    )..fieldShellOverride = constellationTabShell.page;
   });
 
   tearDown(() => router.dispose());
@@ -202,37 +202,39 @@ void main() {
         'state': null,
       });
 
-  void expectOnRequests(WidgetTester tester) {
+  void expectOnField(WidgetTester tester) {
     expect(tester.takeException(), isNull);
-    expect(router.navigationHistory.urlState.url, '/home/work');
-    expect(find.text('work-root'), findsOneWidget);
+    expect(router.currentUrl, '/home/constellation');
+    expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
+    expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
   }
 
-  testWidgets('warm unknown route information lands on Requests', (
-    tester,
-  ) async {
-    await pumpWithInitialPath(
-      tester,
-      initialPath: '/home/work',
-      locale: const Locale('en'),
+  for (final path in [
+    '/doesnotexist',
+    '/settings/zzz',
+    '/#/no-such-destination',
+  ]) {
+    testWidgets(
+      'warm unknown platform link $path lands on Field with one notice',
+      (tester) async {
+        await pumpWithInitialPath(
+          tester,
+          initialPath: '/home/work',
+          locale: const Locale('en'),
+        );
+        expect(router.currentUrl, '/home/work');
+        await pushRouteInformation(tester, path);
+        expectOnField(tester);
+        expect(snackBarText("This link isn't available"), findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+      },
     );
-    await pushRouteInformation(tester, '/doesnotexist');
-    expectOnRequests(tester);
-  });
+  }
 
-  testWidgets('warm unknown path under known prefix lands on Requests', (
-    tester,
-  ) async {
-    await pumpWithInitialPath(
-      tester,
-      initialPath: '/home/work',
-      locale: const Locale('en'),
-    );
-    await pushRouteInformation(tester, '/settings/zzz');
-    expectOnRequests(tester);
-  });
-
-  testWidgets('legacy pushRoute with unknown path lands on Requests', (
+  testWidgets('legacy pushRoute with unknown path lands on Field', (
     tester,
   ) async {
     await pumpWithInitialPath(
@@ -241,7 +243,7 @@ void main() {
       locale: const Locale('en'),
     );
     await dispatch(tester, 'pushRoute', '/doesnotexist');
-    expectOnRequests(tester);
+    expectOnField(tester);
   });
 
   testWidgets('warm unknown link shows snackbar once per session', (
@@ -253,15 +255,18 @@ void main() {
       locale: const Locale('en'),
     );
     await pushRouteInformation(tester, '/doesnotexist');
-    expectOnRequests(tester);
+    expectOnField(tester);
     expect(snackBarText("This link isn't available"), findsOneWidget);
 
     snackbarKey.currentState!.clearSnackBars();
     await tester.pumpAndSettle();
     expect(snackBarText("This link isn't available"), findsNothing);
 
-    await pushRouteInformation(tester, '/another-unknown');
-    expectOnRequests(tester);
+    await router.openHomeTab(HomeTab.work);
+    await tester.pumpAndSettle();
+    expect(router.currentUrl, '/home/work');
+    await pushRouteInformation(tester, '/#/no-such-destination');
+    expectOnField(tester);
     expect(snackBarText("This link isn't available"), findsNothing);
   });
 }

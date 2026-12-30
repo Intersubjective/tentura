@@ -1,3 +1,5 @@
+import '../../../support/field_journey.dart';
+import '../../../support/field_search_wire.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
@@ -186,6 +188,100 @@ RootStackRouter _homeWithField(Widget field) {
 }
 
 void main() {
+  fieldTest(
+    'default Overview keeps its day, filter, carousel, scroll and map after Requests',
+    (field) async {
+      final tester = field.tester;
+      final app = field.app;
+      expect(app.address, kPathConstellation);
+      final overview = find.byType(FieldOverview);
+      final scroll = find
+          .descendant(
+            of: overview,
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first;
+      await app.until(
+        'the dashboard content is shown',
+        () => scroll.evaluate().isNotEmpty,
+      );
+      final dashboard = tester.element(overview).read<FieldDashboardCubit>();
+      final constellation = tester.element(overview).read<ConstellationCubit>();
+      // Visit Map to establish real node positions before testing preservation.
+      await tester.tap(
+        find.byKey(const Key('constellation.app_bar.view_mode.map')),
+      );
+      final graph = constellation.graphController;
+      Map<String, Offset> positions() => {
+        for (final id in graph.renderSnapshot.topology.nodesById.keys)
+          id: ?graph.getPositionOrNullForId(id),
+      };
+      await app.until(
+        'placed map nodes',
+        () => positions().length >= 2 && !graph.isLayoutSettling,
+      );
+      await tester.tap(
+        find.byKey(const Key('constellation.app_bar.view_mode.overview')),
+      );
+      await app.settle();
+      final selected = dashboardDay(dashboard.state.today, 1);
+      dashboard
+        ..selectDay(selected)
+        ..setFilter(DashboardFilter.weekend)
+        ..selectCard(1);
+      await app.settle();
+      final scrollable = find
+          .descendant(of: scroll, matching: find.byType(Scrollable))
+          .first;
+      double offset() =>
+          tester.state<ScrollableState>(scrollable).position.pixels;
+      await tester.drag(scroll, const Offset(0, -180));
+      await app.settle();
+      final savedScroll = offset();
+      final savedPositions = positions();
+      expect(savedScroll, greaterThan(0));
+      expect(savedPositions.length, greaterThanOrEqualTo(2));
+      final bottom = find.byType(HomeBottomNavigationBar);
+      final l10n = L10n.of(tester.element(bottom))!;
+      Future<void> tapDestination(String label) async {
+        await tester.tap(
+          find.descendant(of: bottom, matching: find.text(label)),
+        );
+        await app.settle();
+      }
+
+      await tapDestination(l10n.myWork);
+      expect(app.address, kPathMyWork);
+      expect(overview, findsNothing);
+      await tapDestination(l10n.constellationNavLabel);
+      expect(app.address, kPathConstellation);
+      expect(
+        tester.element(overview).read<FieldDashboardCubit>(),
+        same(dashboard),
+      );
+      expect(
+        tester.element(overview).read<ConstellationCubit>(),
+        same(constellation),
+      );
+      expect(dashboard.state.selectedDay, selected);
+      expect(dashboard.state.filter, DashboardFilter.weekend);
+      expect(dashboard.state.cardIndex, 1);
+      expect(offset(), closeTo(savedScroll, 0.1));
+      expect(positions(), savedPositions);
+      expect(tester.takeException(), isNull);
+    },
+    path: kPathHome,
+    window: const Size(375, 667),
+    arrange: (server) {
+      server.parts = {
+        'requests': [
+          for (var i = 0; i < 5; i++)
+            fieldRequest('B-tools-$i', 'Need tools $i'),
+        ],
+      };
+    },
+  );
+
   testWidgets(
     'Field Overview keeps wire data, scroll and calendar after visiting Requests',
     (tester) async {

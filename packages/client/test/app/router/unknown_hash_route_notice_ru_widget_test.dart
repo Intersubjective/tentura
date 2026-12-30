@@ -144,7 +144,7 @@ void main() {
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
       PostJoinNavigationCubit(),
-    );
+    )..fieldShellOverride = constellationTabShell.page;
   });
 
   tearDown(() => router.dispose());
@@ -191,14 +191,21 @@ void main() {
             widget.text.toPlainText() == 'Эта ссылка недоступна',
       ),
     );
+    expect(router.currentUrl, '/home/constellation');
+    expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
     expect(messageText, findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
 
     final box = tester.getRect(messageText);
     expect(box.width, lessThanOrEqualTo(kPhoneSurface.width));
     expect(box.bottom, lessThanOrEqualTo(kPhoneSurface.height));
 
-    unawaited(router.pushPath('/settings/zzz'));
+    snackbarKey.currentState!.hideCurrentSnackBar();
     await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    unawaited(router.openPath('/settings/zzz'));
+    await tester.pumpAndSettle();
+    expect(router.currentUrl, '/home/constellation');
     expect(UnknownHashRouteNotice.instance.hasPending, isFalse);
     expect(find.byType(SnackBar), findsNothing);
   });

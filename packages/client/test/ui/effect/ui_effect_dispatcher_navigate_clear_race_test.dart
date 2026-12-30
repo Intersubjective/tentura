@@ -63,10 +63,12 @@ void main() {
   late UiEffectBus effects;
   late PageInfo homePage;
   late PageInfo workPage;
+  late PageInfo fieldPage;
 
   setUpAll(() {
     homePage = HomeRoute.page;
     workPage = MyWorkRoute.page;
+    fieldPage = ConstellationRoute.page;
 
     HomeRoute.page = PageInfo(
       HomeRoute.name,
@@ -92,7 +94,10 @@ void main() {
         case HomeTab.updates:
           InboxRoute.page = page;
         case HomeTab.constellation:
-          ConstellationRoute.page = page;
+          ConstellationRoute.page = PageInfo(
+            name,
+            builder: (_) => const Scaffold(body: Text('field-root')),
+          );
         case HomeTab.network:
           FriendsRoute.page = page;
         case HomeTab.me:
@@ -112,6 +117,7 @@ void main() {
   tearDownAll(() {
     HomeRoute.page = homePage;
     MyWorkRoute.page = workPage;
+    ConstellationRoute.page = fieldPage;
   });
 
   setUp(() async {
@@ -122,7 +128,7 @@ void main() {
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
       PostJoinNavigationCubit(),
-    );
+    )..fieldShellOverride = constellationTabShell.page;
     GetIt.I
       ..registerSingleton<AppNavigator>(router)
       ..registerSingleton<UiEffectPort>(effects);
@@ -180,7 +186,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump();
 
-    expect(find.text('work-root'), findsOneWidget);
+    expect(find.text('field-root'), findsOneWidget);
     expect(
       find.text('Этот код приглашения недействителен.', findRichText: true),
       findsOneWidget,

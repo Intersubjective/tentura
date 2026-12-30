@@ -7,6 +7,18 @@ import 'package:logging/logging.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/app/router/unknown_hash_route_notice.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/home/domain/entity/post_join_destination.dart';
+import 'package:tentura/features/home/domain/port/post_join_beacon_handoff_port.dart';
+import 'package:tentura/features/home/ui/widget/home_post_join_listener.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_bus.dart';
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_dispatcher.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -35,15 +47,24 @@ final class _FakeSettingsCubit extends Fake implements SettingsCubit {
   Stream<SettingsState> get stream => const Stream.empty();
 }
 
+final class _NoLandingHandoff implements PostJoinBeaconHandoffPort {
+  @override
+  PostJoinDestination? readAndClear() => null;
+}
+
 class _TestHomeShell extends StatelessWidget {
-  const _TestHomeShell();
+  const _TestHomeShell({required this.handlePostJoin});
+
+  final bool handlePostJoin;
 
   @override
   Widget build(BuildContext context) => AutoTabsRouter(
     routes: [for (final spec in HomeTabSpec.all) spec.shell()],
     duration: Duration.zero,
     transitionBuilder: (_, child, _) => child,
-    builder: (_, child) => child,
+    builder: (context, child) => handlePostJoin
+        ? HomePostJoinListener(tabsRouter: context.tabsRouter, child: child)
+        : child,
   );
 }
 
@@ -67,6 +88,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late RootRouter router;
+  late PostJoinNavigationCubit postJoin;
+  UiEffectBus? effects;
+  var requestsBuilds = 0;
   late PageInfo homePage;
   late PageInfo workPage;
   late PageInfo conversationsPage;
@@ -79,6 +103,7 @@ void main() {
   late PageInfo mePage;
   late PageInfo profilePage;
   late PageInfo beaconViewPage;
+  late PageInfo postViewPage;
   late PageInfo beaconViewOperationalPage;
   late PageInfo graphPage;
   late PageInfo forwardsGraphPage;
@@ -86,6 +111,7 @@ void main() {
   late PageInfo ratingPage;
   late PageInfo rejectedPage;
   late PageInfo authPage;
+  late PageInfo invitePage;
 
   setUpAll(() {
     homePage = HomeRoute.page;
@@ -102,6 +128,7 @@ void main() {
     mePage = ProfileRoute.page;
     profilePage = ProfileViewRoute.page;
     beaconViewPage = BeaconViewRoute.page;
+    postViewPage = PostViewRoute.page;
     beaconViewOperationalPage = BeaconViewOperationalRoute.page;
     graphPage = GraphRoute.page;
     forwardsGraphPage = ForwardsGraphRoute.page;
@@ -109,12 +136,19 @@ void main() {
     ratingPage = RatingRoute.page;
     rejectedPage = InboxRejectedRoute.page;
     authPage = AuthLoginRoute.page;
+    invitePage = AcceptInviteRoute.page;
 
     HomeRoute.page = PageInfo(
       HomeRoute.name,
-      builder: (_) => const _TestHomeShell(),
+      builder: (_) => _TestHomeShell(handlePostJoin: effects != null),
     );
-    MyWorkRoute.page = _labelPage(MyWorkRoute.name, 'work-root');
+    MyWorkRoute.page = PageInfo(
+      MyWorkRoute.name,
+      builder: (_) {
+        requestsBuilds++;
+        return const Text('work-root', textDirection: TextDirection.ltr);
+      },
+    );
     ConversationsRoute.page = _labelPage(
       ConversationsRoute.name,
       'conversations-root',
@@ -150,6 +184,18 @@ void main() {
       BeaconViewOperationalRoute.name,
       'request-operational',
     );
+    PostViewRoute.page = PageInfo(
+      PostViewRoute.name,
+      builder: (data) => Column(
+        children: [
+          Text(
+            'post:${data.inheritedPathParams.getString('id', '')}',
+            textDirection: TextDirection.ltr,
+          ),
+          const Expanded(child: AutoRouter()),
+        ],
+      ),
+    );
     GraphRoute.page = PageInfo(
       GraphRoute.name,
       builder: (data) => Text(
@@ -171,6 +217,13 @@ void main() {
       'inbox-rejected',
     );
     AuthLoginRoute.page = _labelPage(AuthLoginRoute.name, 'auth-login');
+    AcceptInviteRoute.page = PageInfo(
+      AcceptInviteRoute.name,
+      builder: (data) => Text(
+        'invite:${data.inheritedPathParams.getString('id', '')}',
+        textDirection: TextDirection.ltr,
+      ),
+    );
   });
 
   tearDownAll(() {
@@ -186,6 +239,7 @@ void main() {
     ProfileRoute.page = mePage;
     ProfileViewRoute.page = profilePage;
     BeaconViewRoute.page = beaconViewPage;
+    PostViewRoute.page = postViewPage;
     BeaconViewOperationalRoute.page = beaconViewOperationalPage;
     GraphRoute.page = graphPage;
     ForwardsGraphRoute.page = forwardsGraphPage;
@@ -193,16 +247,20 @@ void main() {
     RatingRoute.page = ratingPage;
     InboxRejectedRoute.page = rejectedPage;
     AuthLoginRoute.page = authPage;
+    AcceptInviteRoute.page = invitePage;
   });
 
   setUp(() {
+    requestsBuilds = 0;
+    effects = null;
+    postJoin = PostJoinNavigationCubit();
     UnknownHashRouteNotice.instance.resetForTest();
     addTearDown(UnknownHashRouteNotice.instance.resetForTest);
     router = RootRouter(
       Logger('RootBrowseRoutingTest'),
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
-      PostJoinNavigationCubit(),
+      postJoin,
     )..fieldShellOverride = constellationTabShell.page;
   });
 
@@ -218,6 +276,9 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp.router(
+        builder: (_, child) => effects == null
+            ? child!
+            : UiEffectHandler(effects: effects!, child: child!),
         routerConfig: router.config(
           deepLinkBuilder: router.deepLinkBuilder,
           deepLinkTransformer: router.deepLinkTransformer,
@@ -238,24 +299,229 @@ void main() {
     expect(tabs.activeIndex, index);
   }
 
-  for (final path in ['/', '/home']) {
-    testWidgets('signed-in start at $path opens Requests in second position', (
-      tester,
-    ) async {
-      await pumpRouter(tester, initialPath: path);
-      expectBranch('/home/work', 'work-root', HomeTab.work, 1);
-    });
+  for (final path in ['/', '/home', kPathRecover]) {
+    testWidgets(
+      'signed-in entry at $path opens Field without building Requests',
+      (
+        tester,
+      ) async {
+        await pumpRouter(tester, initialPath: path);
+        expect(requestsBuilds, 0);
+        expectBranch(
+          '/home/constellation',
+          'constellation-root',
+          HomeTab.constellation,
+          2,
+        );
+      },
+    );
   }
 
-  testWidgets('resetToHome without a tab returns from Field to Requests', (
+  for (final action in ['reset', 'Back fallback', 'home replacement effect']) {
+    testWidgets(
+      '$action without a destination returns from Requests to Field',
+      (
+        tester,
+      ) async {
+        await pumpRouter(tester, initialPath: '/home/work');
+        expectBranch('/home/work', 'work-root', HomeTab.work, 1);
+        switch (action) {
+          case 'reset':
+            await router.resetToHome();
+          case 'Back fallback':
+            expect(router.canPop(), isFalse);
+            await router.popOrGoHome();
+          case 'home replacement effect':
+            GetIt.I.registerSingleton<AppNavigator>(router);
+            addTearDown(() => GetIt.I.unregister<AppNavigator>());
+            dispatchUiEffect(
+              tester.element(find.text('work-root')),
+              const NavigateReplace(NavigateReplaceTarget.home),
+            );
+        }
+        await tester.pumpAndSettle();
+        expectBranch(
+          '/home/constellation',
+          'constellation-root',
+          HomeTab.constellation,
+          2,
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'explicit Home resets choose Requests or Activity, while a bare reset chooses Field',
+    (tester) async {
+      await pumpRouter(tester, initialPath: kPathConversations);
+      await router.resetToHome(tab: HomeTab.work);
+      await tester.pumpAndSettle();
+      expectBranch(kPathMyWork, 'work-root', HomeTab.work, 1);
+      await router.resetToHome(tab: HomeTab.inbox);
+      await tester.pumpAndSettle();
+      expectBranch(kPathInbox, 'inbox-root', HomeTab.inbox, 3);
+      await router.resetToHome();
+      await tester.pumpAndSettle();
+      expectBranch(
+        kPathConstellation,
+        'constellation-root',
+        HomeTab.constellation,
+        2,
+      );
+    },
+  );
+
+  for (final (prefix, detail, ownerPath, marker, tab, index) in const [
+    (kPathBeaconView, 'request', kPathMyWork, 'work-root', HomeTab.work, 1),
+    (
+      kPathPostView,
+      'post',
+      kPathConversations,
+      'conversations-root',
+      HomeTab.conversations,
+      0,
+    ),
+  ]) {
+    testWidgets(
+      'Back from a cold $detail keeps its owner distinct from bare Home',
+      (tester) async {
+        const id = 'Blinked000001';
+        await pumpRouter(tester, initialPath: '$prefix/$id');
+        expect(find.text('$detail:$id'), findsOneWidget);
+        await router.maybePop();
+        await tester.pumpAndSettle();
+        expectBranch(ownerPath, marker, tab, index);
+        await router.resetToHome();
+        await tester.pumpAndSettle();
+        expectBranch(
+          kPathConstellation,
+          'constellation-root',
+          HomeTab.constellation,
+          2,
+        );
+      },
+    );
+  }
+
+  for (final surface in AttentionSurface.values) {
+    testWidgets(
+      'a ${surface.name} notice returns from its detail to its own destination, not default Home',
+      (tester) async {
+        final reselect = HomeTabReselectCubit();
+        GetIt.I.registerSingleton<HomeTabReselectCubit>(reselect);
+        addTearDown(() async {
+          await GetIt.I.unregister<HomeTabReselectCubit>();
+          await reselect.close();
+        });
+        await pumpRouter(tester, initialPath: kPathConversations);
+        const id = 'Blinked000001';
+        unawaited(
+          router.openFromUpdate(
+            AttentionReceipt(
+              id: 'notice',
+              category: '',
+              kind: '',
+              priority: '',
+              title: '',
+              body: '',
+              actionUrl: '$kPathBeaconView/$id',
+              createdAt: DateTime.utc(2026),
+              collapsedCount: 0,
+              presentationPayloadJson: '{}',
+              surface: surface,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('request:$id'), findsOneWidget);
+        await router.maybePop();
+        await tester.pumpAndSettle();
+        if (surface == AttentionSurface.myWork) {
+          expectBranch(kPathMyWork, 'work-root', HomeTab.work, 1);
+        } else {
+          expectBranch(kPathInbox, 'inbox-root', HomeTab.inbox, 3);
+        }
+        await router.resetToHome();
+        await tester.pumpAndSettle();
+        expectBranch(
+          kPathConstellation,
+          'constellation-root',
+          HomeTab.constellation,
+          2,
+        );
+      },
+    );
+  }
+
+  testWidgets('a valid recovery invite takes precedence over default Home', (
     tester,
   ) async {
-    await pumpRouter(tester, initialPath: '/home/constellation');
-    expect(find.text('constellation-root'), findsOneWidget);
+    const code = 'I806d29daebbe';
+    await pumpRouter(tester, initialPath: '$kPathRecover?invite=$code');
+    expect(router.currentUrl, '$kPathAcceptInvite/$code');
+    expect(find.text('invite:$code'), findsOneWidget);
     await router.resetToHome();
     await tester.pumpAndSettle();
-    expectBranch('/home/work', 'work-root', HomeTab.work, 1);
+    expectBranch(
+      kPathConstellation,
+      'constellation-root',
+      HomeTab.constellation,
+      2,
+    );
   });
+
+  for (final (isPost, detail, ownerPath, marker, tab, index) in const [
+    (false, 'request', kPathInbox, 'inbox-root', HomeTab.inbox, 3),
+    (
+      true,
+      'post',
+      kPathConversations,
+      'conversations-root',
+      HomeTab.conversations,
+      0,
+    ),
+  ]) {
+    testWidgets(
+      'a joined $detail opens over its destination instead of default Home',
+      (tester) async {
+        const id = 'Bjoined000001';
+        final bus = effects = UiEffectBus();
+        final screen = ScreenCubit.local(bus);
+        GetIt.I
+          ..registerSingleton<AppNavigator>(router)
+          ..registerSingleton<PostJoinNavigationCubit>(postJoin)
+          ..registerSingleton<PostJoinBeaconHandoffPort>(_NoLandingHandoff())
+          ..registerSingleton<ScreenCubit>(screen);
+        addTearDown(() async {
+          await GetIt.I.unregister<ScreenCubit>();
+          await GetIt.I.unregister<PostJoinBeaconHandoffPort>();
+          await GetIt.I.unregister<PostJoinNavigationCubit>();
+          await GetIt.I.unregister<AppNavigator>();
+          await screen.close();
+        });
+        postJoin.set(
+          PostJoinDestination(
+            beaconId: id,
+            isPost: isPost,
+            showSnackbar: false,
+          ),
+        );
+        await pumpRouter(tester, initialPath: kPathHome);
+        expect(find.text('$detail:$id'), findsOneWidget);
+        await router.maybePop();
+        await tester.pumpAndSettle();
+        expectBranch(ownerPath, marker, tab, index);
+        await router.resetToHome();
+        await tester.pumpAndSettle();
+        expectBranch(
+          kPathConstellation,
+          'constellation-root',
+          HomeTab.constellation,
+          2,
+        );
+      },
+    );
+  }
 
   for (final (path, marker, tab, index) in const [
     ('/home/conversations', 'conversations-root', HomeTab.conversations, 0),
@@ -491,7 +757,12 @@ void main() {
           }
           await tester.pumpAndSettle();
           if (intent == 'reset default') {
-            expectBranch('/home/work', 'work-root', HomeTab.work, 1);
+            expectBranch(
+              '/home/constellation',
+              'constellation-root',
+              HomeTab.constellation,
+              2,
+            );
           } else {
             expectMe(intent.endsWith('network') ? people : profile);
           }
@@ -553,9 +824,9 @@ void main() {
     );
 
     final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
-    expect(tabs.activeIndex, HomeTabSpec.forTab(HomeTab.work).index);
+    expect(tabs.activeIndex, 2);
     expect(router.stackData.last.name, HomeRoute.name);
-    expect(router.navigationHistory.urlState.url, '/home/work');
+    expect(router.navigationHistory.urlState.url, '/home/constellation');
   });
 
   testWidgets('Profile to Graph to Profile pops in reverse order', (
@@ -658,14 +929,17 @@ void main() {
 
   testWidgets('product alias /home/posts opens Conversations', (tester) async {
     await pumpRouter(tester, initialPath: kPathHomePostsAlias);
-    expect(router.navigationHistory.urlState.url, kPathConversations);
-    expect(find.text('conversations-root'), findsOneWidget);
+    expectBranch(
+      kPathConversations,
+      'conversations-root',
+      HomeTab.conversations,
+      0,
+    );
   });
 
   testWidgets('product alias /home/activity opens Activity', (tester) async {
     await pumpRouter(tester, initialPath: kPathHomeActivityAlias);
-    expect(router.navigationHistory.urlState.url, kPathInbox);
-    expect(find.text('inbox-root'), findsOneWidget);
+    expectBranch(kPathInbox, 'inbox-root', HomeTab.inbox, 3);
   });
 
   testWidgets('Profile navigation: product alias /home/people opens People', (
@@ -678,8 +952,7 @@ void main() {
 
   testWidgets('product alias /profile opens Me profile tab', (tester) async {
     await pumpRouter(tester, initialPath: kPathProfileTabAlias);
-    expect(router.navigationHistory.urlState.url, kPathProfile);
-    expect(find.text('me-root'), findsOneWidget);
+    expectBranch(kPathProfile, 'me-root', HomeTab.me, 4);
   });
 
   test('profile alias does not steal /profile/edit', () {

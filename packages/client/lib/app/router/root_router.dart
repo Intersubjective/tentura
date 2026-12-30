@@ -207,23 +207,25 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       children: [
         // Conversations (Posts: list beside the open chat)
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.conversations,
           page: conversationsTabShell.page,
           path: kPathConversations.split('/').last,
           children: [
             AutoRoute(initial: true, page: ConversationsRoute.page, path: ''),
           ],
         ),
-        // My Work (default home tab)
+        // My Work
         AutoRoute(
-          initial: true,
+          initial: HomeTabSpec.defaultTab == HomeTab.work,
           page: workTabShell.page,
           path: kPathMyWork.split('/').last,
           children: [
             AutoRoute(initial: true, page: MyWorkRoute.page, path: ''),
           ],
         ),
-        // Constellation (discoverable request field map)
+        // Field Overview and its dashboard sections.
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.constellation,
           page:
               fieldShellOverride ??
               PageInfo(
@@ -245,6 +247,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         ),
         // Inbox (tab body only; rejected archive is a root-level full-screen route)
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.inbox,
           page: inboxTabShell.page,
           path: kPathInbox.split('/').last,
           children: [
@@ -253,6 +256,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         ),
         // Me (Profile)
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.me,
           page: meTabShell.page,
           path: kPathProfile.split('/').last,
           children: [
@@ -401,7 +405,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
           if (_authCubit.state.deferAuthRedirects) {
             return null;
           }
-          if (_authCubit.state.isAuthenticated) return ProfileRoute();
+          if (_authCubit.state.isAuthenticated) return const HomeRoute();
           goToLanding();
           return null;
         }),
@@ -860,7 +864,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     }
     if (_shouldScheduleUnknownHashRouteNotice(uri.path)) {
       UnknownHashRouteNotice.instance.schedule();
-      if (hashPath != link) return Uri(path: kPathMyWork);
+      if (hashPath != link) return Uri(path: HomeTabSpec.defaultSpec.path);
     }
     return uri;
   }

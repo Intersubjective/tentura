@@ -501,6 +501,21 @@ void _matrix({
   // The phone keeps a branch's pushed detail full-screen: no bottom bar.
   required bool navHiddenOnBranchDetail,
 }) {
+  testWidgets(
+    'bare Home selects Field and accepts the first Tab key on $name',
+    (
+      tester,
+    ) async {
+      await surface(tester);
+      final router = await _start(tester, path: kPathHome, locale: locale);
+      expect(nav, findsOneWidget);
+      await _tab(tester, shift: false);
+      expect(tester.takeException(), isNull);
+      expect(router.currentUrl, kPathConstellation);
+      expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
+    },
+  );
+
   group('#927 cold deep link, $name', () {
     testWidgets(
       'legacy graph URL opens the Field tab without the trust-graph screen',

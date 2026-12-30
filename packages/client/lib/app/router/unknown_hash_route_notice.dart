@@ -22,7 +22,7 @@ final class UnknownHashRouteNotice {
   bool get hasPending => _pending && !_shownThisSession;
 
   /// Notified when [schedule] sets a new pending notice (cold-start race /
-  /// in-app wildcard while already on Requests).
+  /// in-app wildcard while already on Field).
   void addScheduleListener(VoidCallback listener) {
     _scheduleListeners.add(listener);
   }
@@ -55,7 +55,7 @@ final class UnknownHashRouteNotice {
   }
 }
 
-/// Shows [L10n.unknownHashRouteSnackBar] once on the Requests tab after a
+/// Shows [L10n.unknownHashRouteSnackBar] once on the default Home tab after a
 /// wildcard fallback.
 class UnknownHashRouteNoticeListener extends StatefulWidget {
   const UnknownHashRouteNoticeListener({
@@ -74,7 +74,7 @@ class UnknownHashRouteNoticeListener extends StatefulWidget {
 
 class _UnknownHashRouteNoticeListenerState
     extends State<UnknownHashRouteNoticeListener> {
-  int get _workTabIndex => HomeTabSpec.forTab(HomeTab.work).index;
+  int get _defaultTabIndex => HomeTabSpec.defaultSpec.index;
 
   var _showQueued = false;
 
@@ -86,11 +86,11 @@ class _UnknownHashRouteNoticeListenerState
     );
     widget.tabsRouter.addListener(_onTabsRouterUpdated);
     if (UnknownHashRouteNotice.instance.hasPending) {
-      unawaited(_queueShowOnWorkTab());
+      unawaited(_queueShowOnDefaultTab());
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_queueShowOnWorkTab());
+        unawaited(_queueShowOnDefaultTab());
       }
     });
   }
@@ -104,16 +104,16 @@ class _UnknownHashRouteNoticeListenerState
     super.dispose();
   }
 
-  void _onNoticeScheduled() => unawaited(_queueShowOnWorkTab());
+  void _onNoticeScheduled() => unawaited(_queueShowOnDefaultTab());
 
   void _onTabsRouterUpdated() {
-    if (widget.tabsRouter.activeIndex == _workTabIndex) {
-      unawaited(_queueShowOnWorkTab());
+    if (widget.tabsRouter.activeIndex == _defaultTabIndex) {
+      unawaited(_queueShowOnDefaultTab());
     }
   }
 
   /// Survives [ClearSnackBarsOnPushObserver] on the Home initial push (#1106).
-  Future<void> _queueShowOnWorkTab() async {
+  Future<void> _queueShowOnDefaultTab() async {
     if (!UnknownHashRouteNotice.instance.hasPending) return;
     if (_showQueued) return;
     _showQueued = true;
@@ -121,7 +121,7 @@ class _UnknownHashRouteNoticeListenerState
       await SchedulerBinding.instance.endOfFrame;
       await SchedulerBinding.instance.endOfFrame;
       if (!mounted) return;
-      if (widget.tabsRouter.activeIndex != _workTabIndex) return;
+      if (widget.tabsRouter.activeIndex != _defaultTabIndex) return;
       await _showAfterNavigationClears();
     } finally {
       _showQueued = false;
@@ -154,8 +154,8 @@ class _UnknownHashRouteNoticeListenerState
   Widget build(BuildContext context) {
     return HomeTabTransitionListener(
       tabsRouter: widget.tabsRouter,
-      tab: HomeTab.work,
-      onEnter: () => unawaited(_queueShowOnWorkTab()),
+      tab: HomeTabSpec.defaultTab,
+      onEnter: () => unawaited(_queueShowOnDefaultTab()),
       child: widget.child,
     );
   }
