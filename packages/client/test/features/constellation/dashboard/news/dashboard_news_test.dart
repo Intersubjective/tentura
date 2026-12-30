@@ -33,8 +33,6 @@ Finder _eventDismiss(int i, Size layoutSize) {
   return find.bySemanticsLabel(label);
 }
 
-Finder _close(int i) => _eventDismiss(i, const Size(375, 667));
-
 bool _wideEventsLayout(Size size) => size.width >= 600;
 
 Future<void> _dismissRow(

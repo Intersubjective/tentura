@@ -3,11 +3,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news_row.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
-import '../../../../support/a11y_spoken.dart';
-import '../../../../support/field_journey.dart';
 import '../dashboard_fixture.dart';
 
 const newsAuthorId = 'ann';

@@ -21,7 +21,6 @@ import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news_
 import 'package:tentura/features/constellation/ui/screen/field_dashboard_screen.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
-import '../../../../support/a11y_spoken.dart';
 import '../../../../support/constellation_activity_wire_fixture.dart';
 import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/field_journey.dart';

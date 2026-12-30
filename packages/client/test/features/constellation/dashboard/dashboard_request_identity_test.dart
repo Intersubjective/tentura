@@ -20,7 +20,6 @@ import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../../support/phone_surface.dart';
 import '../../../support/remote_wire_harness.dart';
-import 'dashboard_fixture.dart';
 
 const _loadedAt = '2028-09-11T10:00:00.000Z';
 const _thumb = ImageEntity(
@@ -225,7 +224,6 @@ void main() {
       title: 'Нужны инструменты',
       status: 0,
       startAt: DateTime.parse(_loadedAt),
-      coverSource: BeaconCoverSource.photo,
       coverThumb: _thumb,
       coverImage: _gallery,
     );
@@ -245,6 +243,6 @@ void main() {
     final tile = tester.widget<BeaconIdentityTile>(
       find.byType(BeaconIdentityTile),
     );
-    expect(tile.beacon.identity, BeaconIdentityPhoto(_thumb));
+    expect(tile.beacon.identity, const BeaconIdentityPhoto(_thumb));
   });
 }
