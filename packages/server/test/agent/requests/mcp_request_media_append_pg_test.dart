@@ -96,8 +96,7 @@ Future<List<http.Response>> _contendedAppends(
     );
     pending = Future.wait([
       for (final act in actions) act().whenComplete(() => finished = true),
-    ]);
-    pending.ignore();
+    ])..ignore();
     final clock = Stopwatch()..start();
     while (!finished && clock.elapsed < kStableStateWait) {
       final blockers = await f.api.oauth.query('''
