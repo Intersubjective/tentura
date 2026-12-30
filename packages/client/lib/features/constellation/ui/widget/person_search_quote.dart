@@ -25,25 +25,13 @@ class PersonSearchQuote extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final style = TenturaText.body(tt.text);
-    final matched = style.copyWith(fontWeight: FontWeight.w700);
-    final spans = <TextSpan>[];
-    var end = 0;
-    for (final range in quote.highlights) {
-      spans
-        ..add(TextSpan(text: quote.text.substring(end, range.start)))
-        ..add(
-          TextSpan(
-            text: quote.text.substring(range.start, range.end),
-            style: matched,
-          ),
-        );
-      end = range.end;
-    }
-    spans.add(TextSpan(text: quote.text.substring(end)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text.rich(TextSpan(children: spans), style: style),
+        Text.rich(
+          searchMatchSpan(context, quote.text, quote.highlights),
+          style: style,
+        ),
         Text(
           isSelfDescription
               ? L10n.of(context)!.profileStatementSelfDescription(name)
@@ -53,4 +41,30 @@ class PersonSearchQuote extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Preserves the original words, emphasizing only literal matches.
+TextSpan searchMatchSpan(
+  BuildContext context,
+  String text,
+  Iterable<({int start, int end})> highlights,
+) {
+  final matched = TenturaText.body(
+    context.tt.text,
+  ).copyWith(fontWeight: FontWeight.w700);
+  final spans = <TextSpan>[];
+  var end = 0;
+  for (final range in highlights) {
+    spans
+      ..add(TextSpan(text: text.substring(end, range.start)))
+      ..add(
+        TextSpan(
+          text: text.substring(range.start, range.end),
+          style: matched,
+        ),
+      );
+    end = range.end;
+  }
+  spans.add(TextSpan(text: text.substring(end)));
+  return TextSpan(children: spans);
 }

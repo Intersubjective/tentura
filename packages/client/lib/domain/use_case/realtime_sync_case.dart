@@ -29,9 +29,11 @@ final class RealtimeSyncCase {
   /// both parties (m0232); trust and MR changes emit the same kind with id
   /// [globalConstellationFieldId] to everyone, so those are left out here.
   Stream<RealtimeEntityChange> get blockMarkers =>
-      changesFor(const {RealtimeEntityKind.constellationField}).where(
-        (change) => change.aggregateId != globalConstellationFieldId,
-      );
+      entityChanges.where(isBlockMarker);
+
+  static bool isBlockMarker(RealtimeEntityChange change) =>
+      change.kind == RealtimeEntityKind.constellationField &&
+      change.aggregateId != globalConstellationFieldId;
 
   static const globalConstellationFieldId = 'global';
 

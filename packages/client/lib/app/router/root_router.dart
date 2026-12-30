@@ -716,7 +716,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
               HomeTabSpec.forTab(HomeTab.constellation).index &&
           field != null) {
         final section = field.current.name == FieldDashboardRoute.name
-            ? field.current.pathParams.optString('section')
+            ? field.current.params.optString('section')
             : null;
         final toOverview = transformed.path == kPathConstellation;
         final uncoverSection =
@@ -735,6 +735,22 @@ class RootRouter extends RootStackRouter implements AppNavigator {
           if (toOverview && section != null) field.removeLast();
           return DeepLink.none;
         }
+      }
+    }
+    // A profile may cover a live Forward picker. Uncover the mounted
+    // draft rather than replacing it with a new deep-link destination.
+    if (!deepLink.initial &&
+        current.name == ProfileViewRoute.name &&
+        stackData.length > 1) {
+      final previous = stackData[stackData.length - 2];
+      if (previous.name == ForwardBeaconRoute.name &&
+          transformed.path ==
+              '$kPathForwardBeacon/${previous.params.getString('id')}' &&
+          transformed.queryParameters[kQueryForwardTags] ==
+              previous.queryParams.optString(kQueryForwardTags)) {
+        markUrlStateForReplace();
+        removeLast();
+        return DeepLink.none;
       }
     }
     final browseStack = buildBrowseDeepLinkStack(transformed);

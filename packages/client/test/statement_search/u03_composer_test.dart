@@ -1285,3 +1285,7 @@ void main() {
     });
   }
 }
+
+/// The named composer and its server for cross-surface journeys.
+typedef StatementWriter = _Writer;
+typedef ComposerKind = _Kind;

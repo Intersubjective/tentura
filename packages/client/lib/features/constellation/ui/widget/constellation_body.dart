@@ -205,6 +205,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   final _internalFrameHolder = ConstellationPresentationFrameHolder();
   final _graphStackKey = GlobalKey();
   final _mapFocus = FocusNode(debugLabel: 'ConstellationMap');
+  final _searchPreviewKey = GlobalKey();
   final _fieldTopChromeKey = GlobalKey();
   final _bottomChromeColumnKey = GlobalKey();
   double _fieldTopChromeHeight = 0;
@@ -1431,9 +1432,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
           : null,
       child: cubit.fieldSearch.isPreviewing
           ? Column(
+              key: _searchPreviewKey,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 FilledButton.tonalIcon(
+                  autofocus: true,
                   key: const Key('constellation.field_search.back_to_results'),
                   onPressed: cubit.fieldSearch.back,
                   icon: const Icon(Icons.undo),
@@ -1601,8 +1604,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (fieldTieSection(context, cubit, personId) case final ties?)
-                ties,
+              ?fieldTieSection(context, cubit, personId),
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
