@@ -773,6 +773,14 @@
   },
   "rows": [
     {
+      "category": "tests",
+      "path": "packages/client/test/features/constellation/constellation_person_shared_contexts_wire_test.dart",
+      "symbol": "capabilitySearchClear",
+      "owner": "U10",
+      "decision": "preserve",
+      "hits": 1
+    },
+    {
       "category": "hasura",
       "path": "hasura/metadata.json",
       "symbol": "primary_need_slug",
