@@ -1,3 +1,4 @@
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
@@ -128,6 +129,7 @@ Map<String, McpPrincipalTool> mcpForwardWrites(
             senderId: owner,
             id: field('pending_id'),
             mergeId: field('merge_id'),
+            expectedKind: BeaconKind.request,
             expectedTarget: (
               beaconId: field('request_id'),
               recipientId: null,

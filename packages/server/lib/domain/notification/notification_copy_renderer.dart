@@ -156,11 +156,20 @@ class NotificationCopyRenderer {
     }
 
     if (presentationKey == kRequestForwardOfferedPresentationKey) {
+      final name = _text(facts['displayName']);
+      if (identity.entityKind == NotificationEntityKind.post) {
+        return NotificationCopy(
+          headline: t('Forward post', 'Переслать пост'),
+          sentence: t(
+            'Forward this post to $name now?',
+            'Переслать этот пост для $name сейчас?',
+          ),
+        );
+      }
       final title = identity.label;
       final request = identity.readable && title != null
           ? '«$title»'
           : t('the request', 'запрос');
-      final name = _text(facts['displayName']);
       return NotificationCopy(
         headline: t('Forward request', 'Переслать запрос'),
         sentence: t(
