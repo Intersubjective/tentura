@@ -47,6 +47,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../support/eventually.dart';
@@ -71,6 +72,36 @@ final _beacon = Beacon.empty.copyWith(
 );
 
 class _UnusedNavigator extends Mock implements AppNavigator {}
+
+Finder _personForwardRequestRow(String title) => find.ancestor(
+  of: find.text(title),
+  matching: find.byType(BeaconCardShell),
+);
+
+/// Pinned note + [TenturaModalKeyboard.focusOnOpen] can paint over the row on
+/// 375×667; unfocus and scroll the row clear before tapping its radio.
+Future<void> _tapPersonForwardRequest(
+  WidgetTester tester,
+  String title,
+) async {
+  final row = _personForwardRequestRow(title);
+  expect(row, findsOneWidget);
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  final radio = find.descendant(
+    of: row,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Icon &&
+          (widget.icon == Icons.radio_button_checked ||
+              widget.icon == Icons.radio_button_unchecked),
+    ),
+  );
+  expect(radio, findsOneWidget);
+  await tester.tap(radio);
+}
 
 class _OneBeaconRepository implements BeaconRepository {
   @override
@@ -395,9 +426,8 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            final request = find.text(_beacon.title);
-            expect(request, findsOneWidget);
-            await tester.tap(request);
+            expect(find.text(_beacon.title), findsOneWidget);
+            await _tapPersonForwardRequest(tester, _beacon.title);
             await tester.pumpAndSettle();
 
             final send = find.widgetWithText(
@@ -594,7 +624,7 @@ void main() {
                   ),
                 );
                 await tester.pumpAndSettle();
-                await tester.tap(find.text(_beacon.title));
+                await _tapPersonForwardRequest(tester, _beacon.title);
                 await tester.pumpAndSettle();
                 wire
                   ..blocked = true
