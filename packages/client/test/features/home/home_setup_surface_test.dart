@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
@@ -8,6 +7,7 @@ import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_banner.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
@@ -37,7 +37,7 @@ Future<void> _visitHomeRoots(
   for (final (label, screen) in [
     (l10n.inbox, InboxScreen),
     (l10n.activityTabConversations, ConversationsScreen),
-    (l10n.network, FriendsScreen),
+    (l10n.profile, ProfileScreen),
     (l10n.myWork, MyWorkScreen),
   ]) {
     final destination = descendantOf(nav, find.text(label)).hitTestable();
@@ -57,7 +57,7 @@ Future<void> _visitHomeRoots(
 }
 
 void main() {
-  group('Setup across signed-in home roots', () {
+  group('Profile navigation: setup across signed-in home roots', () {
     testWidgets(
       'no notification banner or prompt frame above any signed-in home root',
       (tester) async {

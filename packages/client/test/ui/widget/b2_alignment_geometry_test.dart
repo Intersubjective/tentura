@@ -1,3 +1,6 @@
+@Tags(['repo-files'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';

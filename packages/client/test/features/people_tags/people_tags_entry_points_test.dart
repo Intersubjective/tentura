@@ -166,7 +166,10 @@ void main() {
       );
       final rail = find.byType(NavigationRail);
       expect(rail, findsOneWidget);
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, isNull);
+      expect(
+        tester.widget<NavigationRail>(rail).selectedIndex,
+        HomeTabSpec.forTab(HomeTab.me).index,
+      );
       final account = find.descendant(
         of: rail,
         matching: find.byType(HomeRailAccountFooter),

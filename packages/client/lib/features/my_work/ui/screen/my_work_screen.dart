@@ -19,6 +19,7 @@ import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
@@ -931,12 +932,9 @@ class _MyWorkListBody extends StatelessWidget {
                                             HomeTab.constellation,
                                           ).index,
                                         ),
-                                    onOpenTab: (tab) =>
-                                        AutoTabsRouter.of(
-                                          context,
-                                        ).setActiveIndex(
-                                          HomeTabSpec.forTab(tab).index,
-                                        ),
+                                    onOpenTab: (tab) => unawaited(
+                                      GetIt.I<AppNavigator>().openHomeTab(tab),
+                                    ),
                                     onDismiss: () => context
                                         .read<HomeActivationCubit>()
                                         .dismiss(),

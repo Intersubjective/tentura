@@ -20,6 +20,7 @@ import '../../../support/no_profile_statements.dart';
 import '../../../support/profile_screen_harness.dart';
 import '../../home/home_cold_deep_link_tab_traversal_test.dart'
     show startProfileAndNetworkHome;
+import '../../home/ui/rail_expectations.dart';
 import '../profile_people_test_fixture.dart';
 
 const _people = 'My People';
@@ -38,14 +39,20 @@ Future<RootRouter> _startOnProfile(WidgetTester tester) async {
 }
 
 Future<void> _selectProfile(WidgetTester tester, RootRouter router) async {
-  router
-      .innerRouterOf<TabsRouter>(HomeRoute.name)!
-      .setActiveIndex(
-        HomeTabSpec.forTab(HomeTab.me).index,
-      );
+  await tester.binding.handlePopRoute();
   await tester.pumpAndSettle();
   expect(_profile, findsOneWidget);
+  expect(inside(_profile, find.text(wireProfileName)), findsOneWidget);
+  expect(router.activeHomeTabIndex, 4);
+  expect(_meStack(router), [ProfileRoute.name]);
 }
+
+List<String> _meStack(RootRouter router) => router
+    .innerRouterOf<TabsRouter>(HomeRoute.name)!
+    .stackRouterOfIndex(4)!
+    .stackData
+    .map((r) => r.name)
+    .toList();
 
 Future<void> _tapDestination(WidgetTester tester, String label) async {
   final tile = inside(_profile, find.widgetWithText(TenturaMenuTile, label));
@@ -65,7 +72,12 @@ void _expectDestination(
   required int tab,
 }) {
   expect(tester.takeException(), isNull);
-  expect(router.activeHomeTabIndex, HomeTabSpec.forTab(HomeTab.network).index);
+  expect(router.activeHomeTabIndex, 4);
+  expect(
+    router.innerRouterOf<TabsRouter>(HomeRoute.name)!.current.name,
+    meTabShell.name,
+  );
+  expect(_meStack(router), [ProfileRoute.name, FriendsRoute.name]);
   expect(_profile, findsNothing);
   expect(_friends, findsOneWidget);
   expect(find.byType(FriendsScreen, skipOffstage: false), findsOneWidget);
@@ -85,7 +97,8 @@ void _expectDestination(
     }
   } else {
     expect(
-      inside(_friends, find.text(l10n.friendsTitle)).hitTestable(),
+      // The populated list also has a Trusted section heading.
+      inside(tabBar, find.text(l10n.friendsTitle)).hitTestable(),
       findsOneWidget,
     );
     expect(
@@ -100,9 +113,103 @@ void _expectDestination(
 
 void main() {
   setUpAll(initializeDateFormatting);
+  testWidgets(
+    'Profile navigation: server profile opens fetched People and pending Invitations with Back',
+    (tester) async {
+      await withWireOwnProfile(tester, (_, sent) async {
+        final router = await _startOnProfile(tester);
+        final start = router.activeHomeTabIndex;
+        await _tapDestination(tester, _people);
+        await waitForProfilePeople(
+          tester,
+          inside(_friends, find.text('Alice 0')),
+        );
+        expect(sent.map((r) => r.operationName), contains('FriendsFetch'));
+        expect(start, 4);
+        _expectDestination(tester, router, tab: 0);
+        await _selectProfile(tester, router);
+        await _tapDestination(tester, _invites);
+        await waitForProfilePeople(
+          tester,
+          inside(_friends, find.text('Clara')),
+        );
+        expect(
+          sent.map((r) => r.operationName),
+          contains('InvitationsFetchByUserId'),
+        );
+        _expectDestination(tester, router, tab: 1);
+        final pending = find.widgetWithText(
+          FilterChip,
+          lookupL10n(const Locale('en')).friendsInvitesSegmentPending,
+        );
+        expect(tester.widget<FilterChip>(pending).selected, isTrue);
+        await _selectProfile(tester, router);
+      }, wireFriends: 1);
+    },
+  );
+
+  for (final destination in [_people, _invites]) {
+    testWidgets(
+      'Profile navigation: $destination retains its position and selection after Requests',
+      (tester) async {
+        await withWireOwnProfile(
+          tester,
+          (_, _) async {
+            final router = await _startOnProfile(tester);
+            await _tapDestination(tester, destination);
+            final accepted = find.widgetWithText(
+              FilterChip,
+              lookupL10n(const Locale('en')).friendsInvitesSegmentAccepted,
+            );
+            if (destination == _invites) {
+              await waitForProfilePeople(
+                tester,
+                inside(_friends, find.text('Clara')),
+              );
+              await tapProfileControl(tester, accepted);
+              expect(tester.widget<FilterChip>(accepted).selected, isTrue);
+            } else {
+              await waitForProfilePeople(
+                tester,
+                inside(_friends, find.text('Alice 0')),
+              );
+              await tester.drag(find.text('Alice 0'), const Offset(0, -450));
+              await tester.pumpAndSettle();
+            }
+            double offset() => tester
+                .stateList<ScrollableState>(
+                  inside(_friends, find.byType(Scrollable)),
+                )
+                .where((s) => s.position.axis == Axis.vertical)
+                .fold(
+                  0,
+                  (max, s) => s.position.pixels > max ? s.position.pixels : max,
+                );
+            final before = offset();
+            if (destination == _people) expect(before, greaterThan(0));
+            final tab = destination == _people ? 0 : 1;
+            _expectDestination(tester, router, tab: tab);
+            expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
+            await tapProfileControl(tester, railLabel('Requests'));
+            expect(router.activeHomeTabIndex, 1);
+            await tapProfileControl(tester, railLabel('Profile'));
+            _expectDestination(tester, router, tab: tab);
+            expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
+            expect(offset(), closeTo(before, 0.1));
+            if (destination == _invites) {
+              expect(tester.widget<FilterChip>(accepted).selected, isTrue);
+            }
+          },
+          surface: const Size(760, 800),
+          wireFriends: 45,
+        );
+      },
+    );
+  }
+
   for (final (first, second) in [(_people, _invites), (_invites, _people)]) {
     testWidgets(
-      'Profile management opens $first on a fresh Network branch and $second on return',
+      'Profile navigation: opens $first and $second with Back to the same Profile',
       (tester) async {
         await withWireOwnProfile(tester, (_, _) async {
           final router = await _startOnProfile(tester);

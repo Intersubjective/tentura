@@ -128,7 +128,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
       child: Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: const AutoLeadingWithFallback(fallbackPath: kPathNetwork),
+          leading: const AutoLeadingWithFallback(fallbackPath: kPathPeople),
           title: Text(l10n.peopleTagsScreenTitle),
         ),
         body: SafeArea(

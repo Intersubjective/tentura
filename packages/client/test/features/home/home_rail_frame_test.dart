@@ -1,5 +1,5 @@
 // Home's rail beside root routes: five destinations from the shared list, and
-// the account avatar at the rail's foot instead of a Profile destination.
+// the account avatar at the rail's foot in addition to the Profile destination.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -54,9 +54,38 @@ String _webRole(SemanticsNode node) {
   return data.hasAction(SemanticsAction.tap) ? 'button' : 'generic';
 }
 
-const _destinationLabels = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
+const _destinationLabels = [
+  'Posts',
+  'Requests',
+  'Field',
+  'Activity',
+  'Profile',
+];
 
 void main() {
+  for (final size in const [Size(760, 800), Size(1280, 800)]) {
+    testWidgets(
+      'Profile navigation: fifth avatar follows selection at ${size.width}',
+      (tester) async {
+        for (final tab in [HomeTab.work, HomeTab.me]) {
+          await _pump(tester, selectedTab: tab, size: size);
+          await tester.pumpAndSettle();
+          final nav = _rail(tester);
+          expect(
+            nav.destinations.map((d) => (d.label as Text).data),
+            _destinationLabels,
+          );
+          expectRailWidth(tester, extended: size.width == 1280);
+          for (final label in _destinationLabels) {
+            expectLabelInWindow(tester, railLabel(label), size);
+          }
+          expect(nav.selectedIndex, tab == HomeTab.me ? 4 : 1);
+          expectRailAvatar(tester, selected: tab == HomeTab.me);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
   for (final size in [regularWindow, expandedWindow]) {
     testWidgets(
       'root route rail gives only Field a disk at ${size.width.toInt()} pixels',
@@ -122,58 +151,69 @@ void main() {
     });
   });
 
-  testWidgets('rail shows Posts, Requests, Field, Activity, People in order', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.conversations);
+  testWidgets(
+    'Profile navigation: rail shows Posts, Requests, Field, Activity, Profile in order',
+    (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.conversations);
 
-    expect(
-      [
-        for (final d in _rail(tester).destinations) ((d.label as Text).data),
-      ],
-      ['Posts', 'Requests', 'Field', 'Activity', 'People'],
-    );
-    expect(_rail(tester).selectedIndex, 0);
-    expect(_avatar(tester).selected, isFalse);
-  });
+      expect(
+        [
+          for (final d in _rail(tester).destinations) (d.label as Text).data,
+        ],
+        ['Posts', 'Requests', 'Field', 'Activity', 'Profile'],
+      );
+      expect(_rail(tester).selectedIndex, 0);
+      expect(_avatar(tester).selected, isFalse);
+    },
+  );
 
-  testWidgets('the avatar sits at the rail foot, below every destination', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.work);
+  testWidgets(
+    'Profile navigation: the avatar sits at the rail foot, below every destination',
+    (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.work);
 
-    final avatar = tester.getRect(find.byType(HomeRailAccountFooter));
-    final people = tester.getRect(find.text('People'));
-    expect(avatar.top, greaterThan(people.bottom));
-    expect(avatar.bottom, greaterThan(800 - 100));
-  });
+      final avatar = tester.getRect(find.byType(HomeRailAccountFooter));
+      expect(railLabel('Profile'), findsOneWidget);
+      final people = tester.getRect(railLabel('Profile'));
+      expect(avatar.top, greaterThan(people.bottom));
+      expect(avatar.bottom, greaterThan(800 - 100));
+    },
+  );
 
-  testWidgets('extended rail: a divider, then the avatar with a label', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.work);
+  testWidgets(
+    'Profile navigation: extended rail: a divider, then the avatar with a label',
+    (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.work);
 
-    final footer = find.byType(HomeRailAccountFooter);
-    expect(_avatar(tester).extended, isTrue);
-    expect(
-      find.descendant(of: footer, matching: find.byType(Divider)),
-      findsOneWidget,
-    );
-    // No profile loaded in this harness: the label falls back to «Profile».
-    expect(
-      find.descendant(of: footer, matching: find.text('Profile')),
-      findsOneWidget,
-    );
-    // The label starts where the destinations' labels do.
-    expect(
-      tester
-          .getTopLeft(
-            find.descendant(of: footer, matching: find.text('Profile')),
-          )
-          .dx,
-      closeTo(tester.getTopLeft(find.text('People')).dx, 1),
-    );
-  });
+      final footer = find.byType(HomeRailAccountFooter);
+      expect(_avatar(tester).extended, isTrue);
+      expect(
+        find.descendant(of: footer, matching: find.byType(Divider)),
+        findsOneWidget,
+      );
+      // No profile loaded in this harness: the label falls back to «Profile».
+      expect(
+        find.descendant(of: footer, matching: find.text('Profile')),
+        findsOneWidget,
+      );
+      expect(railLabel('Profile'), findsOneWidget);
+      // The label starts where the destinations' labels do.
+      expect(
+        tester
+            .getTopLeft(
+              find.descendant(of: footer, matching: find.text('Profile')),
+            )
+            .dx,
+        closeTo(tester.getTopLeft(railLabel('Profile')).dx, 1),
+      );
+    },
+  );
 
   testWidgets('collapsed rail: the label sits under the avatar', (
     tester,
@@ -192,14 +232,17 @@ void main() {
     expect(label.center.dx, closeTo(glyph.center.dx, 1));
   });
 
-  testWidgets('on a profile route no destination is selected; the avatar is', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.me);
+  testWidgets(
+    'Profile navigation: Profile selects both its destination and the footer',
+    (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.me);
 
-    expect(_rail(tester).selectedIndex, isNull);
-    expect(_avatar(tester).selected, isTrue);
-  });
+      expect(_rail(tester).selectedIndex, 4);
+      expect(_avatar(tester).selected, isTrue);
+    },
+  );
 
   for (final tab in HomeTab.values) {
     testWidgets('a root route with $tab selected keeps the rail FAB', (
@@ -286,7 +329,7 @@ void main() {
       await _pump(tester, selectedTab: HomeTab.inbox, size: size);
 
       for (final label in _destinationLabels) {
-        final node = tester.getSemantics(find.text(label));
+        final node = tester.getSemantics(railLabel(label));
         expect(
           node,
           isSemantics(

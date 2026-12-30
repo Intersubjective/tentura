@@ -24,24 +24,35 @@ void main() {
 
   String push(PageRouteInfo route) => 'push ${_describe(route)}';
 
-  test(
-    'Profile management intents open their respective Friends destinations without Home tabs',
-    () async {
-      String destination(FriendsRoute friends) =>
-          'navigate ${_describe(HomeRoute(children: [
-            networkTabShell(children: [friends]),
-          ]))}';
-
-      final invitationsRouter = _RecordingRootRouter();
-      addTearDown(invitationsRouter.dispose);
-      await invitationsRouter.openInvitations();
-      expect(invitationsRouter.calls, [
-        destination(FriendsRoute(initialTab: 'invitations')),
-      ]);
-      await navigator.openMyPeople();
-      expect(router.calls, [destination(FriendsRoute())]);
-    },
-  );
+  for (final (name, tab, blocked) in const [
+    ('My People', null, false),
+    ('Invitations', 'invitations', false),
+    ('People without accounts', 'people-without-accounts', false),
+    ('Blocked users', null, true),
+  ]) {
+    test(
+      'Profile navigation: $name builds the complete stack without mounted tabs',
+      () async {
+        await switch (name) {
+          'My People' => navigator.openMyPeople(),
+          'Invitations' => navigator.openInvitations(),
+          'People without accounts' => navigator.openPeopleWithoutAccounts(),
+          _ => navigator.openBlockedUsers(),
+        };
+        final home = router.destinations.single;
+        expect(home.routeName, HomeRoute.name);
+        final branch = home.initialChildren!.single;
+        expect(branch.routeName, meTabShell.name);
+        final pages = branch.initialChildren!;
+        expect(pages.map((r) => r.routeName), [
+          ProfileRoute.name,
+          FriendsRoute.name,
+          if (blocked) BlockedUsersRoute.name,
+        ]);
+        expect((pages[1] as FriendsRoute).args?.initialTab, tab);
+      },
+    );
+  }
 
   test('openBeacon pushes BeaconViewRoute with every arg', () async {
     await navigator.openBeacon(
@@ -335,6 +346,7 @@ class _RecordingRootRouter extends RootRouter {
       );
 
   final calls = <String>[];
+  final destinations = <PageRouteInfo>[];
 
   /// The routes [push] received.
   final pushed = <PageRouteInfo>[];
@@ -374,6 +386,7 @@ class _RecordingRootRouter extends RootRouter {
     PageRouteInfo route, {
     OnNavigationFailure? onFailure,
   }) async {
+    destinations.add(route);
     calls.add('navigate ${_describe(route)}');
   }
 
@@ -383,6 +396,7 @@ class _RecordingRootRouter extends RootRouter {
     OnNavigationFailure? onFailure,
     bool updateExistingRoutes = true,
   }) async {
+    destinations.addAll(routes);
     calls.add('replaceAll [${routes.map(_describe).join(', ')}]');
   }
 

@@ -20,7 +20,7 @@ class HomeBottomNavigationBar extends StatelessWidget {
     super.key,
   });
 
-  /// Null while no destination is open (the profile, on the avatar).
+  /// Null while no destination is open.
   final int? selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final List<HomeNavDestination> destinations;
@@ -145,6 +145,12 @@ class _HomeNavTile extends StatelessWidget {
       labelColor,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
+    // Reserve the same line box even if a long translation has to shrink.
+    final labelScaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: 1.3);
+    final labelHeight =
+        labelScaler.scale(labelStyle.fontSize ?? 0) * (labelStyle.height ?? 1);
     final tooltip = destination.tooltip ?? destination.label;
     final indicatorSize = context.tt.navIndicatorSize;
 
@@ -200,15 +206,19 @@ class _HomeNavTile extends StatelessWidget {
                     glyph,
                     SizedBox(height: labelGap),
                     ExcludeSemantics(
-                      child: MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: 1.3,
-                        child: Text(
-                          destination.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: labelStyle,
+                      child: SizedBox(
+                        height: labelHeight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topCenter,
+                          child: Text(
+                            destination.label,
+                            textScaler: labelScaler,
+                            maxLines: 1,
+                            softWrap: false,
+                            textAlign: TextAlign.center,
+                            style: labelStyle,
+                          ),
                         ),
                       ),
                     ),

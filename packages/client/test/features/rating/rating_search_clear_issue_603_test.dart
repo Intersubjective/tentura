@@ -76,8 +76,9 @@ const _profiles = [
 Future<_RatingCubitFake> _pumpRating(
   WidgetTester tester, {
   String searchFilter = '',
+  double width = 420,
 }) async {
-  tester.view.physicalSize = const Size(420, 900);
+  tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final router = _NavRouter();
@@ -119,6 +120,19 @@ bool _fieldHasFocus(WidgetTester tester) =>
     tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus;
 
 void main() {
+  for (final width in [760.0, 1280.0]) {
+    testWidgets(
+      'Profile navigation: rating selects Profile on the $width rail',
+      (tester) async {
+        await _pumpRating(tester, width: width);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(NavigationRail), findsOneWidget);
+        final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+        expect(rail.selectedIndex, 4);
+        expect((rail.destinations[4].label as Text).data, 'Profile');
+      },
+    );
+  }
   group('#603 Rating search field', () {
     testWidgets('guard: typing filters the list and shows the text', (
       tester,

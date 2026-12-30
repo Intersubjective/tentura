@@ -86,7 +86,7 @@ Future<void> main() async {
           ).path;
           expect(
             activeRoute,
-            isIn([path, if (surface == _Surface.people) kPathNetwork]),
+            surface == _Surface.people ? '/home/profile/people' : path,
           );
           expect(
             outcome['after'],

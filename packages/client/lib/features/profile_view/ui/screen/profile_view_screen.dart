@@ -77,7 +77,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
 
   @override
   Widget build(BuildContext context) => HomeRailFrame(
-    selectedTab: HomeTab.network,
+    selectedTab: HomeTab.me,
     // Material 3 list-detail: opened from My people, a wide window keeps
     // the people list beside the profile; the profile keeps its own URL.
     child: LayoutBuilder(

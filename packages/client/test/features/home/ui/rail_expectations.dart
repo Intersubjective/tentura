@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -15,6 +16,34 @@ const shortWindow = Size(667, 375);
 
 Finder inRail(Finder finder) => find.descendant(of: rail, matching: finder);
 
+// The separate account footer also says Profile when no name is loaded.
+Finder railLabel(String label) => inRail(
+  find.byElementPredicate(
+    (e) =>
+        e.widget is Text &&
+        (e.widget as Text).data == label &&
+        e.findAncestorWidgetOfExactType<HomeRailAccountFooter>() == null,
+    description: 'rail destination $label',
+  ),
+);
+
+void expectRailAvatar(WidgetTester tester, {required bool selected}) {
+  final avatar = find.byElementPredicate(
+    (e) =>
+        e.widget is AccountNavBarAvatar &&
+        e.findAncestorWidgetOfExactType<HomeRailAccountFooter>() == null,
+  );
+  expect(inRail(avatar), findsOneWidget);
+  expect(tester.widget<AccountNavBarAvatar>(inRail(avatar)).selected, selected);
+  final destination = find
+      .ancestor(
+        of: railLabel(L10n.of(tester.element(rail))!.profile),
+        matching: find.bySubtype<InkResponse>(),
+      )
+      .first;
+  expect(find.descendant(of: destination, matching: avatar), findsOneWidget);
+}
+
 Finder railCreate(String label) => inRail(find.bySemanticsLabel(label));
 
 List<String> railLabels(L10n l10n) => [
@@ -22,7 +51,7 @@ List<String> railLabels(L10n l10n) => [
   l10n.myWork,
   l10n.constellationNavLabel,
   l10n.inbox,
-  l10n.network,
+  l10n.profile,
 ];
 
 void expectRailWidth(WidgetTester tester, {required bool extended}) {
@@ -31,20 +60,20 @@ void expectRailWidth(WidgetTester tester, {required bool extended}) {
   expect((widget.extended, tester.getSize(rail).width), (extended, width));
   final l10n = L10n.of(tester.element(rail))!;
   for (final label in railLabels(l10n)) {
-    final text = inRail(find.text(label));
+    final text = railLabel(label);
     expect(text, findsOneWidget);
     expect(tester.getSize(text).shortestSide, greaterThan(0), reason: label);
   }
 }
 
 void expectRailSelection(WidgetTester tester) {
+  expectRailAvatar(tester, selected: false);
   final selected = inRail(find.byIcon(Icons.work));
   for (final icon in [
     Icons.work,
     Icons.forum_outlined,
     Icons.notifications_outlined,
     TenturaIcons.graph,
-    Icons.people_outline,
   ]) {
     expect(inRail(find.byIcon(icon)), findsOneWidget);
   }
@@ -167,7 +196,7 @@ Future<void> revealShortRailControls(WidgetTester tester) async {
   final viewport = Offset.zero & shortWindow;
   for (final control in [
     railFab,
-    for (final label in railLabels(l10n)) inRail(find.text(label)),
+    for (final label in railLabels(l10n)) railLabel(label),
     railAccount,
   ]) {
     await tester.scrollUntilVisible(
@@ -230,7 +259,6 @@ Object expectOnlyFieldRailDisk(WidgetTester tester) {
     [Icons.forum, Icons.forum_outlined],
     [Icons.work, Icons.work_outline],
     [Icons.notifications, Icons.notifications_outlined],
-    [Icons.people, Icons.people_outline],
   ]) {
     final other = inRail(
       find.byWidgetPredicate((w) => w is Icon && icons.contains(w.icon)),

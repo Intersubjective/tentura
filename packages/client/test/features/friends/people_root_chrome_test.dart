@@ -1,7 +1,11 @@
+@Tags(['repo-files'])
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
@@ -39,6 +43,7 @@ import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../profile/profile_people_test_fixture.dart';
 import '../../support/alignment_expectations.dart';
 import '../../support/count_badge_expectations.dart';
 import '../../support/fake_block_case.dart';
@@ -85,6 +90,50 @@ Widget withPeopleRowProviders(Widget child) => MultiBlocProvider(
 );
 
 void main() {
+  setUpAll(initializeDateFormatting);
+  for (final invitations in [false, true]) {
+    testWidgets(
+      'Profile navigation: Russian phone fits Back, Search, Add and More on ${invitations ? "Invitations" : "People"}',
+      (tester) async {
+        await withNestedPeople(
+          tester,
+          (router) async {
+            expect(tester.takeException(), isNull);
+            final context = tester.element(_screen);
+            expect(MediaQuery.sizeOf(context), const Size(375, 667));
+            expect(MediaQuery.textScalerOf(context).scale(10), 13);
+            expect(
+              tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+              invitations ? 1 : 0,
+            );
+            final back = _in(_topBar, find.byIcon(Icons.arrow_back));
+            for (final control in [
+              for (final id in [
+                TestIds.friendsPeopleSearch,
+                TestIds.friendsAddPerson,
+                TestIds.friendsMore,
+              ])
+                _in(_topBar, find.byKey(TestIds.key(id))),
+              back,
+            ]) {
+              expect(control.hitTestable(), findsOneWidget);
+              final rect = tester.getRect(control);
+              expect(rect.intersect(const Rect.fromLTWH(0, 0, 375, 667)), rect);
+            }
+            await tester.tap(back);
+            await tester.pumpAndSettle();
+            expect(_screen, findsNothing);
+            expect(find.text(wireProfileName), findsOneWidget);
+            expect(router.activeHomeTabIndex, 4);
+          },
+          invitations: invitations,
+          locale: _ru,
+          scale: 1.3,
+        );
+      },
+    );
+  }
+
   for (final locale in [_en, _ru]) {
     testWidgets(
       '#1597: the empty People action is above the fold at 667×375 in '

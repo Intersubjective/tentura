@@ -24,6 +24,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit;
+import '../home/ui/rail_expectations.dart' show railLabel;
 import 'fake_lobby_port.dart';
 import '../my_work/my_work_test_support.dart' show buildStubAttentionCase;
 
@@ -122,7 +123,14 @@ void main() {
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(HomeRailAccountFooter), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
+    expect(railLabel('Profile'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(HomeRailAccountFooter),
+        matching: find.text('Profile'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('compact window: no rail, back leaves Questions', (

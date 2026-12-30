@@ -18,6 +18,7 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -35,6 +36,7 @@ const _compact = Size(390, 844);
 
 /// Wider windows show the Requests filters as a pane, not as a menu.
 const _filterMenu = Size(800, 1100);
+const _peoplePath = '/home/profile/people';
 Finder get _people => find.byType(FriendsScreen);
 Finder get _work => find.byType(MyWorkScreen);
 
@@ -163,9 +165,32 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   _browserTest(
+    'Browser Back from My People returns to the Profile that opened it',
+    (tester, _) async {
+      final profile = find.byType(ProfileScreen);
+      final address = await _visit(tester, kPathProfile, profile);
+      final people = find.descendant(
+        of: profile,
+        matching: find.text(L10n.of(tester.element(profile))!.profileMyPeople),
+      );
+      await tester.ensureVisible(people);
+      await pumpSettleBounded(tester);
+      await tester.tap(people);
+      await pumpUntilVisible(tester, _people);
+      await pumpUntil(
+        tester,
+        () => browserRoute().path == _peoplePath,
+        label: _peoplePath,
+      );
+      await _back(tester);
+      _expectOn(address, profile);
+    },
+  );
+
+  _browserTest(
     'browser Back closes the Requests filter before returning to People',
     (tester, _) async {
-      final previous = await _visit(tester, kPathNetwork, _people);
+      final previous = await _visit(tester, _peoplePath, _people);
       final address = await _visit(tester, kPathMyWork, _work);
       final menuItem = await _openFilter(tester);
       await _expectBrowserDismissal(
@@ -189,7 +214,7 @@ void main() {
       fixture,
     ) async {
       final previous = await _visit(tester, kPathMyWork, _work);
-      final address = await _visit(tester, kPathNetwork, _people);
+      final address = await _visit(tester, _peoplePath, _people);
       final row = await _personRow(tester, fixture.helperUserId);
       final item = _personItem(L10n.of(tester.element(row))!);
       switch (method) {
@@ -223,7 +248,7 @@ void main() {
       final id = await createPublishedBeacon(
         title: uniqueRequestTitle('Packing Request'),
       );
-      await _visit(tester, kPathNetwork, _people);
+      await _visit(tester, _peoplePath, _people);
       final screen = find.byWidgetPredicate(
         (widget) => widget is BeaconViewScreen && widget.id == id,
       );
@@ -255,7 +280,7 @@ void main() {
       'browser Back closes Add to tag at ${size.width.toInt()} × ${size.height.toInt()} before changing Home tabs',
       (tester, fixture) async {
         final previous = await _visit(tester, kPathMyWork, _work);
-        final address = await _visit(tester, kPathNetwork, _people);
+        final address = await _visit(tester, _peoplePath, _people);
         final row = await _personRow(tester, fixture.helperUserId);
         final context = tester.element(row);
         expect(MediaQuery.sizeOf(context), size);
@@ -281,7 +306,7 @@ void main() {
       'browser Back dismisses the ${size == _compact ? 'bottom' : 'centred'} sheet with no selection before leaving the page',
       (tester, fixture) async {
         final previous = await _visit(tester, kPathMyWork, _work);
-        final address = await _visit(tester, kPathNetwork, _people);
+        final address = await _visit(tester, _peoplePath, _people);
         final row = await _personRow(tester, fixture.helperUserId);
         await checkAdaptiveSheetBack(
           tester,
@@ -315,7 +340,7 @@ void main() {
         );
         ids.add(messageId!);
       }
-      await _visit(tester, kPathNetwork, _people);
+      await _visit(tester, _peoplePath, _people);
       // Open a warm Request/Chat route, retaining People as the previous page.
       unawaited(
         GetIt.I<AppNavigator>().openBeacon(
@@ -363,7 +388,7 @@ void main() {
   _browserTest(
     'browser Back closes the account menu and keeps the selected Home tab',
     (tester, _) async {
-      await _visit(tester, kPathNetwork, _people);
+      await _visit(tester, _peoplePath, _people);
       final address = await _visit(tester, kPathMyWork, _work);
       final avatar = find
           .byKey(HomeAccountAvatarButton.buttonKey)
@@ -384,7 +409,7 @@ void main() {
     'browser Back dismisses nested sheets one at a time before leaving',
     (tester, fixture) async {
       final previous = await _visit(tester, kPathMyWork, _work);
-      final address = await _visit(tester, kPathNetwork, _people);
+      final address = await _visit(tester, _peoplePath, _people);
       final row = await _personRow(tester, fixture.helperUserId);
       await checkStackedSheetBack(
         tester,
@@ -405,7 +430,7 @@ void main() {
     'browser Back asks before discarding a draft and asks again after Keep editing',
     (tester, fixture) async {
       await _visit(tester, kPathMyWork, _work);
-      final address = await _visit(tester, kPathNetwork, _people);
+      final address = await _visit(tester, _peoplePath, _people);
       final row = await _personRow(tester, fixture.helperUserId);
       await checkDirtySheetBack(
         tester,
@@ -435,7 +460,7 @@ void main() {
         tester,
         _,
       ) async {
-        final previous = await _visit(tester, kPathNetwork, _people);
+        final previous = await _visit(tester, _peoplePath, _people);
         final address = await _visit(tester, kPathMyWork, _work);
         Finder overlay;
         if (method == 'a non-navigating item') {
@@ -514,7 +539,7 @@ void main() {
       await logout(tester);
       await loginAs(tester, fixture.helperEmails.first);
 
-      final previous = await _visit(tester, kPathNetwork, _people);
+      final previous = await _visit(tester, _peoplePath, _people);
       unawaited(
         GetIt.I<AppNavigator>().openBeacon(
           id,

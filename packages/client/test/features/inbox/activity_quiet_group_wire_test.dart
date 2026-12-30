@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
-import 'package:tentura/features/home/ui/widget/friends_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 
 import '../../support/statement_app_harness.dart';
@@ -201,7 +201,7 @@ void main() {
       await group.toggle();
       expect(group.items, hasLength(1));
 
-      await viewer.press(find.byType(FriendsNavbarItem));
+      await viewer.press(find.byType(MyWorkNavbarItem));
       group.expectNoGroup(reason: 'another tab is shown');
       await viewer.press(find.byType(InboxNavbarItem));
 

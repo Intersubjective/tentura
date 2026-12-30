@@ -5,40 +5,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/app/router/home_tab_branches.dart';
 
 void main() {
-  test('HomeTabSpec maps six branches, Me last', () {
-    expect(
-      [for (final spec in HomeTabSpec.all) (spec.tab, spec.index, spec.path)],
-      const [
-        (HomeTab.conversations, 0, '/home/conversations'),
-        (HomeTab.work, 1, '/home/work'),
-        (HomeTab.constellation, 2, '/home/constellation'),
-        (HomeTab.inbox, 3, '/home/inbox'),
-        (HomeTab.network, 4, '/home/network'),
-        (HomeTab.me, 5, '/home/profile'),
-      ],
-    );
-  });
-
-  test('Me is not a destination; destination position equals tab index', () {
-    expect(
-      [for (final spec in HomeTabSpec.destinations) spec.tab],
-      const [
-        HomeTab.conversations,
-        HomeTab.work,
-        HomeTab.constellation,
-        HomeTab.inbox,
-        HomeTab.network,
-      ],
-    );
-    for (final (i, spec) in HomeTabSpec.destinations.indexed) {
-      expect(spec.index, i);
-      expect(HomeTabSpec.destinationIndexFor(spec.index), i);
-    }
-    expect(
-      HomeTabSpec.destinationIndexFor(HomeTabSpec.forTab(HomeTab.me).index),
-      isNull,
-    );
-  });
+  for (final (name, specs) in [
+    ('branches', HomeTabSpec.all),
+    ('destinations', HomeTabSpec.destinations),
+  ]) {
+    test('Profile navigation: five $name with one index per destination', () {
+      expect(
+        [for (final spec in specs) (spec.tab, spec.index, spec.path)],
+        const [
+          (HomeTab.conversations, 0, '/home/conversations'),
+          (HomeTab.work, 1, '/home/work'),
+          (HomeTab.constellation, 2, '/home/constellation'),
+          (HomeTab.inbox, 3, '/home/inbox'),
+          (HomeTab.me, 4, '/home/profile'),
+        ],
+      );
+      for (final (i, spec) in specs.indexed) {
+        expect(HomeTabSpec.destinationIndexFor(i), i);
+        expect(HomeTabSpec.fromIndex(i)?.tab, spec.tab);
+      }
+      expect(HomeTabSpec.fromIndex(5), isNull);
+      expect(HomeTabSpec.forTab(HomeTab.network).index, 4);
+      expect(HomeTabSpec.forTab(HomeTab.updates).tab, HomeTab.inbox);
+    });
+  }
 
   test('folded Updates tab alias resolves to Inbox branch index', () {
     expect(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/app/router/root_router.dart';
@@ -72,6 +73,8 @@ void main() {
   late PageInfo inboxPage;
   late PageInfo updatesPage;
   late PageInfo friendsPage;
+  late PageInfo blockedPage;
+  late PageInfo forwardPage;
   late PageInfo constellationPage;
   late PageInfo mePage;
   late PageInfo profilePage;
@@ -91,6 +94,10 @@ void main() {
     inboxPage = InboxRoute.page;
     updatesPage = UpdatesRoute.page;
     friendsPage = FriendsRoute.page;
+    blockedPage = BlockedUsersRoute.page;
+    forwardPage = PersonForwardRoute.page;
+    BlockedUsersRoute.page = _labelPage(BlockedUsersRoute.name, 'blocked');
+    PersonForwardRoute.page = _labelPage(PersonForwardRoute.name, 'forward');
     constellationPage = ConstellationRoute.page;
     mePage = ProfileRoute.page;
     profilePage = ProfileViewRoute.page;
@@ -173,6 +180,8 @@ void main() {
     InboxRoute.page = inboxPage;
     UpdatesRoute.page = updatesPage;
     FriendsRoute.page = friendsPage;
+    BlockedUsersRoute.page = blockedPage;
+    PersonForwardRoute.page = forwardPage;
     ConstellationRoute.page = constellationPage;
     ProfileRoute.page = mePage;
     ProfileViewRoute.page = profilePage;
@@ -187,6 +196,8 @@ void main() {
   });
 
   setUp(() {
+    UnknownHashRouteNotice.instance.resetForTest();
+    addTearDown(UnknownHashRouteNotice.instance.resetForTest);
     router = RootRouter(
       Logger('RootBrowseRoutingTest'),
       _FakeAuthCubit(),
@@ -251,24 +262,23 @@ void main() {
     ('/home/work', 'work-root', HomeTab.work, 1),
     ('/home/constellation', 'constellation-root', HomeTab.constellation, 2),
     ('/home/inbox', 'inbox-root', HomeTab.inbox, 3),
-    ('/home/network', 'network-root', HomeTab.network, 4),
-    ('/home/profile', 'me-root', HomeTab.me, 5),
+    ('/home/profile', 'me-root', HomeTab.me, 4),
   ]) {
     testWidgets(
-      'cold start at $path selects its branch in the reordered Home',
+      'Profile navigation: cold start at $path selects its branch in Home',
       (tester) async {
         await pumpRouter(tester, initialPath: path);
         expectBranch(path, marker, tab, index);
         expect(
           HomeTabSpec.destinationIndexFor(index),
-          tab == HomeTab.me ? null : index,
+          index,
         );
         expect(HomeTabSpec.destinations.map((spec) => spec.tab), [
           HomeTab.conversations,
           HomeTab.work,
           HomeTab.constellation,
           HomeTab.inbox,
-          HomeTab.network,
+          HomeTab.me,
         ]);
       },
     );
@@ -335,19 +345,204 @@ void main() {
     expect(find.text('inbox-root'), findsOneWidget);
   });
 
-  testWidgets('cold canonical Profile uses Network as semantic source', (
-    tester,
-  ) async {
-    await pumpRouter(tester, initialPath: '/profile/view/U2');
+  Future<void> platformLink(WidgetTester tester, String path) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'flutter/navigation',
+      const JSONMethodCodec().encodeMethodCall(
+        MethodCall('pushRouteInformation', {'location': path}),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+  }
 
-    expect(router.stackData.map((data) => data.name), [
-      HomeRoute.name,
-      ProfileViewRoute.name,
-    ]);
+  const profile = '/home/profile';
+  const people = '$profile/people';
+  const blocked = '$people/blocked';
+  void expectMe(String path, {bool checkUrl = true}) {
+    final target = Uri.parse(path);
+    final isPeople = target.path != profile;
+    final isBlocked = target.path == blocked;
+    expect(UnknownHashRouteNotice.instance.takePending(), isFalse);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(router.stackData.map((r) => r.name), [HomeRoute.name]);
     final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
-    expect(tabs.activeIndex, HomeTabSpec.forTab(HomeTab.network).index);
-    expect(router.navigationHistory.urlState.url, '/profile/view/U2');
-  });
+    expect(tabs.activeIndex, 4);
+    expect(tabs.current.name, meTabShell.name);
+    final branch = tabs.stackRouterOfIndex(4)!;
+    expect(branch.stackData.map((r) => r.name), [
+      ProfileRoute.name,
+      if (isPeople) FriendsRoute.name,
+      if (isBlocked) BlockedUsersRoute.name,
+    ]);
+    if (isPeople && !isBlocked) {
+      final data = branch.stackData.last;
+      final args = data.argsAs<FriendsRouteArgs>(
+        orElse: () =>
+            FriendsRouteArgs(initialTab: data.queryParams.optString('tab')),
+      );
+      expect(args.initialTab, target.queryParameters['tab']);
+    }
+    expect(
+      find.text(
+        isBlocked
+            ? 'blocked'
+            : isPeople
+            ? 'network-root'
+            : 'me-root',
+      ),
+      findsOneWidget,
+    );
+    if (checkUrl) {
+      final actual = Uri.parse(router.currentUrl);
+      expect(actual.path, target.path);
+      expect(actual.queryParameters, target.queryParameters);
+    }
+  }
+
+  Future<void> backToProfile(WidgetTester tester, String path) async {
+    if (path == blocked) {
+      await router.maybePopTop();
+      await tester.pumpAndSettle();
+      expectMe(people, checkUrl: false);
+    }
+    if (path != profile) {
+      await router.maybePopTop();
+      await tester.pumpAndSettle();
+      expectMe(profile, checkUrl: false);
+    }
+  }
+
+  const sources = ['/home/network', '/home/people', people];
+  for (final (link, canonical) in [
+    (profile, profile),
+    for (final source in sources)
+      for (final suffix in [
+        '',
+        '?tab=invitations',
+        '?tab=people-without-accounts',
+        '?tab=invitations&source=mail',
+      ])
+        ('$source$suffix', '$people$suffix'),
+    ('/home/network/blocked', blocked),
+    (blocked, blocked),
+  ]) {
+    for (final delivery in ['cold', 'hash', 'platform', 'notification']) {
+      testWidgets(
+        'Profile navigation: $delivery $link opens $canonical with one Home',
+        (tester) async {
+          switch (delivery) {
+            case 'cold' || 'hash':
+              await pumpRouter(
+                tester,
+                initialPath: delivery == 'hash' ? '/#$link' : link,
+              );
+            case 'platform' || 'notification':
+              await pumpRouter(tester, initialPath: '/home/work');
+              expect(find.text('work-root'), findsOneWidget);
+              if (delivery == 'platform') {
+                await platformLink(tester, link);
+              } else {
+                unawaited(router.openFromNotificationLink(link));
+                await tester.pumpAndSettle();
+              }
+          }
+          expectMe(canonical);
+          expect(
+            router.pathResolvesThroughWildcardFallback(Uri.parse(link).path),
+            isFalse,
+          );
+          await backToProfile(tester, canonical);
+        },
+      );
+    }
+  }
+
+  for (final source in [people, '$people?tab=invitations', blocked]) {
+    for (final intent in [
+      'my profile',
+      'own link',
+      'open me',
+      'reset me',
+      'open network',
+      'reset network',
+      'reset default',
+    ]) {
+      testWidgets(
+        'Profile navigation: $intent from $source replaces the nested destination',
+        (tester) async {
+          await pumpRouter(tester, initialPath: source);
+          expectMe(source);
+          switch (intent) {
+            case 'own link':
+              await platformLink(tester, '/profile/view/U1');
+            case 'my profile':
+              unawaited(router.openMyProfile());
+            case 'open me':
+              unawaited(router.openHomeTab(HomeTab.me));
+            case 'reset me':
+              unawaited(router.resetToHome(tab: HomeTab.me));
+            case 'open network':
+              unawaited(router.openHomeTab(HomeTab.network));
+            case 'reset network':
+              unawaited(router.resetToHome(tab: HomeTab.network));
+            case 'reset default':
+              unawaited(router.resetToHome());
+          }
+          await tester.pumpAndSettle();
+          if (intent == 'reset default') {
+            expectBranch('/home/work', 'work-root', HomeTab.work, 1);
+          } else {
+            expectMe(intent.endsWith('network') ? people : profile);
+          }
+        },
+      );
+    }
+  }
+
+  for (final (link, marker, route) in [
+    ('/profile/view/U2', 'profile:U2', ProfileViewRoute.name),
+    ('/profile/view/U2?entry=people', 'profile:U2', ProfileViewRoute.name),
+    ('/forward-person/U2', 'profile:U2', ProfileViewRoute.name),
+    ('/graph/forwards/B1', 'forwards-graph', ForwardsGraphRoute.name),
+    ('/rating', 'rating', RatingRoute.name),
+    (kPathInviteGenealogy, 'genealogy', InviteGenealogyRoute.name),
+  ]) {
+    testWidgets(
+      'Profile navigation: $link returns through People when cold and Activity when warm',
+      (tester) async {
+        await pumpRouter(tester, initialPath: link);
+        for (final cold in [true, false]) {
+          if (!cold) {
+            await platformLink(tester, '/home/inbox');
+            expect(find.text('inbox-root'), findsOneWidget);
+            await platformLink(tester, link);
+          }
+          if (link.startsWith('/forward-person/')) {
+            expect(find.text('forward'), findsOneWidget);
+            await router.maybePop();
+            await tester.pumpAndSettle();
+          }
+          expect(find.text(marker), findsOneWidget);
+          expect(router.stackData.map((r) => r.name), [HomeRoute.name, route]);
+          if (link.contains('entry=')) {
+            expect(
+              router.stackData.last.argsAs<ProfileViewRouteArgs>().entry,
+              'people',
+            );
+          }
+          await router.maybePop();
+          await tester.pumpAndSettle();
+          if (cold) {
+            expectMe(people, checkUrl: false);
+            await backToProfile(tester, people);
+          } else {
+            expectBranch('/home/inbox', 'inbox-root', HomeTab.inbox, 3);
+          }
+        }
+      },
+    );
+  }
 
   testWidgets('unsupported /home/<tab>/<detail> URL falls back to Home', (
     tester,
@@ -473,9 +668,11 @@ void main() {
     expect(find.text('inbox-root'), findsOneWidget);
   });
 
-  testWidgets('product alias /home/people opens People', (tester) async {
+  testWidgets('Profile navigation: product alias /home/people opens People', (
+    tester,
+  ) async {
     await pumpRouter(tester, initialPath: kPathHomePeopleAlias);
-    expect(router.navigationHistory.urlState.url, kPathNetwork);
+    expect(router.navigationHistory.urlState.url, '/home/profile/people');
     expect(find.text('network-root'), findsOneWidget);
   });
 

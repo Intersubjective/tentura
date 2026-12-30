@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -72,9 +73,9 @@ Future<void> _pump(
 }
 
 void main() {
-  for (final selected in [HomeTab.work, HomeTab.constellation]) {
+  for (final selected in [HomeTab.work, HomeTab.constellation, HomeTab.me]) {
     testWidgets(
-      'a labeled Field disk fits Russian large text with $selected open',
+      'Profile navigation: a labeled Field disk fits Russian large text with $selected open',
       (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = 1.3;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -89,6 +90,20 @@ void main() {
         final bar = find.byType(HomeBottomNavigationBar);
         Finder inBar(Finder finder) =>
             find.descendant(of: bar, matching: finder);
+        final nav = tester.widget<HomeBottomNavigationBar>(bar);
+        expect(nav.destinations.map((d) => d.label), [
+          'Посты',
+          'Запросы',
+          'Поле',
+          'Активность',
+          'Профиль',
+        ]);
+        final avatar = inBar(find.byType(AccountNavBarAvatar));
+        expect(avatar, findsOneWidget);
+        expect(
+          tester.widget<AccountNavBarAvatar>(avatar).selected,
+          selected == HomeTab.me,
+        );
         final tokens = tester.element(bar).tt;
         final theme = Theme.of(tester.element(bar));
         final graph = inBar(find.byIcon(TenturaIcons.graph));
@@ -96,7 +111,9 @@ void main() {
         expect(disk, findsOneWidget);
         final fieldSelected = selected == HomeTab.constellation;
         final requestGlyph = inBar(
-          find.byIcon(fieldSelected ? Icons.work_outline : Icons.work),
+          find.byIcon(
+            selected == HomeTab.work ? Icons.work : Icons.work_outline,
+          ),
         );
         final inactive =
             NavigationBarTheme.of(
@@ -121,7 +138,6 @@ void main() {
           requestGlyph,
           inBar(find.byIcon(Icons.forum_outlined)),
           inBar(find.byIcon(Icons.notifications_outlined)),
-          inBar(find.byIcon(Icons.people_outline)),
         ]) {
           expect(glyph, findsOneWidget);
           expect(circularGlyphDecoration(glyph), findsNothing);
@@ -141,15 +157,32 @@ void main() {
               )!;
         }
 
+        var right = 0.0;
         for (final label in [
           'Посты',
           'Запросы',
           'Поле',
           'Активность',
-          'Люди',
+          'Профиль',
         ]) {
           final text = inBar(find.text(label));
           expectLabelInWindow(tester, text, const Size(375, 667));
+          final item = find
+              .ancestor(of: text, matching: find.bySubtype<InkResponse>())
+              .first;
+          final rect = tester.getRect(item);
+          expect(rect.left, greaterThanOrEqualTo(right - .01));
+          right = rect.right;
+          expect(rect.right, lessThanOrEqualTo(375));
+          expect(rect.top, greaterThanOrEqualTo(0));
+          expect(rect.bottom, lessThanOrEqualTo(667));
+          if (label == 'Профиль') {
+            expect(
+              tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+              isFalse,
+            );
+            expect(rect.contains(tester.getCenter(avatar)), isTrue);
+          }
           expect(baseline(text), closeTo(baseline(field), 1), reason: label);
         }
       },
@@ -161,7 +194,7 @@ void main() {
     ('dark', TenturaTheme.dark()),
   ]) {
     testWidgets(
-      '$mode bottom navigation paints a flat divided surface and legible destinations',
+      'Profile navigation: $mode bottom navigation paints a flat divided surface and legible destinations',
       (
         tester,
       ) async {
@@ -180,7 +213,6 @@ void main() {
           Icons.forum_outlined,
           Icons.notifications_outlined,
           TenturaIcons.graph,
-          Icons.people_outline,
         ]) {
           expect(inside(find.byIcon(icon)), findsOneWidget);
         }
@@ -192,8 +224,9 @@ void main() {
           l10n.activityTabConversations,
           l10n.inbox,
           l10n.constellationNavLabel,
-          l10n.network,
+          l10n.profile,
         ]) {
+          expect(inside(find.text(label)), findsOneWidget);
           final style = tester
               .renderObject<RenderParagraph>(inside(find.text(label)))
               .text

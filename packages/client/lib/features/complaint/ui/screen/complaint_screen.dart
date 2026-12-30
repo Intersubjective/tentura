@@ -107,10 +107,11 @@ class _ComplaintScreenState extends State<ComplaintScreen> {
           // An in-shell page: Home's rail stays beside the form on regular
           // and expanded windows (#611); compact keeps the full screen.
           return HomeRailFrame(
-            selectedTab: isAccountDeletionRequest
+            selectedTab:
+                isAccountDeletionRequest ||
+                    widget.id.startsWith('U') ||
+                    widget.id.startsWith('PH')
                 ? HomeTab.me
-                : widget.id.startsWith('U') || widget.id.startsWith('PH')
-                ? HomeTab.network
                 : HomeTab.work,
             child: Scaffold(
               appBar: TenturaTopBar.of(

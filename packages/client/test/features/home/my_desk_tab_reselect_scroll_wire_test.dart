@@ -40,6 +40,7 @@ import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
@@ -767,7 +768,7 @@ void main() {
   );
 
   testWidgets(
-    'each compact destination opens its own root and selects its position',
+    'Profile navigation: each compact destination opens its own root and selects its position',
     (tester) async {
       await _usePhone(tester);
       await _withHome(tester, () async {
@@ -785,7 +786,7 @@ void main() {
             '/home/constellation',
           ),
           (l10n.inbox, HomeTab.inbox, '/home/inbox'),
-          (l10n.network, HomeTab.network, '/home/network'),
+          (l10n.profile, HomeTab.me, '/home/profile'),
         ]) {
           await tester.tap(_navLabel(label));
           await tester.pumpAndSettle();
@@ -802,13 +803,14 @@ void main() {
             HomeTab.conversations => Icons.forum,
             HomeTab.work => Icons.work,
             HomeTab.inbox => Icons.notifications,
-            HomeTab.network => Icons.people,
             _ => null,
           };
-          if (selectedIcon != null) {
+          if (selectedIcon != null || tab == HomeTab.me) {
             final icon = find.descendant(
               of: bar,
-              matching: find.byIcon(selectedIcon),
+              matching: selectedIcon == null
+                  ? find.byType(AccountNavBarAvatar)
+                  : find.byIcon(selectedIcon),
             );
             final center = tester.getCenter(icon) - tester.getTopLeft(bar);
             expect(

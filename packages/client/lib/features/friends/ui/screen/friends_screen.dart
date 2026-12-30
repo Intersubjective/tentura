@@ -63,6 +63,7 @@ class FriendsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => PeopleListPane.singleColumn(
+      key: ValueKey(initialTab),
       initialTab: initialTab,
       hasFilterPane: TenturaFilterPaneLayout.fits(
         context,
@@ -448,6 +449,9 @@ class PeopleListPaneState extends State<PeopleListPane>
           : TenturaTopBar.of(
               context,
               tone: TenturaTopBarTone.primary,
+              leading: ModalRoute.canPopOf(context) == true
+                  ? const BackButton()
+                  : null,
               alignment: hasFilterPane
                   ? TenturaTopBarAlignment.besideFilterPane
                   : TenturaTopBarAlignment.content,

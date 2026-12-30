@@ -17,6 +17,9 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/capability/friend_context.dart';
+import 'package:tentura/domain/entity/likable.dart';
+import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/people_context_repository_port.dart';
@@ -406,7 +409,7 @@ void main() {
       (false, 'openPeopleWithoutAccounts scrolls People to saved placeholders'),
     ]) {
       testWidgets(
-        description,
+        'Profile navigation: $description',
         (
           tester,
         ) async {
@@ -454,6 +457,11 @@ void main() {
             )..fieldShellOverride = constellationTabShell.page;
             final homePage = HomeRoute.page;
             final fieldPage = ConstellationRoute.page;
+            final profilePage = ProfileRoute.page;
+            ProfileRoute.page = PageInfo(
+              ProfileRoute.name,
+              builder: (_) => const SizedBox.shrink(),
+            );
             HomeRoute.page = PageInfo(
               HomeRoute.name,
               builder: (_) => AutoTabsRouter(
@@ -551,6 +559,13 @@ void main() {
                 tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
                 0,
               );
+              final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
+              expect(tabs.activeIndex, 4);
+              expect(tabs.current.name, meTabShell.name);
+              expect(tabs.stackRouterOfIndex(4)!.stackData.map((r) => r.name), [
+                ProfileRoute.name,
+                FriendsRoute.name,
+              ]);
             } finally {
               await tester.pumpWidget(const SizedBox.shrink());
               GetIt.I.unregister<AppNavigator>();
@@ -559,6 +574,7 @@ void main() {
                   .clearDefaultRouteNameTestValue();
               HomeRoute.page = homePage;
               ConstellationRoute.page = fieldPage;
+              ProfileRoute.page = profilePage;
               router.dispose();
               await field.close();
             }
@@ -663,7 +679,7 @@ void main() {
             await screen.pump(
               locale: personSheetLocale,
               child: personSheetHomeBranch(
-                HomeTab.network,
+                HomeTab.me,
                 fromInvitations
                     ? const FriendsScreen(initialTab: kHomeTabInvitations)
                     : const FriendsScreen(),
@@ -2302,6 +2318,8 @@ Future<void> withProfilePeopleWire(
   WidgetTester tester,
   Future<void> Function(RemoteApiService, List<WireSent>) exercise, {
   required Map<String, dynamic> profileResponse,
+  int wireFriends = 0,
+  Size surface = kPhoneSurface,
 }) => _withPeopleScreen(
   tester,
   (screen) async {
@@ -2313,12 +2331,15 @@ Future<void> withProfilePeopleWire(
     await exercise(screen.remote, screen.sent);
   },
   profileResponse: profileResponse,
+  wireFriends: wireFriends,
+  surface: surface,
 );
 
 Future<void> _withPeopleScreen(
   WidgetTester tester,
   Future<void> Function(_PeopleScreen) exercise, {
   Map<String, dynamic>? profileResponse,
+  int wireFriends = 0,
   bool withPersonNotes = false,
   bool preloadField = true,
   http.Client Function()? liveTransport,
@@ -2374,24 +2395,29 @@ Future<void> _withPeopleScreen(
       );
       final lease = screen.field.lease();
       registerFakeAppNavigator();
+      final friendsCase = FriendsCase(
+        _Capabilities(),
+        invitations,
+        _Likes(),
+        FriendsRemoteRepository(
+          remoteApiService: remote,
+          log: Logger('FriendsWire'),
+        ),
+        _Presence(),
+        contacts,
+        auth,
+        realtime.case_,
+        FakeBlockCase(),
+      );
+      final loaded = wireFriends > 0
+          ? FriendsCubit(friendsCase, effects)
+          : null;
       GetIt.I
         ..registerSingleton<AuthCase>(auth)
         ..registerSingleton<FriendsCubit>(
-          _ReadyFriends(friendCount: friendCount),
+          loaded ?? _ReadyFriends(friendCount: friendCount),
         )
-        ..registerSingleton<FriendsCase>(
-          FriendsCase(
-            _UnusedCapabilities(),
-            invitations,
-            _UnusedLikes(),
-            _UnusedFriendsRemote(),
-            _UnusedPresence(),
-            contacts,
-            auth,
-            realtime.case_,
-            FakeBlockCase(),
-          ),
-        )
+        ..registerSingleton<FriendsCase>(friendsCase)
         ..registerSingleton<InvitationRepository>(invitations)
         ..registerSingleton<ConstellationFieldStoreCase>(screen.field)
         ..registerSingleton<PeopleTagsCase>(tags.peopleTags)
@@ -2411,6 +2437,7 @@ Future<void> _withPeopleScreen(
         await exercise(screen);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
+        await loaded?.close();
         await screen.screenCubit.close();
         await GetIt.I.reset();
         lease.dispose();
@@ -2426,10 +2453,17 @@ Future<void> _withPeopleScreen(
         const {},
         screen.sent,
         run,
-        responseFor: (call) async =>
-            call.operationName == 'UserFetchById' && profileResponse != null
-            ? profileResponse
-            : screen.respond(call),
+        responseFor: (call) async => switch (call.operationName) {
+          'UserFetchById' when profileResponse != null => profileResponse,
+          'FriendsFetch' => {
+            'vote_user': [
+              for (var i = 0; i < wireFriends; i++)
+                _friend('Ualice${100000 + i}', 'Alice $i'),
+            ],
+          },
+          'PeopleListMetaFetch' => {'peopleListMeta': <Object>[]},
+          _ => screen.respond(call),
+        },
         errorFor: (call) => switch ((call.operationName, screen.ensureError)) {
           ('PhantomInviteEnsure', final int code) => wireCodeError(code),
           _ => null,
@@ -2805,13 +2839,47 @@ class _Profiles extends Fake implements ProfileRepositoryPort {
   ];
 }
 
-class _UnusedCapabilities extends Fake implements PeopleContextRepositoryPort {}
+class _Presence extends Fake implements PresenceRepository {
+  @override
+  Stream<Map<String, UserPresenceStatus>> get presenceChanges =>
+      const Stream.empty();
 
-class _UnusedLikes extends Fake implements LikeRemoteRepository {}
+  @override
+  void watch(String sourceKey, Set<String> userIds) {}
 
-class _UnusedFriendsRemote extends Fake implements FriendsRemoteRepository {}
+  @override
+  void unwatch(String sourceKey) {}
+}
 
-class _UnusedPresence extends Fake implements PresenceRepository {}
+class _Capabilities extends Fake implements PeopleContextRepositoryPort {
+  @override
+  Future<Map<String, FriendContext>> fetchFriendContextsBatch({
+    required List<String> subjectIds,
+  }) async => const {};
+}
+
+class _Likes extends Fake implements LikeRemoteRepository {
+  @override
+  Stream<RepositoryEvent<Likable>> get changes => const Stream.empty();
+}
+
+Map<String, Object?> _friend(String id, String name) => {
+  '__typename': 'vote_user',
+  'user': {
+    '__typename': 'user',
+    'id': id,
+    'display_name': name,
+    'handle': null,
+    'description': '',
+    'my_vote': 1,
+    'trusts_viewer': true,
+    'is_mutual_friend': true,
+    'image': null,
+    'scores': <Object>[],
+    'user_presence': null,
+    'user_availability': null,
+  },
+};
 
 class _RouteAuth extends Fake implements AuthCubit {
   _RouteAuth(String viewer)

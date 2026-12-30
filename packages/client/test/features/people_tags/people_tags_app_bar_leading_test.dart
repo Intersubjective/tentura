@@ -1,3 +1,4 @@
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 // #966: People tags screens expose a back/close control via
 // AutoLeadingWithFallback (pop when stacked, fallback path after refresh).
 
@@ -19,6 +20,8 @@ import 'package:tentura/features/people_tags/ui/screen/people_tag_screen.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tags_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../home/home_cold_deep_link_tab_traversal_test.dart'
+    show startPeopleTagsHome;
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/settings_list_fakes.dart';
@@ -176,20 +179,41 @@ void main() {
       expect(find.byType(PeopleTagScreen), findsNothing);
     });
 
-    testWidgets('falls back to the People tab when the stack cannot pop', (
-      tester,
-    ) async {
-      final paths = <String>[];
-      await _pumpRouterApp(
-        tester,
-        initial: const [PeopleTagsRoute()],
-        onNavigatePath: paths.add,
-      );
+    testWidgets(
+      'Profile navigation: cold People tags Back shows People with Profile selected',
+      (tester) async {
+        await usePhoneSurface(tester);
+        await _registerPeopleTags();
+        await GetIt.I.unregister<AuthCubit>();
+        final router = await startPeopleTagsHome(tester);
+        expect(find.byType(PeopleTagsScreen), findsOneWidget);
+        await _tapAppBarBack(tester);
+        expect(find.text('People landing'), findsOneWidget);
+        expect(router.currentUrl, '/home/profile/people');
+        expect(router.activeHomeTabIndex, 4);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Profile landing'), findsOneWidget);
+      },
+    );
 
-      expect(find.byType(PeopleTagsScreen), findsOneWidget);
-      await _tapAppBarBack(tester);
-      expect(paths, [kPathNetwork]);
-    });
+    testWidgets(
+      'Profile navigation: falls back to People when the stack cannot pop',
+      (
+        tester,
+      ) async {
+        final paths = <String>[];
+        await _pumpRouterApp(
+          tester,
+          initial: const [PeopleTagsRoute()],
+          onNavigatePath: paths.add,
+        );
+
+        expect(find.byType(PeopleTagsScreen), findsOneWidget);
+        await _tapAppBarBack(tester);
+        expect(paths, ['/home/profile/people']);
+      },
+    );
 
     testWidgets('375×667 RU shows the title without overflow', (tester) async {
       await usePhoneSurface(tester);

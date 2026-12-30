@@ -39,8 +39,15 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../my_work/my_work_test_support.dart';
+import 'ui/rail_expectations.dart' show railLabel;
 
-const _destinationLabels = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
+const _destinationLabels = [
+  'Posts',
+  'Requests',
+  'Field',
+  'Activity',
+  'Profile',
+];
 const _pageButton = 'in content';
 
 /// The page beside the rail: one focusable control at its top-left corner.
@@ -263,7 +270,10 @@ void _expectNavLandmark(
     expect(inside, contains(label), reason: '$label is in the landmark');
   }
   final labels = _labelsUnder(nav).expand((label) => label.split('\n'));
-  expect(labels.where(_destinationLabels.contains), _destinationLabels);
+  expect(labels.where(_destinationLabels.contains), [
+    ..._destinationLabels,
+    ...alsoInside,
+  ]);
   expect(inside, isNot(contains(_pageButton)), reason: 'the page is not');
   expect(
     inside,
@@ -463,9 +473,15 @@ Future<void> _skipThenTabLandsOnPageControl(
 }
 
 void _recordDestinationFocus(List<String> labels, Finder nav) {
+  // The account footer shares the Profile label but is not a destination.
   for (final label in _destinationLabels) {
     if (_focusedEncloses(
-      find.descendant(of: nav, matching: find.text(label)),
+      find.descendant(
+        of: nav,
+        matching: nav.evaluate().single.widget is NavigationRail
+            ? railLabel(label)
+            : find.text(label),
+      ),
     )) {
       labels.add(label);
     }

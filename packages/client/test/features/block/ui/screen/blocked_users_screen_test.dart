@@ -1,6 +1,12 @@
+@Tags(['repo-files'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:get_it/get_it.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
@@ -9,6 +15,7 @@ import 'package:tentura/features/block/ui/screen/blocked_users_screen.dart';
 import 'package:tentura/features/block/ui/widget/blocked_user_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../../profile/profile_people_test_fixture.dart';
 import '../../../../ui/effect/fake_ui_effect_port.dart';
 import '../../../../support/fake_block_case.dart';
 import '../../../../support/person_list_row_expectations.dart';
@@ -60,6 +67,30 @@ class _BlockActions extends FakeBlockCase {
 }
 
 void main() {
+  setUpAll(initializeDateFormatting);
+  testWidgets(
+    'Profile navigation: Back from Blocked users shows People before Profile',
+    (tester) async {
+      await withNestedPeople(tester, (router) async {
+        GetIt.I.registerFactory<BlockedUsersCubit>(
+          () => BlockedUsersCubit(FakeBlockCase(), FakeUiEffectPort()),
+        );
+        await router.openBlockedUsers();
+        await tester.pumpAndSettle();
+        final blocked = find.byType(BlockedUsersScreen);
+        expect(blocked, findsOneWidget);
+        await tester.tap(find.byIcon(Icons.arrow_back).hitTestable());
+        await tester.pumpAndSettle();
+        expect(blocked, findsNothing);
+        expect(find.byType(FriendsScreen), findsOneWidget);
+        expect(router.activeHomeTabIndex, 4);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text(wireProfileName), findsOneWidget);
+        expect(router.activeHomeTabIndex, 4);
+      });
+    },
+  );
   testWidgets(
     'person list row expands inherited blocks and keeps all block actions',
     (
@@ -233,34 +264,37 @@ void main() {
       expect(listBox.width, closeTo(logicalSize.width, 1));
     });
 
-    testWidgets('wide viewport constrains list to contentMaxWidth and centers it', (
-      tester,
-    ) async {
-      const logicalSize = Size(1200, 800);
-      tester.view.physicalSize = logicalSize;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+    testWidgets(
+      'wide viewport constrains list to contentMaxWidth and centers it',
+      (
+        tester,
+      ) async {
+        const logicalSize = Size(1200, 800);
+        tester.view.physicalSize = logicalSize;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      await _pumpScreen(tester, cubit: cubit, logicalSize: logicalSize);
+        await _pumpScreen(tester, cubit: cubit, logicalSize: logicalSize);
 
-      final constrained = tester.widget<ConstrainedBox>(
-        find.descendant(
-          of: find.byType(TenturaContentColumn),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is ConstrainedBox &&
-                widget.constraints.maxWidth == 720,
+        final constrained = tester.widget<ConstrainedBox>(
+          find.descendant(
+            of: find.byType(TenturaContentColumn),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is ConstrainedBox &&
+                  widget.constraints.maxWidth == 720,
+            ),
           ),
-        ),
-      );
-      expect(constrained.constraints.maxWidth, 720);
+        );
+        expect(constrained.constraints.maxWidth, 720);
 
-      final listBox = tester.getRect(find.byType(ListView));
-      expect(listBox.width, closeTo(720, 1));
-      expect(listBox.left, closeTo((logicalSize.width - 720) / 2, 1));
-    });
+        final listBox = tester.getRect(find.byType(ListView));
+        expect(listBox.width, closeTo(720, 1));
+        expect(listBox.left, closeTo((logicalSize.width - 720) / 2, 1));
+      },
+    );
   });
 }

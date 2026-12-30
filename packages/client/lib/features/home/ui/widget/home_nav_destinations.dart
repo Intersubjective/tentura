@@ -4,9 +4,9 @@ import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'account_nav_bar_avatar.dart';
 import 'constellation_navbar_item.dart';
 import 'conversations_navbar_item.dart';
-import 'friends_navbar_item.dart';
 import 'inbox_navbar_item.dart';
 import 'my_work_navbar_item.dart';
 
@@ -20,7 +20,7 @@ typedef HomeNavDestinationData = ({
 });
 
 /// Home's destinations in [HomeTabSpec.destinations] order; position equals
-/// the tab index. Me is not among them: the account avatar opens it.
+/// the tab index.
 ///
 /// [badged] items read Home's attention state; without it (a route rendered
 /// outside Home's providers, isolated tests) they fall back to plain glyphs.
@@ -66,18 +66,13 @@ List<HomeNavDestinationData> homeNavDestinations(
         label: l10n.constellationNavLabel,
         commandChrome: true,
       ),
-      HomeTab.network => (
-        icon: badged
-            ? const FriendsNavbarItem()
-            : const Icon(Icons.people_outline),
-        selectedIcon: badged
-            ? const FriendsNavbarItem(selected: true)
-            : const Icon(Icons.people),
-        label: l10n.network,
+      HomeTab.me => (
+        icon: const AccountNavBarAvatar(),
+        selectedIcon: const AccountNavBarAvatar(selected: true),
+        label: l10n.profile,
         commandChrome: false,
       ),
-      // Not destinations: Updates is an Inbox alias, Me sits on the avatar.
-      HomeTab.updates || HomeTab.me => throw StateError('${spec.tab}'),
+      HomeTab.updates || HomeTab.network => throw StateError('${spec.tab}'),
     },
 ];
 

@@ -289,7 +289,7 @@ void main() {
     (InviteCodeStatus.consumed, 'This invite is no longer valid.'),
   ]) {
     testWidgets(
-      'A signed-in viewer opening a ${status.name} invite hash sees one notice on Requests',
+      'Profile navigation: a signed-in viewer opening a ${status.name} invite hash sees one notice on Requests',
       (tester) async {
         repo.previewResult = InvitePreview(
           codeStatus: status,
@@ -317,6 +317,15 @@ void main() {
         snackbarKey.currentState!.hideCurrentSnackBar();
         await tester.pumpAndSettle();
         expect(find.byType(SnackBar), findsNothing);
+        final home = AutoTabsRouter.of(tester.element(find.text('work-root')));
+        expect(home.activeIndex, 1);
+        expect(home.stackData.map((route) => route.name), [
+          conversationsTabShell.name,
+          workTabShell.name,
+          constellationTabShell.name,
+          inboxTabShell.name,
+          meTabShell.name,
+        ]);
         expect(tester.takeException(), isNull);
       },
     );

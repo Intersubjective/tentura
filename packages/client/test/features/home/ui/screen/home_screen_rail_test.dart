@@ -76,7 +76,7 @@ class _RequestsAuthor extends Fake implements ProfileCubit {
 
 const _mePage = Key('me-page');
 const _phone = Size(375, 667);
-const _english = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
+const _english = ['Posts', 'Requests', 'Field', 'Activity', 'Profile'];
 
 /// Retain the real shell and Requests top bar while isolating unrelated tabs
 /// and supplying the loading Requests state in place of account-scoped DI.
@@ -105,6 +105,29 @@ class _HomeRouter extends RootStackRouter {
                   },
                 ),
               ),
+              AutoRoute(
+                path: 'more',
+                page: PageInfo(
+                  'More${spec.tab.name}Route',
+                  builder: (_) => const Scaffold(body: Text('more')),
+                ),
+              ),
+              if (spec.tab == HomeTab.me) ...[
+                AutoRoute(
+                  path: 'people',
+                  page: PageInfo(
+                    FriendsRoute.name,
+                    builder: (_) => const Scaffold(body: Text('friends')),
+                  ),
+                ),
+                AutoRoute(
+                  path: 'people/blocked',
+                  page: PageInfo(
+                    BlockedUsersRoute.name,
+                    builder: (_) => const Scaffold(body: Text('blocked')),
+                  ),
+                ),
+              ],
             ],
           ),
       ],
@@ -208,9 +231,70 @@ Iterable<SemanticsNode> _semanticsSubtree(SemanticsNode root) sync* {
 }
 
 void main() {
+  for (final target in ['People', 'Invitations', 'Blocked users']) {
+    testWidgets(
+      'Profile navigation: switching preserves $target and reselect resets only Profile',
+      (tester) async {
+        await _pump(tester);
+        final tabs = AutoTabsRouter.of(tester.element(rail));
+        Future<void> choose(String label) async {
+          final button = railLabel(label);
+          expect(button.hitTestable(), findsOneWidget);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        List<String> stack(int index) => tabs
+            .stackRouterOfIndex(index)!
+            .stackData
+            .map((r) => r.name)
+            .toList();
+        final others = <List<String>>[];
+        for (final (index, label) in _english.take(4).indexed) {
+          await choose(label);
+          final branch = tabs.stackRouterOfIndex(index)!;
+          await branch.navigate(
+            PageRouteInfo<void>('More${HomeTabSpec.all[index].tab.name}Route'),
+          );
+          await tester.pumpAndSettle();
+          expect(stack(index), hasLength(2));
+          others.add(stack(index));
+        }
+        await choose('Profile');
+        final me = tabs.stackRouterOfIndex(4)!;
+        await me.navigate(
+          FriendsRoute(
+            initialTab: target == 'Invitations' ? 'invitations' : null,
+          ),
+        );
+        if (target == 'Blocked users') {
+          await me.navigate(const BlockedUsersRoute());
+        }
+        await tester.pumpAndSettle();
+        final nested = [
+          ProfileRoute.name,
+          FriendsRoute.name,
+          if (target == 'Blocked users') BlockedUsersRoute.name,
+        ];
+        expect(stack(4), nested);
+        await choose('Requests');
+        expect(tabs.activeIndex, 1);
+        await choose('Profile');
+        expect(stack(4), nested);
+        expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
+        expectRailAvatar(tester, selected: true);
+        expect(List.generate(4, stack), others);
+        await choose('Profile');
+        expect(stack(4), [ProfileRoute.name]);
+        expect(find.byKey(_mePage), findsOneWidget);
+        expect(List.generate(4, stack), others);
+      },
+    );
+  }
+
   for (final size in [regularWindow, expandedWindow]) {
     testWidgets(
-      'Russian large-text Home rail shows only the Field disk at ${size.width.toInt()} pixels',
+      'Profile navigation: Russian large-text Home rail shows only the Field disk at ${size.width.toInt()} pixels',
       (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = 1.3;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -218,15 +302,16 @@ void main() {
         Object readDisk() {
           expect(tester.takeException(), isNull);
           expectRailWidth(tester, extended: size == expandedWindow);
-          const labels = ['Посты', 'Запросы', 'Поле', 'Активность', 'Люди'];
+          const labels = ['Посты', 'Запросы', 'Поле', 'Активность', 'Профиль'];
           final widget = tester.widget<NavigationRail>(rail);
           expect(
             widget.destinations.map((d) => (d.label as Text).data),
             labels,
           );
           for (final label in labels) {
-            expectLabelInWindow(tester, inRail(find.text(label)), size);
+            expectLabelInWindow(tester, railLabel(label), size);
           }
+          expectRailAvatar(tester, selected: false);
           return expectOnlyFieldRailDisk(tester);
         }
 
@@ -248,8 +333,9 @@ void main() {
       (tester) async {
         final navigator = registerFakeAppNavigator();
         await _pump(tester, size: size);
-        Finder label(String text) =>
-            find.descendant(of: selector, matching: find.text(text));
+        Finder label(String text) => selector == rail
+            ? railLabel(text)
+            : find.descendant(of: selector, matching: find.text(text));
         final field = label('Field');
         final glyph = find.descendant(
           of: selector,
@@ -307,7 +393,7 @@ void main() {
   }
 
   testWidgets(
-    'a compact cold start on Me has five destinations and none selected',
+    'Profile navigation: compact cold start selects the fifth destination',
     (tester) async {
       await _pump(tester, size: _phone, initialTab: HomeTab.me);
       final bar = find.byType(HomeBottomNavigationBar);
@@ -317,7 +403,7 @@ void main() {
         '/home/profile',
       );
       final nav = tester.widget<HomeBottomNavigationBar>(bar);
-      expect(nav.selectedIndex, isNull);
+      expect(nav.selectedIndex, 4);
       expect(nav.destinations.map((d) => d.label), _english);
     },
   );
@@ -480,7 +566,7 @@ void main() {
   }
 
   testWidgets(
-    'rail destinations open their own URLs without starting creation',
+    'Profile navigation: rail destinations open their own URLs without starting creation',
     (tester) async {
       final navigator = registerFakeAppNavigator();
       await _pump(tester);
@@ -491,9 +577,9 @@ void main() {
         ('Requests', HomeTab.work, '/home/work'),
         ('Field', HomeTab.constellation, '/home/constellation'),
         ('Activity', HomeTab.inbox, '/home/inbox'),
-        ('People', HomeTab.network, '/home/network'),
+        ('Profile', HomeTab.me, '/home/profile'),
       ]) {
-        final destination = inRail(find.text(label));
+        final destination = railLabel(label);
         expect(destination.hitTestable(), findsOneWidget);
         await tester.tap(destination);
         await tester.pumpAndSettle();
@@ -502,7 +588,7 @@ void main() {
         expect(
           tab == HomeTab.work
               ? find.byType(MyWorkScreen)
-              : find.byKey(ValueKey(tab)),
+              : find.byKey(tab == HomeTab.me ? _mePage : ValueKey(tab)),
           findsOneWidget,
         );
         positions.add(tester.widget<NavigationRail>(rail).selectedIndex);
@@ -522,7 +608,7 @@ void main() {
         AutoTabsRouter.of(tester.element(rail)).root.currentUrl,
         '/home/profile',
       );
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, isNull);
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
       expect(
         tester.widget<HomeRailAccountFooter>(railAccount).selected,
         isTrue,
@@ -568,7 +654,7 @@ void main() {
       await revealShortRailControls(tester);
       await tester.tap(find.byKey(HomeRailAccountFooter.footerKey));
       await tester.pump();
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, isNull);
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
       // The selected tab mounts its nested route on the following frame.
       await tester.pump();
       expect(find.byKey(_mePage), findsOneWidget);

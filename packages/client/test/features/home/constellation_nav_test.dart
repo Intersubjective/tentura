@@ -356,7 +356,7 @@ void main() {
         'Requests',
         'Field',
         'Activity',
-        'People',
+        'Profile',
       ]);
     });
 
@@ -379,7 +379,7 @@ void main() {
           'Requests',
           'Field',
           'Activity',
-          'People',
+          'Profile',
         ]);
       },
     );
@@ -415,7 +415,7 @@ void main() {
           'Posts',
           'Activity',
           'Field',
-          'People',
+          'Profile',
         ]) {
           final node = tester.getSemantics(find.text(label));
           final data = node.getSemanticsData();

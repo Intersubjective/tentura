@@ -17,7 +17,6 @@ import 'package:tentura/domain/attention/request_attention_predicate.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/constellation_navbar_item.dart';
-import 'package:tentura/features/home/ui/widget/friends_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
@@ -684,7 +683,7 @@ void main() {
 
     for (final rail in [false, true]) {
       testWidgets(
-        'Requests navigation keeps Field and account destinations clear in the ${rail ? 'rail' : 'bottom bar'}',
+        'Profile navigation: Requests navigation keeps Field and account destinations clear in the ${rail ? 'rail' : 'bottom bar'}',
         (tester) async {
           if (rail) {
             await tester.binding.setSurfaceSize(const Size(1280, 800));
@@ -720,8 +719,7 @@ void main() {
           final states = <RequestsMarkers>[];
           for (final active in [
             HomeTab.constellation,
-            HomeTab.network,
-            if (rail) HomeTab.me,
+            HomeTab.me,
           ]) {
             await pumpHomeNavigation(
               tester,
@@ -743,11 +741,22 @@ void main() {
                 findsOneWidget,
               );
             }
+            final avatar = find.byElementPredicate(
+              (e) =>
+                  e.widget is AccountNavBarAvatar &&
+                  e.findAncestorWidgetOfExactType<HomeRailAccountFooter>() ==
+                      null,
+            );
+            expect(avatar, findsOneWidget);
+            expect(
+              tester.widget<AccountNavBarAvatar>(avatar).selected,
+              active == HomeTab.me,
+            );
             for (final destination in [
               homeNavDestinationContaining(
                 find.byType(ConstellationNavbarItem),
               ),
-              homeNavDestinationContaining(find.byType(FriendsNavbarItem)),
+              homeNavDestinationContaining(avatar),
               if (rail) footer,
             ]) {
               expect(destination, findsOneWidget);
