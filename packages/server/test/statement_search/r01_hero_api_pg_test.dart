@@ -376,7 +376,7 @@ void main() {
 
   for (final viaApi in [true, false]) {
     test(
-      '${viaApi ? 'An edit ignoring legacy needs' : 'Clearing legacy needs in storage'} preserves the chosen pair',
+      '${viaApi ? 'An ordinary edit' : 'Clearing legacy needs in storage'} preserves the chosen pair',
       () async {
         final id = _id(await create(args: _gear));
         await author.sql(
@@ -391,7 +391,7 @@ void main() {
             await _mutate(
               author,
               'beaconUpdate',
-              '${_edit('beaconUpdate', id)} needs:""',
+              _edit('beaconUpdate', id),
             ),
             'gear',
             'blue',

@@ -265,9 +265,8 @@ void main() {
   for (final post in [true, false]) {
     final surface = post ? 'Post replies' : 'Request Discussion';
     testWidgets(
-      '$surface in Chrome on touch shows no overflow button, a tap opens '
-      'nothing, and the semantics entry and a long press each open the reply '
-      'actions once',
+      '$surface in Chrome on touch shows no overflow button; a tap, '
+      'the semantics entry and a long press each open reply actions once',
       (
         tester,
       ) async {
@@ -289,7 +288,7 @@ void main() {
 
           final bubbleText = _replyText(tile);
           await tester.tapAt(tester.getCenter(bubbleText));
-          await _expectNoSheet(tester, title);
+          await _expectOneSheetAndDismiss(tester, title);
 
           await tester.longPress(bubbleText);
           await _expectOneSheetAndDismiss(tester, title);
@@ -333,8 +332,8 @@ void main() {
   );
 
   testWidgets(
-    'Chrome on touch opens and folds a long message without opening its '
-    'actions, and neither does a tap on its text',
+    'Chrome on touch folds and unfolds without opening actions, but '
+    'tapping the message text opens them',
     (tester) async {
       final body = numberedLines(30);
       await _openChat(tester, post: true, longMessage: body);
@@ -372,7 +371,7 @@ void main() {
       await tester.tapAt(
         visibleTextRect(tester, tile, numberedLine(2))!.center,
       );
-      await _expectNoSheet(tester, title);
+      await _expectOneSheetAndDismiss(tester, title);
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
     timeout: const Timeout(Duration(minutes: 3)),
@@ -464,7 +463,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await finger.up();
       await mouse.hover(point);
-      await _expectNoSheet(tester, title);
+      await _expectOneSheetAndDismiss(tester, title);
       expectAtRest();
 
       // Long press.

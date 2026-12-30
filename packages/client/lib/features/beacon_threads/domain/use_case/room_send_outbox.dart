@@ -45,7 +45,8 @@ final class RoomSend {
       Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
 }
 
-enum RoomSendFailure { offline, unconfirmed, readOnly, attachments, rejected }
+// A transport failure can occur while the device is online.
+enum RoomSendFailure { transport, unconfirmed, readOnly, attachments, rejected }
 
 typedef FailedRoomSend = ({RoomSend send, RoomSendFailure reason});
 
@@ -56,6 +57,7 @@ final class RoomOutboxView {
     required this.failures,
     required this.restore,
     required this.refusedReadOnly,
+    this.isOffline = false,
   });
 
   final bool uploading;
@@ -63,6 +65,10 @@ final class RoomOutboxView {
   final List<FailedRoomSend> failures;
   final RoomSend? restore;
   final bool refusedReadOnly;
+  final bool isOffline;
+
+  bool isOfflineFailure(RoomSendFailure? reason) =>
+      isOffline && reason == RoomSendFailure.transport;
 }
 
 /// Per-attempt context, carried through the existing createMessage pipeline.
@@ -225,7 +231,7 @@ final class RoomOutbox {
     }
   }
 
-  RoomOutboxView get view {
+  RoomOutboxView view({bool isOffline = false}) {
     final active = _active;
     final uploading =
         active != null &&
@@ -243,6 +249,7 @@ final class RoomOutbox {
       ]),
       restore: _restorations.firstOrNull,
       refusedReadOnly: _refusedReadOnly,
+      isOffline: isOffline,
     );
   }
 
@@ -260,7 +267,7 @@ final class RoomOutbox {
 
   void _retryOffline() {
     for (final entry in _failed.values.toList()) {
-      if (entry.failure != RoomSendFailure.offline ||
+      if (entry.failure != RoomSendFailure.transport ||
           entry.retriedOnReconnect) {
         continue;
       }
@@ -286,7 +293,7 @@ final class RoomOutbox {
 
   void cancel(String key) {
     final active = _active;
-    if (active == null || view.cancelKey != key) return;
+    if (active == null || view().cancelKey != key) return;
     active.attempt._cancel();
     _publish();
   }
@@ -369,7 +376,7 @@ final class RoomOutbox {
         if (failure != null) {
           final reason = switch (failure) {
             _ when serverId != null => RoomSendFailure.attachments,
-            ConnectionUplinkException() => RoomSendFailure.offline,
+            ConnectionUplinkException() => RoomSendFailure.transport,
             RequestTimeoutException() => RoomSendFailure.unconfirmed,
             RemoteApiException(:final message, code: '1301')
                 when message == 'Discussion is read-only for this request' =>

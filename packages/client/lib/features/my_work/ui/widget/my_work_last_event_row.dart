@@ -210,7 +210,7 @@ class _EventLineBody extends StatelessWidget {
               WidgetSpan(
                 alignment: PlaceholderAlignment.middle,
                 child: Padding(
-                  padding: const EdgeInsets.only(right: 4),
+                  padding: const EdgeInsets.only(right: TenturaSpacing.photoGap),
                   child: ExcludeSemantics(
                     child: TenturaAvatar.tiny(
                       profile: actor,

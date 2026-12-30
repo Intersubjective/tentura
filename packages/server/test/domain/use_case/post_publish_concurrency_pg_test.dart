@@ -16,6 +16,7 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_post.dart';
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_access_repository.dart';
@@ -32,6 +33,7 @@ import 'package:tentura_server/domain/entity/person_field_items_page.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/entity/post_publish_result.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
@@ -41,8 +43,11 @@ import 'package:tentura_server/env.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/hasura_pg_jwt_keys.dart';
 import '../../support/isolated_hasura_session.dart';
+import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/pg_wait.dart';
+import '../../support/post_contact_publication.dart';
+import '../../support/post_phantom_preparation_fixture.dart';
 import '../../support/post_publish_pg_support.dart';
 
 const _pauseKey = "hashtextextended('test.post_publish.fanout_pause', 0)";
@@ -173,6 +178,229 @@ Future<void> main() async {
       await tearDownDisposablePgWriter(session: session);
     });
 
+    Future<void> pauseAdmission(String pausedPost) async {
+      await writer.execute('''
+CREATE FUNCTION public.pause_post_recipient_insert() RETURNS trigger
+LANGUAGE plpgsql AS \$\$
+BEGIN
+  IF NEW.beacon_id = '$pausedPost'
+     AND NEW.user_id = '$postPublishRecipient' AND NEW.role = 6 THEN
+    PERFORM pg_advisory_xact_lock($_pauseKey);
+  END IF;
+  RETURN NEW;
+END
+\$\$
+''');
+      await writer.execute('''
+CREATE TRIGGER pause_post_recipient_insert
+AFTER INSERT ON public.beacon_participant
+FOR EACH ROW EXECUTE FUNCTION public.pause_post_recipient_insert()
+''');
+      await writer.execute('SELECT pg_advisory_lock($_pauseKey)');
+    }
+
+    group('Post contact publication', () {
+      final author = postPublishAuthor(0);
+      final ownerKey = "hashtextextended('owner_graph:$author', 4242)";
+      late PostContactPublication send;
+      late String contact;
+      setUpAll(
+        () => configurePostContactGraph(
+          target.databaseEnv,
+          maxConnectionCount: 4,
+        ),
+      );
+      setUp(() async {
+        send = PostContactPublication(
+          writer,
+          author,
+          _postId('race', 0),
+          postPublishBody(0),
+        );
+        contact = await send.contact('Waiting reader');
+      });
+
+      Future<PostPublishResult> mixed() => send.publish(
+        accounts: [postPublishRecipient],
+        contacts: [contact],
+      );
+
+      // A pool lease can change between the status and delivery transactions.
+      // Identify the actual waiting backend(s), not a PID from a prior query.
+      Future<List<int>> waitingPublishers(
+        String key,
+        List<Future<PostPublishResult>> publishing,
+      ) async {
+        Future<PostPublishResult>? finished;
+        for (final operation in publishing) {
+          operation.whenComplete(() {
+            finished = operation;
+          }).ignore();
+        }
+        final deadline = DateTime.now().add(kStableStateWait);
+        while (DateTime.now().isBefore(deadline)) {
+          if (finished != null) {
+            await finished;
+            fail('Publication finished while the barrier was held');
+          }
+          final rows = await writer.execute('''
+SELECT DISTINCT pid FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 1
+  AND NOT granted AND ((classid::bigint << 32) | objid::bigint) = $key
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+''');
+          if (rows.length == publishing.length) {
+            return [for (final row in rows) row.single! as int];
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        fail(
+          'Expected ${publishing.length} separate backends waiting for $key',
+        );
+      }
+
+      test(
+        'simultaneous mixed publishes share a single root, delivery and live handover',
+        () async {
+          final calls = <Future<PostPublishResult>>[];
+          late List<PostPublishResult> results;
+          try {
+            await whileOwnerGraphScopeHeld(
+              getIt<OwnerGraphTransactionPort>(),
+              author,
+              () async {
+                calls.addAll([mixed(), mixed()]);
+                // Neither call can observe a completed publication before both
+                // have reached the same scope on distinct connections.
+                await waitingPublishers(ownerKey, calls);
+              },
+            );
+          } finally {
+            results = await Future.wait(calls).timeout(kCompletionWait);
+          }
+          final [first, second] = results;
+          expect([
+            first.alreadyPublished,
+            second.alreadyPublished,
+          ], unorderedEquals([false, true]));
+          expect(second.beaconId, first.beaconId);
+          expect(second.rootMessageId, first.rootMessageId);
+          expect(handover(second), handover(first));
+          await send.expectPublished(
+            first,
+            account: postPublishRecipient,
+            pending: {contact: ''},
+          );
+        },
+      );
+
+      for (final retry in [false, true]) {
+        final phase = retry ? 'rootless delivery retry' : 'draft publication';
+        test(
+          '$phase waits for the owner before hierarchy or Post locks while account-only delivery proceeds',
+          () async {
+            if (retry) {
+              final open = await seedPostAwaitingRoot(writer, author);
+              send = PostContactPublication(
+                writer,
+                author,
+                open,
+                postPublishBody(0),
+              );
+            }
+            final accountOnly = PostContactPublication(
+              writer,
+              author,
+              _postId('warm', 0),
+              postPublishBody(0),
+            );
+            Future<PostPublishResult>? publishing;
+            try {
+              await whileOwnerGraphScopeHeld(
+                getIt<OwnerGraphTransactionPort>(),
+                author,
+                () async {
+                  final call = mixed();
+                  publishing = call;
+                  expect(
+                    await waitsForOwnerGraphScope(writer, author, call),
+                    isTrue,
+                  );
+                  final pid = (await waitingPublishers(ownerKey, [
+                    call,
+                  ])).single;
+                  expect(await _locks(writer, pid, _hierarchyKey), isEmpty);
+                  expect(
+                    await _locks(
+                      writer,
+                      pid,
+                      "hashtextextended('${send.post}', 4242)",
+                    ),
+                    isEmpty,
+                  );
+                  final result = await accountOnly
+                      .publish(
+                        accounts: [postPublishRecipient],
+                        contacts: retry ? [] : null,
+                      )
+                      .timeout(ownerGraphWriteLimit);
+                  await accountOnly.expectPublished(
+                    result,
+                    account: postPublishRecipient,
+                  );
+                  expect(
+                    await _locks(writer, pid, ownerKey),
+                    contains((granted: false, mode: 'ExclusiveLock')),
+                  );
+                },
+              );
+            } finally {
+              await publishing?.timeout(kCompletionWait);
+            }
+            await send.expectPublished(
+              await publishing!,
+              account: postPublishRecipient,
+              pending: {contact: ''},
+            );
+          },
+        );
+      }
+
+      test(
+        'mixed recipient admission neither holds nor waits for the hierarchy lock',
+        () async {
+          await pauseAdmission(send.post);
+          final publishing = mixed();
+          try {
+            final pid = (await waitingPublishers(_pauseKey, [
+              publishing,
+            ])).single;
+            expect(await _locks(writer, pid, _hierarchyKey), isEmpty);
+            await send.expectDelivery();
+            final visible = await send.snapshot();
+            expect(visible['invitation'], isEmpty);
+            expect(visible['phantom_pending_forward'], isEmpty);
+          } finally {
+            await writer.execute('SELECT pg_advisory_unlock($_pauseKey)');
+            try {
+              await publishing.timeout(kCompletionWait);
+            } finally {
+              await writer.execute(
+                'DROP TRIGGER pause_post_recipient_insert ON public.beacon_participant',
+              );
+              await writer.execute(
+                'DROP FUNCTION public.pause_post_recipient_insert()',
+              );
+            }
+          }
+          await send.expectPublished(
+            await publishing,
+            account: postPublishRecipient,
+            pending: {contact: ''},
+          );
+        },
+      );
+    });
+
     for (final checkOtherPosts in [true, false]) {
       test(
         checkOtherPosts
@@ -195,24 +423,7 @@ Future<void> main() async {
                   .read<int>('pid');
           // The pause itself must outlive the contenders' one-second lock budget.
           await actors[0].customStatement("SET lock_timeout = '0'");
-          await writer.execute('''
-CREATE FUNCTION public.pause_post_recipient_insert() RETURNS trigger
-LANGUAGE plpgsql AS \$\$
-BEGIN
-  IF NEW.beacon_id = '$pausedPost'
-     AND NEW.user_id = '$postPublishRecipient' AND NEW.role = 6 THEN
-    PERFORM pg_advisory_xact_lock($_pauseKey);
-  END IF;
-  RETURN NEW;
-END
-\$\$
-''');
-          await writer.execute('''
-CREATE TRIGGER pause_post_recipient_insert
-AFTER INSERT ON public.beacon_participant
-FOR EACH ROW EXECUTE FUNCTION public.pause_post_recipient_insert()
-''');
-          await writer.execute('SELECT pg_advisory_lock($_pauseKey)');
+          await pauseAdmission(pausedPost);
           final publishing = _settle(_publish(harnesses[0]));
           late List<({bool granted, String mode})> postLocks;
           late List<({bool granted, String mode})> senderLocks;

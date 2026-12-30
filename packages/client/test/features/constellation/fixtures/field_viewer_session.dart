@@ -31,6 +31,7 @@ import 'package:tentura/features/constellation/domain/entity/constellation_ancho
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_visibility_port.dart';
+import 'package:tentura/features/constellation/domain/port/dashboard_read_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_member_webs_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_new_people_case.dart';
@@ -158,11 +159,16 @@ class FieldViewerSession {
     this.overview = false,
     this.presence,
     this.fieldResponse,
+    this.fieldResponseForVariables,
+    this.dashboardReadStore,
   });
   final WidgetTester tester;
   final bool overview;
   final PresenceRepository? presence;
+  final DashboardReadPort? dashboardReadStore;
   final Map<String, dynamic> Function()? fieldResponse;
+  final Map<String, dynamic> Function(Map<String, dynamic> variables)?
+  fieldResponseForVariables;
   final _profile = _Profile();
   final remote = RemoteApiService(
     const Env(),
@@ -224,6 +230,9 @@ class FieldViewerSession {
       case 'ConstellationFieldFetch':
         final variables = payload['variables'] as Map<String, dynamic>;
         if (variables['projection'] == 'FULL') fullFieldReads++;
+        if (fieldResponseForVariables case final respond?) {
+          return json({'data': respond(variables)});
+        }
         if (fieldResponse case final respond?) return json({'data': respond()});
         final now = _clock.now();
         return json({
@@ -402,7 +411,9 @@ class FieldViewerSession {
     addTearDown(placement.dispose);
     get
       ..registerSingleton<ProfileCubit>(_profile)
-      ..registerSingleton(FieldDashboardCase(DashboardMemoryStore()))
+      ..registerSingleton(
+        FieldDashboardCase(dashboardReadStore ?? DashboardMemoryStore()),
+      )
       ..registerSingleton(buildTestForwardCase(_Audience(this)))
       ..registerSingleton<PresenceRepository>(presence ?? _Presence())
       ..registerSingleton<ClockPort>(_clock)

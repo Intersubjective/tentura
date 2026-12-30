@@ -330,6 +330,12 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
   Future<void> endPostNow(String postId) async {}
 
   @override
+  Future<Map<String, String>> postPendingInviteCodes({
+    required String postId,
+    required String authorId,
+  }) async => const {};
+
+  @override
   Future<DateTime?> postExpiresAt(String postId) async => null;
 
   @override

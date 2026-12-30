@@ -9,6 +9,7 @@ import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_dispatch_repository.dart';
@@ -34,11 +35,13 @@ import 'package:tentura_server/data/repository/user_repository.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/task_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/policy/discussion_product_policy.dart';
 import 'package:tentura_server/domain/port/beacon_fact_card_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/polling_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
@@ -49,13 +52,16 @@ import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dar
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
 import 'package:tentura_server/env.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/post_contact_publication.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
 const _author = 'Upubauthor01';
@@ -100,6 +106,173 @@ Future<void> main() async {
     setUp(() async => _seed(writer));
     tearDownAll(() async {
       await tearDownDisposablePgWriter(session: session, drift: database);
+    });
+
+    group('Post contact publication', () {
+      late PostContactPublication send;
+      setUpAll(() => configurePostContactGraph(target.databaseEnv));
+      setUp(() {
+        send = PostContactPublication(
+          writer,
+          _author,
+          _beacon,
+          'The garden opens',
+        );
+      });
+
+      test(
+        'contacts alone get individual pending notes and reuse a live link without delivery',
+        () async {
+          final fresh = await send.contact('Fresh');
+          final invited = await send.contact('Invited');
+          final code = await send.invite(invited);
+          final notes = {fresh: 'Bring gloves', invited: 'Bring seeds'};
+          final result = await send.publish(
+            contacts: [fresh, invited],
+            notes: notes,
+          );
+          await send.expectPublished(result, pending: notes);
+          expect(handover(result)[invited], code);
+        },
+      );
+
+      test(
+        'mixed publication moves the attachment and admits and notifies only the account',
+        () async {
+          final id = await send.contact('Not registered');
+          await send.posts.addDraftAttachment(
+            authorId: _author,
+            beaconId: _beacon,
+            bytes: Stream.value(Uint8List.fromList(utf8.encode('Garden map'))),
+            filename: 'map.txt',
+            mimeType: 'text/plain',
+          );
+          final attachment = await send.savedAttachment();
+          final result = await send.publish(accounts: [_bob], contacts: [id]);
+          await send.expectPublished(result, account: _bob, pending: {id: ''});
+          await send.expectRootAttachment(attachment);
+        },
+      );
+
+      for (final omitted in [true, false]) {
+        final input = omitted ? 'omitted' : 'empty';
+        test(
+          'account delivery with $input contacts has no invitations or handover',
+          () async {
+            await send.contact('Not selected');
+            final result = await send.publish(
+              accounts: [_bob],
+              contacts: omitted ? null : [],
+            );
+            await send.expectPublished(result, account: _bob);
+            expect((await send.snapshot())['phantom_pending_forward'], isEmpty);
+          },
+        );
+      }
+
+      test(
+        'author-only forwarding still lets the author queue a contact',
+        () async {
+          final id = await send.contact('Reader');
+          final result = await send.publish(
+            contacts: [id],
+            policy: BeaconForwardPolicyValue.closed,
+          );
+          await send.expectPublished(result, pending: {id: ''});
+          expect(
+            await send.rows(
+              'SELECT forward_policy FROM public.beacon WHERE id = @post',
+            ),
+            [
+              [0],
+            ],
+          );
+        },
+      );
+
+      test(
+        'empty account and contact lists publish only to the author',
+        () async {
+          final result = await send.publish(contacts: const []);
+          await send.expectPublished(result);
+        },
+      );
+
+      test(
+        '50 contacts and a maximum-length note still allow a separate account recipient',
+        () async {
+          final ids = [
+            for (var i = 0; i < 50; i++) await send.contact('Person $i'),
+          ];
+          final note = 'x' * kForwardNoteMaxLength;
+          final result = await send.publish(
+            accounts: [_bob],
+            contacts: ids,
+            notes: {ids.last: note},
+          );
+          await send.expectPublished(
+            result,
+            account: _bob,
+            pending: {
+              for (final id in ids) id: id == ids.last ? note : '',
+            },
+          );
+        },
+      );
+
+      for (final (kind, error) in [
+        ('foreign contact', isA<IdNotFoundException>()),
+        ('missing contact', isA<IdNotFoundException>()),
+        ('linked contact', isA<IdNotFoundException>()),
+        ('joining contact', isA<PhantomJoiningException>()),
+        ('51 distinct contacts', isA<IdWrongException>()),
+        ('repeated contact', isA<IdWrongException>()),
+        ('oversized contact note', isA<PayloadTooLargeException>()),
+      ]) {
+        test(
+          '$kind refuses the whole audience before the draft opens',
+          () async {
+            final valid = await send.contact('Valid');
+            final other = switch (kind) {
+              'foreign contact' => await send.contact('Foreign', owner: _carol),
+              'missing contact' => generateId('PH'),
+              _ => await send.contact('Other'),
+            };
+            final ids = [valid, other];
+            final notes = <String, String>{};
+            switch (kind) {
+              case 'linked contact':
+                expect(
+                  await getIt<PhantomMergeCase>().merge(
+                    ownerId: _author,
+                    phantomId: other,
+                    userId: _stranger,
+                    origin: PhantomMergeOrigin.manualLink.code,
+                  ),
+                  isA<PhantomMerged>(),
+                );
+              case 'joining contact':
+                await send.accept(await send.invite(other), _stranger);
+              case '51 distinct contacts':
+                for (var i = 2; i < 51; i++) {
+                  ids.add(await send.contact('Person $i'));
+                }
+                expect(ids.toSet(), hasLength(51));
+              case 'repeated contact':
+                ids.add(valid);
+              case 'oversized contact note':
+                notes[other] = 'x' * (kForwardNoteMaxLength + 1);
+            }
+            final before = await send.snapshot();
+            await expectLater(
+              send.publish(accounts: [_bob], contacts: ids, notes: notes),
+              throwsA(error),
+            );
+            expect(await _state(writer), _untouchedState);
+            expect(await send.snapshot(), before);
+          },
+        );
+      }
     });
 
     Future<dynamic> publish({

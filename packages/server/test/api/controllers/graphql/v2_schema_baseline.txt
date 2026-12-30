@@ -45,15 +45,7 @@ query_root.beaconUpdateSeenBy(id: String!): [v2_BeaconUpdateReader!]!
 query_root.myPosts(): [v2_PostSummary!]!
 query_root.postSummary(id: String!): v2_PostSummary
 query_root.postBudInviteCandidates(postId: String!): [v2_PostBudInviteCandidate!]!
-query_root.myPrivateLabelsForUser(subjectUserId: String!): [String!]
-query_root.personCapabilityCues(subjectUserId: String!): v2_PersonCapabilityCuesPayload!
-query_root.personTopCapabilitiesBatch(limit: Int, prioritizeSlugs: [String!], subjectUserIds: [String!]): [v2_PersonTopCapabilities!]
 query_root.personFriendContextBatch(subjectUserIds: [String!]): [v2_PersonFriendContext!]
-query_root.subjectiveTags(targetId: String!): [v2_TagProjection!]
-query_root.forwardContext(beaconId: String!, context: String): [v2_ForwardBandRow!]
-query_root.tagExplanation(slug: String!, targetId: String!): String
-query_root.capabilityTagEvidence(cursor: String, slug: String!, targetId: String!): v2_TagEvidencePage!
-query_root.myRoutingTags(): [String!]!
 query_root.inviteSeedPromptState(subjectId: String!): v2_InviteSeedPromptState!
 query_root.invitePromptStates(subjectIds: [String!]): [v2_InviteSeedPromptState!]!
 query_root.closureState(beaconId: String!): v2_ClosureState!
@@ -61,7 +53,6 @@ query_root.closureResultForViewer(beaconId: String!): v2_ClosureResult
 query_root.myContacts(): [v2_UserContact!]
 query_root.personNote(subjectPhantomId: String, subjectUserId: String): [v2_PersonNoteSection!]
 query_root.personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
-query_root.phantomCapabilityLabels(phantomId: String!): [String!]
 query_root.phantomLinkProposals(): [v2_PhantomLinkProposal!]!
 query_root.joinerReview(): v2_JoinerReview!
 query_root.phantomTies(): [v2_PhantomTie!]!
@@ -87,7 +78,6 @@ query_root.phantomHiddenEntries(): [v2_PhantomHiddenEntry!]!
 query_root.fieldSearch(context: String!, query: String!): v2_FieldSearchResult!
 query_root.personFieldItems(bucket: String!, cursor: String, personId: String!, query: String): v2_PersonFieldItemsPage!
 query_root.beaconEligibleInboundForwards(id: String!): [v2_ForwardInboundEdge!]
-query_root.forwardReasonsByBeacon(id: String!): [v2_ForwardReasonRow!]
 query_root.mutualFriends(id: String!): [v2_user!]
 query_root.myEffectiveLimits(): v2_EffectiveLimits!
 query_root.beaconLineageForwardSuggestions(id: String!): v2_BeaconLineageForwardSuggestions!
@@ -126,10 +116,10 @@ mutation_root.attentionReconcile(): v2_AttentionReconcileResult!
 mutation_root.signIn(authRequestToken: String!): v2_AuthResponse!
 mutation_root.signUp(authRequestToken: String!, discoverability: Boolean, displayName: String!, handle: String): v2_AuthResponse!
 mutation_root.signOut(): Boolean!
-mutation_root.beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload, isDiscoverable: Boolean, kind: Int, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String): v2_Beacon!
+mutation_root.beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload, isDiscoverable: Boolean, kind: Int, startAt: String, tags: String, title: String): v2_Beacon!
 mutation_root.beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
-mutation_root.beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
-mutation_root.beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+mutation_root.beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, startAt: String, tags: String, title: String!): v2_Beacon!
+mutation_root.beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, startAt: String, tags: String, title: String!): v2_Beacon!
 mutation_root.beaconPublish(id: String!): v2_Beacon!
 mutation_root.beaconDeleteById(id: String!): Boolean!
 mutation_root.beaconCancel(id: String!): v2_BeaconCancelResult!
@@ -139,7 +129,7 @@ mutation_root.beaconRemoveImage(beaconId: String!, imageId: String!): Boolean!
 mutation_root.beaconReorderImages(beaconId: String!, imageIds: [String!]): Boolean!
 mutation_root.beaconStageImage(id: String!, image: v2_Upload): v2_BeaconImageStaged!
 mutation_root.beaconSetMedia(coverImageId: String, coverSource: Int!, coverThumbImageId: String, id: String!, imageIds: [String!]): v2_Beacon!
-mutation_root.beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates, description: String, draft: Boolean, endAt: String, needs: String, parentBeaconId: String!, primaryNeedSlug: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
+mutation_root.beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates, description: String, draft: Boolean, endAt: String, parentBeaconId: String!, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
 mutation_root.MarkBeaconPeopleSeen(beaconId: String!, readThroughAt: String): v2_BeaconPeopleSeenResult!
 mutation_root.BeaconLobbyBan(beaconId: String!, userId: String!): Boolean!
 mutation_root.BeaconLobbyUnban(beaconId: String!, userId: String!): Boolean!
@@ -156,14 +146,9 @@ mutation_root.MarkThreadSeen(beaconId: String!, readThroughAt: String, threadId:
 mutation_root.MarkBeaconUpdateSeen(beaconId: String!): v2_BeaconUpdateSeenResult!
 mutation_root.RoomPollCreate(allowRevote: Boolean, beaconId: String!, isAnonymous: Boolean, pollType: String, question: String!, variants: [String!]): v2_RoomMessageRow!
 mutation_root.BeaconRoomNowLineUpdate(baseRevision: Int!, beaconId: String!, text: String!): v2_BeaconRoomStateRow!
-mutation_root.capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
-mutation_root.capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!
-mutation_root.revokeAcknowledgement(beaconId: String!, slug: String!, subjectId: String!): Boolean!
-mutation_root.setRoutingMute(muted: Boolean!, slug: String!): Boolean!
-mutation_root.seedRoutingAttestation(slugs: [String!], subjectId: String!): Boolean!
-mutation_root.inviteSeedPromptAnswer(slugs: [String!], subjectId: String!): Boolean!
+mutation_root.inviteSeedPromptAnswer(subjectId: String!): Boolean!
 mutation_root.inviteSeedPromptSkip(subjectId: String!): Boolean!
-mutation_root.beaconOfferHelp(expectedOfferKind: Int, helpTypes: [String!], id: String!, message: String): Boolean!
+mutation_root.beaconOfferHelp(expectedOfferKind: Int, id: String!, message: String): Boolean!
 mutation_root.beaconWithdraw(id: String!, message: String, withdrawReason: String!): Boolean!
 mutation_root.beaconHelpOfferRoleLabelSet(id: String!, offerUserId: String!, roleLabel: String!): Boolean!
 mutation_root.setCoordinationResponse(id: String!, inviteToRoom: Boolean!, offerUserId: String!, removeFromRoom: Boolean!, responseType: Int!): v2_BeaconStatusResult!
@@ -187,7 +172,6 @@ mutation_root.beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!
 mutation_root.beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
 mutation_root.beaconReopen(beaconId: String!, expectedEpoch: Int!): Boolean!
 mutation_root.closureSaveOutcome(beaconId: String!, expectedEpoch: Int!, helperId: String!, outcome: ClosureOutcome): Boolean!
-mutation_root.closureSaveAcknowledgements(attribution: String, beaconId: String!, expectedEpoch: Int!, fitTagLimit: Boolean, helperId: String!, slugs: [String!]): Boolean!
 mutation_root.closureSaveAuthorSplit(beaconId: String!, expectedEpoch: Int!, split: [v2_ClosureSplitEntryInput!]): Boolean!
 mutation_root.closureToggleSupport(beaconId: String!, expectedEpoch: Int!, on: Boolean!, targetId: String!): v2_ClosureToggleResult!
 mutation_root.closureDone(beaconId: String!, expectedEpoch: Int!): Boolean!
@@ -211,10 +195,10 @@ mutation_root.BeaconFactCardSetVisibility(beaconId: String!, factCardId: String!
 mutation_root.BeaconFactCardCopy(destinationBeaconId: String!, sourceFactCardId: String!): v2_BeaconFactCardCopyResult!
 mutation_root.BeaconFactCardSave(beaconId: String!, factCardId: String!): Boolean!
 mutation_root.BeaconFactCardUnsave(factCardId: String!): Boolean!
-mutation_root.beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, preapprove: Boolean, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+mutation_root.beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, preapprove: Boolean, recipientIds: [String!]): v2_ForwardDeliveryResult!
 mutation_root.beaconForwardCancel(id: String!): Boolean!
 mutation_root.beaconForwardPreapprovalRevoke(id: String!): Boolean!
-mutation_root.beaconForwardUpdate(id: String!, note: String, reasons: [String!]): Boolean!
+mutation_root.beaconForwardUpdate(id: String!, note: String): Boolean!
 mutation_root.beaconCantHelp(id: String!, message: String): Boolean!
 mutation_root.beaconForwardMarkRead(id: String!): Boolean!
 mutation_root.fieldHide(targetId: String!, targetKind: Int!): Boolean!
@@ -250,7 +234,6 @@ mutation_root.phantomForwardConfirm(id: String!, mergeId: String): Boolean!
 mutation_root.phantomForwardCancel(id: String!, mergeId: String!): Boolean!
 mutation_root.phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
 mutation_root.phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
-mutation_root.phantomCapabilityLabelsSet(phantomId: String!, slugs: [String!]): Boolean!
 mutation_root.phantomLinkProposalAnswer(confirm: Boolean!, id: String!): Boolean!
 mutation_root.joinerReviewAcknowledge(ownerIds: [String!], proposalIds: [String!]): Boolean!
 mutation_root.phantomLinkProposalRemoveMe(): Boolean!
@@ -264,7 +247,7 @@ mutation_root.postLeave(id: String!): Boolean!
 mutation_root.postReturn(id: String!): Boolean!
 mutation_root.postShorten(expiresAt: String!, id: String!): Boolean!
 mutation_root.postClose(id: String!): Boolean!
-mutation_root.beaconBudFromPost(addressLabel: String, clientCommandId: String!, closePost: Boolean, context: String, coordinates: v2_Coordinates, description: String, endAt: String, factIds: [String!], invitees: [v2_PostBudInviteeInput!], isDiscoverable: Boolean, needs: String, postId: String!, primaryNeedSlug: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_PostBudResult!
+mutation_root.beaconBudFromPost(addressLabel: String, clientCommandId: String!, closePost: Boolean, context: String, coordinates: v2_Coordinates, description: String, endAt: String, factIds: [String!], invitees: [v2_PostBudInviteeInput!], isDiscoverable: Boolean, postId: String!, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_PostBudResult!
 mutation_root.beaconAuthorInviteCreate(beaconId: String!, note: String, userId: String!): v2_AuthorInviteCreateResult!
 mutation_root.beaconAuthorInviteAccept(inviteId: String!): v2_AuthorInviteResult!
 mutation_root.beaconAuthorInviteDecline(inviteId: String!): v2_AuthorInviteResult!
@@ -458,8 +441,6 @@ v2_BeaconHierarchySummary.isTombstone(): Boolean!
 v2_BeaconHierarchySummary.coverSource(): Int!
 v2_BeaconHierarchySummary.coverImageId(): String
 v2_BeaconHierarchySummary.coverThumbImageId(): String
-v2_BeaconHierarchySummary.primaryNeedSlug(): String
-v2_BeaconHierarchySummary.needs(): String!
 v2_BeaconHierarchySummary.admittedHelperPreviews(): [v2_BeaconHierarchyOwnerSummary!]!
 v2_BeaconHierarchySummary.admittedHelperCount(): Int!
 v2_BeaconHierarchyOwnerSummary.id(): String!
@@ -651,7 +632,6 @@ v2_BeaconParticipantRow.nextMoveSource(): Int
 v2_BeaconParticipantRow.linkedMessageId(): String
 v2_BeaconParticipantRow.opened(): Boolean!
 v2_BeaconParticipantRow.lastSeenRoomAt(): String
-v2_BeaconParticipantRow.helpType(): String
 v2_BeaconParticipantRow.roleLabel(): String
 v2_BeaconParticipantRow.createdAt(): String!
 v2_BeaconParticipantRow.updatedAt(): String!
@@ -783,51 +763,12 @@ v2_PostBudInviteCandidate.outcome(): PostBudInviteOutcome!
 v2_PostBudInviteCandidate.pretick(): Boolean!
 v2_PostBudInviteCandidate.viaUserId(): String
 v2_PostBudInviteCandidate.hasWritten(): Boolean!
-v2_PersonCapabilityCuesPayload.privateLabels(): [String!]
-v2_PersonCapabilityCuesPayload.forwardReasonsByMe(): [v2_TagCount!]
-v2_PersonCapabilityCuesPayload.commitRoles(): [v2_TagBeaconRef!]
-v2_PersonCapabilityCuesPayload.closeAckByMe(): [v2_TagBeaconRef!]
-v2_PersonCapabilityCuesPayload.closeAckAboutMe(): [v2_TagBeaconRef!]
-v2_PersonCapabilityCuesPayload.viewerVisible(): [v2_CapabilityForViewer!]
-v2_TagCount.slug(): String!
-v2_TagCount.count(): Int!
-v2_TagCount.lastSeenAt(): String!
-v2_TagBeaconRef.slug(): String!
-v2_TagBeaconRef.beaconId(): String!
-v2_TagBeaconRef.beaconTitle(): String!
-v2_TagBeaconRef.createdAt(): String!
-v2_CapabilityForViewer.slug(): String!
-v2_CapabilityForViewer.hasManualLabel(): Boolean!
-v2_PersonTopCapabilities.subjectId(): String!
-v2_PersonTopCapabilities.slugs(): [String!]
 v2_PersonFriendContext.subjectId(): String!
 v2_PersonFriendContext.activeForwardsToCount(): Int!
 v2_PersonFriendContext.coInvolvedBeaconsCount(): Int!
-v2_TagProjection.subjectUserId(): String!
-v2_TagProjection.tagSlug(): String!
-v2_TagProjection.tier(): String!
-v2_TagProjection.explanationKey(): String!
-v2_ForwardBandRow.userId(): String!
-v2_ForwardBandRow.rowTier(): String
-v2_ForwardBandRow.labels(): [v2_TagProjection!]!
-v2_ForwardBandRow.rank(): Int!
-v2_ForwardBandRow.isExploration(): Boolean!
-v2_TagEvidencePage.events(): [v2_TagEvidenceEvent!]
-v2_TagEvidencePage.nextCursor(): String
-v2_TagEvidenceEvent.kind(): String!
-v2_TagEvidenceEvent.actorUserId(): String
-v2_TagEvidenceEvent.actorVisible(): Boolean!
-v2_TagEvidenceEvent.occurredAt(): String!
-v2_TagEvidenceEvent.beacon(): v2_TagEvidenceBeacon
-v2_TagEvidenceEvent.beaconVisible(): Boolean!
-v2_TagEvidenceEvent.role(): String!
-v2_TagEvidenceEvent.tier(): String!
-v2_TagEvidenceBeacon.id(): String!
-v2_TagEvidenceBeacon.title(): String!
 v2_InviteSeedPromptState.inviterUserId(): String!
 v2_InviteSeedPromptState.inviteeUserId(): String!
 v2_InviteSeedPromptState.state(): String!
-v2_InviteSeedPromptState.slugs(): [String!]!
 v2_ClosureState.epoch(): Int!
 v2_ClosureState.status(): Int!
 v2_ClosureState.role(): ClosureRole!
@@ -846,7 +787,6 @@ v2_ClosureState.story(): String
 v2_ClosureMember.id(): String!
 v2_ClosureMember.displayName(): String
 v2_ClosureMember.avatarId(): String
-v2_ClosureMember.helpTypes(): [String!]
 v2_ClosureMember.offerText(): String
 v2_ClosureMember.notInRequest(): Boolean!
 v2_ClosureMember.departure(): String
@@ -911,7 +851,6 @@ v2_HelpPathNode.anonymousCount(): Int!
 v2_HelpOfferWithCoordinationRow.beaconId(): String!
 v2_HelpOfferWithCoordinationRow.userId(): String!
 v2_HelpOfferWithCoordinationRow.message(): String!
-v2_HelpOfferWithCoordinationRow.helpType(): String
 v2_HelpOfferWithCoordinationRow.roleLabel(): String
 v2_HelpOfferWithCoordinationRow.status(): Int!
 v2_HelpOfferWithCoordinationRow.withdrawReason(): String
@@ -1029,8 +968,6 @@ v2_ConstellationRequest.authorId(): String
 v2_ConstellationRequest.title(): String
 v2_ConstellationRequest.status(): Int
 v2_ConstellationRequest.lastActivityAt(): String
-v2_ConstellationRequest.needs(): [String!]
-v2_ConstellationRequest.primaryNeedSlug(): String
 v2_ConstellationRequest.startAt(): String
 v2_ConstellationRequest.endAt(): String
 v2_ConstellationRequest.deadlineDate(): String
@@ -1165,9 +1102,6 @@ v2_ForwardInboundEdge.senderId(): String!
 v2_ForwardInboundEdge.senderName(): String!
 v2_ForwardInboundEdge.createdAt(): String!
 v2_ForwardInboundEdge.isSuggestedSource(): Boolean!
-v2_ForwardReasonRow.senderId(): String!
-v2_ForwardReasonRow.recipientId(): String!
-v2_ForwardReasonRow.slugs(): [String!]
 v2_EffectiveLimits.activePhantomCap(): Int!
 v2_EffectiveLimits.contactCheckDaily(): Int!
 v2_BeaconLineageForwardSuggestions.sourceBeaconId(): String!
@@ -1298,7 +1232,6 @@ v2_AuthResponse.access_token(): String!
 v2_AuthResponse.refresh_token(): String
 v2_Beacon.id(): String!
 v2_Beacon.addressLabel(): String
-v2_Beacon.primaryNeedSlug(): String
 v2_Beacon.coverImageId(): String
 v2_Beacon.coverSource(): Int!
 v2_Beacon.coverThumbImageId(): String
@@ -1365,11 +1298,6 @@ v2_ForwardDeliveryResult.deliveredRecipientIds(): [String!]!
 v2_ForwardDeliveryResult.availabilitySkippedRecipientIds(): [String!]!
 v2_ForwardDeliveryResult.alreadyForwardedRecipientIds(): [String!]!
 v2_ForwardDeliveryResult.blockedSkippedRecipientIds(): [String!]!
-v2_ForwardRecipientReasonInput.recipientId(): String!
-v2_ForwardRecipientReasonInput.slugs(): [String!]
-v2_ForwardRecipientBandProvenanceInput.recipientId(): String!
-v2_ForwardRecipientBandProvenanceInput.tier(): String
-v2_ForwardRecipientBandProvenanceInput.isExploration(): Boolean
 v2_PersonTagSnapshot.tag(): v2_PersonTag!
 v2_PersonTagSnapshot.members(): [v2_PersonTagSnapshotMember!]
 v2_PersonTagSnapshotMember.kind(): String!
@@ -1405,7 +1333,6 @@ v2_PhantomImportContactInput.name(): String!
 v2_PhantomImportContactInput.emails(): [String!]
 v2_PhantomImportContactInput.phones(): [String!]
 v2_PhantomImportContactInput.tagIds(): [String!]
-v2_PhantomImportContactInput.capabilities(): [String!]
 v2_PhantomImportContactInput.emoji(): String
 v2_PhantomImportContactInput.note(): String
 v2_PostPublishResult.beaconId(): String!

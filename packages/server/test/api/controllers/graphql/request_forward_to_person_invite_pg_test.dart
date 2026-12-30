@@ -15,11 +15,14 @@ import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
@@ -29,6 +32,8 @@ import '../../../support/disposable_pg_target.dart';
 import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
+import '../../../support/post_pending_forward_pg_fixture.dart';
+import '../../../support/post_phantom_preparation_fixture.dart';
 
 const _owner = 'U8f3100000001';
 const _author = 'U8f3100000002';
@@ -115,6 +120,164 @@ Future<void> main() async {
         ),
       ], reason: jsonEncode(reply));
     }
+
+    group('Posts pending for saved people', () {
+      test(
+        'GraphQL refuses forwarding a Post to a phantom even if it is already pending',
+        () async {
+          final post = await seedPendingPost(
+            fixtures._writer,
+            owner: _owner,
+            phantoms: [person],
+          );
+          final invites = await fixtures.invitations();
+          final pending = await pendingForwardSnapshot(
+            fixtures._writer,
+            _owner,
+          );
+          final reply = await api.forward(post, person);
+
+          expect(
+            (reply['data'] as Map<String, Object?>?)?[_forwardField],
+            isNull,
+          );
+          expect(reply['errors'], [
+            containsPair('extensions', containsPair('code', '1321')),
+          ], reason: jsonEncode(reply));
+          expect(
+            jsonEncode(reply),
+            isNot(anyOf(contains('/invite/'), contains(pendingPostBody))),
+          );
+          expect(await fixtures.invitations(), invites);
+          expect(
+            await pendingForwardSnapshot(fixtures._writer, _owner),
+            pending,
+          );
+        },
+      );
+
+      test(
+        'Request forwarding refuses a Post queued by its author and leaves the delivery unchanged',
+        () async {
+          final post = await seedPostAwaitingRoot(fixtures._writer, _owner);
+          final codes = await preparePostRecipients(post, _owner, [person]);
+          expect(codes, {person: await fixtures.onlyLiveInviteCode(person)});
+          final invites = await fixtures.invitations();
+          final pending = await pendingForwardSnapshot(
+            fixtures._writer,
+            _owner,
+          );
+          expect(
+            pending.single,
+            allOf(
+              containsPair('beacon_id', post),
+              containsPair('phantom_id', person),
+              containsPair('state', 'pending'),
+            ),
+          );
+
+          await expectLater(
+            getIt<ForwardCase>().checkPhantomForward(
+              beaconId: post,
+              senderId: _owner,
+            ),
+            throwsA(isA<BeaconNotRequestException>()),
+          );
+          final reply = await api.forward(post, person);
+          expect(
+            (reply['data'] as Map<String, Object?>?)?[_forwardField],
+            isNull,
+          );
+          expect(reply['errors'], [
+            containsPair('extensions', containsPair('code', '1321')),
+          ], reason: jsonEncode(reply));
+          expect(await fixtures.invitations(), invites);
+          expect(
+            await pendingForwardSnapshot(fixtures._writer, _owner),
+            pending,
+          );
+        },
+      );
+
+      test(
+        'GraphQL pending Request deliveries omit a Post for the same person',
+        () async {
+          final request = await fixtures.request();
+          final link = _field(
+            await api.forward(request, person),
+            _forwardField,
+          );
+          expect(
+            link,
+            _link(await fixtures.onlyLiveInviteCode(person), request),
+          );
+          final requestRow = (await pendingForwardSnapshot(
+            fixtures._writer,
+            _owner,
+          )).single;
+          final post = await seedPendingPost(
+            fixtures._writer,
+            owner: _owner,
+            phantoms: [person],
+          );
+
+          Future<Object?> read(String id) async => _field(
+            await api.post(
+              r'query PendingForwards($id: String!) {'
+              r' beaconPendingForwards(beaconId: $id) { id phantomId state } }',
+              variables: {'id': id},
+            ),
+            'beaconPendingForwards',
+          );
+          expect(await read(request), [
+            {'id': requestRow['id'], 'phantomId': person, 'state': 'pending'},
+          ]);
+          expect(await read(post), isEmpty);
+        },
+      );
+
+      test(
+        'revoking a personal link lapses both Request and Post pending deliveries',
+        () async {
+          final request = await fixtures.request();
+          final link = _field(
+            await api.forward(request, person),
+            _forwardField,
+          );
+          final code = await fixtures.onlyLiveInviteCode(person);
+          expect(link, _link(code, request));
+          final post = await seedPendingPost(
+            fixtures._writer,
+            owner: _owner,
+            phantoms: [person],
+          );
+          final before = await pendingForwardSnapshot(fixtures._writer, _owner);
+          expect(
+            before.map((row) => row['beacon_id']),
+            unorderedEquals([request, post]),
+          );
+          expect(before.map((row) => row['state']), everyElement('pending'));
+
+          expect(await api.deleteInvite(code), isTrue);
+          expect(await fixtures.invitations(), isEmpty);
+          expect(
+            await fixtures.forwardStates(),
+            unorderedEquals([
+              for (final row in before)
+                allOf(
+                  containsPair('id', row['id']),
+                  containsPair('beacon_id', row['beacon_id']),
+                  containsPair('state', 'lapsed'),
+                  containsPair(
+                    'lapse_reason',
+                    PhantomForwardLapsed.cancelledByOwner.reason,
+                  ),
+                ),
+            ]),
+          );
+        },
+      );
+    });
 
     test(
       'an author gets an invite link and records their note as pending',

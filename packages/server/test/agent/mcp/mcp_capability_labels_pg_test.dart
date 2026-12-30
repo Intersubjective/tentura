@@ -9,11 +9,12 @@ import '../grants/agent_grants_pg_fixture.dart';
 import 'mcp_knowledge_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart' show expectUnknownTool;
 
 Future<void> main() => McpPgFixture.register('private_labels', (fixture) {
   for (final phantom in [false, true]) {
     test(
-      'neither client publishes private ${phantom ? 'phantom' : 'user'} labels set in either client',
+      'neither transport exposes private ${phantom ? 'phantom' : 'user'} labels; MCP cannot read or set them',
       () async {
         final mcp = fixture();
         final people = PeopleReadPgFixture(mcp);
@@ -36,55 +37,52 @@ Future<void> main() => McpPgFixture.register('private_labels', (fixture) {
             : 'myPrivateLabelsForUser';
         final query = '$field($key: "$id")';
         const slugs = ['translation', 'pickup_delivery'];
-        if (phantom) {
-          await owner.update(id, 'tag-helper', {'capabilities': slugs});
-        } else {
-          await owner.write(setPrivateLabels, 'tag-neighbour', {
-            ...args,
-            'slugs': slugs,
-          });
-        }
-        Future<void> check(List<String> expected) async {
-          final graph = await owner.graph(field, query);
-          expect(graph, unorderedEquals(expected));
-          expect(
-            (await owner.read(privateLabels, args))['slugs'],
-            unorderedEquals(expected),
-          );
-        }
-
-        await check([]);
-        for (final viewer in [subject, third]) {
-          final response = await viewer.call(privateLabels, args);
-          if (phantom) {
-            refusal(response);
-            final denied = await mcp.graphqlBody(viewer.jwt, '{ $query }');
-            expect(
-              denied['errors'],
-              contains(
-                containsPair(
-                  'extensions',
-                  containsPair('code', allOf(matches(r'^\d+$'), isNot('1000'))),
-                ),
-              ),
-            );
-            for (final slug in slugs) {
-              expect(jsonEncode(denied), isNot(contains(slug)));
-              expect(response.body, isNot(contains(slug)));
-            }
-          } else {
-            expect(await viewer.graph(field, query), isEmpty);
-            expect(readToolOutput(response)['slugs'], isEmpty);
-          }
-        }
         final mutation = phantom
             ? 'phantomCapabilityLabelsSet'
             : 'capabilityPrivateLabelSet';
-        await owner.privateMutation(
-          'mutation { $mutation($key: "$id", slugs: ["transport"]) }',
-          mutation,
+        final table = phantom
+            ? 'phantom_capability_label'
+            : 'person_capability_event';
+        final before = await owner.rows(table);
+        final reply = await mcp.graphqlBody(
+          owner.jwt,
+          'mutation { $mutation($key: "$id", slugs: ${jsonEncode(slugs)}) }',
         );
-        await check([]);
+        expect(
+          reply['errors'],
+          contains(
+            containsPair(
+              'message',
+              'Cannot query field "$mutation" on type "Mutation".',
+            ),
+          ),
+        );
+        expectUnknownTool(
+          await owner.call(setPrivateLabels, {
+            ...args,
+            'operation_id': 'tag-neighbour',
+            'slugs': ['pets'],
+          }),
+        );
+        for (final caller in [owner, subject, third]) {
+          final response = await caller.call(privateLabels, args);
+          expectUnknownTool(response);
+          final denied = await mcp.graphqlBody(caller.jwt, '{ $query }');
+          expect(
+            denied['errors'],
+            contains(
+              containsPair(
+                'message',
+                'Cannot query field "$field" on type "Query".',
+              ),
+            ),
+          );
+          for (final slug in slugs) {
+            expect(jsonEncode(denied), isNot(contains(slug)));
+            expect(response.body, isNot(contains(slug)));
+          }
+        }
+        expect(await owner.rows(table), before);
       },
     );
   }

@@ -353,8 +353,8 @@ class _PostCardFooter extends StatelessWidget {
   static const _maxFaces = 4;
   static const double _faceOverlap = 6;
 
-  /// How many faces fit before the counts without giving the counts another
-  /// line, which would make the card taller.
+  /// Prefer faces that fit without adding a line. Keep one face if the counts
+  /// can still wrap at word boundaries beside it.
   int _facesThatFit(BuildContext context, double width) {
     var faces = math.min(post.previewParticipants.length, _maxFaces);
     if (faces == 0) return 0;
@@ -377,7 +377,10 @@ class _PostCardFooter extends StatelessWidget {
       final rest = width - pile - tt.iconTextGap;
       if (rest <= 0) continue;
       painter.layout(maxWidth: rest);
-      if (painter.height <= height) break;
+      if (painter.height <= height ||
+          (faces == 1 && rest >= painter.minIntrinsicWidth)) {
+        break;
+      }
     }
     painter.dispose();
     return faces;

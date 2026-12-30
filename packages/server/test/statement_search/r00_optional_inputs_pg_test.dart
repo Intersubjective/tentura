@@ -101,18 +101,91 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         }
       }
 
+      // Snapshot the affected domain tables, including existing values: a
+      // denied edit or soft deletion is a write even when counts don't change.
+      Future<List<JsonObject>> snapshot() => sql(
+        [
+          for (final table in [
+            'beacon',
+            'beacon_help_offer',
+            'beacon_forward_edge',
+            'beacon_closure_acknowledgement',
+            'phantom_capability_label',
+            'person_capability_event',
+            'capability_evidence_edge',
+            'capability_evidence_generation',
+            'attributed_statement',
+            'beacon_activity_event',
+            'notification_outbox',
+            'beacon_room_message',
+            'inbox_item',
+            'invite_seed_prompt_state',
+            'phantom',
+            'person_note',
+          ])
+            "SELECT '$table' AS source, jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t))::text AS rows FROM $table t",
+        ].join(' UNION ALL '),
+      );
+      Future<(Object?, Object?)> refused(
+        KnowledgeViewer who,
+        String mutation,
+      ) async {
+        final before = await snapshot();
+        final reply = await api.graphqlBody(who.jwt, 'mutation { $mutation }');
+        expect(
+          await snapshot(),
+          before,
+          reason: 'refused mutation must be atomic',
+        );
+        final errors = jsonRows(reply['errors']);
+        expect(errors, isNotEmpty);
+        for (final error in errors) {
+          expect(error['message'], isNotEmpty);
+          expect(
+            (error['extensions'] as JsonObject?)?['code']?.toString(),
+            isNot('1000'),
+            reason: 'not an internal error',
+          );
+        }
+        final error = errors.first;
+        return (
+          error['message'],
+          (error['extensions'] as JsonObject?)?['code'],
+        );
+      }
+
+      Future<void> invalidTool(String op, JsonObject args) async {
+        final before = await snapshot();
+        final reply = await author.callWithApproval(op, {
+          'operation_id': generateId('O'),
+          ...args,
+        });
+        expect(await snapshot(), before);
+        if (contract.retiredSeedTools.contains(op)) {
+          expectUnknownTool(reply);
+          return;
+        }
+        final body = jsonDecode(reply.body) as JsonObject;
+        if (body['error'] case final JsonObject error) {
+          expect(error['code'], -32602);
+        } else {
+          final result = body['result']! as JsonObject;
+          expect(result['isError'], isTrue);
+          final content = toolErrorDetails(result);
+          expect(
+            content['code'],
+            isNot(anyOf('confirmation_required', '1000')),
+          );
+        }
+      }
+
       Future<JsonObject> tool(
         KnowledgeViewer who,
         String op,
         JsonObject args,
       ) async {
         final input = {'operation_id': generateId('O'), ...args};
-        var result = requireResult(await who.call(op, input));
-        if (asksConfirmation(result)) {
-          result = requireResult(
-            await who.call(op, {...input, 'confirm': true}),
-          );
-        }
+        final result = requireResult(await who.callWithApproval(op, input));
         expect(result['isError'], isNot(true), reason: '$op $result');
         return result['structuredContent']! as JsonObject;
       }
@@ -127,10 +200,10 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         fail('$field should return $T, got ${value.runtimeType}');
       }
 
-      Future<String> create({bool draft = false, String needs = 'pets'}) async {
+      Future<String> create({bool draft = false}) async {
         final result = await mutateAs<JsonObject>(
           'beaconCreate',
-          'title:"Walk the dog" description:"In the garden" draft:$draft needs:"$needs" primaryNeedSlug:"pets"',
+          'title:"Walk the dog" description:"In the garden" draft:$draft',
           '{id}',
         );
         return result['id']! as String;
@@ -224,6 +297,13 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
                   ' postId:"${source.post}" sourceMessageId:"${source.message}"';
             }
           }
+          if (mode != 'omitted') {
+            await refused(
+              author,
+              '$op(title:"Feed the pets" description:"In the garden" $extra $args){$key}',
+            );
+            return;
+          }
           final result = await mutateAs<JsonObject>(
             op,
             'title:"Feed the pets" description:"In the garden" $extra $args',
@@ -245,7 +325,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         const op = 'tentura_request_draft';
         await replay(op, 'needs primary_need', (mode) async {
           final id = edit ? await legacy(draft: true) : null;
-          final result = await tool(author, op, {
+          final args = <String, Object?>{
             'title': 'Pet care',
             'description': 'In the garden',
             if (edit) 'request_id': id,
@@ -254,7 +334,9 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
               'needs': edit ? ['transport'] : ['pets', 'transport'],
               'primary_need': edit ? 'transport' : 'pets',
             },
-          });
+          };
+          if (mode != 'omitted') return invalidTool(op, args);
+          final result = await tool(author, op, args);
           if (edit) expect(result['request_id'], id);
           await stored(
             result['request_id']! as String,
@@ -304,7 +386,14 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
           );
         }
 
-        if (edit) await send('helpTypes:["pets"]');
+        if (edit) await send('');
+        if (mode != 'omitted') {
+          await refused(
+            helper,
+            'beaconOfferHelp(id:"$id" message:"Happy to help" ${_list('helpTypes', mode)})',
+          );
+          return;
+        }
         if (mcp) {
           await tool(helper, 'tentura_offer_help', {
             'request_id': id,
@@ -353,24 +442,34 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         return edge['id']! as String;
       }
 
-      for (final input in ['reasons', 'recipientReasons']) {
+      for (final input in [
+        'reasons',
+        'recipientReasons',
+        'recipientReasons.slugs',
+        'recipientBandProvenance',
+      ]) {
         await replay('beaconForward', input, (mode) async {
           final id = await create();
-          final args = input == 'recipientReasons' && mode == 'populated'
-              ? 'recipientReasons:[{recipientId:"${helper.id}" slugs:["pets"]}]'
-              : _list(input, mode);
-          await forward(id, args);
+          if (mode != 'omitted') {
+            final args = switch (input) {
+              'recipientReasons.slugs' =>
+                'recipientReasons:[{recipientId:"${helper.id}" ${_list('slugs', mode)}}]',
+              'recipientReasons' when mode == 'populated' =>
+                'recipientReasons:[{recipientId:"${helper.id}" slugs:["pets"]}]',
+              'recipientBandProvenance' when mode == 'populated' =>
+                'recipientBandProvenance:[{recipientId:"${helper.id}" isExploration:true}]',
+              _ => _list(input, mode),
+            };
+            await refused(
+              author,
+              'beaconForward(id:"$id" recipientIds:["${helper.id}"] $args){deliveredRecipientIds}',
+            );
+            return;
+          }
+          await forward(id, '');
           expect(await events(id), isEmpty);
         });
       }
-      await replay('beaconForward', 'recipientReasons.slugs', (mode) async {
-        final id = await create();
-        await forward(
-          id,
-          'recipientReasons:[{recipientId:"${helper.id}" ${_list('slugs', mode)}}]',
-        );
-        expect(await events(id), isEmpty);
-      });
       await check('tentura_request_share delivers without reasons', () async {
         final id = await create();
         await forward(id, '', mcp: true);
@@ -378,7 +477,14 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
       });
       await replay('beaconForwardUpdate', 'reasons', (mode) async {
         final id = await create();
-        final edge = await forward(id, 'reasons:["transport"]');
+        final edge = await forward(id, '');
+        if (mode != 'omitted') {
+          await refused(
+            author,
+            'beaconForwardUpdate(id:"$edge" note:"Revised" ${_list('reasons', mode)})',
+          );
+          return;
+        }
         expect(
           await author.mutate(
             'beaconForwardUpdate',
@@ -401,7 +507,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
         );
       });
       Future<String> closing() async {
-        final id = await create(needs: 'pets,transport');
+        final id = await create();
         await deliver(id);
         await helper.mutate(
           'beaconOfferHelp',
@@ -441,7 +547,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
       String subject(String id, {int epoch = 1}) =>
           'beaconId:"$id" helperId:"${helper.id}" expectedEpoch:$epoch';
       Future<void> acknowledge(String id, String args) async {
-        expect(await author.mutate(save, '${subject(id)} $args'), isTrue);
+        await refused(author, '$save(${subject(id)} $args)');
       }
 
       await replay(save, 'slugs', (mode) async {
@@ -465,7 +571,7 @@ VALUES (@id,1,@subject,@who,'transport','anonymous')
         );
       });
       await check(
-        'finalizing after omission matches never saving acknowledgements',
+        'finalizing after a rejected acknowledgement matches never saving acknowledgements',
         () async {
           Future<List<JsonObject>> finish({required bool omit}) async {
             final id = await closing();
@@ -513,6 +619,16 @@ VALUES (@id,1,@subject,@who,'transport','anonymous')
         await replay(op, 'capabilities', (mode) async {
           final name = 'Dog walker ${++serial}';
           const note = 'Nearby';
+          if (mode != 'omitted' && op != 'tentura_people_add') {
+            final args = 'name:"$name" ${_list('capabilities', mode)}';
+            await refused(
+              author,
+              op == 'phantomCreate'
+                  ? '$op($args)'
+                  : '$op(rows:[{$args}]){created{rowIndex}}',
+            );
+            return;
+          }
           if (op == 'phantomCreate') {
             expect(
               await author.mutate(
@@ -522,7 +638,7 @@ VALUES (@id,1,@subject,@who,'transport','anonymous')
               isNotEmpty,
             );
           } else if (op == 'tentura_people_add') {
-            await tool(author, op, {
+            final args = <String, Object?>{
               'rows': [
                 {
                   'name': name,
@@ -531,7 +647,9 @@ VALUES (@id,1,@subject,@who,'transport','anonymous')
                   ..._array('capabilities', mode),
                 },
               ],
-            });
+            };
+            if (mode != 'omitted') return invalidTool(op, args);
+            await tool(author, op, args);
           } else {
             final args =
                 'name:"$name" note:"$note" tagIds:["$tag"] ${_list('capabilities', mode)}';
@@ -587,7 +705,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           author.id,
           'Transport ${++serial}',
         );
-        await author.people.ownerWrite(
+        await people.ownerWrite(
           author.id,
           "INSERT INTO phantom_capability_label(owner_id,phantom_id,tag_slug) VALUES (@owner,@id,'transport')",
           {'owner': author.id, 'id': id},
@@ -601,19 +719,18 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         ) async {
           final id = await tagged();
           if (op == setLabels) {
-            expect(
-              await author.mutate(
-                op,
-                'phantomId:"$id" ${_list('slugs', mode)}',
-              ),
-              isTrue,
+            await refused(
+              author,
+              '$op(phantomId:"$id" ${_list('slugs', mode)})',
             );
           } else {
-            await tool(author, op, {
+            final args = <String, Object?>{
               'person_id': id,
               'note': 'Next door',
               ..._array('capabilities', mode),
-            });
+            };
+            if (mode != 'omitted') return invalidTool(op, args);
+            await tool(author, op, args);
             expect(
               (await sql(
                 'SELECT body FROM person_note WHERE subject_phantom_id=@id',
@@ -655,19 +772,21 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             final listed = listedMcpTools(
               await listMcpTools(api.probe, author.token),
             );
-            final schema =
-                listed.singleWhere((t) => t['name'] == op)['inputSchema']!
-                    as JsonObject;
-            expect(schema['properties'], contains('slugs'));
-            expect(schema['required'], isNot(contains('slugs')));
+            expect(listed.map((t) => t['name']), isNot(contains(op)));
           });
         }
         Future<void> send(String guest, String mode) async {
           if (mcp) {
-            await tool(author, op, {
+            await invalidTool(op, {
+              'confirm': true,
               (answering ? 'subject_id' : 'person_id'): guest,
               ..._array('slugs', mode),
             });
+          } else if (op == seed || mode != 'omitted') {
+            await refused(
+              author,
+              '$op(subjectId:"$guest" ${_list('slugs', mode)})',
+            );
           } else {
             expect(
               await author.mutate(
@@ -685,14 +804,14 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             final guest = await invited();
             await send(guest, 'omitted');
             expect(await ledger(guest), isEmpty);
-            expect(await state(guest), answering ? 1 : 0);
+            expect(await state(guest), answering && !mcp ? 1 : 0);
           },
         );
         await replay(op, 'slugs', (mode) async {
           final guest = await invited();
           await sql(
-            "INSERT INTO person_capability_event(id,observer_user_id,subject_user_id,source_type,tag_slug) VALUES (@event,@owner,@id,0,'transport')",
-            {'owner': author.id, 'id': guest, 'event': generateId('CE')},
+            "INSERT INTO person_capability_event (id,subject_user_id,observer_user_id,tag_slug,source_type) VALUES (@id,@guest,@owner,'transport',4)",
+            {'id': generateId('E'), 'guest': guest, 'owner': author.id},
           );
           final before = await ledger(guest);
           expect(before.single['active'], true);
@@ -700,10 +819,13 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           await send(guest, mode);
           final after = await ledger(guest);
           expect(after, before);
-          expect(await state(guest), answering ? 1 : initial);
+          expect(
+            await state(guest),
+            op == answer && mode == 'omitted' ? 1 : initial,
+          );
         });
       }
-      // These tools also expose the legacy fields in the current tools/list.
+      // Retired fields are refused even when the remaining payload is valid.
       for (final op in [
         'tentura_request_create_child',
         'tentura_request_edit',
@@ -712,7 +834,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         await replay(op, 'needs primary_need', (mode) async {
           final edit = op == 'tentura_request_edit';
           final id = edit ? await legacy() : null;
-          final result = await tool(author, op, {
+          final args = <String, Object?>{
             'title': 'Another dog walk',
             'description': 'In the garden',
             if (edit) 'request_id': id,
@@ -725,7 +847,9 @@ WHERE p.owner_id=@owner AND p.id=@id''',
               'needs': edit ? ['transport'] : ['pets', 'transport'],
               'primary_need': edit ? 'transport' : 'pets',
             },
-          });
+          };
+          if (mode != 'omitted') return invalidTool(op, args);
+          final result = await tool(author, op, args);
           await stored(
             id ?? result['request_id']! as String,
             edit ? 'pets' : '',
@@ -737,13 +861,15 @@ WHERE p.owner_id=@owner AND p.id=@id''',
       }
       await replay('tentura_share_update', 'reasons', (mode) async {
         final id = await create();
-        final edge = await forward(id, 'reasons:["transport"]');
-        await tool(author, 'tentura_share_update', {
+        final edge = await forward(id, '');
+        final args = <String, Object?>{
           'request_id': id,
           'recipient_id': helper.id,
           'note': 'Next week',
           ..._array('reasons', mode),
-        });
+        };
+        if (mode != 'omitted') return invalidTool('tentura_share_update', args);
+        await tool(author, 'tentura_share_update', args);
         expect(
           (await sql('SELECT note FROM beacon_forward_edge WHERE id=@id', {
             'id': edge,
@@ -758,76 +884,6 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           isEmpty,
         );
       });
-
-      // Snapshot the affected domain tables, including existing values: a
-      // denied edit or soft deletion is a write even when counts don't change.
-      Future<List<JsonObject>> snapshot() => sql(
-        [
-          for (final table in [
-            'beacon',
-            'beacon_help_offer',
-            'beacon_forward_edge',
-            'beacon_closure_acknowledgement',
-            'phantom_capability_label',
-            'person_capability_event',
-            'capability_evidence_edge',
-            'capability_evidence_generation',
-            'attributed_statement',
-            'beacon_activity_event',
-            'notification_outbox',
-            'beacon_room_message',
-            'inbox_item',
-            'invite_seed_prompt_state',
-            'phantom',
-            'person_note',
-          ])
-            "SELECT '$table' AS source, jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t))::text AS rows FROM $table t",
-        ].join(' UNION ALL '),
-      );
-      Future<(Object?, Object?)> refused(
-        KnowledgeViewer who,
-        String mutation,
-      ) async {
-        final before = await snapshot();
-        final reply = await api.graphqlBody(who.jwt, 'mutation { $mutation }');
-        expect(
-          await snapshot(),
-          before,
-          reason: 'refused mutation must be atomic',
-        );
-        final error = jsonRows(reply['errors']).single;
-        expect(error['message'], isNotEmpty);
-        expect(
-          (error['extensions'] as JsonObject?)?['code']?.toString(),
-          isNot('1000'),
-          reason: 'not an internal error',
-        );
-        return (
-          error['message'],
-          (error['extensions'] as JsonObject?)?['code'],
-        );
-      }
-
-      Future<void> invalidTool(String op, JsonObject args) async {
-        final before = await snapshot();
-        final reply = await author.call(op, {
-          'operation_id': generateId('O'),
-          ...args,
-        });
-        expect(await snapshot(), before);
-        final body = jsonDecode(reply.body) as JsonObject;
-        if (body['error'] case final JsonObject error) {
-          expect(error['code'], -32602);
-        } else {
-          final result = body['result']! as JsonObject;
-          expect(result['isError'], isTrue);
-          final content = toolErrorDetails(result);
-          expect(
-            content['code'],
-            isNot(anyOf('confirmation_required', '1000')),
-          );
-        }
-      }
 
       await check('refusal setup', () async {
         await sql(
@@ -919,26 +975,21 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           ),
         ]) {
           await check(label, () async {
-            final old = await refused(who, '$field($args $legacy)$selection');
-            // Document validation (bad attribution or missing title) may
-            // have no extensions. Domain refusals must carry a real code.
-            if (label != 'bad attribution' && label != 'missing title') {
-              expect(old.$2, isNotNull);
+            await refused(who, '$field($args $legacy)$selection');
+            final current = await refused(who, '$field($args)$selection');
+            if (field != save &&
+                field != setLabels &&
+                label != 'missing title') {
+              expect(current.$2, isNotNull);
             }
-            expect(await refused(who, '$field($args)$selection'), old);
           });
         }
         await deliver(private);
-        await check('unknown private label is ignored', () async {
-          final before = await snapshot();
-          expect(
-            await author.mutate(
-              setLabels,
-              'phantomId:"$phantom" slugs:["unknown_capability"]',
-            ),
-            isTrue,
+        await check('unknown private label remains invalid', () async {
+          await refused(
+            author,
+            '$setLabels(phantomId:"$phantom" slugs:["unknown_capability"])',
           );
-          expect(await snapshot(), before);
         });
         for (final args in [
           '',
@@ -946,6 +997,13 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           'needs:"pets" primaryNeedSlug:"transport"',
         ]) {
           await check('category-free creation with $args', () async {
+            if (args.isNotEmpty) {
+              await refused(
+                author,
+                'beaconCreate(title:"Walk" description:"Outside" $args){id}',
+              );
+              return;
+            }
             final result = await mutateAs<JsonObject>(
               'beaconCreate',
               'title:"Walk" description:"Outside" $args',
@@ -968,6 +1026,13 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           await check('ordinary offer with $args', () async {
             final id = await create();
             await deliver(id);
+            if (args.isNotEmpty) {
+              await refused(
+                helper,
+                'beaconOfferHelp(id:"$id" message:"I can help" $args)',
+              );
+              return;
+            }
             expect(
               await helper.mutate(
                 'beaconOfferHelp',
@@ -994,6 +1059,13 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         ]) {
           await check('ordinary delivery with $args', () async {
             final id = await create();
+            if (args.isNotEmpty) {
+              await refused(
+                author,
+                'beaconForward(id:"$id" recipientIds:["${helper.id}"] $args){deliveredRecipientIds}',
+              );
+              return;
+            }
             await forward(id, args);
             expect(await events(id), isEmpty);
           });
@@ -1027,17 +1099,10 @@ WHERE p.owner_id=@owner AND p.id=@id''',
             'beaconId',
           ),
         ]) {
-          await check('$op ignores a blank primary', () async {
-            final result = await mutateAs<JsonObject>(
-              op,
-              'title:"Another walk" description:"In the garden" $args needs:"pets" primaryNeedSlug:""',
-              '{$field}',
-            );
-            await stored(
-              result[field]! as String,
-              op.startsWith('beaconUpdate') ? 'pets' : '',
-              title: 'Another walk',
-              draft: op == 'beaconUpdateDraft',
+          await check('$op rejects a blank primary', () async {
+            await refused(
+              author,
+              '$op(title:"Another walk" description:"In the garden" $args primaryNeedSlug:""){$field}',
             );
             executed.add('$op.primaryNeedSlug:empty');
           });
@@ -1052,7 +1117,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
           ),
         ]) {
           await check(
-            '$op blank primary is outside the advertised MCP enum',
+            '$op rejects a blank legacy primary',
             () async {
               await invalidTool(op, {
                 'title': 'Another walk',
@@ -1083,7 +1148,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         }
       });
       await check(
-        'the live tool schemas keep all previously published inputs',
+        'live and reviewed tool schemas retain only non-taxonomy inputs',
         () async {
           final listed = listedMcpTools(
             await listMcpTools(api.probe, author.token),
@@ -1104,7 +1169,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
               (reviewed['tools']! as JsonObject).cast<String, JsonObject>(),
             ),
           );
-          expect(live.values, everyElement(isFalse));
+          expect(live, isEmpty);
         },
       );
       await check(

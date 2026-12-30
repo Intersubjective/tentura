@@ -129,16 +129,7 @@ Future<void> main() async {
         for (final revision in revisions) {
           final result = listings[revision]!;
           final tools = jsonRows(result['tools']);
-          expect(
-            tools.map((tool) => tool['name']),
-            containsAll([
-              'tentura_capability_set_viewer_visible',
-              'tentura_person_private_labels_set',
-              'tentura_person_private_labels',
-              'tentura_person_tag_evidence',
-              'tentura_seed_routing_attestation',
-            ]),
-          );
+          expect(tools.map((tool) => tool['name']), unorderedEquals(accounted));
           final listing = <String, String>{};
           for (final tool in tools) {
             final name = tool['name']! as String;

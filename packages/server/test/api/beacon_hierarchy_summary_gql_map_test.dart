@@ -25,7 +25,7 @@ void main() {
       expect(map['owner'], isNull);
       expect(map['coverImageId'], isNull);
       expect(map['coverThumbImageId'], isNull);
-      expect(map['primaryNeedSlug'], isNull);
+      expect(map, isNot(contains('primaryNeedSlug')));
       expect(map['admittedHelperPreviews'], isEmpty);
       expect(map['admittedHelperCount'], 0);
       expect(jsonEncode(map), isNot(contains('Alice')));

@@ -104,7 +104,7 @@ Short pointers for agents — read only what your task needs.
 | [`qa-push-testing.md`](qa-push-testing.md) | Push notification QA |
 | [`relationship-states.md`](relationship-states.md) | Relationship state vocabulary |
 | [`contracts/realtime-entity-contract.json`](contracts/realtime-entity-contract.json) | Machine-checked realtime wire/projection manifest |
-| [`adr/0001-capability-event-storage.md`](adr/0001-capability-event-storage.md) | Private capability events, derived reads |
+| [`adr/0001-capability-event-storage.md`](adr/0001-capability-event-storage.md) | Private capability events, derived reads — superseded |
 | [`adr/0002-root-session-routing.md`](adr/0002-root-session-routing.md) | `/` cookie routing, landing vs WASM |
 | [`adr/0003-settings-credential-linking.md`](adr/0003-settings-credential-linking.md) | Settings credential linking |
 | [`adr/0004-beacon-lineage-fork.md`](adr/0004-beacon-lineage-fork.md) | `beaconFork`, lineage forward suggestions |
@@ -115,7 +115,7 @@ Short pointers for agents — read only what your task needs.
 | [`adr/0009-landing-sentry-observability.md`](adr/0009-landing-sentry-observability.md) | Landing funnel Sentry |
 | [`adr/0010-attention-receipt-extension.md`](adr/0010-attention-receipt-extension.md) | Attention receipts / Updates outbox extension |
 | [`adr/0011-attention-durable-topology.md`](adr/0011-attention-durable-topology.md) | Durable attention topology (T-20) |
-| [`adr/0012-subjective-help-tag-evidence.md`](adr/0012-subjective-help-tag-evidence.md) | Subjective help-tag evidence (D1–D24, plan §3 deviations) |
+| [`adr/0012-subjective-help-tag-evidence.md`](adr/0012-subjective-help-tag-evidence.md) | Subjective help-tag evidence (D1–D24, plan §3 deviations) — superseded |
 | [`adr/0013-item-thread-plumbing-kept-dormant.md`](adr/0013-item-thread-plumbing-kept-dormant.md) | Dormant item-thread plumbing kept for revival; Questions lobby reuse |
 
 **Root vocabulary:** [`../CONTEXT.md`](../CONTEXT.md) · **Agent entry:** [`../AGENTS.md`](../AGENTS.md) · **Dev conventions:** [`../DEV_GUIDELINES.md`](../DEV_GUIDELINES.md)

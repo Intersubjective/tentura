@@ -2,7 +2,7 @@
 
 Start with a private draft. Describe the outcome, the help needed, and any timing or location constraints. Show the draft to the author for approval before publishing, then confirm who should receive it before sharing.
 
-Save the draft with `tentura_request_draft`. Pass the help needed as `needs` and the main one as `primary_need`. For timing, either give a window with `start_at` and `end_at`, or a deadline day with `deadline_date` (`YYYY-MM-DD`) together with `end_at`, the moment it is due, and no `start_at`. Write times as date-times with an offset, for example `2027-03-06T09:00:00Z`. To continue an existing draft, find it with `tentura_request_search` and `status: draft`, read its text with `tentura_request_get` and its needs and timing with `tentura_request_state` and `expand: [requirements, timing]`, then pass its `request_id` to `tentura_request_draft` with the title and only the fields that change. Fields you leave out keep their values. Needs and timing are each replaced as a whole, so send the complete new set. Only the author can see a draft, and saving one notifies no one.
+Save the draft with `tentura_request_draft`. For timing, either give a window with `start_at` and `end_at`, or a deadline day with `deadline_date` (`YYYY-MM-DD`) together with `end_at`, the moment it is due, and no `start_at`. Write times as date-times with an offset, for example `2027-03-06T09:00:00Z`. To continue an existing draft, find it with `tentura_request_search` and `status: draft`, read its text with `tentura_request_get` and its timing with `tentura_request_state` and `expand: [timing]`, then pass its `request_id` to `tentura_request_draft` with the title and only the fields that change. Fields you leave out keep their values. Timing is replaced as a whole, so send the complete new set. Only the author can see a draft, and saving one notifies no one.
 
 For a Request or Post, choose `hero_icon_id` (`gear`, `sparkle`, `sun`, `heart`, `music`) and `hero_color_id` (`blue`, `green`, `orange`, `purple`, `yellow`) independently. In `tentura_request_draft`, `tentura_request_edit` and `tentura_post_draft`, omit a choice to keep it or send `none` to clear it. A photo takes precedence without erasing either choice. `tentura_request_reuse` copies both; `tentura_request_create_child` and `tentura_post_create_request` start without either unless specified. Read `heroIconId` and `heroColorId` via `tentura_request_state` with `expand: [media]` or `tentura_post_get`.
 
@@ -18,7 +18,7 @@ Use `tentura_request_inbound_forwards` with `request_id` to see your inbound sou
 
 Use `tentura_request_forward_tree` with `request_id` for visible deliveries. Add `helper_id` instead to see the path to an active helper. `deadEnd` means no onward delivery is visible and there is no open or accepted offer. It does not indicate refusal or whether anyone read the Request. An anonymous node hides one or more names. A missing or anonymous person proves nothing about who else received the Request.
 
-Both lists take `limit` (1–100, default 50) and `cursor`. Reuse `nextCursor` only for the same tool, Request and grant. Only the sender and recipient can read a note and its capability reasons. Candidate path nodes show their role (`kind`) and visible name (`displayName`), not a trust rating.
+Both lists take `limit` (1–100, default 50) and `cursor`. Reuse `nextCursor` only for the same tool, Request and grant. Only the sender and recipient can read a note. Candidate path nodes show their role (`kind`) and visible name (`displayName`), not a trust rating.
 
 Check `restrictions`: `already_shared` means you already shared this Request with them; `dismissed` means they declined it. Do not resend to either group. Pass only the exact recipients the user approved to `tentura_request_share`. Eligibility is checked again at send time.
 
@@ -26,7 +26,7 @@ Forwarding gives someone a chance to see the Request and offer help. People who 
 
 Use closure to record the outcome of work that took place. Use cancellation when the Request will stop without that outcome. Explain the effect to the author and confirm before acting.
 
-Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions`, `links` and `activity`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, explained below. `links` lists the child Requests you can see and, with `discussions.read`, active Batons and Polls as `{kind, messageId}`. Open a Baton or Poll `messageId` with `tentura_discussion_read`. `activity` is the Request's activity log, newest first. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor` or `activity_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section means there is nothing in it for you to see now.
+Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `media`, `timing`, `obligations`, `permissions`, `links` and `activity`. `permissions` lists the actions you may take now, explained below. `links` lists the child Requests you can see and, with `discussions.read`, active Batons and Polls as `{kind, messageId}`. Open a Baton or Poll `messageId` with `tentura_discussion_read`. `activity` is the Request's activity log, newest first. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor` or `activity_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section means there is nothing in it for you to see now.
 
 Each value in `permissions` names the tool that will accept the action (`requests.write`). An action that is not listed is refused:
 
@@ -122,21 +122,21 @@ For `invalid_plan`, check the IDs, titles, times and 100-step limit. For `step_u
 
 A child Request splits off part of a larger one and has its own people, Discussion and outcome. Check `tentura_request_hierarchy_capabilities` with the parent's `request_id` first: `canCreateChild` is true only for admitted members while the parent is open, and `denialCode` says why not.
 
-With `requests.write`, call `tentura_request_create_child` with a fresh `operation_id`, `parent_request_id`, `title` and `description`. You can add `needs`, `primary_need`, `start_at` and `end_at`. To bring parent Facts along, list up to 20 in `fact_ids`: each becomes an independent, Discussion-only copy. Facts you cannot read are skipped, so compare `copied_fact_ids` with your list and tell the user what is missing. The result is a private draft. After approval, publish it with `tentura_request_publish`: this posts one notice in the parent's Discussion. On `parent_not_coordinatable` the parent is closed or not published. On `request_unavailable` you are not admitted to it.
+With `requests.write`, call `tentura_request_create_child` with a fresh `operation_id`, `parent_request_id`, `title` and `description`. You can add `start_at` and `end_at`. To bring parent Facts along, list up to 20 in `fact_ids`: each becomes an independent, Discussion-only copy. Facts you cannot read are skipped, so compare `copied_fact_ids` with your list and tell the user what is missing. The result is a private draft. After approval, publish it with `tentura_request_publish`: this posts one notice in the parent's Discussion. On `parent_not_coordinatable` the parent is closed or not published. On `request_unavailable` you are not admitted to it.
 
 To start a child from a Discussion message, first read it with `tentura_request_promotion_source` (`tentura.read`) by the parent's `request_id` and `message_id`, and show it to the user. Then pass the message's ID as `source_message_id` to `tentura_request_create_child`. The message's text becomes the draft's description in place of yours, and the notice links back to the message. Only an ordinary message of that Discussion works; anything else gives `request_unavailable`. One message can start only one published child.
 
 With `tentura.read`:
 
 - `tentura_request_descendants` lists the direct children of a `request_id`, newest first. Choose the `group`: `active` (default), `finished` or `deleted` (no title), and page with `limit` and `cursor`. Pass a child's ID to go one level deeper.
-- `tentura_request_child_preview` shows a published child's text, owner, needs and number of admitted helpers.
+- `tentura_request_child_preview` shows a published child's text, owner and number of admitted helpers.
 - `tentura_request_parent` leads back up. Its `state` is `available` with the parent's `id` and `title`, `none` for a top-level Request, or `unavailable` when you may not see the parent.
 
 Published children also appear in the `links` of the parent's Plan. Closing a child does not close its parent.
 
 ## Reusing a Request
 
-To repeat earlier work, call `tentura_request_reuse` (`requests.write`) with a fresh `operation_id` and the `source_request_id` of a Request you can read. It saves a private draft with the source's text, needs, tags and location. People, Discussion, forwards and Request dates never come along, and nobody is notified. Photos are copied only when the user is the source's author.
+To repeat earlier work, call `tentura_request_reuse` (`requests.write`) with a fresh `operation_id` and the `source_request_id` of a Request you can read. It saves a private draft with the source's text, tags and location. People, Discussion, forwards and Request dates never come along, and nobody is notified. Photos are copied only when the user is the source's author.
 
 - Plan: set `copy_plan` to true to copy the steps without assignees or done marks. This works only if the user is admitted to the source. Copied steps have no dates unless you list them in `step_times` with `step_id`, `start_at` and `end_at`.
 - Facts: list up to 20 in `fact_ids`. Each becomes an independent copy, so later corrections on either side do not reach the other. Compare `copied_fact_ids` with your list and tell the user what was skipped.
@@ -148,8 +148,8 @@ Set new dates with `tentura_request_draft`, show the draft to the user, and publ
 When a Post conversation turns into work, any current member can grow a Request from it. The new Request has its own Discussion: Chat messages and Post attachments stay in the Post.
 
 1. With `tentura.read`, list the members to consider with `tentura_post_request_candidates` and `post_id`. `outcome` says whether each can be invited now: `invited` (yes), `notEligible`, `alreadyInvited`, `recipientPaused` or `blocked`. `pretick` is the app's suggestion, not the user's choice.
-2. Show the user the final title, description, needs, dates, Facts and invited people, and ask for approval. `tentura_post_create_request` publishes the Request at once, with no draft to review.
-3. Call `tentura_post_create_request` (`requests.write`) with a fresh `operation_id`, `post_id`, `title` and `description`. You can add `needs`, `primary_need`, `start_at`, `end_at`, up to 20 Post Facts in `fact_ids`, and `invitees` with `user_id` and an optional private `note`. Inviting anyone also needs `admission.write`, because the invitation is the author's consent to admit that person. After `confirmation_required`, repeat the same call with `confirm: true` once the user agrees.
+2. Show the user the final title, description, dates, Facts and invited people, and ask for approval. `tentura_post_create_request` publishes the Request at once, with no draft to review.
+3. Call `tentura_post_create_request` (`requests.write`) with a fresh `operation_id`, `post_id`, `title` and `description`. You can add `start_at`, `end_at`, up to 20 Post Facts in `fact_ids`, and `invitees` with `user_id` and an optional private `note`. Inviting anyone also needs `admission.write`, because the invitation is the author's consent to admit that person. After `confirmation_required`, repeat the same call with `confirm: true` once the user agrees.
 
 Read the `outcome` of each invitee: only `invited` people received an invitation, and they join the Discussion after accepting it. Current Post members can see the new Request, and the Post gets one notice. The Post stays as it was unless its author passes `close_post: true`. A closed Post can still grow a Request. On `post_unavailable`, do not guess why.
 
@@ -159,7 +159,7 @@ To see later which Post members you may still consider, the Request's author can
 
 Use `tentura.read` for the two lists below and `requests.write` for changes. Choose one target the user approved. Use a new `operation_id` for each change and reuse it with identical arguments on retry. If confirmation is requested, show the effect and wait for approval.
 
-Use `tentura_share_update` with `request_id`, `recipient_id` and `note` to edit your live forward. Omit `reasons` to keep the capability tags, supply the replacement list or pass `[]` to clear them. `tentura_share_cancel` can retract an unread Request share and its pre-approval only before the recipient declines, forwards or offers help.
+Use `tentura_share_update` with `request_id`, `recipient_id` and `note` to edit your live forward. `tentura_share_cancel` can retract an unread Request share and its pre-approval only before the recipient declines, forwards or offers help.
 
 The author can request `preapprove: true` when sharing only with `admission.write` and a grant that permits it. Use `tentura_share_preapproval_revoke` with the same two IDs to withdraw unused pre-approval without cancelling the share. It cannot remove a helper already admitted.
 
@@ -172,8 +172,6 @@ Use `tentura_offered_forward_cancel` with `pending_id` and `merge_id` to dismiss
 Use `tentura_forward_mark_read` with `request_id` to mark all your live incoming forwards for that Request as read. This preserves the first read time and prevents sender cancellation. Looking up the Request or its forwards does not do this.
 
 Use `tentura_forwarding_open` with `post_id` to enable forwarding on your own open Post. It sends nothing and cannot close forwarding again.
-
-`tentura_routing_mutes` lists the capability slugs you muted for routing. Use `tentura_routing_mute_set` with one `slug` and `muted: true` to mute that capability or `false` to unmute it.
 
 ## Reading conversations
 
@@ -262,7 +260,7 @@ Ask before each change. Use a fresh `operation_id` and reuse it only for the sam
 - As author, use `tentura_request_media_stage` with `request_id` and an inline `file` (`name`, `mime_type`, `base64`), not a URL. Up to ten attached and staged images combined, 10 MiB each. Staging is private. Read `tentura_request_state` with `expand: [media]` before replacing photos.
 - Confirm `tentura_request_media_set` with the **complete ordered** `image_ids`, a `cover_image_id` in that list and `cover_source` (`photo` or `symbol`). Omitted attached images are deleted. To clear, send an empty list without a cover ID.
 - `tentura_request_update` corrects the `title` or `description` of your published Request, or sets `status` to `enough_help` or `open`. Send `status` alone, without text. Example: `{"operation_id": "title-1", "request_id": "B0a1b2c3d4e5f", "title": "Plant the school garden"}`. For any other field, use `tentura_request_edit`.
-- `tentura_request_edit` changes only supplied fields on an open Request or during Final check. Send needs with `primary_need`, and timing as a complete group. A deadline change notifies current helpers. `tentura_request_status_set` selects `open`, `needs_more_help` or `enough_help` on your open Request; it cannot reopen one.
+- `tentura_request_edit` changes only supplied fields on an open Request or during Final check. Send timing as a complete group. A deadline change notifies current helpers. `tentura_request_status_set` selects `open`, `needs_more_help` or `enough_help` on your open Request; it cannot reopen one.
 - `tentura_request_archive` and `tentura_request_unarchive` move a readable Request between your active My Work list and your archive, without changing its status or notifying anyone. These and staging are private; shared actions use the outward budget. Retry with the same `operation_id` and identical arguments.
 - `tentura_request_close` starts Final check. As author, read the current `epoch`, closing time and extension count with `tentura_request_state` and `expand: [timing]`. Pass that `expected_epoch` to `tentura_request_extend` (seven days, twice at most) or confirm `tentura_request_close_now` when ready. Each remaining member needs an outcome; at most two members, all voters committed or 48 hours elapsed. `tentura_request_reopen` cancels a live Final check once and returns to open, never after it ends.
 - Only if nobody ever committed: confirm `tentura_request_cancel` to cancel your open Request without Final check, or `tentura_request_delete` to remove your open or cancelled Request. Never substitute closing for cancellation. Drafts use `tentura_request_discard`.
@@ -274,6 +272,4 @@ Read `tentura_request_review` with `request_id` (`tentura.read`) for your role, 
 For `tentura_request_review_act` (`requests.write`) send `request_id`, `expected_epoch`, `action` and a fresh `operation_id` per decision. Retry only with identical arguments.
 - Author: `outcome` records `done`, `notDone` or `cantJudge` for `user_id`, or `clear` removes it. `story` saves a closing summary in `body` (empty clears it). `split` sets shares for every eligible helper as `[{user_id, pct}]`, in steps of 5 totaling 100; `[]` resets them.
 - Voter: `support` changes a draft choice (`user_id`, `on`); check `released` for a displaced choice. `done` commits the draft. `skip` submits without support.
-- `mark` toggles a private bookmark (`user_id`, `on`), the only action still available after finalization. `acknowledge` records contribution tags for another `user_id`: up to three `tags` from Request needs or that helper’s offered types, `[]` to clear, `attribution` named by default or anonymous.
-
-Confirm `tentura_request_review_revoke` to withdraw only your own finalized acknowledgement for `request_id`, `user_id` and `tag`, with a fresh `operation_id`.
+- `mark` toggles a private bookmark (`user_id`, `on`), the only action still available after finalization. `acknowledge` records another person’s contribution with `user_id` and `attribution` (`named` or `anonymous`).

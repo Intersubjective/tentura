@@ -101,6 +101,9 @@ class BeaconRepository implements BeaconRepositoryPort {
           // for «no mute» and for «muted for good»; the row tells them apart.
           '''
 SELECT posts.*, b.hero_icon_id, b.hero_color_id, photos.image_ids, photos.image_authors, photos.root_image_count,
+       -- Unpublished Posts have saves, not room activity.
+       CASE WHEN b.status = 3 THEN b.updated_at ELSE posts.last_activity_at END
+         AS summary_activity_at,
        COALESCE(posts.last_message_id = b.post_root_message_id, false)
          AS last_message_is_root,
        members.participant_count, members.not_opened_count,
@@ -219,7 +222,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         lastMessageExcerpt: row.readNullable<String>('last_message_excerpt'),
         lastMessageIsRoot: row.read<bool>('last_message_is_root'),
         lastMessageAt: timestamp('last_message_at'),
-        lastActivityAt: timestamp('last_activity_at'),
+        lastActivityAt: timestamp('summary_activity_at'),
         pinnedAt: timestamp('pinned_at'),
         mutedUntil: timestamp('muted_until'),
         mutedForever: row.read<bool>('muted_forever'),
@@ -1091,6 +1094,32 @@ WHERE id = $1 AND kind = 1''',
     variables: [Variable<String>(postId)],
     updates: {_database.beacons},
   );
+
+  @override
+  Future<Map<String, String>> postPendingInviteCodes({
+    required String postId,
+    required String authorId,
+  }) async {
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT f.phantom_id, i.id
+FROM public.phantom_pending_forward f
+JOIN public.invitation i ON i.phantom_id = f.phantom_id AND i.user_id = f.sender_id
+WHERE f.beacon_id = $1 AND f.sender_id = $2 AND f.state = 'pending'
+  AND i.invited_id IS NULL
+''',
+          variables: [
+            Variable.withString(postId),
+            Variable.withString(authorId),
+          ],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('phantom_id'): row.read<String>('id'),
+    };
+  }
 
   @override
   Future<DateTime?> postExpiresAt(String postId) async {

@@ -571,9 +571,9 @@ export function markNameStepDone(storage, accountId) {
 }
 
 /** Retry an idempotent landing read once when the server is busy. */
-export async function fetchLandingRead(url) {
+export async function fetchLandingRead(url, headers = {}) {
   const options = {
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...headers },
     credentials: 'include',
   };
   const response = await fetch(url, options);

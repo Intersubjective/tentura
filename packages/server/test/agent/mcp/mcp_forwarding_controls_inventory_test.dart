@@ -22,9 +22,7 @@ const _surfaces = {
   'gql.ForwardPreapprovalRevoke': revokeApproval,
   'gql.ForwardRequestToPlaceholder': 'tentura_request_share',
   'gql.ForwardUpdate': updateShare,
-  'gql.MyRoutingTags': routingRead,
   'gql.PhantomForwardCancel': dismissOffer,
-  'gql.SetRoutingMute': setMute,
 };
 final _new = [...controls.keys, ...controlReads];
 
@@ -56,14 +54,6 @@ const _descriptions = {
       r'\b(open|enabl|allow|turn on)',
       r'\b(forward|reshar|shar)',
     ],
-    routingRead: [
-      r'\b(list|show|view|read|return|inspect|check|see|fetch)',
-      r'\b(mut(e|ing)|silenced|suppressed)',
-    ],
-    setMute: [
-      r'\b(unmute|mute|silence|toggle|suppress|disable|enable)',
-      r'\b(capabilit|slug|tag|routing|skill)',
-    ],
     markRead: [
       r'\b(mark|stamp|record|acknowledg|set)',
       r'\b(read|seen|receipt)',
@@ -93,14 +83,6 @@ const _descriptions = {
     openForwarding: [
       'откр|разреш|включ|позвол',
       'пересы|перешл|делиться|распростран',
-    ],
-    routingRead: [
-      'спис|покаж|показыв|смотр|возвращ|получ|проверь|провер|вывод',
-      'заглуш|приглуш|отключ|выключ|без звук|скрыт',
-    ],
-    setMute: [
-      'заглуш|приглуш|отключ|включ|выключ|верн|сним|убир',
-      'навык|метк|маршрут|тег|тэг|подбор|компетенц|способност|умени',
     ],
     markRead: [
       'отмет|отмеч|помет|помеч|фиксир|установ',
@@ -199,13 +181,17 @@ Future<void> main() async {
   );
 
   for (final language in ['ru', 'en']) {
-    for (final tool in _new) {
-      test('the $language guide explains what $tool does', () {
+    for (final tool in [..._new, routingRead, setMute]) {
+      test('the $language guide matches the availability of $tool', () {
         final passages = Directory('assets/agent_guide/$language')
             .listSync(recursive: true)
             .whereType<File>()
             .where((f) => f.path.endsWith('.md'))
             .expand((f) => f.readAsStringSync().split(RegExp(r'\n\s*\n')));
+        if (tool == setMute || tool == routingRead) {
+          expect(passages.join('\n'), isNot(contains(tool)));
+          return;
+        }
         final terms = _descriptions[language]![tool]!.map(
           (pattern) => RegExp(pattern, caseSensitive: false),
         );
@@ -245,19 +231,14 @@ Future<void> main() async {
         );
         final live = {for (final entry in descriptors) entry['name']: entry};
         final old = _earlier.trim().split(RegExp(r'\s+')).toSet();
-        final prior = <String, InventoryJson>{};
-        for (final name in [...old, ..._new]) {
+        final prior = historicalSchemaPairs(old, frozen, live);
+        for (final name in _new) {
           expect(live.keys, contains(name));
           expect(frozen, contains(name));
           final contract = frozen[name]! as InventoryJson;
-          final pair = <String, Object?>{};
           for (final key in ['inputSchema', 'outputSchema']) {
             expect(live[name]![key], isA<InventoryJson>());
             expect(live[name]![key], contract[key], reason: '$name $key');
-            pair[key] = contract[key];
-          }
-          if (old.contains(name)) {
-            prior[name] = beforeBatonActions(name, pair);
           }
         }
         expect(

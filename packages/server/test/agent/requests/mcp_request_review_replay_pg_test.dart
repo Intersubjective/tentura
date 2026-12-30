@@ -4,64 +4,57 @@ library;
 import 'package:test/test.dart';
 
 import '../activity/agent_activity_pg_fixture.dart' show ActivityApi;
-import '../mcp/mcp_confirmation_pg_fixture.dart'
-    show expectConfirmationRequired;
+import '../mcp/mcp_transport_fixture.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
 import '../mcp/mcp_refusal_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart' show OAuthTokenFixture;
 import 'mcp_request_review_fixture.dart';
 
 Future<void> main() => lifecycleTests('review_replay', (fixture) {
-  for (final action in [...reviewActions, 'revoke']) {
+  test(
+    'revocation retries and altered arguments cannot spend a unit or change existing credits',
+    () async {
+      final r = await Review.open(fixture());
+      await r.act('acknowledge');
+      await r.finish();
+      await r.seedCredit(r.author);
+      await r.seedCredit(r.author, tag: 'storage');
+      final before = await r.snapshot(r.author);
+      final logs = await r.f.api.activity(r.author.jwt, r.author.grant);
+      for (final tag in ['transport', 'transport', 'storage']) {
+        expectUnknownTool(
+          await r.f.send(
+            revokeTool,
+            r.id,
+            key: 'save-review',
+            fields: {...r.revocation, 'tag': tag},
+            confirm: true,
+          ),
+        );
+        expect(await r.snapshot(r.author), before);
+        expect(await r.f.api.activity(r.author.jwt, r.author.grant), logs);
+      }
+    },
+  );
+  for (final action in reviewActions) {
     test(
       '$action replays only the original arguments, audits and charges once, and respects the outward limit',
       () async {
         final r = await Review.open(fixture());
         final caller = r.actor(action);
         final db = r.f.api.oauth;
-        final revoke = action == 'revoke';
-        final tool = revoke ? revokeTool : actTool;
-        if (revoke) {
-          await r.act(
-            'acknowledge',
-            args: {
-              'tags': ['transport', 'storage'],
-            },
-          );
-          await r.finish();
-          await r.seedCredit(r.author);
-          await r.seedCredit(r.author, tag: 'storage');
-        }
+        const tool = actTool;
         if (action == 'done' || action == 'skip') await r.act('support');
-        final fields = revoke ? r.revocation : r.fields(action);
+        final fields = r.fields(action);
         final changed = switch (action) {
-          'revoke' => {...fields, 'tag': 'storage'},
           'outcome' => r.fields(action, {'outcome': 'notDone'}),
           'story' => r.fields(action, {'body': 'Another story'}),
           'split' => r.fields(action, {'split': r.shares(40, 40)}),
           'mark' || 'support' => r.fields(action, {'on': false}),
           'done' => r.fields('skip'),
           'skip' => r.fields('done'),
-          _ => r.fields(action, {
-            'tags': ['storage'],
-          }),
+          _ => r.fields(action, {'attribution': 'anonymous'}),
         };
-        Future<void> approve(String key, JsonObject payload) async {
-          if (!revoke) return;
-          expect(
-            expectConfirmationRequired(
-              await r.f.send(
-                tool,
-                r.id,
-                caller: caller,
-                key: key,
-                fields: payload,
-              ),
-            ),
-            key,
-          );
-        }
-
         final before = await r.snapshot(caller);
         final units = await caller.usage();
         Future<List<JsonObject>> audit() async {
@@ -72,7 +65,6 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
 
         final logsBefore = await audit();
         const op = 'save-review';
-        await approve(op, fields);
         final first = expectApplied(
           await r.f.send(
             tool,
@@ -80,7 +72,6 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
             caller: caller,
             key: op,
             fields: fields,
-            confirm: revoke,
           ),
         );
         final after = await r.snapshot(caller);
@@ -102,7 +93,6 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
           caller: caller,
           key: op,
           fields: fields,
-          confirm: revoke,
         );
         expect(expectApplied(again), first);
         expect(await audit(), logs);
@@ -114,13 +104,11 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
             caller: caller,
             key: op,
             fields: changed,
-            confirm: revoke,
           ),
           'operation_id_reused',
         );
         expect(await r.snapshot(caller), after);
         const limited = 'at-limit';
-        await approve(limited, changed);
         final active = await db.lookupAccess(caller.token);
         final limit = active!.grant.consent.policy.dailyOutwardBudget!;
         await db.query(
@@ -136,7 +124,6 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
             caller: caller,
             key: limited,
             fields: changed,
-            confirm: revoke,
           ),
           'rate_limited',
         );

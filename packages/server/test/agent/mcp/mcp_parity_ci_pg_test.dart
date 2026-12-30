@@ -441,7 +441,7 @@ void expectLegacyPayloadContract() {
   final file = File('test/agent/mcp/legacy_payload_contract.json');
   expect(
     sha256.convert(file.readAsBytesSync()).toString(),
-    '35314ba9ea5290d120bf8d626561b1e20c52fea05f987f3615ae99b2440ccc01',
+    'c970968e74d96aacf2db06be4c2161f2fd44b4d3d69604ae7a300830f8d2d384',
     reason: 'The recorded contract is fixed; keep the tools compatible',
   );
   final contract = jsonDecode(file.readAsStringSync()) as InventoryJson;

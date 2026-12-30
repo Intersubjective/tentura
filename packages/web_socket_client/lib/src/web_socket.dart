@@ -119,13 +119,27 @@ class WebSocket {
 
   Future<Object?> _openTransport(int generation) {
     final connectFn = _connectOverride ?? connect;
-    return connectFn(
+    final handshake = connectFn(
       _uri.toString(),
       protocols: _protocols,
       headers: _headers,
       pingInterval: _pingInterval,
       binaryType: _binaryType,
-    ).timeout(_connectTimeout).onError((Object error, StackTrace stackTrace) {
+    );
+    return handshake.timeout(
+      _connectTimeout,
+      onTimeout: () {
+        // A timeout does not cancel the handshake. Close any socket it
+        // returns later without touching the channel owned by the retry.
+        unawaited(
+          handshake.then<void>(
+            _discardLateHandshake,
+            onError: (Object _) {}, // Already timed out.
+          ),
+        );
+        throw TimeoutException('Future not completed', _connectTimeout);
+      },
+    ).onError((Object error, StackTrace stackTrace) {
       if (!_connectStillCurrent(generation)) {
         throw _StaleConnectAttempt();
       }
@@ -203,12 +217,7 @@ class WebSocket {
   void _discardLateHandshake(Object? transport) {
     if (transport == null) return;
     try {
-      if (_channelFactory != null) {
-        _wrapTransport(transport).sink.close();
-      } else {
-        final dynamic socket = transport;
-        socket.close?.call();
-      }
+      _wrapTransport(transport).sink.close();
     } on Object {
       // Best effort — the attempt is already abandoned.
     }

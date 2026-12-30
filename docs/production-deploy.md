@@ -446,6 +446,12 @@ stay in `${TMPDIR:-/tmp}/pg_stat_top/<target>/<name>.json`; diff is offline.
 `pg_stat_statements` preloaded (PG 17); function counts need `track_functions`.
 The script does not start or reconfigure Postgres.
 
+## Statements release and migration
+
+This coordinated client/server release will remove private capability labels, help-tag evidence and projections, routing mutes, capability forward reasons, and need slugs and help-type slugs. It preserves accounts, trust, personal tags, notes, Requests, Posts, offers, evaluations and discussions. Old labels are never converted into statements. Everyone starts with zero statements at cutover, whether their account is new or existing.
+
+Restrict access to the pre-release database backup to operators responsible for recovery. The backup expires under the backup retention period in the [privacy policy](legal/privacy.md#retention-periods). Rehearse on an isolated database before scheduling the production cutover; follow the [cutover plan](plans/capability-statement-search.md#application-cutover).
+
 ## 6. First deploy — start the stack
 
 ```bash

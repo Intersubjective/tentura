@@ -61,12 +61,13 @@ LEFT JOIN public."user" recipient
   ON recipient.id = f.recipient_id AND f.sender_id = $1
   AND f.state IN ('offered', 'lapsed')
 WHERE f.beacon_id = $2 AND (f.sender_id = $1 OR b.user_id = $1)
-  AND f.state IN ('pending', 'offered', 'lapsed')
+  AND b.kind = $3 AND f.state IN ('pending', 'offered', 'lapsed')
 ORDER BY f.created_at DESC, f.id DESC
 ''',
           variables: [
             Variable.withString(viewerId),
             Variable.withString(beaconId),
+            Variable.withInt(BeaconKind.request.value),
           ],
         )
         .get();
@@ -113,6 +114,7 @@ ORDER BY f.created_at DESC, f.id DESC
         (row) =>
             row.phantomId.id(phantomId) &
             row.senderId.id(senderId) &
+            row.beaconId.kind.equals(BeaconKind.request.value) &
             row.beaconId.id(beaconId) &
             row.state.equals(PhantomPendingForwardState.pending),
       )
@@ -128,6 +130,7 @@ ORDER BY f.created_at DESC, f.id DESC
         (row) =>
             row.phantomId.id(phantomId) &
             row.senderId.id(senderId) &
+            row.beaconId.kind.equals(BeaconKind.request.value) &
             row.beaconId.id(beaconId),
       )
       .exists();
@@ -144,11 +147,12 @@ ORDER BY f.created_at DESC, f.id DESC
 SELECT EXISTS (
   SELECT 1
   FROM public.phantom_pending_forward AS pending
+  JOIN public.beacon AS b ON b.id = pending.beacon_id
   JOIN public.beacon_forward_edge AS delivered
     ON delivered.beacon_id = pending.beacon_id
     AND delivered.sender_id = pending.sender_id
   WHERE pending.phantom_id = $1 AND pending.sender_id = $2
-    AND pending.state = 'pending'
+    AND b.kind = $5 AND pending.state = 'pending'
     AND delivered.recipient_id = $3 AND delivered.cancelled_at IS NULL
     AND ($4::text IS NULL OR pending.beacon_id = $4)
 ) AS already_forwarded
@@ -158,6 +162,7 @@ SELECT EXISTS (
           Variable.withString(senderId),
           Variable.withString(recipientId),
           Variable<String>(beaconId),
+          Variable.withInt(BeaconKind.request.value),
         ],
       )
       .map((row) => row.read<bool>('already_forwarded'))

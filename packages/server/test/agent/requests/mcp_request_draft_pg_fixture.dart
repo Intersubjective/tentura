@@ -25,12 +25,13 @@ const deadlineTiming = {
   'deadline_date': '2027-03-20',
 };
 
+/// Formerly valid inputs, used only in refusal tests.
 const draftRequirements = {
   'needs': ['transport', 'physical_help'],
   'primary_need': 'physical_help',
 };
 
-/// A complete Request draft: text, requirements and the given [timing].
+/// A complete Request draft: text and the given [timing].
 JsonObject fullDraft({
   String title = 'Move the donated books',
   String description = 'Help take the boxes to the library and unload them.',
@@ -38,7 +39,6 @@ JsonObject fullDraft({
 }) => {
   'title': title,
   'description': description,
-  ...draftRequirements,
   ...timing,
 };
 

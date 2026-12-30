@@ -148,10 +148,7 @@ Future<void> main() async {
             return fields;
           }
 
-          final baseline = {
-            for (final tool in previous)
-              tool: beforeBatonActions(tool, checkSchemas(tool)),
-          };
+          final baseline = historicalSchemaPairs(previous, frozen, live);
           expect(
             sha256
                 .convert(utf8.encode(jsonEncode(_canonical(baseline))))

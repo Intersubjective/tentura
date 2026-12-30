@@ -40,7 +40,6 @@ const foreignEntryActions = {
 const lifecycleReads = {
   invitationGet,
   invitationsList,
-  promptStates,
   review,
   hiddenEntries,
 };
@@ -66,8 +65,6 @@ const ownerWrites = {
 const lifecycleWrites = {
   ...ownerWrites,
   invitationAccept,
-  promptAnswer,
-  promptSkip,
   acknowledge,
   answerProposal,
   removeMe,

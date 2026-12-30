@@ -64,13 +64,6 @@ Future<void> main() async {
     client: 'current',
     documentPath:
         '../client/lib/features/beacon/data/gql/beacon_create.graphql',
-    retryFields: const {'heroIconId': 'gear', 'heroColorId': 'blue'},
-  );
-  _draftTests(
-    target,
-    client: 'legacy',
-    documentPath: 'test/api/controllers/graphql/legacy_beacon_create.graphql',
-    retryFields: const {'needs': 'transport', 'primaryNeedSlug': 'transport'},
   );
 }
 
@@ -78,7 +71,6 @@ void _draftTests(
   DisposablePgTarget target, {
   required String client,
   required String documentPath,
-  required Map<String, String> retryFields,
 }) {
   group('Preparing a Request draft for the Recipients step ($client)', () {
     late DisposablePgWriterSession session;
@@ -236,6 +228,8 @@ WHERE datname = current_database()
       'clientOpId': clientOpId,
     };
 
+    const retryFields = {'heroIconId': 'gear', 'heroColorId': 'blue'};
+
     // The path the acceptance criteria name, without concurrency: the user
     // saves a draft with title + description, then re-issues the same draft
     // (same persisted clientOpId, the way ensureDraft retries) now carrying a
@@ -256,7 +250,7 @@ WHERE datname = current_database()
                 as String;
         expect(firstId, isNotEmpty);
 
-        // Only the legacy client can add a requirement on retry.
+        // The current client can add cover choices on retry.
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
         final secondId =
@@ -358,6 +352,48 @@ WHERE datname = current_database()
         ]);
       },
     );
+
+    test('a legacy retry with retired fields cannot overwrite the draft', () async {
+      const op = '55555555-5555-4555-8555-555555555555';
+      final first = await create({
+        ...variables(clientOpId: op),
+        ...retryFields,
+      });
+      final id = (first['beaconCreate'] as Map)['id'];
+      for (final argument in ['needs', 'primaryNeedSlug']) {
+        await expectLater(
+          schema.parseAndExecute(
+            'mutation { beaconCreate(clientOpId: "$op", title: "Changed", '
+            'description: "Changed", kind: 0, draft: true, $argument: "transport") { id } }',
+            globalVariables: {
+              kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+            },
+          ),
+          throwsA(
+            isA<GraphQLException>().having(
+              (error) => error.errors.first.message,
+              'message',
+              'Unknown argument "$argument" on field "beaconCreate".',
+            ),
+          ),
+        );
+      }
+      final drafts = await writer.execute(
+        Sql.named(
+          'SELECT id, title, hero_icon_id, hero_color_id, needs, primary_need_slug '
+          'FROM public.beacon WHERE user_id = @author',
+        ),
+        parameters: {'author': _author},
+      );
+      expect(drafts.single.toList(), [
+        id,
+        'ValidRequest',
+        'gear',
+        'blue',
+        '',
+        null,
+      ]);
+    });
 
     // `isDiscoverable` is optional: leaving it out, or sending null, keeps
     // the stored value instead of failing with a generic server error.

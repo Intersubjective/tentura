@@ -20,17 +20,14 @@ const _operations = {
   'ClosureSaveOutcome': actTool,
   'ClosureSaveStory': actTool,
   'ClosureSaveAuthorSplit': actTool,
-  'ClosureSaveAcknowledgements': actTool,
   'ClosureToggleSupport': actTool,
   'ClosureDone': actTool,
   'ClosureSkip': actTool,
   'ClosureSetMark': actTool,
-  'RevokeAcknowledgement': revokeTool,
 };
 const _scopes = {
   reviewTool: 'tentura.read',
   actTool: 'requests.write',
-  revokeTool: 'requests.write',
 };
 
 Future<void> main() async {
@@ -67,11 +64,20 @@ Future<void> main() async {
         ),
         reason: 'Include the separate result-card browser run in the evidence',
       );
+      expect(descriptors, isNot(contains(revokeTool)));
+      final ids = inventoryRows(inventory).map((row) => row['id']);
+      for (final id in [
+        'gql.ClosureSaveAcknowledgements',
+        'gql.RevokeAcknowledgement',
+      ]) {
+        expect(ids, isNot(contains(id)));
+        expect(coverageArtifact('md'), isNot(contains('`$id`')));
+      }
       for (final item in _operations.entries) {
         final id = 'gql.${item.key}';
         final tool = item.value;
-        final scope = _scopes[tool]!;
         final row = rowById(inventory, id);
+        final scope = _scopes[tool]!;
         expect(row['status'], isIn(['full', 'partial']), reason: id);
         expect(names(row, 'tools'), contains(tool));
         expect(row['authorization'], contains(scope));
@@ -118,6 +124,7 @@ Future<void> main() async {
             .split(RegExp('^#{1,6} ', multiLine: true))
             .where((part) => part.contains(reviewTool))
             .join('\n');
+        expect(guide, isNot(contains(revokeTool)));
         for (final name in _scopes.keys) {
           expect(passages, matches(RegExp('\\b$name\\b')));
         }
@@ -156,15 +163,9 @@ Future<void> main() async {
             'tags?|credit|contribution|skills?',
             'вклад|тег|навык',
           ),
-          (
-            'revoke',
-            'withdraw|retract|remove|undo|revok',
-            'отзыв|отозв|отмен|отзыва|убра',
-          ),
         ]) {
-          final revoke = action == 'revoke';
-          final tool = revoke ? revokeTool : actTool;
-          final token = RegExp('\\b${revoke ? tool : action}\\b');
+          const tool = actTool;
+          final token = RegExp('\\b$action\\b');
           final descriptions = passages
               .split(RegExp(r'\n\s*\n'))
               .where((p) => p.contains(RegExp('\\b$tool\\b')))
@@ -206,36 +207,31 @@ Future<void> main() async {
           ),
         );
         final live = {for (final tool in tools) tool['name']: tool};
-        final prior = <String, InventoryJson>{};
-        for (final name in [
-          ..._scopes.keys,
-          ..._previous.trim().split(RegExp(r'\s+')),
-        ]) {
+        final prior = historicalSchemaPairs(
+          _previous.trim().split(RegExp(r'\s+')),
+          frozen,
+          live,
+        );
+        for (final name in _scopes.keys) {
           expect(live.keys, contains(name));
           expect(frozen.keys, contains(name));
           final schema = frozen[name]! as InventoryJson;
           final tool = live[name]!;
-          final pair = <String, Object?>{};
           for (final key in ['inputSchema', 'outputSchema']) {
             expect(schema[key], isA<InventoryJson>());
             expect(tool[key], schema[key], reason: '$name $key');
-            pair[key] = schema[key];
           }
-          if (_scopes.containsKey(name)) {
-            expect(
-              tool['annotations'],
-              allOf(
-                containsPair('readOnlyHint', name == reviewTool),
-                containsPair('destructiveHint', name == revokeTool),
-              ),
-            );
-            expect(tool['securitySchemes'], [
-              containsPair('scopes', [_scopes[name]]),
-            ]);
-            expect(schema['legacyCalls'], isNotEmpty);
-          } else {
-            prior[name] = beforeBatonActions(name, pair);
-          }
+          expect(
+            tool['annotations'],
+            allOf(
+              containsPair('readOnlyHint', name == reviewTool),
+              containsPair('destructiveHint', false),
+            ),
+          );
+          expect(tool['securitySchemes'], [
+            containsPair('scopes', [_scopes[name]]),
+          ]);
+          expect(schema['legacyCalls'], isNotEmpty);
         }
         expect(
           sha256.convert(utf8.encode(jsonEncode(_canonical(prior)))).toString(),

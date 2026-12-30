@@ -24,7 +24,6 @@ Future<void> main() => RequestPgFixture.register('request_discard', (fixture) {
         final data = fixture();
         final id = await saveDraft(data, 'prepare-discard', {
           'title': 'Move the donated books',
-          ...draftRequirements,
         });
         final kept = await data.seed(published: false);
         final reader = await readToken(data, data.owner);

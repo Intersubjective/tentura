@@ -22,14 +22,12 @@ final class PhantomEdit extends PersonEdit {
     this.name,
     this.emoji,
     this.emails,
-    this.capabilities,
     String? note,
   }) : super(PersonSubject.phantom(id), note);
 
   final String? name;
   final String? emoji;
   final List<String>? emails;
-  final List<String>? capabilities;
 }
 
 final class ContactEdit extends PersonEdit {
@@ -71,7 +69,6 @@ final class AgentPersonUpdate {
           :final name,
           :final emoji,
           :final emails,
-          :final capabilities,
         ):
           if (name != null || emoji != null) {
             await _people.patchProfile(
@@ -87,13 +84,6 @@ final class AgentPersonUpdate {
               id: id,
               emails: emails,
               keepContacts: true,
-            );
-          }
-          if (capabilities != null) {
-            await _people.setCapabilityLabels(
-              ownerId: ownerId,
-              id: id,
-              slugs: capabilities,
             );
           }
         case ContactEdit(:final contactName):

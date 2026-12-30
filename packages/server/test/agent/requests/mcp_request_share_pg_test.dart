@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/entity/person_subject.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
+import '../../support/post_pending_forward_pg_fixture.dart';
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
@@ -109,6 +110,64 @@ VALUES (@other, @user, 2, 0, 3)
     final day = writer.privacy.now.toUtc().toIso8601String().substring(0, 10);
     expect(await budget.usage(writer.grant), {day: units});
   }
+
+  group('Posts pending for saved people', () {
+    for (final accountRecipient in [false, true]) {
+      test(
+        accountRecipient
+            ? 'MCP Request sharing refuses a Post for an account'
+            : 'MCP Request sharing refuses a Post already pending for a phantom',
+        () async {
+          final api = fixture();
+          final writer = await shareWriter(api);
+          final phantom = await share.phantom();
+          final recipient = accountRecipient
+              ? await share.recipient()
+              : phantom;
+          final post = await seedPendingPost(
+            api.oauth.writer,
+            owner: grantOwner,
+            phantoms: [phantom],
+          );
+          Future<List<JsonObject>> postEdges() async => [
+            for (final row in await api.oauth.query(
+              'SELECT * FROM public.beacon_forward_edge WHERE beacon_id = @post ORDER BY id',
+              {'post': post},
+            ))
+              row.toColumnMap(),
+          ];
+          final beforeEdges = await postEdges();
+          final beforeForwards = await pendingForwardSnapshot(
+            api.oauth.writer,
+            grantOwner,
+          );
+
+          final reply = await writer.call(_tool, 'share-post-as-request', {
+            'request_id': post,
+            'recipients': [recipient],
+          });
+          final result = requireResult(reply);
+          expect(result['isError'], isTrue, reason: reply.body);
+          expect(toolErrorDetails(result)['code'], 'request_unavailable');
+          expect(
+            reply.body,
+            isNot(
+              anyOf(
+                contains('/invite/'),
+                contains('invite_link'),
+                contains(pendingPostBody),
+              ),
+            ),
+          );
+          expect(await postEdges(), beforeEdges);
+          expect(
+            await pendingForwardSnapshot(api.oauth.writer, grantOwner),
+            beforeForwards,
+          );
+        },
+      );
+    }
+  });
 
   test('Pre-approval without admission.write challenges the grant', () async {
     final writer = await shareWriter(fixture());

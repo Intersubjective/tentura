@@ -163,6 +163,10 @@ class _RoomPollCardState extends State<RoomPollCard> {
     final score = _pendingRange.containsKey(v.id)
         ? _pendingRange[v.id]
         : _originalRating(v);
+    final l10n = L10n.of(context)!;
+    final captionStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -173,7 +177,47 @@ class _RoomPollCardState extends State<RoomPollCard> {
           selected: score,
           onChanged: (value) => _editRating(v, value),
         ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(l10n.beaconRoomPollAgainst, style: captionStyle),
+            ),
+            Expanded(
+              child: Text(
+                l10n.beaconRoomPollStronglyFor,
+                style: captionStyle,
+                textAlign: TextAlign.end,
+              ),
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _buildSubmitButton(L10n l10n, PollType pollType) {
+    final onPressed = switch (pollType) {
+      PollType.multiple when _pendingMultiple.isNotEmpty => () => _submitVote(
+        _pendingMultiple.toList(),
+      ),
+      PollType.range when _pendingRange.isNotEmpty => _submitRatings,
+      _ => null,
+    };
+    final button = FilledButton(
+      onPressed: onPressed,
+      child: Text(
+        pollType == PollType.range
+            ? l10n.beaconRoomPollSubmitRatings
+            : l10n.beaconRoomPollSubmit,
+      ),
+    );
+    if (onPressed != null) return button;
+    // The disabled button still owns its hit target, not the message bubble.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () {},
+      child: button,
     );
   }
 
@@ -383,22 +427,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
                     SizedBox(height: context.tt.rowGap),
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
-                      child: FilledButton(
-                        onPressed: switch (poll.pollType) {
-                          PollType.multiple when _pendingMultiple.isNotEmpty =>
-                            () {
-                              _submitVote(_pendingMultiple.toList());
-                            },
-                          PollType.range when _pendingRange.isNotEmpty =>
-                            _submitRatings,
-                          _ => null,
-                        },
-                        child: Text(
-                          poll.pollType == PollType.range
-                              ? l10n.beaconRoomPollSubmitRatings
-                              : l10n.beaconRoomPollSubmit,
-                        ),
-                      ),
+                      child: _buildSubmitButton(l10n, poll.pollType),
                     ),
                   ],
                 ],

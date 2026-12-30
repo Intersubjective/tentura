@@ -240,7 +240,7 @@ void main() {
       final before =
           (jsonDecode(original.stdout as String) as InventoryJson)['tools']!
               as InventoryJson;
-      final after = _tools();
+      final after = beforeTaxonomyRetirement(_tools());
       final block = after[blockPerson]! as InventoryJson;
       final input = block['inputSchema']! as InventoryJson;
       expect(

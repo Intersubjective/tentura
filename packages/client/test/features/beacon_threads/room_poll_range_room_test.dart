@@ -319,6 +319,26 @@ void _expectResultOwnScore(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  _semanticsTest(
+    'a first-vote range poll loaded in chat labels both ends of each option',
+    (
+      tester,
+    ) async {
+      final room = await _openRoom(tester, _pollJson());
+      expect(room.server.queried, contains('RoomMessageList'));
+      for (final option in [_a, _b]) {
+        expect(ratingSegment(option, 1), findsOneWidget);
+        expect(ratingSegment(option, 5), findsOneWidget);
+      }
+      expectRatingCaptions(
+        tester,
+        options: const [('a', _a), ('b', _b)],
+        against: 'против',
+        stronglyFor: 'очень за',
+      );
+    },
+  );
+
   group('The rating bar inside the chat', () {
     _semanticsTest(
       'a vertical drag from a segment scrolls the chat and keeps the score',

@@ -21,7 +21,7 @@ final gqlInputPhantomImportContact = GraphQLInputObjectType(
   'PhantomImportContactInput',
   inputFields: [
     GraphQLInputObjectField('name', graphQLString.nonNullable()),
-    for (final name in ['emails', 'phones', 'tagIds', 'capabilities'])
+    for (final name in ['emails', 'phones', 'tagIds'])
       GraphQLInputObjectField(
         name,
         GraphQLListType(graphQLString.nonNullable()),
@@ -47,8 +47,6 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeFieldSearchPost,
   gqlTypeForwardSuggestions,
   InputFieldCoordinates.type,
-  InputFieldForwardRecipientBandProvenance.type,
-  InputFieldForwardRecipientReasons.type,
   InputFieldUpload.type,
   gqlTypeAuthResponse,
   gqlTypeInvitation,
@@ -87,6 +85,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationRequest,
   gqlTypeConstellationActivity,
   gqlTypeConstellationActivityEvent,
+  gqlTypeConstellationFieldEvent,
+  gqlTypeConstellationFieldEvents,
   gqlEnumConstellationMemberWebState,
   gqlTypeConstellationPost,
   gqlTypeConstellationMemberWeb,
@@ -149,19 +149,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeBeaconPeopleSeenResult,
   gqlTypeBeaconUpdateSeenResult,
   gqlTypeOfferAcceptedDismissals,
-  gqlTypeTagCount,
-  gqlTypeTagBeaconRef,
-  gqlTypeCapabilityForViewer,
-  gqlTypePersonCapabilityCuesPayload,
-  gqlTypeForwardReasonRow,
-  gqlTypePersonTopCapabilities,
   gqlTypePersonFriendContext,
   gqlTypePersonSharedContext,
-  gqlTypeTagProjection,
-  gqlTypeTagEvidenceBeacon,
-  gqlTypeTagEvidenceEvent,
-  gqlTypeTagEvidencePage,
-  gqlTypeForwardBandRow,
   gqlTypeInviteSeedPromptState,
   gqlTypeCoordinationItemRow,
   gqlTypeCoordinationResponsibilityBatchRow,
@@ -783,7 +772,6 @@ final gqlTypeBeaconParticipantRow =
         field('linkedMessageId', graphQLString),
         field('opened', graphQLBoolean.nonNullable()),
         field('lastSeenRoomAt', graphQLString),
-        field('helpType', graphQLString),
         field('roleLabel', graphQLString),
         field('createdAt', graphQLString.nonNullable()),
         field('updatedAt', graphQLString.nonNullable()),
@@ -1039,7 +1027,6 @@ final gqlTypeBeacon = GraphQLObjectType('Beacon', null)
   ..fields.addAll([
     field('id', graphQLString.nonNullable()),
     field('addressLabel', graphQLString),
-    field('primaryNeedSlug', graphQLString),
     field('coverImageId', graphQLString),
     field('coverSource', graphQLInt.nonNullable()),
     field('coverThumbImageId', graphQLString),
@@ -1354,6 +1341,31 @@ final gqlTypeConstellationEdge =
         field('tier', graphQLInt.nonNullable()),
       ]);
 
+final gqlTypeConstellationFieldEvent =
+    GraphQLObjectType('ConstellationFieldEvent', null)
+      ..fields.addAll([
+        field('key', graphQLString.nonNullable()),
+        field('type', graphQLString.nonNullable()),
+        field('beaconId', graphQLString.nonNullable()),
+        field('title', graphQLString.nonNullable()),
+        field('occurredAt', graphQLString.nonNullable()),
+        field('authorId', graphQLString.nonNullable()),
+        field('authorName', graphQLString.nonNullable()),
+        field('authorImage', gqlTypeImagePublic),
+      ]);
+
+final gqlTypeConstellationFieldEvents =
+    GraphQLObjectType('ConstellationFieldEvents', null)
+      ..fields.addAll([
+        field('capped', graphQLBoolean.nonNullable()),
+        field(
+          'events',
+          GraphQLListType(
+            gqlTypeConstellationFieldEvent.nonNullable(),
+          ).nonNullable(),
+        ),
+      ]);
+
 /// Who was active where, and the start of the time slot (ISO 8601 UTC).
 final gqlTypeConstellationActivityEvent =
     GraphQLObjectType(
@@ -1406,11 +1418,6 @@ final gqlTypeConstellationRequest =
         field('title', graphQLString),
         field('status', graphQLInt),
         field('lastActivityAt', graphQLString),
-        field(
-          'needs',
-          GraphQLListType(graphQLString.nonNullable()),
-        ),
-        field('primaryNeedSlug', graphQLString),
         field('startAt', graphQLString),
         field('endAt', graphQLString),
         field('deadlineDate', graphQLString),
@@ -2090,7 +2097,6 @@ final gqlTypeHelpOfferWithCoordinationRow =
         field('beaconId', graphQLString.nonNullable()),
         field('userId', graphQLString.nonNullable()),
         field('message', graphQLString.nonNullable()),
-        field('helpType', graphQLString),
         field('roleLabel', graphQLString),
         field('status', graphQLInt.nonNullable()),
         field('withdrawReason', graphQLString),
@@ -2113,17 +2119,6 @@ final gqlTypeHelpOfferWithCoordinationRow =
         field('user', gqlTypeUserPublic.nonNullable()),
       ]);
 
-/// Top-N capabilities for one subject user (batch hint result).
-final gqlTypePersonTopCapabilities =
-    GraphQLObjectType('v2_PersonTopCapabilities', null)
-      ..fields.addAll([
-        field('subjectId', graphQLString.nonNullable()),
-        field(
-          'slugs',
-          GraphQLListType(graphQLString.nonNullable()),
-        ),
-      ]);
-
 final gqlTypePersonFriendContext =
     GraphQLObjectType('v2_PersonFriendContext', null)
       ..fields.addAll([
@@ -2139,126 +2134,12 @@ final gqlTypePersonSharedContext =
         field('title', graphQLString.nonNullable()),
       ]);
 
-final gqlTypeTagProjection = GraphQLObjectType('v2_TagProjection', null)
-  ..fields.addAll([
-    field('subjectUserId', graphQLString.nonNullable()),
-    field('tagSlug', graphQLString.nonNullable()),
-    field('tier', graphQLString.nonNullable()),
-    field('explanationKey', graphQLString.nonNullable()),
-  ]);
-
-final gqlTypeTagEvidenceBeacon = GraphQLObjectType('v2_TagEvidenceBeacon', null)
-  ..fields.addAll([
-    field('id', graphQLString.nonNullable()),
-    field('title', graphQLString.nonNullable()),
-  ]);
-
-final gqlTypeTagEvidenceEvent = GraphQLObjectType('v2_TagEvidenceEvent', null)
-  ..fields.addAll([
-    field('kind', graphQLString.nonNullable()),
-    field('actorUserId', graphQLString),
-    field('actorVisible', graphQLBoolean.nonNullable()),
-    field('occurredAt', graphQLString.nonNullable()),
-    field('beacon', gqlTypeTagEvidenceBeacon),
-    field('beaconVisible', graphQLBoolean.nonNullable()),
-    field('role', graphQLString.nonNullable()),
-    field('tier', graphQLString.nonNullable()),
-  ]);
-
-final gqlTypeTagEvidencePage = GraphQLObjectType('v2_TagEvidencePage', null)
-  ..fields.addAll([
-    field('events', GraphQLListType(gqlTypeTagEvidenceEvent.nonNullable())),
-    field('nextCursor', graphQLString),
-  ]);
-
-final gqlTypeForwardBandRow = GraphQLObjectType('v2_ForwardBandRow', null)
-  ..fields.addAll([
-    field('userId', graphQLString.nonNullable()),
-    field('rowTier', graphQLString),
-    field(
-      'labels',
-      GraphQLListType(gqlTypeTagProjection.nonNullable()).nonNullable(),
-    ),
-    field('rank', graphQLInt.nonNullable()),
-    field('isExploration', graphQLBoolean.nonNullable()),
-  ]);
-
 final gqlTypeInviteSeedPromptState =
     GraphQLObjectType('v2_InviteSeedPromptState', null)
       ..fields.addAll([
         field('inviterUserId', graphQLString.nonNullable()),
         field('inviteeUserId', graphQLString.nonNullable()),
         field('state', graphQLString.nonNullable()),
-        field(
-          'slugs',
-          GraphQLListType(graphQLString.nonNullable()).nonNullable(),
-        ),
-      ]);
-
-/// Forward-reason slugs for one (sender, recipient) pair on a beacon.
-final gqlTypeForwardReasonRow = GraphQLObjectType('v2_ForwardReasonRow', null)
-  ..fields.addAll([
-    field('senderId', graphQLString.nonNullable()),
-    field('recipientId', graphQLString.nonNullable()),
-    field(
-      'slugs',
-      GraphQLListType(graphQLString.nonNullable()),
-    ),
-  ]);
-
-/// One capability visible to a specific viewer, with source metadata.
-final gqlTypeCapabilityForViewer =
-    GraphQLObjectType('v2_CapabilityForViewer', null)
-      ..fields.addAll([
-        field('slug', graphQLString.nonNullable()),
-        field('hasManualLabel', graphQLBoolean.nonNullable()),
-      ]);
-
-/// Slug + aggregated count for forward-reason cues.
-final gqlTypeTagCount = GraphQLObjectType('v2_TagCount', null)
-  ..fields.addAll([
-    field('slug', graphQLString.nonNullable()),
-    field('count', graphQLInt.nonNullable()),
-    field('lastSeenAt', graphQLString.nonNullable()),
-  ]);
-
-/// Slug + beacon reference for close-ack cues.
-final gqlTypeTagBeaconRef = GraphQLObjectType('v2_TagBeaconRef', null)
-  ..fields.addAll([
-    field('slug', graphQLString.nonNullable()),
-    field('beaconId', graphQLString.nonNullable()),
-    field('beaconTitle', graphQLString.nonNullable()),
-    field('createdAt', graphQLString.nonNullable()),
-  ]);
-
-/// Aggregated capability cues payload returned by `personCapabilityCues`.
-final gqlTypePersonCapabilityCuesPayload =
-    GraphQLObjectType('v2_PersonCapabilityCuesPayload', null)
-      ..fields.addAll([
-        field(
-          'privateLabels',
-          GraphQLListType(graphQLString.nonNullable()),
-        ),
-        field(
-          'forwardReasonsByMe',
-          GraphQLListType(gqlTypeTagCount.nonNullable()),
-        ),
-        field(
-          'commitRoles',
-          GraphQLListType(gqlTypeTagBeaconRef.nonNullable()),
-        ),
-        field(
-          'closeAckByMe',
-          GraphQLListType(gqlTypeTagBeaconRef.nonNullable()),
-        ),
-        field(
-          'closeAckAboutMe',
-          GraphQLListType(gqlTypeTagBeaconRef.nonNullable()),
-        ),
-        field(
-          'viewerVisible',
-          GraphQLListType(gqlTypeCapabilityForViewer.nonNullable()),
-        ),
       ]);
 
 /// `coordination_item` row projection (V2).
@@ -2408,8 +2289,6 @@ final gqlTypeBeaconHierarchySummary =
         field('coverThumbImageId', graphQLString),
         field('heroIconId', graphQLString),
         field('heroColorId', graphQLString),
-        field('primaryNeedSlug', graphQLString),
-        field('needs', graphQLString.nonNullable()),
         field(
           'admittedHelperPreviews',
           GraphQLListType(
@@ -2545,7 +2424,6 @@ final gqlTypeClosureMember =
         field('id', graphQLString.nonNullable()),
         field('displayName', graphQLString),
         field('avatarId', graphQLString),
-        field('helpTypes', GraphQLListType(graphQLString.nonNullable())),
         field('offerText', graphQLString),
         field('notInRequest', graphQLBoolean.nonNullable()),
         // Author only: `voluntary` | `removed`.

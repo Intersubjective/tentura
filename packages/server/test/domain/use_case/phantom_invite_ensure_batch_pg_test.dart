@@ -19,6 +19,7 @@ import '../../support/owner_graph_contention.dart' show enforceOwnerScope;
 import '../../support/pg_test_public_keys.dart';
 import '../../support/phantom_invite_batch_locks.dart';
 import '../../support/session_database_di_harness.dart';
+import '../../support/post_pending_forward_pg_fixture.dart';
 
 const _owner = 'Uinvbatch0001';
 const _joining = 'Uinvbatch0002';
@@ -106,6 +107,181 @@ Future<void> main() async {
       ))
         (row.first! as String, row.last! as String),
     ];
+
+    group('Posts pending for saved people', () {
+      Future<String> forwardRequest(String phantom, String title) async {
+        final request =
+            (await writer.execute(
+                  Sql.named('''
+INSERT INTO public.beacon (user_id, title, description, status, published_at)
+VALUES (@owner, @title, '', 0, now()) RETURNING id
+'''),
+                  parameters: {'owner': _owner, 'title': title},
+                )).single.single!
+                as String;
+        await getIt<PhantomCase>().forwardRequest(
+          ownerId: _owner,
+          phantomId: phantom,
+          beaconId: request,
+          note: '',
+        );
+        return request;
+      }
+
+      test(
+        'implicit invite metadata uses the newest pending Request, not a newer Post',
+        () async {
+          final [mixed, postOnly] = await contacts(2);
+          final earlier = await forwardRequest(mixed, 'Older game night');
+          await writer.executeWithOwnerScopes(
+            [_owner],
+            Sql.named('''
+UPDATE public.phantom_pending_forward
+SET created_at = now() - interval '1 day'
+WHERE beacon_id = @earlier AND phantom_id = @mixed
+'''),
+            parameters: {'earlier': earlier, 'mixed': mixed},
+          );
+          const title = 'Organize the book swap';
+          final request = await forwardRequest(mixed, title);
+          final codes = {
+            for (final id in [mixed, postOnly]) id: await saveInvite(id),
+          };
+          await seedPendingPost(
+            writer,
+            owner: _owner,
+            phantoms: [mixed, postOnly],
+          );
+
+          final rows = await getIt<PhantomCase>().phantomInviteEnsureBatch(
+            ownerId: _owner,
+            ids: [mixed, postOnly],
+          );
+          expect({for (final row in rows) row.phantomId: row.code}, codes);
+          expect(
+            {for (final row in rows) row.phantomId: row.share?.id},
+            {
+              mixed: request,
+              postOnly: null,
+            },
+          );
+          expect(
+            {for (final row in rows) row.phantomId: row.share?.title},
+            {
+              mixed: title,
+              postOnly: null,
+            },
+          );
+        },
+      );
+
+      test(
+        'an explicit Post is refused without minting invites or changing pending rows',
+        () async {
+          final [shared, fresh] = await contacts(2);
+          final post = await seedPendingPost(
+            writer,
+            owner: _owner,
+            phantoms: [shared],
+          );
+          final pending = await pendingForwardSnapshot(writer, _owner);
+          expect(await invitations(), isEmpty);
+
+          // The fresh person alone already exercises rollback after finding no share.
+          // A preexisting Post row must not let the other call bypass validation.
+          for (final ids in [
+            [fresh],
+            [shared, fresh],
+            [shared],
+          ]) {
+            await expectLater(
+              getIt<PhantomCase>().phantomInviteEnsureBatch(
+                ownerId: _owner,
+                ids: ids,
+                requestId: post,
+              ),
+              throwsA(isA<BeaconNotRequestException>()),
+            );
+            expect(await invitations(), isEmpty);
+            expect(await pendingForwardSnapshot(writer, _owner), pending);
+          }
+        },
+      );
+
+      test(
+        'read-only preparation for an explicit Post returns only the live code',
+        () async {
+          final person = (await contacts(1)).single;
+          final code = await saveInvite(person);
+          final post = await seedPendingPost(
+            writer,
+            owner: _owner,
+            phantoms: [person],
+          );
+          final pending = await pendingForwardSnapshot(writer, _owner);
+          final row = (await getIt<PhantomCase>().phantomInviteEnsureBatch(
+            ownerId: _owner,
+            ids: [person],
+            requestId: post,
+            createMissing: false,
+          )).single;
+          expect(row.code, code);
+          expect(row.share, isNull);
+          expect(await invitations(), [(person, code)]);
+          expect(await pendingForwardSnapshot(writer, _owner), pending);
+        },
+      );
+
+      test(
+        'an explicit Request queues once alongside an existing pending Post',
+        () async {
+          final [other, person] = await contacts(2);
+          final post = await seedPendingPost(
+            writer,
+            owner: _owner,
+            phantoms: [person],
+          );
+          const title = 'Deliver library books';
+          final request = await forwardRequest(other, title);
+          Future<List<Map<String, Object?>>> forPerson() async =>
+              (await pendingForwardSnapshot(
+                writer,
+                _owner,
+              )).where((row) => row['phantom_id'] == person).toList();
+          final before = (await forPerson()).single;
+          expect(
+            before,
+            allOf(
+              containsPair('beacon_id', post),
+              containsPair('state', 'pending'),
+            ),
+          );
+          final code = await saveInvite(person);
+
+          for (final first in [true, false]) {
+            final row = (await getIt<PhantomCase>().phantomInviteEnsureBatch(
+              ownerId: _owner,
+              ids: [person],
+              requestId: request,
+            )).single;
+            expect(row.code, code);
+            expect(row.shareQueued, first);
+            expect(row.share?.id, request);
+            expect(row.share?.title, title);
+            expect(
+              await forPerson(),
+              unorderedEquals([
+                before,
+                allOf(
+                  containsPair('beacon_id', request),
+                  containsPair('state', 'pending'),
+                ),
+              ]),
+            );
+          }
+        },
+      );
+    });
 
     test('50 people get distinct codes that a second batch reuses', () async {
       final ids = await contacts(50);

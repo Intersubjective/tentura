@@ -40,6 +40,7 @@ export function requestContextQuery(requestId) {
 export async function fetchPreview(code, requestId) {
   const res = await fetchLandingRead(
     `/api/v2/invite/${encodeURIComponent(code)}/preview${requestContextQuery(requestId)}`,
+    requestId ? { 'X-Tentura-Invite-Opening': '1' } : undefined,
   );
   if (!res.ok) throw new Error(`preview request failed: ${res.status}`);
   return res.json();

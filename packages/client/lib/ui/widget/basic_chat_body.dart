@@ -2108,6 +2108,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     final sends = widget.sends;
     final pending = sends?.view;
     final failed = pending?.failures.firstOrNull;
+    final failedOffline = pending?.isOfflineFailure(failed?.reason) ?? false;
     final showUnsent =
         sends == null &&
         (widget.sendFailedOffline || widget.sendUnconfirmed) &&
@@ -2145,14 +2146,13 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
           Padding(
             padding: EdgeInsets.only(bottom: context.tt.rowGap),
             child: TenturaNotice.inset(
-              tone: failed.reason == RoomSendFailure.offline
-                  ? TenturaTone.warn
-                  : TenturaTone.neutral,
-              icon: failed.reason == RoomSendFailure.offline
+              tone: failedOffline ? TenturaTone.warn : TenturaTone.neutral,
+              icon: failedOffline
                   ? Icons.cloud_off_outlined
                   : Icons.sync_problem_outlined,
               message: switch (failed.reason) {
-                RoomSendFailure.offline => l10n.beaconRoomSendFailedOffline,
+                RoomSendFailure.transport when failedOffline =>
+                  l10n.beaconRoomSendFailedOffline,
                 RoomSendFailure.unconfirmed => l10n.beaconRoomSendUnconfirmed,
                 RoomSendFailure.attachments =>
                   l10n.beaconRoomSendAttachmentsIncomplete,

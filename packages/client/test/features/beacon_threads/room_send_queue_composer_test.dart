@@ -63,6 +63,7 @@ void main() {
           reason: 'a read-only refusal offers no Retry',
         );
 
+        session.disconnect();
         server.createMessageError = const ConnectionUplinkException();
         const secondBody = 'Второй текст';
         await enterRoomSend(tester, secondBody);

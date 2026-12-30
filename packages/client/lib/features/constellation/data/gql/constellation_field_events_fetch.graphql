@@ -1,0 +1,19 @@
+# import '/data/gql/image_model_v2.graphql'
+
+query ConstellationFieldEventsFetch {
+  constellationFieldEvents {
+    capped
+    events {
+      key
+      type
+      beaconId
+      title
+      occurredAt
+      authorId
+      authorName
+      authorImage {
+        ...ImageModelV2
+      }
+    }
+  }
+}

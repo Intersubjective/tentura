@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/data/repository/presence_repository.dart';
+import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/data/service/user_presence_service.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
@@ -15,6 +16,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
+import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
@@ -337,6 +339,15 @@ void registerRoomCubitProfileCubit(String userId) {
       getIt.unregister<ProfileCubit>();
     }
   });
+}
+
+void registerOfflineRoomReachability() {
+  final reachability = NetworkReachability.forTesting(initialOnline: false);
+  GetIt.I.registerSingleton<NetworkReachabilityPort>(
+    reachability,
+    dispose: (_) => reachability.dispose(),
+  );
+  addTearDown(() => GetIt.I.unregister<NetworkReachabilityPort>());
 }
 
 Future<RoomState> awaitRoomCubitLoad(RoomCubit cubit) =>

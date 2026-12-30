@@ -26,7 +26,7 @@ Bottom navigation (default tab: **My Work**):
 | **My Work** | Requests I authored and/or offered help on |
 | **Inbox** | Requests forwarded to me that need triage or passive follow |
 | **Friends** | People in my network (forward targets, trust) |
-| **Profile** | Account, capabilities, settings |
+| **Profile** | Account, statements, settings |
 
 **Inbox** has two tabs:
 

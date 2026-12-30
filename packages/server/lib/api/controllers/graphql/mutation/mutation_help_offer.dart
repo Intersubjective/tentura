@@ -11,8 +11,6 @@ final class MutationHelpOffer extends GqlNodeBase {
 
   final _message = InputFieldString(fieldName: 'message');
 
-  final _helpTypes = InputFieldStringList(fieldName: 'helpTypes');
-
   final _expectedOfferKind = InputFieldInt(fieldName: 'expectedOfferKind');
 
   final _withdrawReason = InputFieldString(fieldName: 'withdrawReason');
@@ -33,7 +31,6 @@ final class MutationHelpOffer extends GqlNodeBase {
     arguments: [
       InputFieldId.field,
       _message.fieldNullable,
-      _helpTypes.fieldNullable,
       _expectedOfferKind.fieldNullable,
     ],
     resolve: (_, args) => _helpOfferCase
@@ -41,7 +38,6 @@ final class MutationHelpOffer extends GqlNodeBase {
           beaconId: InputFieldId.fromArgsNonNullable(args),
           userId: getCredentials(args).sub,
           message: _message.fromArgs(args) ?? '',
-          helpTypes: _helpTypes.fromArgs(args),
           expectedOfferKind: _expectedOfferKind.fromArgs(args),
         )
         .then((_) => true),

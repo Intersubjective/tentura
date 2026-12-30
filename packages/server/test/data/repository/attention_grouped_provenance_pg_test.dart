@@ -55,53 +55,66 @@ Future<void> main() async {
     });
   }
 
-  test('a grouped forward row carries the verbatim provenance document', () async {
-    await forwardTo(writer, senderId: senderOneId, note: 'Ты же с этим возился');
-    await forwardTo(writer, senderId: senderTwoId, note: 'Могу подвезти');
-    await watchRequest(writer);
+  test(
+    'a grouped forward row carries the verbatim provenance document',
+    () async {
+      await forwardTo(
+        writer,
+        senderId: senderOneId,
+        note: 'Ты же с этим возился',
+      );
+      await forwardTo(writer, senderId: senderTwoId, note: 'Могу подвезти');
+      await watchRequest(writer);
 
-    final row = await groupedRow(query);
-    expect(row.provenanceJson, isNotNull);
+      final row = await groupedRow(query);
+      expect(row.provenanceJson, isNotNull);
 
-    final provenance = jsonDecode(row.provenanceJson!) as Map<String, Object?>;
-    // CHANGES IN U15R-b: `latestNoteForward` joins the document (R4,
-    // D-171-5a). The rule this case defends is unchanged — one shape, no
-    // second DTO — and the addition is additive precisely so that
-    // `InboxProvenance.parse` and `withoutViewer` keep working on both
-    // callers. What would still be a violation is a *different* document for
-    // the attention path, which is why the key set stays pinned exactly.
-    expect(
-      provenance.keys.toSet(),
-      {
-        'senders',
-        'totalDistinctSenders',
-        'strongestNotePreview',
-        'latestNoteForward',
-      },
-      reason:
-          'the shape is the one InboxProvenance.parse already consumes — '
-          'a second provenance DTO is forbidden by the card spec',
-    );
+      final provenance =
+          jsonDecode(row.provenanceJson!) as Map<String, Object?>;
+      // CHANGES IN U15R-b: `latestNoteForward` joins the document (R4,
+      // D-171-5a). The rule this case defends is unchanged — one shape, no
+      // second DTO — and the addition is additive precisely so that
+      // `InboxProvenance.parse` and `withoutViewer` keep working on both
+      // callers. What would still be a violation is a *different* document for
+      // the attention path, which is why the key set stays pinned exactly.
+      expect(
+        provenance.keys.toSet(),
+        {
+          'senders',
+          'totalDistinctSenders',
+          'strongestNotePreview',
+          'latestNoteForward',
+        },
+        reason:
+            'the shape is the one InboxProvenance.parse already consumes — '
+            'a second provenance DTO is forbidden by the card spec',
+      );
 
-    final senders = (provenance['senders']! as List).cast<Map<String, Object?>>();
-    expect(senders.map((s) => s['id']), containsAll([senderOneId, senderTwoId]));
-    expect(
-      senders.first.keys.toSet(),
-      {'id', 'displayName', 'mr', 'imageId', 'notePreview', 'reasonSlugs'},
-    );
-    expect(provenance['totalDistinctSenders'], 2);
-    expect(
-      provenance['strongestNotePreview'],
-      anyOf('Ты же с этим возился', 'Могу подвезти'),
-      reason:
-          'the note is already MR-ranked server-side; this unit plumbs it, '
-          'it does not re-rank it',
-    );
-    expect(
-      senders.map((s) => s['notePreview']),
-      containsAll(['Ты же с этим возился', 'Могу подвезти']),
-    );
-  }, skip: skipReason);
+      final senders = (provenance['senders']! as List)
+          .cast<Map<String, Object?>>();
+      expect(
+        senders.map((s) => s['id']),
+        containsAll([senderOneId, senderTwoId]),
+      );
+      expect(
+        senders.first.keys.toSet(),
+        {'id', 'displayName', 'mr', 'imageId', 'notePreview'},
+      );
+      expect(provenance['totalDistinctSenders'], 2);
+      expect(
+        provenance['strongestNotePreview'],
+        anyOf('Ты же с этим возился', 'Могу подвезти'),
+        reason:
+            'the note is already MR-ranked server-side; this unit plumbs it, '
+            'it does not re-rank it',
+      );
+      expect(
+        senders.map((s) => s['notePreview']),
+        containsAll(['Ты же с этим возился', 'Могу подвезти']),
+      );
+    },
+    skip: skipReason,
+  );
 
   test('the row carries the header identity the card needs', () async {
     await forwardTo(writer, senderId: senderOneId, note: 'note');

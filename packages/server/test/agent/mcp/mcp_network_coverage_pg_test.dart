@@ -185,7 +185,7 @@ Future<void> coverageTests({Map<String, Set<String>>? registered}) async {
           jsonDecode(File(legacySchemaSnapshot).readAsStringSync())
               as JsonObject;
       final oldTools = before['tools']! as JsonObject;
-      final tools = after['tools']! as JsonObject;
+      final tools = beforeTaxonomyRetirement(after['tools']! as JsonObject);
       // Only new tools and the explicitly checked Baton additions may differ.
       // The pinned revision predates Fact quotes. Extend the expected input
       // only; required fields, outputs and every legacy call stay frozen.

@@ -132,6 +132,11 @@ Future<void> main() async {
             .map((name) => 'tentura_$name');
         final schemas = <String, JsonObject>{};
         for (final name in [...prior, ...factWrites.values]) {
+          if (retiredTaxonomyTools.contains(name)) {
+            expect(live, isNot(contains(name)));
+            expect(frozen, isNot(contains(name)));
+            continue;
+          }
           expect(frozen, contains(name));
           expect(live, contains(name));
           final snapshot = frozen[name]! as JsonObject;

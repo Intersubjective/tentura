@@ -19,14 +19,12 @@ import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
 import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
-import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
 import 'package:tentura_server/domain/use_case/oidc_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
@@ -34,7 +32,6 @@ import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_mutual_trust_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_member_webs_case.dart';
-import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart'
     show BeaconRepository;
@@ -90,8 +87,6 @@ import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_people_seen_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
-import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
-import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
@@ -708,8 +703,6 @@ class RootRouter {
       postCandidates: peopleReadRepository.postCandidates,
       field: GetIt.I<ConstellationFieldCase>(),
       tags: GetIt.I<PeopleTagsCase>(),
-      capabilities: GetIt.I<CapabilityProjectionCase>(),
-      routing: GetIt.I<CapabilityRoutingCase>(),
       notes: GetIt.I<PersonNoteCase>(),
       contexts: GetIt.I<PersonContextCase>(),
       contacts: GetIt.I<UserContactRepositoryPort>(),
@@ -728,10 +721,8 @@ class RootRouter {
       invitees: peopleReadRepository.invitees,
       profiles: peopleReadRepository.profiles,
       history: GetIt.I<PeopleListMetaCase>(),
-      labels: GetIt.I<CapabilityCase>(),
       phantoms: GetIt.I<PhantomCase>(),
       merges: GetIt.I<PhantomMergeCase>(),
-      seeds: GetIt.I<InviteSeedAttestationCase>(),
       invitations: peopleReadRepository.invitations,
       invitationTTL: _env.invitationTTL,
       memberships: userContexts.list,
@@ -740,7 +731,6 @@ class RootRouter {
       forwardGraph: GetIt.I<BeaconForwardGraphCase>(),
       forwardPath: GetIt.I<BeaconHelpOffererForwardPathCase>(),
       inbound: GetIt.I<ForwardInboundQueryCase>(),
-      forwardReasons: GetIt.I<PersonCapabilityEventRepositoryPort>(),
       blocks: GetIt.I<UserBlockRepositoryPort>(),
       profileLookup: GetIt.I<UserProfileBatchLookup>(),
       forwardContext: GetIt.I<ForwardCandidateContextCase>(),
@@ -762,7 +752,6 @@ class RootRouter {
     late final requestWrites = McpRequestWrites(
       GetIt.I<BeaconCase>(),
       GetIt.I<ClosureCase>(),
-      GetIt.I<CapabilityRoutingCase>(),
       GetIt.I<CommitmentQueryCase>(),
       GetIt.I<CoordinationCase>(),
       GetIt.I<HelpOfferCase>(),
@@ -818,14 +807,11 @@ class RootRouter {
             invitations: GetIt.I<InvitationCase>(),
             people: GetIt.I<PhantomCase>(),
             merges: GetIt.I<PhantomMergeCase>(),
-            seeds: GetIt.I<InviteSeedAttestationCase>(),
           ),
           ...mcpKnowledgeWrites(
             contacts: GetIt.I<ContactCase>(),
             notes: GetIt.I<PersonNoteCase>(),
             avatars: GetIt.I<PrivateAvatarRepositoryPort>(),
-            capabilities: GetIt.I<CapabilityCase>(),
-            seeds: GetIt.I<InviteSeedAttestationCase>(),
             visible: peopleReadRepository.isVisible,
             setMembership: userContexts.setMembership,
           ),
@@ -853,7 +839,6 @@ class RootRouter {
             GetIt.I<ForwardEdgeRepositoryPort>(),
             GetIt.I<PhantomForwardDeliveryCase>(),
             GetIt.I<BeaconCase>(),
-            GetIt.I<CapabilityRoutingCase>(),
           ),
           ...mcpPostWrites(
             GetIt.I<NotificationPreferenceCase>(),

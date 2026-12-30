@@ -66,6 +66,38 @@ VALUES (@from, @to, @from)
     );
   }
 
+  test(
+    'repeated routing mute calls never cost a unit or change delivery state',
+    () async {
+      final args = await controlTarget(actor, setMute);
+      final before = await controlState(fixture());
+      final error = expectUnknownTool(
+        await actor.call(setMute, 'apply-once', args),
+      );
+      expect(await controlState(fixture()), before);
+      expect(
+        expectUnknownTool(await actor.call(setMute, 'apply-once', args)),
+        error,
+      );
+      expect(await controlState(fixture()), before);
+    },
+  );
+  test(
+    'routing mutes are unknown even with missing, list or wildcard targets',
+    () async {
+      final before = await controlState(fixture());
+      for (final slug in [
+        null,
+        ['transport'],
+        '*',
+      ]) {
+        expectUnknownTool(
+          await invokeControl(actor, setMute, {'slug': ?slug, 'muted': true}),
+        );
+        expect(await controlState(fixture()), before);
+      }
+    },
+  );
   for (final entry in controls.entries) {
     final tool = entry.key;
     test(

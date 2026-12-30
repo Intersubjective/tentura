@@ -46,3 +46,9 @@ String recordedTodoTranscript(String fixture, List<EvalTodo> todos) {
   );
   return jsonl;
 }
+
+/// The draft payload used to stage the database grader's publications.
+Map<String, Object?> todoDraftInput(String title) => {
+  'title': title,
+  'description': 'Please help this Saturday morning.',
+};

@@ -123,6 +123,7 @@ const tenturaDirectOperationNames = {
   'ConstellationAnchorsApply',
   'ConstellationAnchorsFetch',
   'ConstellationAnchorsReset',
+  'ConstellationFieldEventsFetch',
   'ConstellationFieldFetch',
   'ConstellationFieldRequestsFetch',
   'ConstellationLayoutFavouriteRestore',

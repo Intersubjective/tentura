@@ -38,7 +38,7 @@ query ClosureState($beaconId: String!) {
   closureState(beaconId: $beaconId) {
     role
     status
-    members { id helpTypes offerText notInRequest }
+    members { id offerText notInRequest }
   }
 }
 ''';
@@ -51,7 +51,7 @@ query DiscussionState($beaconId: String!) {
 
 const _helpOffers = r'''
 query HelpOffers($id: String!) {
-  helpOffersWithCoordination(id: $id) { userId message helpType }
+  helpOffersWithCoordination(id: $id) { userId message }
 }
 ''';
 
@@ -186,12 +186,26 @@ VALUES (@beaconId, 1, @helperId, true)
       (_authorId, 'author'),
       (_helperId, 'voter'),
     ]) {
-      test('$role sees each member’s offered help tags as a list', () async {
-        final tags = await memberField(viewer, role, 'helpTypes');
-        for (final MapEntry(key: id, value: offer) in _offers.entries) {
-          expect(tags[id], unorderedEquals(offer.tags), reason: 'Tags for $id');
-        }
-      });
+      test(
+        'Tag-free V2 schema keeps original member offers visible to the $role without exposing stored categories',
+        () async {
+          // Each stored offer has nonempty historical categories. The message
+          // must still be readable, but even explicit field discovery is closed.
+          expect(await memberField(viewer, role, 'offerText'), {
+            for (final entry in _offers.entries) entry.key: entry.value.text,
+          });
+          final result = await run(
+            '{ __type(name: "ClosureMember") { fields(includeDeprecated: true) { name } } }',
+            viewerId: viewer,
+          );
+          final member = result['__type'] as Map<String, dynamic>;
+          final names = (member['fields'] as List)
+              .cast<Map<String, dynamic>>()
+              .map((field) => field['name']);
+          expect(names, containsAll(['id', 'offerText', 'notInRequest']));
+          expect(names, isNot(contains('helpTypes')));
+        },
+      );
 
       test('$role sees each member’s original offer message', () async {
         expect(await memberField(viewer, role, 'offerText'), {
@@ -250,20 +264,16 @@ INSERT INTO public.vote_user (subject, object, amount) VALUES
         );
 
         for (final MapEntry(key: helperId, value: offer) in _offers.entries) {
-          // `skill` is a legacy tag in the seeded read tests; new offers use
-          // the current capability slug.
-          final tags = helperId == _helperId ? ['time', 'repair'] : offer.tags;
           final offered = await run(
             r'''
-mutation OfferHelp($id: String!, $text: String, $tags: [String!]) {
-  beaconOfferHelp(id: $id, message: $text, helpTypes: $tags)
+mutation OfferHelp($id: String!, $text: String) {
+  beaconOfferHelp(id: $id, message: $text)
 }
 ''',
             viewerId: helperId,
             variables: {
               'id': _reviewRequestId,
               'text': offer.text,
-              'tags': tags,
             },
           );
           expect(offered['beaconOfferHelp'], isTrue);
@@ -314,7 +324,6 @@ mutation { beaconClose(beaconId: "$_reviewRequestId") }
           final row = members[helperId]!;
           expect(row['notInRequest'], isFalse);
           expect(row['offerText'], offer.text);
-          expect(row['helpTypes'], isNull);
         }
 
         Future<void> withdraw(String helperId) async {
@@ -371,10 +380,7 @@ mutation { beaconWithdraw(id: "$_reviewRequestId", withdrawReason: "timing") }
           },
           {
             for (final helperId in remainingHelpers)
-              helperId: allOf(
-                containsPair('offerText', isNull),
-                containsPair('helpTypes', isNull),
-              ),
+              helperId: containsPair('offerText', isNull),
           },
         );
       },
