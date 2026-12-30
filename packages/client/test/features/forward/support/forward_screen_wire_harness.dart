@@ -147,6 +147,21 @@ class ForwardScreenWire {
 
   /// Whether the Request is the viewer's own.
   bool authoredByViewer = false;
+  bool viewerCanForward = true;
+  String accountId = forwardViewer.id;
+
+  /// Lets a test model a server-side eligibility change on creation.
+  void Function(String id, String name)? afterPhantomCreate;
+  static const createdPhantomId = 'PHcreated00001';
+
+  /// Wrap an individual response (for instance to delay delivery of a snapshot).
+  Future<Map<String, dynamic>> Function(
+    WireSent request,
+    Future<Map<String, dynamic>> Function() respond,
+  )?
+  deliverResponse;
+
+  final sentMutations = <WireSent>[];
 
   /// The viewer's own people without an account, id → name.
   final phantoms = <String, String>{};
@@ -231,6 +246,13 @@ class ForwardScreenWire {
     };
   }
 
+  Map<String, dynamic> _createPhantom(WireSent request) {
+    final name = request.variables['name'] as String;
+    phantoms[createdPhantomId] = name;
+    afterPhantomCreate?.call(createdPhantomId, name);
+    return {'__typename': 'mutation_root', 'phantomCreate': createdPhantomId};
+  }
+
   Future<Map<String, dynamic>> respond(WireSent request) async {
     final name = request.operationName;
     if (responses[name] case final response?) return response;
@@ -261,6 +283,7 @@ class ForwardScreenWire {
         'beacon_by_pk': {
           ...forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
               as Map<String, dynamic>,
+          'viewer_can_forward': viewerCanForward,
           if (authoredByViewer)
             'author': {
               ...(forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
@@ -340,7 +363,12 @@ class ForwardScreenWire {
       'ForwardReasonsFetch' => {
         '__typename': 'query_root',
         'forwardReasonsByBeacon': <Object>[],
-        'beaconPendingForwards': _phantomForwards,
+        'beaconPendingForwards': List.of(_phantomForwards),
+      },
+      'PhantomCreate' => _createPhantom(request),
+      'InvitationTtl' => {
+        '__typename': 'query_root',
+        'invitationTtlHours': 168,
       },
       'ForwardRequestToPlaceholder' => _sendToPhantom(request),
       'InvitationCreate' => {
@@ -452,7 +480,7 @@ class ForwardScreenWire {
         }
         forwardCase = buildTestForwardCase(
           forwards,
-          accountId: forwardViewer.id,
+          currentAccountId: () => accountId,
           profiles: profiles,
           postBudPort: withCandidateDetails ? PostBudRepository(remote) : null,
         );
@@ -472,14 +500,20 @@ class ForwardScreenWire {
         );
         await body();
       },
-      onOperation: onOperation,
+      onOperation: (request, document) {
+        if (document.trimLeft().startsWith('mutation ')) {
+          sentMutations.add(request);
+        }
+        onOperation?.call(request, document);
+      },
       errorFor: (request) =>
           failingPhantoms.contains(request.variables['phantomId'])
           ? const {'message': 'phantom'}
           : errors[request.operationName],
       responseFor: (request) async {
         await holds[request.operationName];
-        return respond(request);
+        return deliverResponse?.call(request, () => respond(request)) ??
+            respond(request);
       },
       sessionSubject: forwardViewer.id,
       deferClose: addTearDown,
@@ -498,6 +532,13 @@ final forwardList = find
 /// Scrolls the lazy list until [target] can be tapped.
 Future<void> revealInForwardList(WidgetTester tester, Finder target) async {
   await tester.scrollUntilVisible(target, 100, scrollable: forwardList);
+  await tester.pumpAndSettle();
+}
+
+/// Returns to the leading rows after a test has scrolled into the list.
+Future<void> rewindForwardList(WidgetTester tester) async {
+  final position = tester.state<ScrollableState>(forwardList).position;
+  position.jumpTo(position.minScrollExtent);
   await tester.pumpAndSettle();
 }
 

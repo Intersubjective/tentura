@@ -197,6 +197,7 @@ class ForwardCubit extends Cubit<ForwardState> {
 
   String? _loadMemoKey;
   int _loadGeneration = 0;
+  int _placeholderLoadGeneration = 0;
 
   Future<void> reloadCandidates({bool forceReload = true}) =>
       _loadCandidates(forceReload: forceReload);
@@ -243,6 +244,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       return;
     }
     final generation = ++_loadGeneration;
+    final placeholderGeneration = ++_placeholderLoadGeneration;
     bool isCurrentLoad() => !isClosed && generation == _loadGeneration;
 
     final isInitialLoad = _isInitialCandidatesLoad(state.candidatesLoad);
@@ -357,7 +359,12 @@ class ForwardCubit extends Cubit<ForwardState> {
       );
       if (isInitialLoad) unawaited(_loadSuggestions());
       unawaited(_loadSenders(forwardCase, isCurrentLoad));
-      final placeholders = _loadPlaceholders(forwardCase, isCurrentLoad);
+      final placeholders = _loadPlaceholders(
+        forwardCase,
+        () =>
+            isCurrentLoad() &&
+            placeholderGeneration == _placeholderLoadGeneration,
+      );
       if (initialTagIds.isNotEmpty && !_appliedInitialTags) {
         // A tag may hold them too.
         await placeholders;
@@ -494,27 +501,87 @@ class ForwardCubit extends Cubit<ForwardState> {
   /// The viewer's own people without an account, from the last load.
   List<ForwardCandidate> _placeholders = const [];
 
-  /// Adds the viewer's own people without an account, who can only be sent a
-  /// Request. The list is already on screen and stays usable without them.
+  bool get _supportsOwnPlaceholders =>
+      !embedded &&
+      budPostId == null &&
+      state.beaconId.isNotEmpty &&
+      state.profile == ForwardTargetProfile.request &&
+      (_forwardCase?.supportsOwnPlaceholders ?? false);
+
+  bool get canAddOwnRecipient =>
+      _supportsOwnPlaceholders &&
+      (state.beacon?.viewerCanForwardAt(now) ?? false);
+
+  /// Re-read the server's eligible recipients after Add person saves. Replays
+  /// can re-read the same id but never turn an existing selection off.
+  Future<void> refreshAndSelectPlaceholder(
+    String createdId, {
+    String? expectedAccountId,
+  }) async {
+    final forwardCase = _forwardCase;
+    if (forwardCase == null || isClosed || !canAddOwnRecipient) return;
+    final beaconId = state.beaconId;
+    final generation = ++_placeholderLoadGeneration;
+    bool isCurrentLoad() =>
+        !isClosed &&
+        generation == _placeholderLoadGeneration &&
+        state.beaconId == beaconId &&
+        canAddOwnRecipient;
+
+    final accountId = await forwardCase.getCurrentAccountId();
+    if (!isCurrentLoad() ||
+        accountId.isEmpty ||
+        (expectedAccountId != null && accountId != expectedAccountId)) {
+      return;
+    }
+    await _loadPlaceholders(
+      forwardCase,
+      isCurrentLoad,
+      createdId: createdId,
+      accountId: accountId,
+    );
+  }
+
+  /// Updates the optional recipient list without reloading the send form.
   Future<void> _loadPlaceholders(
     ForwardCase forwardCase,
-    bool Function() isCurrentLoad,
-  ) async {
-    if (embedded ||
-        budPostId != null ||
-        state.beaconId.isEmpty ||
-        state.profile != ForwardTargetProfile.request) {
-      return;
-    }
+    bool Function() isCurrentLoad, {
+    String? createdId,
+    String? accountId,
+  }) async {
+    if (!isCurrentLoad() || !_supportsOwnPlaceholders) return;
+    final beaconId = state.beaconId;
+    Future<bool> sameAccount() async =>
+        accountId == null ||
+        await forwardCase.getCurrentAccountId() == accountId;
+
+    final List<ForwardCandidate> placeholders;
     try {
-      final placeholders = await forwardCase.fetchOwnPlaceholders(
-        beaconId: state.beaconId,
+      placeholders = await forwardCase.fetchOwnPlaceholders(
+        beaconId: beaconId,
+        fresh: createdId != null,
       );
-      if (!isCurrentLoad()) return;
-      _placeholders = placeholders;
-    } catch (_) {
+    } catch (error) {
+      if (createdId != null &&
+          isCurrentLoad() &&
+          await sameAccount() &&
+          isCurrentLoad()) {
+        _effects.emit(
+          ShowError(
+            error,
+            onRetry: () => unawaited(
+              refreshAndSelectPlaceholder(
+                createdId,
+                expectedAccountId: accountId,
+              ),
+            ),
+          ),
+        );
+      }
       return;
     }
+    if (!isCurrentLoad() || !await sameAccount() || !isCurrentLoad()) return;
+    _placeholders = placeholders;
     final candidates = [
       for (final c in state.candidates)
         if (!c.isPlaceholder) c,
@@ -528,7 +595,13 @@ class ForwardCubit extends Cubit<ForwardState> {
     emit(
       state.copyWith(
         candidates: candidates,
-        selectedIds: state.selectedIds.intersection(selectable),
+        selectedIds: {
+          ...state.selectedIds.intersection(selectable),
+          if (createdId != null &&
+              selectable.contains(createdId) &&
+              placeholders.any((candidate) => candidate.id == createdId))
+            createdId,
+        },
         candidatesLoad: _candidatesLoadFor(
           candidates: candidates,
           lineageSuggestions: state.lineageSuggestions,

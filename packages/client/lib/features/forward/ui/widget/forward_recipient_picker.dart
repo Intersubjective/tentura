@@ -20,6 +20,7 @@ import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
+import 'package:tentura/features/phantoms/ui/widget/add_person_entry.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -260,6 +261,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     required VoidCallback? onInvite,
     required bool inviteRowFits,
     required bool tagsAsButton,
+    Widget? addPerson,
   }) {
     final tt = context.tt;
     return Row(
@@ -291,6 +293,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
               ),
             ),
           ),
+        ],
+        if (addPerson != null) ...[
+          SizedBox(width: tt.rowGap),
+          SizedBox(height: tt.searchBarHeight, child: addPerson),
         ],
         // A host without a top bar keeps the invite here.
         if (widget.embedded)
@@ -732,6 +738,22 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     super.dispose();
   }
 
+  Future<void> _addPerson(BuildContext context, ForwardCubit cubit) async {
+    final accountId = context.read<ProfileCubit>().state.profile.id;
+    if (accountId.isEmpty || !cubit.canAddOwnRecipient) return;
+    await showNonMapAddPerson(
+      context,
+      accountId: accountId,
+      friendNames: () => cubit.state.candidates
+          .where((candidate) => !candidate.isPlaceholder)
+          .map((candidate) => candidate.profile.shownName),
+      onPersonCreated: (id) => cubit.refreshAndSelectPlaceholder(
+        id,
+        expectedAccountId: accountId,
+      ),
+    );
+  }
+
   Future<void> _inviteNewPerson(
     BuildContext context, {
     String name = '',
@@ -1138,6 +1160,35 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                         profile.showsTagChips && !noConnections
                                         ? allTags
                                         : const <PeopleTagFilterOption>[];
+                                    // In short windows keep the list's height:
+                                    // put Add person beside search, not above
+                                    // the first recipient as another tool row.
+                                    final addBesideSearch =
+                                        context.shortViewportHeight &&
+                                        !noConnections;
+                                    final canAddPerson =
+                                        !widget.embedded &&
+                                        widget.beaconId.isNotEmpty &&
+                                        profile ==
+                                            ForwardTargetProfile.request &&
+                                        cubit.canAddOwnRecipient;
+                                    void add() =>
+                                        unawaited(_addPerson(context, cubit));
+                                    final addPerson = !canAddPerson
+                                        ? null
+                                        : addBesideSearch &&
+                                              context.windowClass ==
+                                                  WindowClass.compact
+                                        ? IconButton(
+                                            tooltip: l10n.personCreateEntry,
+                                            icon: const Icon(Icons.person_add),
+                                            onPressed: add,
+                                          )
+                                        : TenturaTextAction(
+                                            label: l10n.personCreateEntry,
+                                            icon: const Icon(Icons.person_add),
+                                            onPressed: add,
+                                          );
                                     final search = noConnections
                                         ? null
                                         : Padding(
@@ -1154,6 +1205,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                               onInvite: onInvite,
                                               inviteRowFits: inviteRowFits,
                                               tagsAsButton: tagsAsButton,
+                                              addPerson: addBesideSearch
+                                                  ? addPerson
+                                                  : null,
                                             ),
                                           );
                                     final tools = [
@@ -1181,6 +1235,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                           onInvite: onInvite,
                                           inset: inset,
                                         ),
+                                      if (!addBesideSearch) ?addPerson,
                                       if (state.chainRecipients.isNotEmpty)
                                         _buildChainRow(
                                           l10n,

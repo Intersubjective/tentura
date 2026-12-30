@@ -17,12 +17,13 @@ import 'test_realtime_sync.dart';
 ForwardCase buildTestForwardCase(
   ForwardRepository repository, {
   String accountId = '',
+  String Function()? currentAccountId,
   ProfileRepositoryPort? profiles,
   PostBudPort? postBudPort,
 }) {
   final store = ContactNameStore();
   final realtime = buildTestRealtimeSync();
-  final authLocal = _TestAuthLocal(accountId);
+  final authLocal = _TestAuthLocal(currentAccountId ?? () => accountId);
   final contacts = ContactsCase(
     FakeContactsRepository(),
     buildTestAuthCase(authLocal, EmptyAuthRemote()),
@@ -60,8 +61,8 @@ class _UnusedProfiles implements ProfileRepositoryPort {
 class _TestAuthLocal extends EmptyAuthLocal {
   _TestAuthLocal(this.accountId);
 
-  final String accountId;
+  final String Function() accountId;
 
   @override
-  Future<String> getCurrentAccountId() async => accountId;
+  Future<String> getCurrentAccountId() async => accountId();
 }
