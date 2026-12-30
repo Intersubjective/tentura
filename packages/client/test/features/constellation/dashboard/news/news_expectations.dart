@@ -48,11 +48,19 @@ Finder eventRow(Finder news, String title) => find.ancestor(
   matching: find.byType(DashboardNewsRow),
 );
 
-void expectCompactEvents(
+bool eventRowsUsePhoneDismiss(WidgetTester tester) =>
+    tester.view.physicalSize.width < 600;
+
+Finder eventRowDismissSemantics(Finder row, String label) =>
+    find.descendant(of: row, matching: find.bySemanticsLabel(label));
+
+void expectEventListRows(
   WidgetTester tester,
   Finder news, {
   required bool russian,
+  bool? phoneDismiss,
 }) {
+  final phone = phoneDismiss ?? eventRowsUsePhoneDismiss(tester);
   expect(inSurface(news, find.byType(DashboardNewsRow)), findsNWidgets(2));
   final titleEdges = <double>[];
   for (final title in ['Need tools', unknownAuthorTitle]) {
@@ -122,52 +130,44 @@ void expectCompactEvents(
     ]) {
       expect(inSurface(row, find.byType(decoration)), findsNothing);
     }
-    expect(
-      tester
-          .widgetList<Icon>(inSurface(row, find.byType(Icon)))
-          .map((icon) => icon.icon),
-      [Icons.close],
-    );
-    expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
-    final close = inSurface(row, find.byType(TenturaDismissButton));
-    expect(close, findsOneWidget);
-    final closeSize = tester.getSize(close);
-    expect(closeSize.width, greaterThanOrEqualTo(44));
-    expect(closeSize.height, greaterThanOrEqualTo(44));
-
     final eventLabel = '${russian ? 'Новый запрос' : 'New request'} · $title';
-    final markRead = russian
-        ? 'Отметить прочитанным'
-        : L10n.of(tester.element(close))!.dashboardMarkRead;
+    final markRead = russian ? 'Отметить прочитанным' : 'Mark as read';
     final closeLabel = '$markRead: $title';
-    final rowRect = tester.getRect(row).inflate(1);
-    final controls = find.semantics
-        .byPredicate((node) {
-          if (node.isMergedIntoParent) return false;
-          // The semantics root includes the device-pixel transform; the
-          // widget bounds above are in logical test coordinates.
-          final physical = semanticsRect(node);
-          final dpr = tester.view.devicePixelRatio;
-          final rect = Rect.fromPoints(
-            physical.topLeft / dpr,
-            physical.bottomRight / dpr,
-          );
-          return !rect.isEmpty &&
-              rowRect.contains(rect.topLeft) &&
-              rowRect.contains(rect.bottomRight) &&
-              (spokenTextOf(node).isNotEmpty ||
-                  node.getSemanticsData().hasAction(SemanticsAction.tap));
-        })
-        .evaluate()
-        .toList();
+    if (phone) {
+      expect(
+        inSurface(row, find.byIcon(Icons.close)),
+        findsNothing,
+        reason: 'Phone event rows dismiss by swipe only',
+      );
+      expect(inSurface(row, find.byType(TenturaDismissButton)), findsNothing);
+    } else {
+      final close = inSurface(row, find.byType(TenturaDismissButton));
+      expect(close, findsOneWidget);
+      expect(
+        tester.getSize(close).shortestSide,
+        greaterThanOrEqualTo(kMinInteractiveDimension),
+      );
+    }
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
+
     expect(
-      controls.map(spokenTextOf),
-      unorderedEquals([eventLabel, closeLabel]),
+      eventRowDismissSemantics(row, eventLabel),
+      findsOneWidget,
+      reason: 'Row open action stays separately announced',
     );
-    for (final control in controls) {
+    expect(
+      eventRowDismissSemantics(row, closeLabel),
+      findsOneWidget,
+      reason: 'Dismiss stays available to screen readers',
+    );
+    for (final control in [
+      tester.getSemantics(eventRowDismissSemantics(row, eventLabel)),
+      tester.getSemantics(eventRowDismissSemantics(row, closeLabel)),
+    ]) {
       expect(control, isSemantics(isButton: true, hasTapAction: true));
     }
   }
   expect(titleEdges.last, closeTo(titleEdges.first, 0.1));
   expect(tester.takeException(), isNull);
 }
+

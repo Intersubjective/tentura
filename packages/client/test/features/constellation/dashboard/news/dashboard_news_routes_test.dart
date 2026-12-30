@@ -69,10 +69,11 @@ void main() {
       (field) async {
         await field.showOverview();
         final page = await _openNews(field, all);
-        expectCompactEvents(
+        expectEventListRows(
           field.tester,
           inSurface(page, find.byType(DashboardNews)),
           russian: language == 'ru',
+          phoneDismiss: window.width < 600,
         );
       },
       locale: Locale(language),
@@ -89,10 +90,11 @@ void main() {
       '$width Overview shows compact author avatars, title and separate actions',
       (field) async {
         await field.showOverview();
-        expectCompactEvents(
+        expectEventListRows(
           field.tester,
           find.byType(DashboardNews),
           russian: false,
+          phoneDismiss: false,
         );
       },
       window: window,
@@ -105,10 +107,11 @@ void main() {
     (field) async {
       await field.showOverview();
       final page = await _openNews(field, 'All');
-      expectCompactEvents(
+      expectEventListRows(
         field.tester,
         inSurface(page, find.byType(DashboardNews)),
         russian: false,
+        phoneDismiss: false,
       );
     },
     window: const Size(720, 900),
@@ -156,24 +159,28 @@ void main() {
           ).hitTestable(),
           findsOneWidget,
         );
-        Finder closeFor(String title) => inSurface(
-          eventRow(news, title),
-          find.byType(TenturaDismissButton),
-        );
         // Check the short row as well, then leave the long row in reach.
         for (final title in [unknownAuthorTitle, _longTitle]) {
-          final close = closeFor(title);
-          expect(close, findsOneWidget);
-          await tester.ensureVisible(close);
-          await field.app.settle();
-          expect(tester.takeException(), isNull);
-          expect(close.hitTestable(), findsOneWidget);
-          final rect = tester.getRect(close);
-          expect(rect.left, greaterThanOrEqualTo(0));
-          expect(rect.right, lessThanOrEqualTo(375));
+          final row = eventRow(news, title);
+          expect(
+            inSurface(row, find.byType(TenturaDismissButton)),
+            findsNothing,
+          );
+          final dismiss = eventRowDismissSemantics(
+            row,
+            'Отметить прочитанным: $title',
+          );
+          expect(dismiss, findsOneWidget);
+          expect(
+            tester.getSemantics(dismiss),
+            isSemantics(isButton: true, hasTapAction: true),
+          );
         }
-        final close = closeFor(_longTitle);
-        await tester.tap(close);
+        final longRow = eventRow(news, _longTitle);
+        await tester.drag(
+          inSurface(longRow, find.text(_longTitle, findRichText: true)),
+          const Offset(-130, 0),
+        );
         await field.app.settle();
         expect(cubit.state.news.map((entry) => entry.id), ['req-without-peer']);
         await tester.tap(find.text('Отменить'));
