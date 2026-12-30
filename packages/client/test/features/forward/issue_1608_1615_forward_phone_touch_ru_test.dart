@@ -94,21 +94,24 @@ void main() {
   );
 
   testWidgets(
-    'RU phone: «Отправить» composer button has a 48 dp hit at the top edge',
+    'RU phone: «Отправить» sends once per top- and bottom-edge tap',
     (tester) async {
+      var forwards = 0;
       await _pumpPhone(
         tester,
         ForwardBottomComposer(
           selectedIds: const {'peer'},
-          onForward: () {},
+          onForward: () => forwards++,
         ),
       );
       final send = find.byKey(TestIds.key(TestIds.forwardSubmit));
       expectMinInteractiveHitDispatch(tester, send);
       await tapNearTopEdge(tester, send);
       await tester.pump();
+      expect(forwards, 1);
       await tapNearBottomEdge(tester, send);
       await tester.pump();
+      expect(forwards, 2);
       expect(tester.takeException(), isNull);
     },
   );

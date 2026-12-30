@@ -497,11 +497,17 @@ void main() {
     }
   }
 
-  for (final scale in [1.0, 2.0]) {
+  for (final (:size, :scale) in [
+    (size: const Size(320, 568), scale: 1.0),
+    (size: const Size(375, 667), scale: 1.0),
+    (size: const Size(375, 667), scale: 2.0),
+    (size: const Size(667, 375), scale: 1.0),
+    (size: const Size(667, 375), scale: 2.0),
+  ]) {
     testWidgets(
-      'B2 sheet fixture keeps section and heading gaps at 375 px text scale $scale',
+      'B2 sheet keeps gutters and gaps at '
+      '${size.width.toInt()}×${size.height.toInt()} text scale $scale',
       (tester) async {
-        const size = Size(375, 667);
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetDevicePixelRatio);

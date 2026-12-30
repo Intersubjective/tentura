@@ -1,6 +1,7 @@
 // Refs #1671: landscape phone Recipients step keeps rows above the send footer.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
@@ -14,6 +15,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _landscape = Size(667, 375);
@@ -56,6 +58,8 @@ ForwardCubit _cubit() {
 final _sendButton = find.byKey(TestIds.key(TestIds.forwardSubmit));
 
 void main() {
+  setUpAll(loadBundledBodyFont);
+
   testWidgets('667×375 RU: recipient rows scroll above the send footer', (
     tester,
   ) async {
@@ -63,6 +67,7 @@ void main() {
     addTearDown(cubit.close);
     final l10n = lookupL10n(const Locale('ru'));
 
+    await tester.runAsync(loadBundledBodyFont);
     await tester.binding.setSurfaceSize(_landscape);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.view.devicePixelRatio = 2.0;
@@ -130,7 +135,8 @@ void main() {
     position.jumpTo(position.maxScrollExtent);
     await tester.pump();
 
-    final lastRow = find.text('QA-FX 1615 Recipient 8');
+    const lastName = 'QA-FX 1615 Recipient 8';
+    final lastRow = find.text(lastName);
     expect(lastRow, findsOneWidget);
 
     final rowRect = tester.getRect(lastRow);
@@ -140,6 +146,20 @@ void main() {
     expect(rowRect.bottom, lessThanOrEqualTo(sendTop));
     expect(rowRect.top, greaterThan(0));
     expect(listBottom, lessThanOrEqualTo(sendTop + 1));
+
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: lastRow, matching: find.byType(RichText)),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(paragraph.constraints.maxWidth, greaterThanOrEqualTo(120));
+    final nameRect = tester.getRect(lastRow);
+    final checkbox = find.byKey(
+      TestIds.key(TestIds.forwardRecipientCheckbox('r8')),
+    );
+    final boxRect = tester.getRect(checkbox);
+    expect(nameRect.right, lessThanOrEqualTo(boxRect.left + 0.5));
+    expect(nameRect.left, greaterThanOrEqualTo(-0.5));
+    expect(boxRect.right, lessThanOrEqualTo(_landscape.width + 0.5));
     expect(tester.takeException(), isNull);
   });
 }

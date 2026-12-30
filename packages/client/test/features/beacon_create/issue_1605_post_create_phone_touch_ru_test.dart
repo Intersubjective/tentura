@@ -172,6 +172,26 @@ void main() {
     },
   );
 
+  testWidgets(
+    'RU phone: filled Post next button advances on a bottom-edge tap',
+    (tester) async {
+      await _pumpPostCreate(tester);
+      await tester.enterText(
+        find.byKey(PostCreateScreen.textFieldKey),
+        'Велосипед на выходные',
+      );
+      await tester.pump();
+      final next = find.byKey(PostCreateScreen.nextButtonKey);
+      await tapNearBottomEdge(tester, next);
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('RU phone: lifetime segment answers a top-edge tap at 48 dp', (
     tester,
   ) async {

@@ -341,6 +341,44 @@ void main() {
     );
 
     testWidgets(
+      '320 px People row body and overflow menu answer bottom-edge taps',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 667));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.runAsync(loadBundledBodyFont);
+        const peer = Profile(id: 'U-peer', displayName: 'Lena');
+        final screen = _RecordingScreenCubit();
+        await tester.pumpWidget(
+          _wrap(profile: peer, personCard: const NetworkPersonCard(profile: peer), screen: screen),
+        );
+        await tester.pumpAndSettle();
+        final row = find.byType(NetworkPersonCard);
+        final name = find.descendant(
+          of: row,
+          matching: find.text('Lena', findRichText: true),
+        );
+        await tapNearBottomEdge(tester, name);
+        await tester.pumpAndSettle();
+        expect(screen.openedProfiles, [(peer.id, kProfileEntryPeople)]);
+        expect(
+          find.text(lookupL10n(const Locale('en')).peopleTagsAddToTag),
+          findsNothing,
+        );
+
+        screen.openedProfiles.clear();
+        final menu = find.byType(PersonMenuButton);
+        await tapNearBottomEdge(tester, menu);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(lookupL10n(const Locale('en')).peopleTagsAddToTag),
+          findsOneWidget,
+        );
+        expect(screen.openedProfiles, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'the self row keeps You and the handle but hides every other context',
       (tester) async {
         const me = Profile(id: 'me', displayName: 'Ada', handle: 'ada');

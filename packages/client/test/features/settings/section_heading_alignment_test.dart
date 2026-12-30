@@ -225,4 +225,55 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'every Settings heading aligns with the first card edge, RU landscape 667×375',
+    (tester) async {
+      await usePhoneSurface(tester);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(667, 375);
+      addTearDown(tester.view.reset);
+      final viewer = _Viewer();
+      final getIt = GetIt.I..pushNewScope();
+      addTearDown(getIt.popScope);
+      getIt
+        ..registerSingleton<AuthCubit>(_Account())
+        ..registerSingleton<ProfileCubit>(viewer)
+        ..registerSingleton<SettingsCubit>(_Settings());
+      addTearDown(registerNoisyWallForScreenTest());
+      addTearDown(registerReconcilePortForScreenTest());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: wrapWithMockStackRouter(
+              BlocProvider<ProfileCubit>.value(
+                value: viewer,
+                child: const SettingsScreen(peopleTagsEnabled: false),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final edge = tester.getTopLeft(find.byType(Card).first).dx;
+      final headings = find.byType(TenturaSectionHeader, skipOffstage: false);
+      expect(headings, findsAtLeast(3));
+      for (final heading in headings.evaluate()) {
+        final label = (heading.widget as TenturaSectionHeader).label;
+        final text = find.descendant(
+          of: find.byWidget(heading.widget, skipOffstage: false),
+          matching: find.text(label, skipOffstage: false),
+          skipOffstage: false,
+        );
+        expect(tester.getTopLeft(text).dx, closeTo(edge, .5), reason: label);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

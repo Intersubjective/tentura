@@ -85,6 +85,30 @@ Finder _titleText(String text) => find.descendant(
   matching: find.text(text),
 );
 
+void _expectFirstWordLettersOnOneLine(
+  WidgetTester tester,
+  String fullText,
+) {
+  final title = _titleText(fullText);
+  final paragraph = tester.renderObject<RenderParagraph>(title);
+  final firstWord = fullText.split(' ').first;
+  final lineTops = <double>{};
+  for (var i = 0; i < firstWord.length; i++) {
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: i, extentOffset: i + 1),
+    );
+    expect(boxes, isNotEmpty, reason: 'letter ${firstWord[i]} of «$firstWord»');
+    for (final box in boxes) {
+      lineTops.add(box.top);
+    }
+  }
+  expect(
+    lineTops.length,
+    1,
+    reason: '«$firstWord» must stay on one line',
+  );
+}
+
 void _expectTitle(
   WidgetTester tester,
   String fullText, {
@@ -233,6 +257,7 @@ void main() {
             surface: const Size(320, 568),
           );
           _expectTitle(tester, text, allowEllipsis: true);
+          _expectFirstWordLettersOnOneLine(tester, text);
 
           final title = tester.getRect(_titleText(text));
           final leading = find.descendant(
@@ -245,10 +270,12 @@ void main() {
           );
           for (final control in _primaryControls()) {
             expect(control.hitTestable(), findsOneWidget);
+            final controlRect = tester.getRect(control);
             expect(
               title.right,
-              lessThanOrEqualTo(tester.getRect(control).left),
+              lessThanOrEqualTo(controlRect.left),
             );
+            expect(controlRect.right, lessThanOrEqualTo(320));
           }
           expect(tester.takeException(), isNull);
         },
