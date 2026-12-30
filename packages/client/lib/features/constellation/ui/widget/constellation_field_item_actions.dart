@@ -38,7 +38,11 @@ class ConstellationFieldItemFooterActions extends StatelessWidget {
       targetKind: targetKind,
       beaconId: beaconId,
     );
-    if (stack) {
+    final stackVertically =
+        stack ||
+        (context.windowClass == WindowClass.compact &&
+            MediaQuery.textScalerOf(context).scale(1) >= 1.3);
+    if (stackVertically) {
       final showAgain = context
           .read<ConstellationCubit>()
           .isSearchRevealedHiddenBeacon(beaconId);
