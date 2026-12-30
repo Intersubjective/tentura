@@ -11,7 +11,10 @@ import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/features/beacon_lobby/data/repository/beacon_lobby_repository.dart';
 import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
+import 'package:tentura/features/beacon_lobby/domain/port/beacon_lobby_port.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
 import 'package:tentura/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart';
@@ -30,6 +33,7 @@ import 'package:tentura/ui/widget/show_more_text.dart';
 
 import '../../support/expansion_tile_outline.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit, RoomBodyHarnessProfileCubit;
@@ -58,7 +62,7 @@ Future<void> _pumpFrames(WidgetTester tester, [int frames = 20]) async {
 /// [messages] (all on the Questions thread).
 Future<void> _pumpLobby(
   WidgetTester tester,
-  FakeLobbyPort port,
+  BeaconLobbyPort port,
   String myId, {
   List<RoomMessage> messages = const [],
   Size size = const Size(700, 900),
@@ -72,6 +76,8 @@ Future<void> _pumpLobby(
   await getIt.reset();
   addTearDown(getIt.reset);
   final effects = RecordingEffects();
+  final sync = FakeRealtimeSyncPort();
+  addTearDown(sync.dispose);
   final profileCubit = RoomBodyHarnessProfileCubit(
     Profile(id: myId, displayName: myId),
   );
@@ -110,7 +116,7 @@ Future<void> _pumpLobby(
               body: BlocProvider(
                 create: (_) {
                   final cubit = BeaconLobbyCubit(
-                    lobbyCaseFor(port, FakeRealtimeSyncPort()),
+                    BeaconLobbyCase(port, RealtimeSyncCase(sync)),
                     effects,
                     beaconId: 'B1',
                   );
@@ -342,6 +348,88 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
     });
+
+    testWidgets(
+      'the author can expand and reach all six names on a Russian phone',
+      (tester) async {
+        const ru = Locale('ru');
+        const authorId = 'Uauthor';
+        const names = ['Анна', 'Боря', 'Вера', 'Глеб', 'Дина', 'Егор'];
+        final l10n = lookupL10n(ru);
+        await usePhoneSurface(tester);
+        await withRemoteWire(
+          {
+            'BeaconLobby': {
+              '__typename': 'query_root',
+              'BeaconLobby': {
+                '__typename': 'BeaconLobby',
+                'beaconId': 'B1',
+                'lobbyId': 'Llobby',
+                'isAuthor': true,
+                'isHelper': false,
+                'takesOffers': true,
+                'authorId': authorId,
+                'canPost': true,
+                'readOnlyReason': null,
+                'banned': [
+                  for (final (i, name) in names.indexed)
+                    {'userId': 'Uremoved$i', 'title': name},
+                ],
+              },
+            },
+            'BeaconLobbyAccess': {
+              '__typename': 'query_root',
+              'BeaconLobbyAccess': {
+                '__typename': 'BeaconLobbyAccess',
+                'beaconId': 'B1',
+                'canRead': true,
+                'canPost': true,
+                'messageCount': 0,
+                'unreadCount': 0,
+                'readOnlyReason': null,
+                'isHelper': false,
+                'takesOffers': true,
+              },
+            },
+          },
+          [],
+          sessionSubject: authorId,
+          (remote) async {
+            await _pumpLobby(
+              tester,
+              BeaconLobbyRepository(remote),
+              authorId,
+              size: kPhoneSurface,
+              locale: ru,
+            );
+            final heading = find.text(l10n.beaconLobbyBannedHeading);
+            expect(heading.hitTestable(), findsOneWidget);
+            expect(find.text('${names.length}').hitTestable(), findsOneWidget);
+            for (final name in names) {
+              expect(find.text(name).hitTestable(), findsNothing);
+            }
+            expect(tester.takeException(), isNull);
+
+            await tester.tap(heading);
+            await _pumpFrames(tester);
+            expect(tester.takeException(), isNull);
+
+            for (final name in names) {
+              final person = find.text(name);
+              expect(person, findsOneWidget);
+              await tester.ensureVisible(person);
+              await _pumpFrames(tester, 1);
+              expect(person.hitTestable(), findsOneWidget);
+            }
+            final composer = find.byKey(TestIds.key(TestIds.roomMessageInput));
+            await tester.ensureVisible(composer);
+            await _pumpFrames(tester, 1);
+            expect(composer.hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      },
+    );
 
     testWidgets(
       'a tall open fold contains the entire heading and count on a phone',
