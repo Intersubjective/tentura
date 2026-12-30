@@ -319,8 +319,8 @@ umask 077
 } > "$hba.new"
 mv "$hba.new" "$hba"
 SH
-test "$(pg -Atc 'SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL')" = 0
-test "$(pg -Atc 'SELECT pg_reload_conf()')" = t
+test "$(pg -Atc 'SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL' </dev/null)" = 0
+test "$(pg -Atc 'SELECT pg_reload_conf()' </dev/null)" = t
 DBPASS=$(openssl rand -hex 32)
 printf '%s\n%s\n' "$DBPASS" "$DBPASS" | pg -c "SET password_encryption = 'scram-sha-256'" -c '\password tentura_assistant'
 read -rsp 'Telegram polling token: ' TOKEN; echo
@@ -340,7 +340,7 @@ DATABASE_URL=postgres://tentura_assistant:$DBPASS@postgres:5432/tentura_assistan
 VARS
 chmod 600 /etc/tentura/assistant.env
 unset KEY DBPASS
-pg -c 'ALTER ROLE tentura_assistant LOGIN'
+pg -c 'ALTER ROLE tentura_assistant LOGIN' </dev/null
 # Remove a previous webhook for THIS dedicated token only. No token in argv.
 printf 'url = "https://api.telegram.org/bot%s/deleteWebhook"\n' "$TOKEN" | curl -fsS -K - -X POST | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"]'
 unset TOKEN
