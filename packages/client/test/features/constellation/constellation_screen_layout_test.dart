@@ -20,6 +20,8 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/compact_account_chrome.dart';
+
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 import '../../support/constellation_store_fixture.dart';
@@ -114,12 +116,13 @@ Future<void> _pumpScreen(
   required ConstellationCubit cubit,
   required Size size,
   ConstellationComposerCubit? composer,
+  Locale locale = const Locale('en'),
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -153,6 +156,78 @@ Future<void> _pumpScreen(
 }
 
 void main() {
+  for (final size in const [Size(390, 800), Size(375, 667)]) {
+    testWidgets(
+      'Field keeps its search and create actions but no account action at $size',
+      (tester) async {
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        final composer = ConstellationComposerCubit(
+          positions: const {},
+          eligible: const {},
+          createCubitFactory: (kind) => BeaconCreateCubit(
+            kind: kind,
+            beaconCreateCase: buildBeaconCreateCase(),
+            effects: FakeUiEffectPort(),
+          ),
+          forwardCubitFactory: (id) =>
+              ForwardCubit(beaconId: id, effects: FakeUiEffectPort()),
+          personName: (_) => '',
+        );
+        addTearDown(composer.close);
+        await _pumpScreen(tester, cubit: cubit, size: size, composer: composer);
+        final bar = find.byType(TenturaTopBar);
+        final context = tester.element(bar);
+        final l10n = L10n.of(context)!;
+        expect(
+          find
+              .descendant(
+                of: bar,
+                matching: find.byKey(const Key('constellation.app_bar.search')),
+              )
+              .hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find
+              .descendant(
+                of: bar,
+                matching: find.byTooltip(l10n.constellationCreateHere),
+              )
+              .hitTestable(),
+          findsOneWidget,
+        );
+        expectNoToolbarAccount(bar, l10n);
+      },
+    );
+  }
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    testWidgets(
+      'Field shows the complete paused date and can resume in $locale',
+      (tester) async {
+        final viewer = registerPausedToolbarProfile();
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        await _pumpScreen(
+          tester,
+          cubit: cubit,
+          size: const Size(375, 667),
+          locale: locale,
+        );
+        final bar = find.byType(TenturaTopBar);
+        await expectCompactPausedToolbar(
+          tester,
+          bar: bar,
+          title: find.descendant(
+            of: bar,
+            matching: find.text(lookupL10n(locale).constellationTitle),
+          ),
+          viewer: viewer,
+        );
+      },
+    );
+  }
+
   for (final size in [const Size(400, 800), const Size(1200, 800)]) {
     testWidgets(
       'selecting a Post shows and closes its map context card at $size',

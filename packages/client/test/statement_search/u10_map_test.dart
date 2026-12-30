@@ -960,7 +960,7 @@ void main() {
   });
 
   group('The window', () {
-    final rail = find.byKey(const Key('home-rail-account'));
+    final rail = find.byType(NavigationRail);
 
     for (final width in const [
       375.0,
@@ -1002,9 +1002,17 @@ void main() {
           expect(field.showsResults, isTrue);
           expect(field.showsPreview, isFalse);
           expect(
-            rail.hitTestable(),
+            rail,
             width < 600 ? findsNothing : findsOneWidget,
           );
+          if (width >= 600) {
+            final profile = field.tester
+                .widget<NavigationRail>(rail)
+                .destinations
+                .last
+                .label;
+            expect(find.byWidget(profile).hitTestable(), findsOneWidget);
+          }
           if (width < 840) {
             expect(onMap(), isEmpty, reason: 'One pane');
           }

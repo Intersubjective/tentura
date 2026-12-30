@@ -335,14 +335,6 @@
   "@pleaseEnterCode": {
     "context": "AccountAddDialog"
   },
-  "accountMenuViewProfile": "View profile",
-  "@accountMenuViewProfile": {
-    "context": "HomeAccountMenu"
-  },
-  "semanticsAccountMenuHint": "Opens the account menu",
-  "@semanticsAccountMenuHint": {
-    "context": "HomeAccountAvatar"
-  },
   "alreadyHaveAccount": "Already have an account?\nAccess it by scanning a QR code from another device\nor by using your saved recovery seed.",
   "@alreadyHaveAccount": {
     "context": "AuthLoginScreen"
@@ -3641,25 +3633,30 @@
     "context": "HowTenturaWorksContent",
     "description": "Section heading for the interactive navigation map"
   },
+  "orientationWherePosts": "Conversations with the people you choose.",
+  "@orientationWherePosts": {
+    "context": "HowTenturaWorksContent",
+    "description": "Nav-map description for the Posts tab"
+  },
   "orientationWhereWork": "Requests you posted, and the ones you've offered to help with.",
   "@orientationWhereWork": {
     "context": "HowTenturaWorksContent",
-    "description": "Nav-map description for the My Work tab"
+    "description": "Nav-map description for the Requests tab"
   },
   "orientationWhereInbox": "Requests your friends have forwarded to you.",
   "@orientationWhereInbox": {
     "context": "HowTenturaWorksContent",
-    "description": "Nav-map description for the Inbox tab"
+    "description": "Nav-map description for the Activity tab"
   },
   "orientationWhereField": "The people and requests around you — start here to find a way to help.",
   "@orientationWhereField": {
     "context": "HowTenturaWorksContent",
-    "description": "Nav-map description for the My field tab"
+    "description": "Nav-map description for the Field tab"
   },
-  "orientationWhereNetwork": "Everyone you trust, and everyone who trusts you.",
-  "@orientationWhereNetwork": {
+  "orientationWhereProfile": "Your profile, settings and My People — everyone you trust, and everyone who trusts you.",
+  "@orientationWhereProfile": {
     "context": "HowTenturaWorksContent",
-    "description": "Nav-map description for the My people tab"
+    "description": "Nav-map description for the Profile tab"
   },
   "orientationWhereSemantics": "{name}: {description}",
   "@orientationWhereSemantics": {

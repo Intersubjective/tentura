@@ -10,17 +10,28 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile/ui/widget/profile_app_bar.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../../support/overlay_back_checks.dart';
 import '../../support/overlay_history.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
+import '../../support/profile_navigation_finders.dart';
+import '../../support/profile_screen_harness.dart' show useProfileViewport;
+import '../../features/settings/email_discoverability_surfaces_test.dart'
+    show EmailPrivacyTestApp;
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 
 const _requestId = 'B1';
 const _homeLabel = 'Requests page';
@@ -74,6 +85,129 @@ Future<void> _systemBack(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'system Back closes Profile overflow before returning to Requests',
+    (tester) async {
+      useProfileViewport(tester, const Size(390, 844));
+      final app = EmailPrivacyTestApp.create(tester, enabled: false);
+      await app.start();
+      await app.waitForEmail();
+      final router = GetIt.I<RootRouter>();
+      expect(router.currentUrl, kPathMyWork);
+      expect(find.byType(MyWorkScreen), findsOneWidget);
+      final nav = find.byType(HomeBottomNavigationBar);
+      final destination = profileDestination(tester, nav);
+      await tester.tap(destination.hitTestable());
+      await tester.pumpAndSettle();
+      final profile = find.byType(ProfileScreen);
+      expect(profile, findsOneWidget);
+      expect(router.currentUrl, kPathProfile);
+      await tapOverflowMenuTrigger(
+        tester,
+        find.descendant(of: profile, matching: overflowMenuButton),
+      );
+      final rating = overflowMenuRowFor('Rating');
+      expect(rating.hitTestable(), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(rating, findsNothing);
+      expect(router.currentUrl, kPathProfile);
+      expect(profile, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(router.currentUrl, kPathMyWork);
+      expect(profile, findsNothing);
+      expect(find.byType(MyWorkScreen), findsOneWidget);
+      expect(tester.widget<HomeBottomNavigationBar>(nav).selectedIndex, 1);
+    },
+  );
+
+  for (final (label, childPath, childType) in [
+    ('My People', kPathPeople, FriendsScreen),
+    ('Settings', kPathSettings, SettingsScreen),
+  ]) {
+    testWidgets(
+      'system Back returns to Requests after closing Profile’s $label page',
+      (tester) async {
+        useProfileViewport(tester, const Size(390, 844));
+        final app = EmailPrivacyTestApp.create(tester, enabled: false);
+        await app.start();
+        await app.waitForEmail();
+        final router = GetIt.I<RootRouter>();
+        final work = find.byType(MyWorkScreen);
+        final profile = find.byType(ProfileScreen);
+        final nav = find.byType(HomeBottomNavigationBar);
+        final child = find.byType(childType);
+        expect(router.currentUrl, kPathMyWork);
+        expect(work, findsOneWidget);
+
+        await tester.tap(profileDestination(tester, nav).hitTestable());
+        await tester.pumpAndSettle();
+        expect(router.currentUrl, kPathProfile);
+        expect(profile, findsOneWidget);
+        final row = find.descendant(
+          of: profile,
+          matching: find.widgetWithText(TenturaMenuTile, label),
+        );
+        await revealProfileControl(tester, profile, row);
+        await tester.tap(row.hitTestable());
+        await tester.pumpAndSettle();
+        expect(router.currentUrl, childPath);
+        expect(child, findsOneWidget);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(router.currentUrl, kPathProfile);
+        expect(profile, findsOneWidget);
+        expect(child, findsNothing);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(router.currentUrl, kPathMyWork);
+        expect(work, findsOneWidget);
+        expect(profile, findsNothing);
+        expect(child, findsNothing);
+        expect(tester.widget<HomeBottomNavigationBar>(nav).selectedIndex, 1);
+      },
+    );
+  }
+
+  testWidgets('system Back is unhandled when Profile is the initial page', (
+    tester,
+  ) async {
+    useProfileViewport(tester, const Size(390, 844));
+    final app = EmailPrivacyTestApp.create(tester, enabled: false);
+    await app.start(path: kPathProfile);
+    await app.waitForEmail();
+    final router = GetIt.I<RootRouter>();
+    final profile = find.byType(ProfileScreen);
+    expect(router.currentUrl, kPathProfile);
+    expect(profile, findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isFalse);
+    await tester.pumpAndSettle();
+    expect(router.currentUrl, kPathProfile);
+    expect(profile, findsOneWidget);
+    expect(find.byType(MyWorkScreen), findsNothing);
+    expect(find.byType(FriendsScreen), findsNothing);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(
+      tester
+          .widget<HomeBottomNavigationBar>(find.byType(HomeBottomNavigationBar))
+          .selectedIndex,
+      4,
+    );
+  });
+
+  group('overlay dismissal on a Request detail', _detailOverlayTests);
+}
+
+Finder _profileOverflow() => find.descendant(
+  of: find.byType(TenturaTopBar),
+  matching: overflowMenuButton,
+);
+
+void _detailOverlayTests() {
   late RootRouter router;
 
   setUp(() {
@@ -97,31 +231,32 @@ void main() {
       MyWorkRoute.name,
       builder: (_) => const Scaffold(
         body: Center(child: Text(_homeLabel)),
-        floatingActionButton: HomeAccountAvatarButton(),
       ),
     );
     BeaconViewRoute.page = PageInfo(
       BeaconViewRoute.name,
-      builder: (_) => Scaffold(
-        appBar: AppBar(actions: const [PersonMenuButton(personId: 'U2')]),
-        floatingActionButton: const HomeAccountAvatarButton(),
-        body: Center(
-          child: PersonMenuGestures(
-            enabled: true,
-            personId: 'U2',
-            leading: [
-              PopupMenuItem<void>(
-                // The button opens a sheet without choosing a menu item.
-                enabled: false,
-                child: Builder(
-                  builder: (context) => TextButton(
-                    onPressed: () => unawaited(openBackTestSheet(context)),
-                    child: const Text('Open packing instructions'),
+      builder: (_) => Builder(
+        builder: (context) => Scaffold(
+          appBar: buildProfileAppBar(context, profile: const Profile(id: 'U1')),
+          floatingActionButton: const PersonMenuButton(personId: 'U2'),
+          body: Center(
+            child: PersonMenuGestures(
+              enabled: true,
+              personId: 'U2',
+              leading: [
+                PopupMenuItem<void>(
+                  // The button opens a sheet without choosing a menu item.
+                  enabled: false,
+                  child: Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () => unawaited(openBackTestSheet(context)),
+                      child: const Text('Open packing instructions'),
+                    ),
                   ),
                 ),
-              ),
-            ],
-            child: const Text(_detailLabel),
+              ],
+              child: const Text(_detailLabel),
+            ),
           ),
         ),
       ),
@@ -366,11 +501,11 @@ void main() {
       await settle();
       await expectOneBackPerOverlay(page.address, find.text(_menuChoice));
 
-      page = await openCase('account menu', size: const Size(390, 844));
-      final settings = find.text(L10n.of(page.opener)!.labelSettings);
-      await tester.tap(find.byKey(HomeAccountAvatarButton.buttonKey));
+      page = await openCase('Profile overflow', size: const Size(390, 844));
+      final rating = find.text(L10n.of(page.opener)!.rating);
+      await tester.tap(_profileOverflow());
       await settle();
-      await expectOneBackPerOverlay(page.address, settings);
+      await expectOneBackPerOverlay(page.address, rating);
 
       for (final method in [
         'choosing an item',
@@ -536,22 +671,19 @@ void main() {
   );
 
   testWidgets(
-    'system Back closes the avatar menu without switching the Home tab',
+    'system Back dismisses Profile overflow before leaving its page',
     (tester) async {
       await usePhoneSurface(tester);
       await pumpHome(tester, locale: const Locale('ru'));
-      final avatar = find.byKey(HomeAccountAvatarButton.buttonKey);
-      final l10n = L10n.of(tester.element(avatar))!;
-      final settings = find.text(l10n.labelSettings);
+      await openRequest(tester);
       final address = router.currentUrl;
-      await tester.tap(avatar);
-      await tester.pumpAndSettle();
-      expect(settings.hitTestable(), findsOneWidget);
-
+      final rating = find.text(lookupL10n(const Locale('ru')).rating);
+      await tapOverflowMenuTrigger(tester, _profileOverflow());
+      expect(rating.hitTestable(), findsOneWidget);
       await _systemBack(tester);
-      expect(settings, findsNothing);
+      expect(rating, findsNothing);
       expect(router.currentUrl, address);
-      expectHome();
+      expect(find.text(_detailLabel), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

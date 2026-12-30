@@ -16,7 +16,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart
 import 'package:tentura/features/beacon_view/data/gql/_g/beacon_help_offer_accept.req.gql.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
@@ -28,7 +28,9 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../test/support/overlay_back_checks.dart';
+import '../test/support/popup_menu_geometry.dart';
 import 'support/browser_history.dart';
+import 'support/browser_viewport.dart';
 import 'support/e2e_test_helpers.dart';
 
 const _wide = Size(1280, 1100);
@@ -40,25 +42,6 @@ const _peoplePath = '/home/profile/people';
 Finder get _people => find.byType(FriendsScreen);
 Finder get _work => find.byType(MyWorkScreen);
 
-Future<void> _ensureChromeViewport(WidgetTester tester, Size size) async {
-  final width = size.width.round();
-  final height = size.height.round();
-  if (web.window.innerWidth == width && web.window.innerHeight == height) {
-    return;
-  }
-  await tester.pumpWidget(const SizedBox.shrink());
-  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  await binding
-      .takeScreenshot('request-phone-viewport', {
-        'width': width,
-        'height': height,
-      })
-      .timeout(const Duration(seconds: 10));
-  await tester.pump();
-  expect(web.window.innerWidth, width);
-  expect(web.window.innerHeight, height);
-}
-
 void _browserTest(
   String description,
   Future<void> Function(WidgetTester, IntegrationFixture) journey, {
@@ -69,7 +52,7 @@ void _browserTest(
     description,
     (tester) async {
       if (chromeViewport != null) {
-        await _ensureChromeViewport(tester, chromeViewport);
+        await ensureChromeViewport(tester, chromeViewport);
       }
       tester.view.physicalSize = window * tester.view.devicePixelRatio;
       addTearDown(tester.view.resetPhysicalSize);
@@ -386,21 +369,38 @@ void main() {
   );
 
   _browserTest(
-    'browser Back closes the account menu and keeps the selected Home tab',
+    'browser Back closes Profile overflow before returning to Requests',
     (tester, _) async {
-      await _visit(tester, _peoplePath, _people);
-      final address = await _visit(tester, kPathMyWork, _work);
-      final avatar = find
-          .byKey(HomeAccountAvatarButton.buttonKey)
-          .hitTestable();
-      final l10n = L10n.of(tester.element(avatar))!;
-      await tapAndSettle(tester, avatar);
+      final previous = await _visit(tester, kPathMyWork, _work);
+      final nav = find.byType(HomeBottomNavigationBar);
+      final l10n = L10n.of(tester.element(nav))!;
+      final destination = find.descendant(
+        of: nav,
+        matching: find.text(l10n.profile),
+      );
+      await tapAndSettle(tester, destination.hitTestable());
+      final profile = find.byType(ProfileScreen);
+      await pumpUntilVisible(tester, profile);
+      await pumpUntil(
+        tester,
+        () => browserRoute().path == kPathProfile,
+        label: kPathProfile,
+      );
+      final address = browserRoute();
+      await tapAndSettle(
+        tester,
+        find
+            .descendant(of: profile, matching: overflowMenuButton)
+            .hitTestable(),
+      );
       await _expectBrowserDismissal(
         tester,
-        overlay: find.text(l10n.accountMenuViewProfile),
-        screen: _work,
+        overlay: find.text(l10n.rating),
+        screen: profile,
         address: address,
       );
+      await _back(tester);
+      _expectOn(previous, _work);
     },
     window: _compact,
   );

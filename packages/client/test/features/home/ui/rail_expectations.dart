@@ -3,36 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 final rail = find.byType(NavigationRail);
 final railFab = inRail(find.byType(FloatingActionButton));
-final railAccount = inRail(find.byType(HomeRailAccountFooter));
 const regularWindow = Size(1024, 768);
 const expandedWindow = Size(1440, 900);
 const shortWindow = Size(667, 375);
 
 Finder inRail(Finder finder) => find.descendant(of: rail, matching: finder);
 
-// The separate account footer also says Profile when no name is loaded.
-Finder railLabel(String label) => inRail(
-  find.byElementPredicate(
-    (e) =>
-        e.widget is Text &&
-        (e.widget as Text).data == label &&
-        e.findAncestorWidgetOfExactType<HomeRailAccountFooter>() == null,
-    description: 'rail destination $label',
-  ),
-);
+Finder railLabel(String label) => find.byElementPredicate((element) {
+  final nav = element.findAncestorWidgetOfExactType<NavigationRail>();
+  return nav != null &&
+      nav.destinations.any((destination) {
+        final text = destination.label;
+        return identical(element.widget, text) &&
+            text is Text &&
+            text.data == label;
+      });
+}, description: 'rail destination $label');
 
 void expectRailAvatar(WidgetTester tester, {required bool selected}) {
-  final avatar = find.byElementPredicate(
-    (e) =>
-        e.widget is AccountNavBarAvatar &&
-        e.findAncestorWidgetOfExactType<HomeRailAccountFooter>() == null,
-  );
+  final avatar = find.byType(AccountNavBarAvatar);
   expect(inRail(avatar), findsOneWidget);
   expect(tester.widget<AccountNavBarAvatar>(inRail(avatar)).selected, selected);
   final destination = find
@@ -197,7 +191,6 @@ Future<void> revealShortRailControls(WidgetTester tester) async {
   for (final control in [
     railFab,
     for (final label in railLabels(l10n)) railLabel(label),
-    railAccount,
   ]) {
     await tester.scrollUntilVisible(
       control,

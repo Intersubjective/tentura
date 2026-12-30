@@ -33,7 +33,6 @@ import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/home/ui/widget/conversations_navbar_item.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
@@ -47,6 +46,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 
+import '../../support/compact_account_chrome.dart';
 import '../../support/post_feed_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
@@ -211,6 +211,7 @@ Future<void> _pumpInbox(
   List<PostSummary> posts = const [],
   List<AttentionReceipt> activity = const [],
   Size logicalSize = const Size(800, 800),
+  Locale locale = const Locale('ru'),
   bool conversations = true,
 }) async {
   tester.view.physicalSize = logicalSize;
@@ -304,7 +305,7 @@ Future<void> _pumpInbox(
           BlocProvider(create: (_) => PostsCubit(postsCase: postsCase)),
         ],
         child: MaterialApp(
-          locale: const Locale('ru'),
+          locale: locale,
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
@@ -341,13 +342,9 @@ void _emitPostsChange() => _syncPort.emitChange(
   ),
 );
 
-// The account control is not a Posts action.
 Finder get _postsToolbarAction => find.descendant(
   of: find.byType(TenturaTopBar),
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        widget is IconButton && widget.key != HomeAccountAvatarButton.buttonKey,
-  ),
+  matching: find.byType(IconButton),
 );
 
 void _expectOnScreen(WidgetTester tester, Finder target, Size viewport) {
@@ -810,28 +807,64 @@ void main() {
     expect(postFeedEntries(), findsNWidgets(2));
   });
 
-  testWidgets('compact: the account avatar sits in the top bar', (
-    tester,
-  ) async {
-    await _pumpInbox(
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'Posts shows the complete paused date and can resume in $language',
+      (tester) async {
+        final viewer = registerPausedToolbarProfile();
+        await _pumpInbox(
+          tester,
+          posts: [_unreadPost('Pa')],
+          logicalSize: const Size(375, 667),
+          locale: Locale(language),
+        );
+        final bar = find.byType(AppBar);
+        final l10n = lookupL10n(Locale(language));
+        await expectCompactPausedToolbar(
+          tester,
+          bar: bar,
+          title: find.descendant(
+            of: find.byType(TenturaPageTitle),
+            matching: find.text(l10n.activityTabConversations),
+          ),
+          viewer: viewer,
+        );
+      },
+    );
+  }
+
+  for (final size in const [Size(390, 800), Size(375, 667)]) {
+    testWidgets('Posts keeps the chat action but no account action at $size', (
       tester,
-      posts: [_unreadPost('Pa')],
-      logicalSize: const Size(390, 800),
-    );
-    expect(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byType(HomeAccountAvatarButton),
-      ),
-      findsOneWidget,
-    );
-  });
+    ) async {
+      await _pumpInbox(tester, posts: [_unreadPost('Pa')], logicalSize: size);
+      final bar = find.byType(AppBar);
+      expect(
+        find
+            .descendant(
+              of: bar,
+              matching: find.byTooltip(
+                lookupL10n(const Locale('ru')).postsTabNewPost,
+              ),
+            )
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expectNoToolbarAccount(bar, lookupL10n(const Locale('ru')));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('regular and wider: no avatar in the bar (the rail has it)', (
     tester,
   ) async {
     await _pumpInbox(tester, posts: [_unreadPost('Pa')]);
-    expect(find.byType(HomeAccountAvatarButton), findsNothing);
+    final bar = find.byType(AppBar);
+    expect(bar, findsOneWidget);
+    expect(
+      find.descendant(of: bar, matching: find.byType(TenturaAvatar)),
+      findsNothing,
+    );
   });
 
   testWidgets('a narrow window shows the list alone', (tester) async {

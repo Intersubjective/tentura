@@ -6,21 +6,24 @@ import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'support/browser_viewport.dart';
 import 'support/e2e_test_helpers.dart';
+
+const _shortViewport = Size(667, 375);
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'short Russian Requests keeps its own add action and both rails scroll to each control and open Me',
+    'short Russian Requests keeps its own add action and both rails scroll to each control and open Profile',
     (tester) async {
       expect(kIsWeb, isTrue);
+      await ensureChromeViewport(tester, _shortViewport);
       await launchApp(app.main);
       await pumpSettleBounded(tester);
       final fixture = await bootstrapClosureFixture(
@@ -31,7 +34,6 @@ void main() {
       await GetIt.I<SettingsCubit>().setLocalePreference('ru');
 
       final rail = find.byType(NavigationRail);
-      final footer = find.byKey(HomeRailAccountFooter.footerKey);
       (int, int)? requestsBarAddCounts;
       for (final (path, pushed) in [
         (kPathMyWork, false),
@@ -45,10 +47,8 @@ void main() {
         );
         expect(rail, findsOneWidget);
         final context = tester.element(rail);
-        // The driver sets the outer window. Match the actual viewport: use
-        // 667 × 514 for 139 px of Chrome UI, or 667 × 518 for 143 px.
         final viewport = MediaQuery.sizeOf(context);
-        expect(viewport, const Size(667, 375));
+        expect(viewport, _shortViewport);
         expect(Localizations.localeOf(context).languageCode, 'ru');
         expect(
           tester.takeException(),
@@ -139,7 +139,7 @@ void main() {
               .widget<NavigationRail>(rail)
               .destinations
               .map((d) => (d.label as Text).data),
-          ['Посты', 'Запросы', 'Поле', 'Активность', 'Люди'],
+          ['Посты', 'Запросы', 'Поле', 'Активность', 'Профиль'],
         );
         for (final control in [
           find.descendant(
@@ -151,18 +151,20 @@ void main() {
             l10n.myWork,
             l10n.constellationNavLabel,
             l10n.inbox,
-            l10n.network,
+            l10n.profile,
           ])
             find.descendant(of: rail, matching: find.text(label)),
-          footer,
         ]) {
           await reveal(control);
         }
-        await tapAndSettle(tester, footer);
+        await tapAndSettle(
+          tester,
+          find.descendant(of: rail, matching: find.text(l10n.profile)),
+        );
         expect(
           currentAppUrl(),
           kPathProfile,
-          reason: 'one tap on the signed-in account footer must open Me',
+          reason: 'one tap on the Profile destination must open Profile',
         );
       }
       expect(

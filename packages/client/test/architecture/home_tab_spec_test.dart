@@ -41,6 +41,39 @@ void main() {
     );
   });
 
+  test('the retired duplicate account controls and their copy are gone', () {
+    // Build the names rather than mentioning them verbatim in source that
+    // this check (and the corresponding repository grep) searches.
+    const names = [
+      ['HomeAccount', 'AvatarButton'],
+      ['homeTopBar', 'Account'],
+      ['HomeRail', 'AccountFooter'],
+      ['buildAccount', 'MenuChildren'],
+      ['accountMenu', 'ViewProfile'],
+      ['semanticsAccount', 'MenuHint'],
+      ['home_account_', 'avatar_button.dart'],
+      ['home_rail_', 'account_footer.dart'],
+    ];
+    final retired = RegExp(
+      names.map((parts) => RegExp.escape(parts.join())).join('|'),
+    );
+    final references = <String>[];
+    for (final root in ['lib', 'test', 'integration_test', 'l10n']) {
+      for (final file in Directory(
+        root,
+      ).listSync(recursive: true, followLinks: false).whereType<File>()) {
+        if (!file.path.endsWith('.dart') && !file.path.endsWith('.arb')) {
+          continue;
+        }
+        final match =
+            retired.firstMatch(file.path) ??
+            retired.firstMatch(file.readAsStringSync());
+        if (match != null) references.add('${file.path}: ${match.group(0)}');
+      }
+    }
+    expect(references, isEmpty);
+  });
+
   test('home tab consumers do not compare active indexes to literals', () {
     const files = [
       'lib/app/router/home_tab_branches.dart',
@@ -50,7 +83,7 @@ void main() {
       'lib/features/inbox/ui/screen/inbox_screen.dart',
       'lib/features/home/ui/widget/home_post_join_listener.dart',
       'lib/features/home/ui/widget/home_rail_frame.dart',
-      'lib/features/home/ui/widget/home_account_avatar_button.dart',
+      'lib/features/home/ui/widget/account_nav_bar_avatar.dart',
       'lib/features/my_work/ui/screen/my_work_screen.dart',
     ];
     final positionalComparison = RegExp(

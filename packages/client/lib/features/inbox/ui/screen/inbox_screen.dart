@@ -14,7 +14,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/statement/ui/bloc/feedback_prompt_cubit.dart';
 import 'package:tentura/features/statement/ui/bloc/statement_activity_cubit.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
@@ -212,7 +212,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       actions: hasFilterPane
                           ? null
                           : const [_InboxOverflowMenu()],
-                      account: homeTopBarAccount(context),
+                      account: OwnPausedChip.compactToolbar(context),
                     ),
                     body: SafeArea(
                       minimum: TenturaFilterPaneLayout.screenPadding(

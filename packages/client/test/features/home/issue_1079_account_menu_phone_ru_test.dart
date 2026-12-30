@@ -1,207 +1,137 @@
-// #1079 / #1140: account menu — phone RU, profile / settings / sign out only.
-import 'package:flutter/gestures.dart';
+@Tags(['repo-files'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/auth/domain/entity/account_entity.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/features/profile/ui/widget/profile_body.dart';
+import 'package:tentura/ui/dialog/share_code_dialog.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/share_code_icon_button.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
+import '../../support/profile_screen_harness.dart';
+import '../../support/profile_navigation_finders.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../profile/profile_people_test_fixture.dart';
+import '../profile/ui/own_profile_screen_fixture.dart';
 
-final class _ProfileCubitFake extends Fake implements ProfileCubit {
-  _ProfileCubitFake(this._state);
-
-  final ProfileState _state;
-
-  @override
-  ProfileState get state => _state;
+class _Auth extends Fake implements AuthCubit {
+  int signOuts = 0;
 
   @override
-  Stream<ProfileState> get stream => const Stream.empty();
-
-  @override
-  bool get isClosed => false;
-
-  @override
-  Future<void> close() async {}
-}
-
-class _AuthFake extends Fake implements AuthCubit {
-  _AuthFake(this._state);
-
-  final AuthState _state;
-
-  @override
-  AuthState get state => _state;
-
-  @override
-  Stream<AuthState> get stream => const Stream.empty();
-
-  @override
-  bool get isClosed => false;
-
-  @override
-  Future<void> close() async {}
-}
-
-Future<void> _pumpMenu(
-  WidgetTester tester, {
-  required Profile profile,
-  required AuthCubit auth,
-  ProfileCubit? profileCubit,
-}) async {
-  await usePhoneSurface(tester);
-  final mock =
-      profileCubit ?? _ProfileCubitFake(ProfileState(profile: profile));
-  final effects = FakeUiEffectPort();
-  final screenCubit = ScreenCubit(effects);
-
-  GetIt.I
-    ..registerSingleton<ProfileCubit>(mock)
-    ..registerSingleton<AuthCubit>(auth)
-    ..registerSingleton<ScreenCubit>(screenCubit);
-  addTearDown(GetIt.I.reset);
-
-  await tester.pumpWidget(
-    MaterialApp(
-      locale: const Locale('ru'),
-      theme: TenturaTheme.light(),
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      home: Scaffold(
-        body: MultiBlocProvider(
-          providers: [
-            BlocProvider<ProfileCubit>.value(value: mock),
-            BlocProvider<AuthCubit>.value(value: auth),
-            BlocProvider<ScreenCubit>.value(value: screenCubit),
-          ],
-          child: const Center(
-            child: HomeAccountAvatarButton(),
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
+  Future<void> signOut() async => signOuts++;
 }
 
 void main() {
-  final l10n = lookupL10n(const Locale('ru'));
-
-  testWidgets(
-    'RU phone: avatar menu shows view profile, settings, logout full text',
-    (tester) async {
-      const profile = Profile(
-        id: 'Ucur',
-        displayName:
-            'Очень длинное имя для проверки переносов и отсутствия переполнения',
-      );
-      final auth = _AuthFake(
-        AuthState(
-          updatedAt: DateTime(2026),
-          currentAccountId: 'Ucur',
-          accounts: [
-            AccountEntity(id: 'Ucur', displayName: profile.displayName),
-          ],
-        ),
-      );
-      await _pumpMenu(tester, profile: profile, auth: auth);
-
-      await tester.tap(find.byKey(HomeAccountAvatarButton.buttonKey));
-      await tester.pumpAndSettle();
-
-      expect(find.text(l10n.accountMenuViewProfile), findsOneWidget);
-      expect(find.text(l10n.labelSettings), findsOneWidget);
-      expect(find.text(l10n.logout), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('long-press opens the same menu as tap', (tester) async {
-    const profile = Profile(id: 'U1', displayName: 'Я');
-    final auth = _AuthFake(
-      AuthState(
-        updatedAt: DateTime(2026),
-        currentAccountId: 'U1',
-        accounts: [const AccountEntity(id: 'U1', displayName: 'Я')],
-      ),
+  for (final (size, locale, scale) in const [
+    (kPhoneSurface, Locale('ru'), 1.3),
+    (Size(390, 844), Locale('en'), 1.0),
+    (Size(1024, 768), Locale('en'), 1.0),
+    (Size(1440, 900), Locale('en'), 1.0),
+  ]) {
+    testWidgets(
+      'Profile account controls are reachable and sign-out requires confirmation at $size ($locale)',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        useProfileViewport(tester, size, scale: scale);
+        final l10n = lookupL10n(locale);
+        final effects = FakeUiEffectPort();
+        final auth = _Auth();
+        GetIt.I.registerSingleton<AuthCubit>(auth);
+        addTearDown(() => GetIt.I.unregister<AuthCubit>());
+        final profile = ownProfile.copyWith(
+          displayName: 'Александр Александрович Константиновский',
+        );
+        await mountOwnProfileScreen(
+          tester,
+          viewer: registerOwnProfile(profile),
+          locale: locale,
+          effects: effects,
+        );
+        expect(find.text(profile.shownName), findsOneWidget);
+        final bar = find.byType(TenturaTopBar);
+        final overflow = inside(bar, overflowMenuButton);
+        final share = inside(
+          find.byType(ShareCodeIconButton),
+          find.byType(IconButton),
+        );
+        final edit = inside(
+          find.byType(ProfileBody),
+          find.widgetWithText(FilledButton, l10n.profileOverflowEdit),
+        );
+        final settings = inside(
+          find.byType(ProfileBody),
+          find.widgetWithText(TenturaMenuTile, l10n.labelSettings),
+        );
+        final screen = find.byType(ProfileScreen);
+        for (final target in [edit, settings, share, overflow]) {
+          await revealProfileControl(tester, screen, target);
+          expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
+        }
+        for (final target in [edit, settings]) {
+          if (target.evaluate().isEmpty) {
+            // Return to the top before finding a lazily built earlier row.
+            await tester.drag(
+              inside(screen, find.byType(CustomScrollView)).first,
+              const Offset(0, 1000),
+            );
+            await tester.pumpAndSettle();
+          }
+          await revealProfileControl(tester, screen, target);
+          await tapProfileControl(tester, target);
+        }
+        await tapProfileControl(tester, share);
+        final dialog = find.byType(ShareCodeDialog);
+        expect(inside(dialog, find.text(profile.shownName)), findsOneWidget);
+        expect(
+          tester.widget<ShareCodeDialog>(dialog).link,
+          endsWith('$kPathProfileView/${profile.id}'),
+        );
+        Navigator.of(tester.element(dialog)).pop();
+        await tester.pumpAndSettle();
+        await tapOverflowMenuTrigger(tester, overflow);
+        await tapOverflowMenuLabel(tester, l10n.rating);
+        expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
+          kPathProfileEdit,
+          kPathSettings,
+          kPathRating,
+        ]);
+        for (final confirm in [false, true]) {
+          await tapOverflowMenuTrigger(tester, overflow);
+          await tapOverflowMenuLabel(tester, l10n.logout);
+          final confirmation = find.byType(TenturaConfirmDialog);
+          expect(
+            inside(
+              confirmation,
+              find.text(locale.languageCode == 'ru' ? 'Выйти?' : 'Log out?'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            inside(confirmation, find.text(l10n.logoutConfirmBody)),
+            findsOneWidget,
+          );
+          expect(auth.signOuts, 0);
+          await tester.tap(
+            inside(
+              confirmation,
+              find.text(confirm ? l10n.logout : l10n.buttonCancel),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(confirmation, findsNothing);
+          expect(auth.signOuts, confirm ? 1 : 0);
+        }
+        expect(tester.takeException(), isNull);
+      },
     );
-    await _pumpMenu(tester, profile: profile, auth: auth);
-
-    await tester.longPress(find.byKey(HomeAccountAvatarButton.buttonKey));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.labelSettings), findsOneWidget);
-  });
-
-  testWidgets('secondary tap opens the account menu', (tester) async {
-    const profile = Profile(id: 'U1', displayName: 'Я');
-    final auth = _AuthFake(
-      AuthState(
-        updatedAt: DateTime(2026),
-        currentAccountId: 'U1',
-        accounts: [const AccountEntity(id: 'U1', displayName: 'Я')],
-      ),
-    );
-    await _pumpMenu(tester, profile: profile, auth: auth);
-
-    final center = tester.getCenter(
-      find.byKey(HomeAccountAvatarButton.buttonKey),
-    );
-    final gesture = await tester.startGesture(
-      center,
-      kind: PointerDeviceKind.mouse,
-      buttons: kSecondaryMouseButton,
-    );
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.labelSettings), findsOneWidget);
-  });
-
-  testWidgets('logout opens confirm dialog', (tester) async {
-    const profile = Profile(id: 'U1', displayName: 'Я');
-    final auth = _AuthFake(
-      AuthState(
-        updatedAt: DateTime(2026),
-        currentAccountId: 'U1',
-        accounts: [const AccountEntity(id: 'U1', displayName: 'Я')],
-      ),
-    );
-    await _pumpMenu(tester, profile: profile, auth: auth);
-
-    await tester.tap(find.byKey(HomeAccountAvatarButton.buttonKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.logout));
-    await tester.pumpAndSettle();
-
-    expect(find.text(l10n.logoutConfirmTitle), findsOneWidget);
-  });
-
-  testWidgets(
-    'first tap opens menu with semantics enabled (web parity)',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      const profile = Profile(id: 'U1', displayName: 'Я');
-      final auth = _AuthFake(
-        AuthState(
-          updatedAt: DateTime(2026),
-          currentAccountId: 'U1',
-          accounts: [const AccountEntity(id: 'U1', displayName: 'Я')],
-        ),
-      );
-      await _pumpMenu(tester, profile: profile, auth: auth);
-
-      await tester.tap(find.byKey(HomeAccountAvatarButton.buttonKey));
-      await tester.pumpAndSettle();
-
-      expect(find.text(l10n.accountMenuViewProfile), findsOneWidget);
-      semantics.dispose();
-    },
-  );
+  }
 }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permissions.dart';
@@ -111,7 +110,7 @@ void main() {
       expectSetupCount(0);
     });
 
-    testWidgets('phone bar orders setup, add, sort and account left to right', (
+    testWidgets('phone bar orders setup, add and sort left to right', (
       tester,
     ) async {
       await mountRequestsWithSetup(tester);
@@ -120,10 +119,6 @@ void main() {
         descendantOf(requestsBar, setupChip),
         requestsAdd('New request'),
         descendantOf(requestsBar, find.byTooltip('Filter and sort')),
-        descendantOf(
-          requestsBar,
-          find.byKey(HomeAccountAvatarButton.buttonKey),
-        ),
       ];
       double? previous;
       for (final control in controls) {

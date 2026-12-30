@@ -111,9 +111,8 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
   final bool trailingIsIcon;
   final Widget? row;
 
-  /// The account entry (an avatar icon button), always last and always at
-  /// the same spot: its glyph sits on the screen gutter whether the bar has
-  /// [actions] or a custom [row], so it does not shift between screens.
+  /// The account status slot, kept at the screen gutter beside [actions]
+  /// or a custom [row].
   final Widget? account;
   final double toolbarHeight;
   final double screenHPadding;

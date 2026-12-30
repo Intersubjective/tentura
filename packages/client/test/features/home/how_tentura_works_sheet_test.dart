@@ -7,6 +7,8 @@ import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/features/home/ui/widget/how_tentura_works_content.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/orientation_rows.dart';
+
 Future<void> _pumpReopenHost(
   WidgetTester tester, {
   required void Function(BuildContext context) onOpenSheet,
@@ -66,7 +68,7 @@ void main() {
       expect(find.text(l10n.orientationReopen), findsWidgets);
       expect(find.text(l10n.orientationIntroReopen), findsOneWidget);
       expect(find.text(l10n.orientationHowStep1), findsOneWidget);
-      expect(find.text(l10n.orientationWhereWork), findsOneWidget);
+      expect(orientationRow('Profile'), findsOneWidget);
     });
 
     testWidgets('nav rows are visible but inert when onOpenTab is null', (
@@ -80,7 +82,7 @@ void main() {
       await tester.tap(find.text(l10n.orientationReopen));
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.orientationWhereWork), findsOneWidget);
+      expect(orientationRow('Profile'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(HowTenturaWorksContent),
@@ -91,9 +93,11 @@ void main() {
         findsNothing,
       );
 
+      final profile = tester.widget<TenturaMenuTile>(orientationRow('Profile'));
+      expect(profile.subtitle, contains('My People'));
       final semanticsLabel = l10n.orientationWhereSemantics(
-        l10n.myWork,
-        l10n.orientationWhereWork,
+        profile.title,
+        profile.subtitle!,
       );
       final row = find.bySemanticsLabel(semanticsLabel);
       final semantics = tester.getSemantics(row).getSemanticsData();

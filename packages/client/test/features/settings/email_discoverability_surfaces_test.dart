@@ -37,8 +37,6 @@ import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/home/domain/port/home_orientation_preferences_port.dart';
 import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
@@ -55,6 +53,9 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../data/service/_session_account_test_harness.dart';
+import '../../support/profile_navigation_finders.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import '../../support/phone_surface.dart';
 import '../../support/settings_switch_semantics_expectations.dart';
 import '../my_work/requests_setup_test_support.dart';
@@ -957,14 +958,16 @@ class EmailPrivacyTestApp {
 
   Future<void> openSettings() async {
     final l10n = L10n.of(tester.element(find.byType(HomeScreen)))!;
-    final avatar = find.byKey(HomeAccountAvatarButton.buttonKey).hitTestable();
-    await _tap(
-      tester,
-      avatar.evaluate().isNotEmpty
-          ? avatar
-          : find.byKey(HomeRailAccountFooter.footerKey),
-    );
-    await _tap(tester, find.text(l10n.labelSettings));
+    final navigationRail = find.byType(NavigationRail);
+    final nav = navigationRail.evaluate().isNotEmpty
+        ? navigationRail
+        : find.byType(HomeBottomNavigationBar);
+    final destination = profileDestination(tester, nav);
+    await tester.ensureVisible(destination);
+    await _tap(tester, destination.hitTestable());
+    final settings = find.text(l10n.labelSettings);
+    await revealProfileControl(tester, find.byType(ProfileScreen), settings);
+    await _tap(tester, settings);
     expect(find.byType(SettingsScreen), findsOneWidget);
   }
 
@@ -1027,6 +1030,8 @@ class EmailPrivacyTestServer {
   bool? mutationAnswer;
   String? rawQueryResponse;
   int reads = 0;
+  int profileFetches = 0;
+  String profileDisplayName = 'Mira';
   final queryResponseBodies = <String>[];
   final writes = <bool>[];
 
@@ -1043,6 +1048,7 @@ class EmailPrivacyTestServer {
     if (document.contains(_query)) {
       return _respondToSetting(request.url.path, document, payload);
     }
+    if (payload['operationName'] == 'UserFetchById') profileFetches++;
     final data = switch (payload['operationName']) {
       'UserFetchById' => {
         '__typename': 'query_root',
@@ -1050,7 +1056,7 @@ class EmailPrivacyTestServer {
           '__typename': 'user',
           'id': _accountId,
           'created_at': '2026-01-01T12:00:00Z',
-          'display_name': 'Mira',
+          'display_name': profileDisplayName,
           'handle': 'mira',
           'description': '',
           'my_vote': 0,

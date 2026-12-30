@@ -80,7 +80,49 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     this._authCubit,
     this._settingsCubit,
     this._postJoinNavigationCubit,
-  );
+  ) {
+    if (!kIsWeb) navigationHistory.addListener(_rememberHomeTab);
+  }
+
+  // Keep the last visible non-Profile tab of this Home shell. AutoRoute's
+  // previousIndex can also be the synthetic default tab on a cold deep link.
+  ({Key homeId, int index})? _previousHomeTab;
+
+  void _rememberHomeTab() {
+    // The initial URL can be published before the tabs controller mounts.
+    if (navigationHistory.urlState.segments case [
+      final home,
+      final branch,
+      ...,
+    ] when home.name == HomeRoute.name) {
+      for (final spec in HomeTabSpec.all) {
+        if (spec.tab != HomeTab.me && spec.shell.name == branch.name) {
+          _previousHomeTab = (homeId: home.id, index: spec.index);
+          return;
+        }
+      }
+    }
+  }
+
+  @override
+  Future<bool> maybePopTop<T extends Object?>([T? result]) async {
+    if (await super.maybePopTop(result)) return true;
+    // Native Back at the Profile root should select a tab, not replay a URL
+    // for a child page that the navigator has already popped.
+    final previous = _previousHomeTab;
+    final url = navigationHistory.urlState;
+    if (!kIsWeb &&
+        previous != null &&
+        url.path == kPathProfile &&
+        url.segments.firstOrNull?.id == previous.homeId) {
+      final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
+      if (tabs != null) {
+        tabs.setActiveIndex(previous.index);
+        return true;
+      }
+    }
+    return false;
+  }
 
   late final reevaluateListenable = _ReevaluateFromStreams([
     _settingsCubit.stream.map((e) => e.introEnabled),
@@ -116,6 +158,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   @disposeMethod
   void dispose() {
     _overlayBack.dispose();
+    if (!kIsWeb) navigationHistory.removeListener(_rememberHomeTab);
     reevaluateListenable.dispose();
     super.dispose();
   }

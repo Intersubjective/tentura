@@ -9,6 +9,8 @@ import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/features/home/ui/widget/how_tentura_works_content.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../test/support/orientation_rows.dart';
+
 Iterable<SemanticsNode> _semanticsIn(Element root) {
   final nodes = <int, SemanticsNode>{};
 
@@ -26,7 +28,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'the orientation sheet exposes four named browser buttons',
+    'the orientation sheet exposes five named browser buttons',
     (
       tester,
     ) async {
@@ -56,12 +58,14 @@ void main() {
 
       final sheet = find.byType(HowTenturaWorksContent);
       expect(sheet, findsOneWidget);
-      for (final (label, description) in [
-        (l10n.myWork, l10n.orientationWhereWork),
-        (l10n.inbox, l10n.orientationWhereInbox),
-        (l10n.constellationNavLabel, l10n.orientationWhereField),
-        (l10n.network, l10n.orientationWhereNetwork),
-      ]) {
+      expect(
+        tester.widgetList<TenturaMenuTile>(orientationRows).map((w) => w.title),
+        orientationDestinations.map((d) => d.$1),
+      );
+      for (final (label, _, _) in orientationDestinations) {
+        final description = tester
+            .widget<TenturaMenuTile>(orientationRow(label))
+            .subtitle!;
         final name = l10n.orientationWhereSemantics(label, description);
         final descriptionText = find.descendant(
           of: sheet,

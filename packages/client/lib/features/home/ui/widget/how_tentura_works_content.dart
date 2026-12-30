@@ -26,8 +26,6 @@ class HowTenturaWorksContent extends StatelessWidget {
     final scheme = theme.colorScheme;
     final tt = context.tt;
 
-    final openTab = onOpenTab;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -60,41 +58,50 @@ class HowTenturaWorksContent extends StatelessWidget {
           style: theme.textTheme.titleSmall,
         ),
         SizedBox(height: tt.rowGap),
-        for (final (tab, icon, label, description) in [
-          (
-            HomeTab.work,
-            Icons.work_outline,
-            l10n.myWork,
-            l10n.orientationWhereWork,
-          ),
-          (
-            HomeTab.inbox,
-            Icons.notifications_outlined,
-            l10n.inbox,
-            l10n.orientationWhereInbox,
-          ),
-          (
-            HomeTab.constellation,
-            TenturaIcons.graph,
-            l10n.constellationNavLabel,
-            l10n.orientationWhereField,
-          ),
-          (
-            HomeTab.network,
-            Icons.people_outline,
-            l10n.network,
-            l10n.orientationWhereNetwork,
-          ),
-        ])
-          TenturaMenuTile(
-            icon: icon,
-            title: label,
-            subtitle: description,
-            semanticsLabel: l10n.orientationWhereSemantics(label, description),
-            enabled: true,
-            onTap: openTab == null ? null : () => openTab(tab),
-          ),
+        for (final spec in HomeTabSpec.destinations)
+          _destination(l10n, spec.tab),
       ],
+    );
+  }
+
+  Widget _destination(L10n l10n, HomeTab tab) {
+    final (icon, label, description) = switch (tab) {
+      HomeTab.conversations => (
+        Icons.forum_outlined,
+        l10n.activityTabConversations,
+        l10n.orientationWherePosts,
+      ),
+      HomeTab.work => (
+        Icons.work_outline,
+        l10n.myWork,
+        l10n.orientationWhereWork,
+      ),
+      HomeTab.constellation => (
+        TenturaIcons.graph,
+        l10n.constellationNavLabel,
+        l10n.orientationWhereField,
+      ),
+      HomeTab.inbox => (
+        Icons.notifications_outlined,
+        l10n.inbox,
+        l10n.orientationWhereInbox,
+      ),
+      HomeTab.me => (
+        Icons.person_outline,
+        l10n.profile,
+        l10n.orientationWhereProfile,
+      ),
+      HomeTab.updates ||
+      HomeTab.network => throw StateError('$tab is not a Home destination'),
+    };
+    final openTab = onOpenTab;
+    return TenturaMenuTile(
+      icon: icon,
+      title: label,
+      subtitle: description,
+      semanticsLabel: l10n.orientationWhereSemantics(label, description),
+      enabled: true,
+      onTap: openTab == null ? null : () => openTab(tab),
     );
   }
 }

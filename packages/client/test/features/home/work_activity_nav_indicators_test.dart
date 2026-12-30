@@ -17,7 +17,6 @@ import 'package:tentura/domain/attention/request_attention_predicate.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/constellation_navbar_item.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
@@ -731,22 +730,7 @@ void main() {
                 child: child,
               ),
             );
-            final footer = find.byType(HomeRailAccountFooter);
-            if (rail) {
-              expect(
-                find.descendant(
-                  of: footer,
-                  matching: find.byType(AccountNavBarAvatar),
-                ),
-                findsOneWidget,
-              );
-            }
-            final avatar = find.byElementPredicate(
-              (e) =>
-                  e.widget is AccountNavBarAvatar &&
-                  e.findAncestorWidgetOfExactType<HomeRailAccountFooter>() ==
-                      null,
-            );
+            final avatar = find.byType(AccountNavBarAvatar);
             expect(avatar, findsOneWidget);
             expect(
               tester.widget<AccountNavBarAvatar>(avatar).selected,
@@ -757,7 +741,6 @@ void main() {
                 find.byType(ConstellationNavbarItem),
               ),
               homeNavDestinationContaining(avatar),
-              if (rail) footer,
             ]) {
               expect(destination, findsOneWidget);
               expect(

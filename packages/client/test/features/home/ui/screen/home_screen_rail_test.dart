@@ -19,7 +19,7 @@ import 'package:tentura/features/home/domain/port/post_join_beacon_handoff_port.
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
@@ -36,6 +36,7 @@ import '../../../my_work/my_work_test_support.dart';
 import '../../../my_work/requests_title_test_support.dart'
     show requestsTestViewerId;
 import '../rail_expectations.dart';
+import '../rail_account_status_expectations.dart';
 
 class _Accounts implements AttentionAccountPort {
   @override
@@ -196,12 +197,14 @@ Future<void> _pump(
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         builder: (_, child) => TenturaResponsiveScope(
-          child: desk == null
-              ? child!
-              : BlocProvider<ProfileCubit>.value(
-                  value: _RequestsAuthor(),
-                  child: child!,
-                ),
+          child: GetIt.I.isRegistered<ProfileCubit>() || desk != null
+              ? BlocProvider<ProfileCubit>.value(
+                  value: GetIt.I.isRegistered<ProfileCubit>()
+                      ? GetIt.I<ProfileCubit>()
+                      : _RequestsAuthor(),
+                  child: child,
+                )
+              : child!,
         ),
         routerConfig: router.config(
           deepLinkBuilder: (_) => DeepLink.path(
@@ -231,6 +234,25 @@ Iterable<SemanticsNode> _semanticsSubtree(SemanticsNode root) sync* {
 }
 
 void main() {
+  for (final size in [regularWindow, expandedWindow, shortWindow]) {
+    testWidgets(
+      'the rail keeps pausing controls and one Profile entry at $size',
+      (tester) async {
+        final navigator = registerFakeAppNavigator();
+        final viewer = RailStatusProfile(availabilityTodayUtc());
+        GetIt.I.registerSingleton<ProfileCubit>(viewer);
+        addTearDown(() async {
+          if (GetIt.I.isRegistered<ProfileCubit>()) {
+            await GetIt.I.unregister<ProfileCubit>();
+          }
+          await viewer.close();
+        });
+        await _pump(tester, size: size);
+        await exerciseRailPausedStatus(tester, viewer, size, navigator);
+      },
+    );
+  }
+
   for (final target in ['People', 'Invitations', 'Blocked users']) {
     testWidgets(
       'Profile navigation: switching preserves $target and reselect resets only Profile',
@@ -601,18 +623,7 @@ void main() {
         expect(navigator.intents, isEmpty);
         expect(find.byType(BottomSheet), findsNothing);
       }
-      await tester.tap(find.byKey(HomeRailAccountFooter.footerKey));
-      await tester.pumpAndSettle();
-      expect(find.byKey(_mePage), findsOneWidget);
-      expect(
-        AutoTabsRouter.of(tester.element(rail)).root.currentUrl,
-        '/home/profile',
-      );
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
-      expect(
-        tester.widget<HomeRailAccountFooter>(railAccount).selected,
-        isTrue,
-      );
+      expectRailAvatar(tester, selected: true);
       expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
       expect(find.bySemanticsLabel(l10n.newBeacon), findsOneWidget);
       expectRailFab(tester);
@@ -648,18 +659,18 @@ void main() {
   }
 
   testWidgets(
-    'short Russian home can scroll to every rail control and open Me',
+    'short Russian home can scroll to every rail control and open Profile',
     (tester) async {
       await _pump(tester, size: shortWindow, locale: const Locale('ru'));
       await revealShortRailControls(tester);
-      await tester.tap(find.byKey(HomeRailAccountFooter.footerKey));
+      await tester.tap(railLabel('Профиль'));
       await tester.pump();
       expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
       // The selected tab mounts its nested route on the following frame.
       await tester.pump();
       expect(find.byKey(_mePage), findsOneWidget);
 
-      // Return to Requests after testing the footer with the rail scrolled.
+      // Return to Requests after opening Profile with the rail scrolled.
       final requests = inRail(find.text('Запросы'));
       await tester.ensureVisible(requests);
       await tester.pump();

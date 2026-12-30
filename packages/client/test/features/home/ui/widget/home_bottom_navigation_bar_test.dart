@@ -100,6 +100,16 @@ void main() {
         ]);
         final avatar = inBar(find.byType(AccountNavBarAvatar));
         expect(avatar, findsOneWidget);
+        final profileButton = find
+            .ancestor(
+              of: inBar(find.text('Профиль')),
+              matching: find.bySubtype<InkResponse>(),
+            )
+            .first;
+        expect(
+          find.descendant(of: profileButton, matching: avatar),
+          findsOneWidget,
+        );
         expect(
           tester.widget<AccountNavBarAvatar>(avatar).selected,
           selected == HomeTab.me,

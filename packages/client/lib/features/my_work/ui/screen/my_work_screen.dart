@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/util/availability_presets.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
@@ -178,7 +177,6 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
               icon: const Icon(Icons.tune),
             ),
         ],
-        account: useCompactTopBar ? const HomeAccountAvatarButton() : null,
         bottom: useCompactTopBar && isPaused
             ? const _MyWorkTopBarPausedBottom()
             : null,

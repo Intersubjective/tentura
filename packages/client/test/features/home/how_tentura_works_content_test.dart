@@ -9,6 +9,7 @@ import 'package:tentura/features/home/ui/widget/how_tentura_works_content.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
+import '../../support/orientation_rows.dart';
 import '../../support/typography_expectations.dart';
 
 const _title = 'Welcome to Tentura';
@@ -64,157 +65,82 @@ Future<void> _pumpContent(
 
 void main() {
   setUpAll(loadBundledBodyFont);
-  group('HowTenturaWorksContent', () {
-    final en = lookupL10n(const Locale('en'));
-    final rows = [
-      (en.myWork, en.orientationWhereWork, HomeTab.work),
-      (en.inbox, en.orientationWhereInbox, HomeTab.inbox),
-      (
-        en.constellationNavLabel,
-        en.orientationWhereField,
-        HomeTab.constellation,
-      ),
-      (en.network, en.orientationWhereNetwork, HomeTab.network),
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    final ru = locale.languageCode == 'ru';
+    final names = [
+      for (final (en, ruName, _) in orientationDestinations)
+        if (ru) ruName else en,
     ];
-
-    testWidgets('one named button per orientation row', (tester) async {
-      await _pumpContent(
-        tester,
-        title: _title,
-        intro: _intro,
-        onOpenTab: (_) {},
-      );
-
-      expect(find.byIcon(Icons.chevron_right), findsNWidgets(4));
-      for (final (label, description, _) in rows) {
-        expect(find.text(description), findsOneWidget);
-        final name = en.orientationWhereSemantics(label, description);
-        final nodes = find.semantics.byLabel(name).evaluate();
-        expect(nodes, hasLength(1));
-        final node = tester.getSemantics(find.bySemanticsLabel(name));
-        final data = node.getSemanticsData();
-        expect(node.label, name);
-        expect(data.flagsCollection.isButton, isTrue);
-        expect(data.hasAction(SemanticsAction.tap), isTrue);
-        expect(node.childrenCount, 0);
-        expect(find.semantics.byLabel(label).evaluate(), isEmpty);
-        expect(find.semantics.byLabel(description).evaluate(), isEmpty);
-        final tile = find.ancestor(
-          of: find.text(description),
-          matching: find.byType(TenturaMenuTile),
-        );
-        expect(tile, findsOneWidget);
-        expect(
-          find.descendant(of: tile, matching: find.byIcon(Icons.chevron_right)),
-          findsOneWidget,
-        );
-      }
-    });
-
-    testWidgets('orientation tiles open their corresponding tabs', (
-      tester,
-    ) async {
-      final opened = <HomeTab>[];
-      await _pumpContent(
-        tester,
-        title: _title,
-        intro: _intro,
-        onOpenTab: opened.add,
-      );
-
-      for (final (label, description, tab) in rows) {
-        final row = find.bySemanticsLabel(
-          en.orientationWhereSemantics(label, description),
-        );
-        await tester.tap(row);
-        await tester.pumpAndSettle();
-        expect(opened.last, tab);
-      }
-
-      expect(opened, [
-        HomeTab.work,
-        HomeTab.inbox,
-        HomeTab.constellation,
-        HomeTab.network,
-      ]);
-      expect(find.byType(TenturaMenuTile), findsNWidgets(4));
-    });
-
-    testWidgets('every orientation tile meets the minimum row height', (
-      tester,
-    ) async {
-      await _pumpContent(
-        tester,
-        title: _title,
-        intro: _intro,
-        onOpenTab: (_) {},
-      );
-
-      final tiles = find.byType(TenturaMenuTile);
-      expect(tiles, findsNWidgets(4));
-      for (final element in tiles.evaluate()) {
-        final tile = find.byWidget(element.widget);
-        final tt = tester.element(tile).tt;
-        expect(
-          tester.getSize(tile).height,
-          greaterThanOrEqualTo(
-            math.max(tt.buttonHeight, kMinInteractiveDimension),
-          ),
-        );
-      }
-    });
-
-    testWidgets('orientation tiles without callbacks are read-only', (
-      tester,
-    ) async {
-      await _pumpContent(tester, title: _title, intro: _intro, onOpenTab: null);
-
-      expect(
-        tester
-            .widgetList<InkWell>(find.byType(InkWell))
-            .where(
-              (inkWell) => inkWell.onTap != null,
-            ),
-        isEmpty,
-      );
-      for (final (label, description, _) in rows) {
-        final row = find.bySemanticsLabel(
-          en.orientationWhereSemantics(label, description),
-        );
-        final data = tester.getSemantics(row).getSemanticsData();
-        expect(data.flagsCollection.isButton, isFalse);
-        expect(data.hasAction(SemanticsAction.tap), isFalse);
-        await tester.tap(row, warnIfMissed: false);
-        await tester.pumpAndSettle();
-      }
-      expect(tester.takeException(), isNull);
-      expect(find.byType(TenturaMenuTile), findsNWidgets(4));
-    });
-
-    testWidgets(
-      'renders at text scale 2.0 in a 375x667 surface without overflow',
-      (
-        tester,
-      ) async {
-        for (final locale in [const Locale('en'), const Locale('ru')]) {
+    for (final interactive in [true, false]) {
+      testWidgets(
+        'the five $locale orientation rows are ${interactive ? 'named buttons' : 'read-only text'}',
+        (tester) async {
+          final opened = <HomeTab>[];
           await _pumpContent(
             tester,
             title: _title,
             intro: _intro,
-            onOpenTab: (_) {},
+            onOpenTab: interactive ? opened.add : null,
             surfaceSize: const Size(375, 667),
             textScaler: const TextScaler.linear(2),
             scrollable: true,
             locale: locale,
           );
-
-          final l10n = lookupL10n(locale);
           expect(tester.takeException(), isNull);
-          expect(find.text(l10n.orientationHowStep1), findsOneWidget);
-          expect(find.text(l10n.orientationWhereNetwork), findsOneWidget);
-        }
-        expect(find.byType(TenturaMenuTile), findsNWidgets(4));
-      },
-    );
-  });
+          expect(
+            tester
+                .widgetList<TenturaMenuTile>(orientationRows)
+                .map((w) => w.title),
+            names,
+          );
+          for (final (index, name) in names.indexed) {
+            final row = orientationRow(name);
+            final description = tester.widget<TenturaMenuTile>(row).subtitle;
+            expect(description, isNotNull);
+            expect(description!.trim(), isNotEmpty);
+            if (index == 4) {
+              expect(description, contains(ru ? 'Мои люди' : 'My People'));
+            }
+            final visibleDescription = find.descendant(
+              of: row,
+              matching: find.text(description),
+            );
+            expect(visibleDescription, findsOneWidget);
+            await tester.ensureVisible(row);
+            await tester.pumpAndSettle();
+            expect(row.hitTestable(), findsOneWidget);
+            expect(
+              tester.getSize(row).height,
+              greaterThanOrEqualTo(
+                math.max(
+                  tester.element(row).tt.buttonHeight,
+                  kMinInteractiveDimension,
+                ),
+              ),
+            );
+            final nameAndDescription = '$name: $description';
+            final match = find.bySemanticsLabel(nameAndDescription);
+            expect(match, findsOneWidget);
+            final node = tester.getSemantics(match);
+            final data = node.getSemanticsData();
+            expect(node.label, nameAndDescription);
+            expect(data.flagsCollection.isButton, interactive);
+            expect(data.hasAction(SemanticsAction.tap), interactive);
+            expect(node.childrenCount, 0);
+            expect(find.bySemanticsLabel(name), findsNothing);
+            expect(find.bySemanticsLabel(description), findsNothing);
+            await tester.tap(row, warnIfMissed: interactive);
+            await tester.pumpAndSettle();
+            expect(
+              opened,
+              interactive
+                  ? orientationDestinations.take(index + 1).map((d) => d.$3)
+                  : isEmpty,
+            );
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
+    }
+  }
 }

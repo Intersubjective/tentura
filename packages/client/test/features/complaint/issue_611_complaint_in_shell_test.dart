@@ -14,7 +14,7 @@ import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/complaint/ui/bloc/complaint_cubit.dart';
 import 'package:tentura/features/complaint/ui/screen/complaint_screen.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -141,12 +141,12 @@ void main() {
       fixedType: ComplaintType.accountDeletionRequest,
     );
 
-    expect(
-      tester
-          .widget<HomeRailAccountFooter>(find.byType(HomeRailAccountFooter))
-          .selected,
-      isTrue,
+    final avatar = find.descendant(
+      of: find.byType(NavigationRail),
+      matching: find.byType(AccountNavBarAvatar),
     );
+    expect(avatar, findsOneWidget);
+    expect(tester.widget<AccountNavBarAvatar>(avatar).selected, isTrue);
   });
 
   // A compact (phone) width the form already fits in the test font: at 400px

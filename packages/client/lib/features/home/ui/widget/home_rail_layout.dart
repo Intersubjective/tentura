@@ -12,7 +12,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
 import 'home_nav_destinations.dart';
-import 'home_rail_account_footer.dart';
+import 'own_paused_chip.dart';
 
 /// Home's side rail beside the page, shared by Home and `HomeRailFrame`.
 ///
@@ -127,7 +127,6 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
 
   Widget _rail(L10n l10n) {
     final extended = HomeRailLayout.usesExtendedRail(context);
-    final meIndex = HomeTabSpec.forTab(HomeTab.me).index;
     final selectedTabIndex = widget.selectedTabIndex;
     final onTabSelected = widget.onTabSelected;
     final tt = context.tt;
@@ -136,7 +135,7 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
     return LayoutBuilder(
       builder: (context, constraints) {
         // At short heights put both end controls inside the scrollable group.
-        // On tall windows keep the account anchored at the foot of the rail.
+        // On tall windows keep pause status anchored at the foot of the rail.
         final short = constraints.maxHeight < 500;
         return SizedBox(
           width: extended ? tt.extendedRailWidth : tt.railWidth,
@@ -181,12 +180,7 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
             ),
             trailing: Padding(
               padding: EdgeInsets.only(bottom: tt.cardGap),
-              child: HomeRailAccountFooter(
-                extended: extended,
-                selected: selectedTabIndex == meIndex,
-                tapOpensProfile: short,
-                onPressed: () => onTabSelected?.call(meIndex),
-              ),
+              child: OwnPausedChip(iconOnly: !extended),
             ),
           ),
         );

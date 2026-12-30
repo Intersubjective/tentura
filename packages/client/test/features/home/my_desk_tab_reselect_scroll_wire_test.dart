@@ -39,7 +39,6 @@ import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
@@ -901,7 +900,7 @@ void main() {
     }
 
     testWidgets(
-      'filter and sort, create and account stay tappable while the list scrolls',
+      'filter and sort and create stay tappable while the list scrolls',
       (tester) async {
         await tester.runAsync(loadBundledBodyFont);
         useTitleTestViewport(tester, kPhoneSurface, 2);
@@ -968,14 +967,8 @@ void main() {
               [kPathBeaconNew],
             );
 
-            await tapAction(
-              inBar(find.byKey(HomeAccountAvatarButton.buttonKey)),
-            );
-            final accountMenu = find.text(l10n.accountMenuViewProfile);
-            expect(accountMenu.hitTestable(), findsOneWidget);
-            await tester.tapAt(const Offset(10, 450));
-            await tester.pumpAndSettle();
-            expect(accountMenu, findsNothing);
+            expect(inBar(find.byType(AccountNavBarAvatar)), findsNothing);
+            expect(inBar(find.byTooltip(l10n.profile)), findsNothing);
           }
           expect(titleCounts, [1, 1]);
           final context = tester.element(barTitle);
