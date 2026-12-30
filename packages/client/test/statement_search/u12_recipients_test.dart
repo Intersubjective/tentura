@@ -416,6 +416,41 @@ void main() {
       );
     }
   }
+  testWidgets(
+    'Tab reaches the second personal note after opening review with Enter',
+    (t) async {
+      await usePhoneSurface(t);
+      await _Recipients().open(t, () async {
+        await _pick(t, [_alex, _dina]);
+
+        Future<void> activate(Finder target) async {
+          for (var i = 0; i < 30 && !ownsPrimaryFocus(target); i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.tab);
+            await t.pumpAndSettle();
+          }
+          expect(
+            ownsPrimaryFocus(target),
+            isTrue,
+            reason: 'Tab must reach $target',
+          );
+          await t.sendKeyEvent(LogicalKeyboardKey.enter);
+          await t.pumpAndSettle();
+        }
+
+        await activate(_footer);
+        final note = find.byKey(ForwardSendForm.noteButtonKey(_dina));
+        expect(
+          FocusScope.of(t.element(note)).hasFocus,
+          isTrue,
+          reason: 'The modal must retain keyboard focus before the next Tab',
+        );
+        await activate(note);
+        expect(_editor(_dina), findsOneWidget);
+        expect(_editor(_alex), findsNothing);
+        expect(t.takeException(), isNull);
+      }, locale: _ru);
+    },
+  );
   setUpAll(loadBundledBodyFont);
   for (final wide in [false, true]) {
     for (final tag in [false, true]) {

@@ -13,7 +13,7 @@ import 'package:tentura/features/statement/domain/use_case/statement_session_cas
 import 'package:tentura/main.dart' as app;
 
 import 'e2e_test_helpers.dart'
-    show launchApp, pumpSettleBounded, pumpUntilVisible, uniqueRunId;
+    show goToPath, launchApp, pumpSettleBounded, pumpUntilVisible, uniqueRunId;
 import 'statement_browser_support.dart';
 
 const _phone = Size(375, 667);
@@ -68,6 +68,19 @@ Future<void> withPendingReview(
   } finally {
     semantics.dispose();
   }
+}
+
+/// Open Activity after the account change has rebuilt the authenticated shell.
+/// [StatementBrowserSupport.switchTo] waits for AuthCubit, not the router:
+/// the login redirect to Profile can otherwise replace the new navigation.
+Future<void> openAuthorActivity(
+  WidgetTester tester,
+  StatementBrowserSupport support,
+  StatementSeed seed,
+) async {
+  await support.switchTo(seed.author);
+  await pumpSettleBounded(tester);
+  await goToPath(tester, kPathInbox);
 }
 
 /// Scrolls [target] into view and taps it with a touch pointer.

@@ -166,8 +166,7 @@ Future<void> main() async {
           decision: StatementDecision.declined,
           note: _note,
         );
-        await support.switchTo(seed.author);
-        await goToPath(tester, kPathInbox);
+        await openAuthorActivity(tester, support, seed);
         final action = find.text('Read note');
         await pumpUntilVisible(tester, action);
         expect(find.textContaining(_note), findsNothing);

@@ -110,8 +110,7 @@ void main() {
         expect(browserRoute().path, kPathInbox);
         expect(await _decisionOnServer(), StatementDecision.approved);
 
-        await support.switchTo(seed.author);
-        await goToPath(tester, kPathInbox);
+        await openAuthorActivity(tester, support, seed);
         await touch(tester, find.text('Read note'));
         await pumpUntilVisible(tester, find.text(_note));
       },
