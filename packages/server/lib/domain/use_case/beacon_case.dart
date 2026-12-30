@@ -687,6 +687,9 @@ final class BeaconCase extends UseCaseBase {
 
   /// Reconciles attached media to exactly [imageIds], promoting any staged
   /// ids, then sets the cover (§3.3). Strictly validated (§3.5).
+  /// With [append], [imageIds] must contain only new stages. Preserve all
+  /// existing photos and unused stages, and keep the current cover metadata
+  /// unless [coverImageId] selects a new photo (or there is no cover yet).
   Future<BeaconEntity> setMedia({
     required String beaconId,
     required String userId,
@@ -695,6 +698,7 @@ final class BeaconCase extends UseCaseBase {
     String? coverImageId,
     String? coverThumbImageId,
     bool coverThumbImageIdPresent = false,
+    bool append = false,
   }) => _beaconRepository.runInBeaconStateTransaction(
     beaconId: beaconId,
     userId: userId,
@@ -716,6 +720,56 @@ final class BeaconCase extends UseCaseBase {
       final resolvedCoverSource = _parseCoverSourceStrict(coverSource);
 
       final snapshot = await _beaconRepository.getMediaSnapshot(beaconId);
+      if (append) {
+        if (imageIds.isEmpty ||
+            snapshot.combinedCount > kMaxImagesPerBeacon ||
+            coverThumbImageIdPresent ||
+            desired.any(
+              (id) =>
+                  !snapshot.stagedImageIds.contains(id) ||
+                  snapshot.attachedImageIds.contains(id),
+            ) ||
+            (coverImageId != null && !desired.contains(coverImageId))) {
+          throw const BeaconMediaInvalidException();
+        }
+
+        // Read, validate and promote under the same lock as replacement.
+        // replaceMedia would discard stages belonging to another append.
+        // Legacy removals can leave position gaps; normalize before appending.
+        await _beaconRepository.reorderImages(
+          beaconId: beaconId,
+          imageIds: snapshot.attachedImageIds,
+        );
+        for (var i = 0; i < imageIds.length; i++) {
+          final id = imageIds[i];
+          await _beaconRepository.deleteStage(imageId: id);
+          await _beaconRepository.addImage(
+            beaconId: beaconId,
+            imageId: id,
+            position: snapshot.attachedImageIds.length + i,
+          );
+        }
+        final newCover = coverImageId ?? locked.coverImageId ?? imageIds.first;
+        if (newCover != locked.coverImageId) {
+          await _beaconRepository.setCover(
+            beaconId: beaconId,
+            coverImageId: newCover,
+            coverSource: BeaconCoverSource.photo,
+          );
+          final oldThumb = locked.coverThumbImageId;
+          if (oldThumb != null && oldThumb.isNotEmpty) {
+            await _imageObjectGc.enqueue(imageId: oldThumb, authorId: userId);
+            await _imageRepository.deleteOwnedRow(
+              imageId: oldThumb,
+              authorId: userId,
+            );
+          }
+        }
+        return _beaconRepository.getBeaconById(
+          beaconId: beaconId,
+          filterByUserId: userId,
+        );
+      }
       final available = {
         ...snapshot.attachedImageIds,
         ...snapshot.stagedImageIds,

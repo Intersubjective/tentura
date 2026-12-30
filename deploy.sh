@@ -394,6 +394,16 @@ MODEL_DIGEST=
 
 # The final overlay wins over local tags and container names. The database
 # network adds only DB access; the app uses slot-specific names for its peers.
+# Only the slot proxy joins the persistent assistant bridge. Never start a
+# second Telegram poller when switching slots. See docs/assistant-deploy.md.
+assistant_peer= assistant_bridge=
+if [[ -n "$(read_setting ASSISTANT_HOST)" ]]; then
+  assistant_peer='      assistant_edge: {}'
+  assistant_bridge="  assistant_edge:
+    name: ${INFRA_PROJECT}_assistant_edge
+    external: true"
+fi
+
 write_slot() {
   local api_environment=
   if [[ -n "${2:-}" ]]; then
@@ -422,6 +432,7 @@ services:
       LANDING_ROOT: /srv/landing
     networks:
       database: {}
+$assistant_peer
     healthcheck:
       test: [CMD, wget, -q, --spider, 'http://127.0.0.1:8082/']
       interval: 2s
@@ -445,6 +456,7 @@ $api_environment
     networks:
       database: {}
 networks:
+$assistant_bridge
   backend:
     name: ${CANDIDATE}_backend
   frontend:
@@ -605,7 +617,11 @@ attach_infra() {
   fi
 }
 attach_infra postgres
-attach_infra pgadmin
+# pgAdmin is an optional host override. Compose ps fails on an unknown service.
+infra_services="$(compose_project "$INFRA_PROJECT" config --services)"
+if grep -Fxq pgadmin <<< "$infra_services"; then
+  attach_infra pgadmin
+fi
 touch "$TX/started"
 
 # Let Compose provision the slot bridges with its configured IPAM, without
@@ -613,7 +629,7 @@ touch "$TX/started"
 # frontend-only upstream alias and can serve the later browser smoke check.
 PREVIEW="$CANDIDATE-preview"
 compose_project "$CANDIDATE" run --detach --no-deps --name "$PREVIEW" \
-  -e SERVER_NAME=http://:8081 -e TENTURA_CADDY_TLS=tentura_preview \
+  -e SERVER_NAME=http://:8081 -e TENTURA_CADDY_TLS=tentura_preview -e 'ASSISTANT_HOST=(assistant_disabled)' \
   -v "$WEB_STAGE:/srv/web:ro" -v "$LANDING_STAGE:/srv/landing:ro" proxy >/dev/null
 if ! ipam="$(docker network inspect --format '{{json .IPAM.Config}}' "$FRONTEND_NETWORK")" ||
    ! frontend_cidr="$(python3 -c '

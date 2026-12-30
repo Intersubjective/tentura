@@ -6813,6 +6813,13 @@
     },
     {
       "category": "mcpTools",
+      "path": "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart",
+      "symbol": "tentura_request_cover",
+      "owner": "X04",
+      "decision": "preserve"
+    },
+    {
+      "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_child_reads.dart",
       "symbol": "tentura_request_hierarchy_capabilities",
       "owner": "X04",
@@ -6822,6 +6829,13 @@
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_forward_reads.dart",
       "symbol": "tentura_request_inbound_forwards",
+      "owner": "X04",
+      "decision": "preserve"
+    },
+    {
+      "category": "mcpTools",
+      "path": "packages/server/lib/api/controllers/mcp/mcp_request_lifecycle.dart",
+      "symbol": "tentura_request_media_append",
       "owner": "X04",
       "decision": "preserve"
     },

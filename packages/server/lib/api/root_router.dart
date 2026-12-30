@@ -62,6 +62,7 @@ import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
+import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/semantic_search_status_port.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
@@ -690,6 +691,7 @@ class RootRouter {
     late final agentInbox = AgentInboxRepository(GetIt.I<TenturaDb>());
     late final agentAttention = AgentAttentionRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
+      images: GetIt.I<ImageRepositoryPort>(),
       facts: GetIt.I<BeaconFactCardCase>(),
       savedFacts: GetIt.I<SavedFactCase>(),
       plans: GetIt.I<BeaconPlanCase>(),

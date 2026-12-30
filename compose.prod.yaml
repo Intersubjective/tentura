@@ -35,6 +35,7 @@ services:
       - backend
     environment:
       - SERVER_NAME
+      - "ASSISTANT_HOST=${ASSISTANT_HOST:-(assistant_disabled)}"
       - APP_ROOT
       - LANDING_ROOT
       - ACME_EMAIL
