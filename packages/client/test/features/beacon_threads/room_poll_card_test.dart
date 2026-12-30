@@ -39,16 +39,17 @@ _Variant _v(
   int? mine,
 }) => (id: id, name: name, votes: votes, avg: avg, mine: mine);
 
-/// A range poll as the server sends it.
+/// A poll as the server sends it.
 RoomPollData _poll(
   List<_Variant> variants, {
+  PollType type = PollType.range,
   List<String> myVariantIds = const [],
   int totalVotes = 0,
 }) => RoomPollData.tryParse(
   jsonEncode({
     'id': 'poll-1',
     'question': 'Насколько это полезно?',
-    'pollType': 'range',
+    'pollType': type.name,
     'isAnonymous': true,
     'allowRevote': true,
     'myVariantIds': myVariantIds,
@@ -581,6 +582,106 @@ void main() {
       expect(_submitEnabled(tester), isFalse);
       expect(_votes, isEmpty);
     });
+  });
+
+  group('Poll option corner shapes', () {
+    const longOption =
+        'Подготовить материалы для встречи, обсудить вопросы '
+        'с участниками и отправить всем список следующих шагов';
+
+    for (final (label, option, wraps) in [
+      ('one-line option', _a, false),
+      ('wrapped option', longOption, true),
+    ]) {
+      testWidgets('own-vote fill has inset corners for a $label', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          _poll(
+            [_v('a', option, votes: 1), _v('b', _b, votes: 1)],
+            type: PollType.single,
+            myVariantIds: ['a'],
+            totalVotes: 2,
+          ),
+        );
+
+        final chosen = find.text(option);
+        final unchosen = find.text(_b);
+        expect(chosen, findsOneWidget);
+        expect(unchosen, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final paragraph = tester.renderObject<RenderParagraph>(chosen);
+        final lineTops = paragraph
+            .getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: option.length),
+            )
+            .map((box) => box.top)
+            .toSet();
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(
+          lineTops,
+          wraps ? hasLength(greaterThanOrEqualTo(3)) : hasLength(1),
+        );
+
+        final tint = Theme.of(
+          tester.element(chosen),
+        ).colorScheme.primaryContainer.withValues(alpha: 0.4);
+        final filledBoxes = find.descendant(
+          of: find.byType(RoomPollCard),
+          matching: find.byWidgetPredicate(
+            (widget) => switch (widget) {
+              DecoratedBox(decoration: BoxDecoration(:final color)) =>
+                color != null && color.a > 0,
+              _ => false,
+            },
+          ),
+        );
+        // Ignore shared card backgrounds; inspect the fill behind each option.
+        Set<Element> backgrounds(Finder option) =>
+            find.ancestor(of: option, matching: filledBoxes).evaluate().toSet();
+        final chosenBackgrounds = backgrounds(chosen);
+        final unchosenBackgrounds = backgrounds(unchosen);
+        expect(
+          unchosenBackgrounds.difference(chosenBackgrounds),
+          isEmpty,
+          reason: 'The other option has no fill of its own',
+        );
+        final ownOnly = chosenBackgrounds.difference(unchosenBackgrounds);
+        expect(ownOnly, hasLength(1));
+        final decoration =
+            (ownOnly.single.widget as DecoratedBox).decoration as BoxDecoration;
+        expect(decoration.color, tint);
+        expect(
+          decoration.borderRadius,
+          BorderRadius.circular(TenturaRadii.inset),
+        );
+      });
+    }
+
+    for (final type in [PollType.single, PollType.multiple]) {
+      testWidgets('${type.name}: unvoted options keep pill-shaped ink', (
+        tester,
+      ) async {
+        await _pump(tester, _poll([_v('a', _a), _v('b', _b)], type: type));
+
+        for (final option in [_a, _b]) {
+          final ink = find.ancestor(
+            of: find.text(option),
+            matching: find.descendant(
+              of: find.byType(RoomPollCard),
+              matching: find.byType(InkWell),
+            ),
+          );
+          expect(ink, findsOneWidget);
+          expect(
+            tester.widget<InkWell>(ink).borderRadius,
+            BorderRadius.circular(tester.element(ink).tt.buttonRadius),
+            reason: option,
+          );
+        }
+      });
+    }
   });
 
   group('Poll results', () {

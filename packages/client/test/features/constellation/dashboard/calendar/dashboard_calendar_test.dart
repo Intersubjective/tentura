@@ -11,10 +11,12 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/keyboard_focus.dart';
 import '../dashboard_fixture.dart';
+import '../../../../support/unread_marker_expectations.dart';
 
 Future<void> _pump(
   WidgetTester tester,
   FieldDashboardCubit cubit, {
+  ThemeData? theme,
   bool month = false,
   Size size = const Size(375, 667),
   double scale = 1,
@@ -25,7 +27,7 @@ Future<void> _pump(
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('ru'),
-      theme: TenturaTheme.light(),
+      theme: theme ?? TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
@@ -59,6 +61,51 @@ Future<void> _pump(
 }
 
 const _empty = 'В этот день нет запланированных запросов';
+
+void registerFieldCalendarContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: an unselected new calendar day keeps its accent and a selected day uses its own ink in ${theme.brightness.name}',
+      (tester) async {
+        final cubit = dashboardCubit(
+          field: dashboardField(
+            requests: [dashboardRequest('a', start: dashboardMonday)],
+          ),
+        );
+        await _pump(
+          tester,
+          cubit..selectDay(DateTime(2028, 9, 12)),
+          theme: theme,
+        );
+        final day = find
+            .ancestor(of: find.text('11'), matching: find.byType(Ink))
+            .first;
+        final dot = find.descendant(
+          of: day,
+          matching: find.byType(TenturaUnreadDot),
+        );
+        Color dayFill() =>
+            (tester.widget<Ink>(day).decoration! as BoxDecoration).color!;
+        expectUnreadMarker(tester, dot, surfaces: [dayFill()]);
+        await tester.tap(find.text('11'));
+        await tester.pumpAndSettle();
+        final selectedDot = find.descendant(
+          of: day,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+          ),
+        );
+        final fill = paintedMarkerFill(tester, selectedDot);
+        expect(fill, theme.colorScheme.onPrimary);
+        expectMarkerContrast(fill, dayFill());
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}
 
 void main() {
   testWidgets(

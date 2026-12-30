@@ -910,7 +910,7 @@ Future<Finder> _openAddPerson(
     tester,
     find.byKey(const Key('constellation.app_bar.create_here')),
   );
-  await _tap(tester, find.text(l10n.personCreateAction));
+  await _tap(tester, find.text(l10n.personCreateEntry));
   final sheet = find
       .ancestor(
         of: find.text(l10n.personCreateTitle),

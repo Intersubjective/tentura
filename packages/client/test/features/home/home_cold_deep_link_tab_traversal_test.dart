@@ -35,10 +35,13 @@ import 'package:tentura/features/home/ui/screen/home_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
+    show ProfileCubit;
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../../support/a11y_focus.dart';
 import '../../support/phone_surface.dart';
@@ -166,6 +169,7 @@ Future<RootRouter> _start(
   WidgetTester tester, {
   required String path,
   required Locale locale,
+  bool registerNavigator = false,
 }) async {
   final homeActivation = HomeActivationCubit(_OrientationPreferences());
   final homeAttention = HomeAttentionCubit(
@@ -184,11 +188,14 @@ Future<RootRouter> _start(
     ..registerSingleton<HomeTabReselectCubit>(reselect)
     ..registerSingleton<InboxOperationalCubit>(inbox)
     ..registerSingleton<HomeActivationCubit>(homeActivation)
-    ..registerSingleton<UiEffectPort>(effects)
     ..registerSingleton<Logger>(Logger('home-927-cold'))
     ..registerSingleton<HomeAttentionCubit>(homeAttention)
     ..registerSingleton<PostJoinNavigationCubit>(postJoin)
     ..registerSingleton<PostJoinBeaconHandoffPort>(_NoInviteHandoff());
+
+  if (!GetIt.I.isRegistered<UiEffectPort>()) {
+    GetIt.I.registerSingleton<UiEffectPort>(effects);
+  }
 
   final router = RootRouter(
     Logger('home-927-cold-router'),
@@ -196,6 +203,12 @@ Future<RootRouter> _start(
     _Settings(),
     postJoin,
   )..fieldShellOverride = constellationTabShell.page;
+  if (registerNavigator) {
+    if (GetIt.I.isRegistered<AppNavigator>()) {
+      await GetIt.I.unregister<AppNavigator>();
+    }
+    GetIt.I.registerSingleton<AppNavigator>(router);
+  }
   tester.binding.platformDispatcher.defaultRouteNameTestValue = path;
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -223,11 +236,51 @@ Future<RootRouter> _start(
         reevaluateListenable: router.reevaluateListenable,
         includePrefixMatches: false,
       ),
-      builder: (context, child) => TenturaResponsiveScope(child: child!),
+      builder: (context, child) => TenturaResponsiveScope(
+        child: registerNavigator
+            ? BlocProvider<ProfileCubit>.value(
+                value: GetIt.I<ProfileCubit>(),
+                child: child,
+              )
+            : child!,
+      ),
     ),
   );
   await _settle(tester);
   return router;
+}
+
+/// Real Home and its production Profile and Network pages, without unrelated
+/// tab content. Callers supply the profile and people services.
+Future<RootRouter> startProfileAndNetworkHome(WidgetTester tester) async {
+  final pages = [
+    MyWorkRoute.page,
+    ConversationsRoute.page,
+    InboxRoute.page,
+    ConstellationRoute.page,
+  ];
+  MyWorkRoute.page = _page(MyWorkRoute.name, const SizedBox.shrink());
+  ConversationsRoute.page = _page(
+    ConversationsRoute.name,
+    const SizedBox.shrink(),
+  );
+  InboxRoute.page = _page(InboxRoute.name, const SizedBox.shrink());
+  ConstellationRoute.page = _page(
+    ConstellationRoute.name,
+    const SizedBox.shrink(),
+  );
+  addTearDown(() {
+    MyWorkRoute.page = pages[0];
+    ConversationsRoute.page = pages[1];
+    InboxRoute.page = pages[2];
+    ConstellationRoute.page = pages[3];
+  });
+  return _start(
+    tester,
+    path: kPathProfile,
+    locale: const Locale('en'),
+    registerNavigator: true,
+  );
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -533,6 +586,25 @@ void _warmMatrix({
         },
       );
     }
+
+    testWidgets(
+      'Profile management opens the People list above no other root route',
+      (tester) async {
+        final router = await openProfileInApp(tester, origins['Graph']!);
+        final navigator = router as AppNavigator;
+        // Dynamic until the new intent is available on the interface.
+        unawaited((navigator as dynamic).openMyPeople() as Future<void>);
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        _expectHomeShell(tester, nav);
+        expect(router.stackData.map((r) => r.name), [HomeRoute.name]);
+        expect(find.text('$_friendsTab: null'), findsOneWidget);
+        expect(
+          router.activeHomeTabIndex,
+          HomeTabSpec.forTab(HomeTab.network).index,
+        );
+      },
+    );
 
     testWidgets('open invitations: Network › Invitations is shown', (
       tester,

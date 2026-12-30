@@ -17,6 +17,91 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
 import '../graph/scene_layout_test_support.dart';
+import '../../support/unread_marker_expectations.dart';
+
+void registerFieldMapDotContrast() {
+  tearDown(ConstellationFieldUnreadGlowAtlas.resetForTest);
+
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: high contrast paints accent dots on Request, Post and person markers in ${theme.brightness.name}',
+      (tester) async {
+        const graphIds = ['fr:request', 'fr:post', 'fp:person'];
+        final frame = ConstellationPresentationFrame(
+          snapshot: 'unread field',
+          cameraRevision: 0,
+          detail: ConstellationDetailLevel.close,
+          paintOrder: graphIds,
+          bodies: {
+            for (final (i, id) in graphIds.indexed)
+              id: Rect.fromCircle(center: Offset(30 + i * 70, 50), radius: 15),
+          },
+          labels: const {},
+          tapTargets: const {},
+          chips: const {},
+          forcedLabels: const {},
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                highContrast: true,
+                disableAnimations: true,
+              ),
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 240,
+                    height: 100,
+                    child: ConstellationFieldUnreadGlowLayer(
+                      frame: frame,
+                      glowByGraphId: {for (final id in graphIds) id: 'author'},
+                      colorForAuthor: (_) => theme.colorScheme.tertiary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final paint = find.byKey(
+          const ValueKey('constellation.fieldUnreadGlow'),
+        );
+        // The graph is transparent over the Field's scaffold Material.
+        final mapMaterial = find
+            .ancestor(of: paint, matching: find.byType(Material))
+            .first;
+        final mapSurface = tester.widget<Material>(mapMaterial).color!;
+        final canvas = TestRecordingCanvas();
+        tester
+            .widget<CustomPaint>(paint)
+            .painter!
+            .paint(canvas, tester.getSize(paint));
+        final circles = canvas.invocations
+            .map((record) => record.invocation)
+            .where((call) => call.memberName == #drawCircle)
+            .toList();
+        expect(circles, hasLength(graphIds.length));
+        for (final body in frame.bodies.values) {
+          final nearby = circles.where((circle) {
+            final center = circle.positionalArguments[0] as Offset;
+            return (center - body.center).distance < body.width;
+          });
+          expect(nearby, hasLength(1));
+          final circle = nearby.single;
+          expect(circle.positionalArguments[1], greaterThan(0));
+          final color = (circle.positionalArguments[2] as Paint).color;
+          expectMarkerContrast(color, mapSurface);
+          expect(
+            color,
+            isSameColorAs(theme.colorScheme.primary, threshold: 1e-7),
+          );
+        }
+      },
+    );
+  }
+}
 
 void main() {
   tearDown(ConstellationFieldUnreadGlowAtlas.resetForTest);

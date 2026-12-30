@@ -1812,6 +1812,10 @@
   "@profileSectionNetwork": {
     "context": "ProfileScreen"
   },
+  "profileMyPeople": "Мои люди",
+  "@profileMyPeople": {
+    "context": "ProfileScreen"
+  },
   "showInviteGenealogy": "Дерево приглашений",
   "@showInviteGenealogy": {
     "context": "Profile"
@@ -5920,7 +5924,7 @@
   "postArchivedTag": "в архиве",
   "postCardEndedOn": "Завершён {date}",
   "postCardView": "Посмотреть",
-  "postsTabNewPost": "Новый пост",
+  "postsTabNewPost": "Новый чат",
   "postCardOpen": "Открыть",
   "postCardAddressedToYou": "вам",
   "postCardForwardedVia": "переслано: {name}",
@@ -6917,7 +6921,6 @@
   "personEmojiRemove": "Удалить эмодзи",
   "personPhotoDimensionsTooLarge": "Фото слишком большое. Выберите фото меньшего размера.",
   "personPhotoInvalidFormat": "Формат фото не поддерживается или файл повреждён. Выберите другое фото.",
-  "personCreateAction": "+ Человек",
   "contactImportEntry": "Импорт из контактов",
   "contactImportAction": "Импортировать",
   "contactImportSearch": "Поиск по контактам",

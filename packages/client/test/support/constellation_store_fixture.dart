@@ -27,6 +27,7 @@ final class ConstellationStoreFixture {
     ClockPort? clock,
     WakeUpPort? wakeUp,
     RealtimeSyncCase? realtime,
+    bool? phantomsEnabled,
   }) : account = BehaviorSubject<String>.seeded(accountId) {
     final ownedRealtime = realtime == null ? buildTestRealtimeSync() : null;
     store = ConstellationFieldStoreCase(
@@ -37,6 +38,7 @@ final class ConstellationStoreFixture {
       realtime ?? ownedRealtime!.case_,
       env: const Env.fromEnvironment(),
       logger: Logger('ConstellationStoreFixture'),
+      phantomsEnabled: phantomsEnabled,
     );
     addTearDown(() async {
       // fakeAsync callers explicitly drain cleanup before leaving their zone.

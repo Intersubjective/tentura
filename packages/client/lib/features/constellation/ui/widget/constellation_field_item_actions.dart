@@ -21,35 +21,38 @@ class ConstellationFieldItemFooterActions extends StatelessWidget {
   const ConstellationFieldItemFooterActions({
     required this.targetKind,
     required this.beaconId,
+    this.stack = false,
     super.key,
   });
 
   final ConstellationFieldTargetKind targetKind;
   final String beaconId;
+  final bool stack;
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+    final pin = ConstellationAnchorTargetButton(
+      target: ConstellationAnchorTarget.beacon(beaconId),
+    );
+    final hide = ConstellationFieldHideButton(
+      targetKind: targetKind,
+      beaconId: beaconId,
+    );
+    if (stack) {
+      final showAgain = context
+          .read<ConstellationCubit>()
+          .isSearchRevealedHiddenBeacon(beaconId);
+      // Restore is the priority for a hidden item; keep it above the bottom
+      // edge where the Hide undo snackbar can still be showing.
+      return TenturaActionGroup(
+        children: showAgain ? [hide, pin] : [pin, hide],
+      );
+    }
+    return Row(
+      spacing: context.tt.rowGap,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: ConstellationAnchorTargetButton(
-                target: ConstellationAnchorTarget.beacon(beaconId),
-              ),
-            ),
-            SizedBox(width: tt.rowGap),
-            Expanded(
-              child: ConstellationFieldHideButton(
-                targetKind: targetKind,
-                beaconId: beaconId,
-              ),
-            ),
-          ],
-        ),
+        Expanded(child: pin),
+        Expanded(child: hide),
       ],
     );
   }

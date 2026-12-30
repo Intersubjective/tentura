@@ -40,9 +40,9 @@ typedef SearchAnswer = FutureOr<Map<String, Object?>> Function();
 /// Serves the Field of the signed-in account and answers its searches.
 class FieldSearchServer {
   FieldSearchServer(StatementPeer peer) {
-    peer
-      ..intercept = _respond
-      ..surroundings.addAll({
+    peer.intercept = _respond;
+    peer.surroundings
+      ..addAll({
         'constellationField': _field,
         'constellationTagMagnets': const <Object?>[],
         'fieldHiddenItems': const <Object?>[],
@@ -51,10 +51,45 @@ class FieldSearchServer {
         'personSharedContexts': const <Object?>[],
         'fieldHide': true,
         'fieldUnhide': true,
-      });
+      })
+      // A caller may already have a server for person writes.
+      ..putIfAbsent('phantomCreate', () => _create)
+      ..putIfAbsent('phantomInviteEnsure', () => 'invite-code');
   }
 
   static const context = 'field-context';
+  static const createdPersonId = 'Pnewperson001';
+  static final _now = DateTime.utc(2026, 12, 20, 12);
+
+  /// Placeholders already visible on the Field.
+  final placeholders = <String, String>{};
+
+  /// A saved contact may not be present in the returned Field projection.
+  bool includeCreatedPeople = true;
+  int? createRefusalCode;
+  final creates = <Map<String, dynamic>>[];
+  int get inviteWrites =>
+      mutations.where((root) => root == 'phantomInviteEnsure').length;
+
+  final _createdPeople = <String, String>{};
+  Completer<void>? _createGate;
+
+  Completer<void> holdCreate() {
+    final gate = Completer<void>();
+    _gates.add(gate);
+    return _createGate = gate;
+  }
+
+  Future<Object?> _create(PeerRequest request) async {
+    creates.add(request.variables);
+    if (_createGate case final gate?) await gate.future;
+    if (createRefusalCode case final code?) throw PeerRejection(code);
+    final id = _createdPeople.isEmpty
+        ? createdPersonId
+        : 'Pextra${_createdPeople.length}';
+    _createdPeople[id] = request.variables['name']! as String;
+    return id;
+  }
 
   /// People on the map of every account.
   Map<String, String> contacts = {};
@@ -106,9 +141,15 @@ class FieldSearchServer {
     fieldReads++;
     final wire =
         constellationFieldWire(
-              now: DateTime.utc(2026, 12, 20, 12),
+              now: _now,
               viewerId: account,
-              phantoms: const [],
+              phantoms: [
+                for (final entry in {
+                  ...placeholders,
+                  if (includeCreatedPeople) ..._createdPeople,
+                }.entries)
+                  constellationPhantomWire(entry.key, entry.value, now: _now),
+              ],
               contacts: contacts,
             )['constellationField']!
             as Map<String, dynamic>;

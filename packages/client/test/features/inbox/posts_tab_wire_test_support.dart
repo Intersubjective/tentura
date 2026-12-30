@@ -19,6 +19,7 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/data/service/remote_api_client/build_client.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -369,6 +370,15 @@ class _ComposerNavigator extends FakeAppNavigator {
   }
 }
 
+class _PostsRouteObserver extends NavigatorObserver {
+  final pushed = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
+  }
+}
+
 class PostsTabHarness {
   PostsTabHarness._({
     required this.wire,
@@ -376,11 +386,13 @@ class PostsTabHarness {
     required this.effects,
     required this.router,
     required this.openComposer,
+    required this.pushedRoutes,
     required this.beacons,
     required this.cubit,
   });
 
   final Future<void> Function(String draftId) openComposer;
+  final List<Route<dynamic>> pushedRoutes;
   final BeaconRepository beacons;
   final PostsCubit cubit;
   final PostsTabWire wire;
@@ -522,12 +534,19 @@ Future<void> withPostsTab(
     }
 
     navigator.open = openComposer;
+    final routeObserver = _PostsRouteObserver();
+    final subscription = effects.effects.listen((effect) {
+      if (effect case NavigatePush(path: kPathPostNew)) {
+        unawaited(openComposer(''));
+      }
+    });
     final harness = PostsTabHarness._(
       wire: wire,
       navigator: navigator,
       effects: effects,
       router: router,
       openComposer: openComposer,
+      pushedRoutes: routeObserver.pushed,
       beacons: beacons,
       cubit: cubit,
     );
@@ -544,6 +563,7 @@ Future<void> withPostsTab(
         ],
         child: MaterialApp(
           navigatorKey: navigatorKey,
+          navigatorObservers: [routeObserver],
           locale: locale,
           theme: brightness == Brightness.light
               ? TenturaTheme.light()
@@ -568,6 +588,7 @@ Future<void> withPostsTab(
       ),
     );
     Future<void> dispose() async {
+      await subscription.cancel();
       await cubit.close();
       await reselect.close();
       await beacons.dispose();

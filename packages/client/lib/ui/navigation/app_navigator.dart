@@ -109,6 +109,9 @@ abstract interface class AppNavigator {
   /// Opens the destination of an Updates row (see `RootRouter`).
   Future<void> openFromUpdate(AttentionReceipt receipt);
 
+  /// Opens Network's trusted-people list.
+  Future<void> openMyPeople();
+
   /// Opens Network's Invitations tab (see `RootRouter`).
   Future<void> openInvitations();
 

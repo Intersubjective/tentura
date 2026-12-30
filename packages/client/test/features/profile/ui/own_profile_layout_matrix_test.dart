@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -11,6 +12,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 
 import '../../../support/phone_surface.dart';
+import '../../../support/popup_menu_geometry.dart';
 import '../../../support/profile_screen_harness.dart';
 import '../../../support/typography_expectations.dart';
 import 'own_profile_screen_fixture.dart';
@@ -27,6 +29,68 @@ Finder _menu(String title) => find.byWidgetPredicate(
 
 void main() {
   setUpAll(initializeDateFormatting);
+
+  for (final (size, locale, scale, people, invitations) in const [
+    (kPhoneSurface, Locale('ru'), 1.3, 'Мои люди', 'Приглашения'),
+    (Size(390, 844), Locale('en'), 1.0, 'My People', 'Invitations'),
+    (Size(1440, 900), Locale('en'), 1.0, 'My People', 'Invitations'),
+    (Size(1440, 900), Locale('ru'), 1.0, 'Мои люди', 'Приглашения'),
+  ]) {
+    testWidgets(
+      'Profile management fits ${size.width.toInt()}×${size.height.toInt()} at $scale ($locale)',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        useProfileViewport(tester, size, scale: scale);
+        await mountOwnProfileScreen(
+          tester,
+          viewer: registerOwnProfile(),
+          locale: locale,
+        );
+        final expanded = size.width == 1440;
+        expect(tester.takeException(), isNull);
+        expect(find.byType(CustomScrollView), findsOneWidget);
+        expect(
+          find.byType(SliverCrossAxisGroup),
+          expanded ? findsOneWidget : findsNothing,
+        );
+        final network = _menu(lookupL10n(locale).profileSectionNetwork);
+        if (expanded) {
+          expect(
+            tester.getTopLeft(network).dx,
+            greaterThan(tester.getTopRight(_availability).dx),
+          );
+        }
+        final bar = find.byType(TenturaTopBar);
+        for (final action in [
+          find.byTooltip(lookupL10n(locale).tooltipShareCode),
+          overflowMenuButton,
+          find.widgetWithIcon(IconButton, Icons.person_add),
+        ]) {
+          expect(inside(bar, action).hitTestable(), findsOneWidget);
+        }
+        for (final label in [people, invitations]) {
+          final tile = find.widgetWithText(TenturaMenuTile, label);
+          expect(tile, findsOneWidget);
+          expect(inside(network, tile), findsOneWidget);
+          if (!expanded) {
+            await tester.ensureVisible(tile);
+            await tester.pumpAndSettle();
+            expect(tile.hitTestable(), findsOneWidget);
+          }
+          final text = inside(tile, find.text(label));
+          final paragraph = tester.renderObject<RenderParagraph>(text);
+          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+          final tileRect = tester.getRect(tile);
+          final textRect = tester.getRect(text);
+          expect(textRect.left, greaterThanOrEqualTo(tileRect.left));
+          expect(textRect.right, lessThanOrEqualTo(tileRect.right));
+          expect(textRect.top, greaterThanOrEqualTo(tileRect.top));
+          expect(textRect.bottom, lessThanOrEqualTo(tileRect.bottom));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final size in const [Size(390, 844), Size(1440, 900)]) {
     for (final dark in [false, true]) {

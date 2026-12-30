@@ -102,7 +102,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
               Text(total),
               if (state.newCount > 0) ...[
                 const Text('·'),
-                TenturaCountBadge.neutral(
+                TenturaCountBadge.unread(
                   count: state.newCount,
                   text: fresh,
                 ),

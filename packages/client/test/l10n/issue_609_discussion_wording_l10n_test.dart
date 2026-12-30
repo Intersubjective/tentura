@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/l10n/l10n_ru.dart';
 
 // Issue #609 (#481 follow-up): the request room's one thread is called
 // «Discussion» / «Обсуждение» everywhere the user sees it, not «General» /
@@ -96,11 +98,17 @@ void main() {
     }
   });
 
-  // #720 (option A): Post strings say «post», not «chat» or «discussion».
-  test('guard: Post strings keep their post wording', () {
+  test('leaving names the Post while starting one says New chat', () {
     expect(en['postMenuLeave'], 'Leave post');
     expect(ru['postMenuLeave'], 'Выйти из поста');
-    expect(en['postsTabNewPost'], 'New post');
-    expect(ru['postsTabNewPost'], 'Новый пост');
+    expect(
+      [
+        en['postsTabNewPost'],
+        ru['postsTabNewPost'],
+        L10nEn().postsTabNewPost,
+        L10nRu().postsTabNewPost,
+      ],
+      ['New chat', 'Новый чат', 'New chat', 'Новый чат'],
+    );
   });
 }

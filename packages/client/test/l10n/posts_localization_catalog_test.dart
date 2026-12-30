@@ -12,6 +12,7 @@ import '../features/inbox/posts_russian_copy.dart';
 import '../support/client_l10n_generation.dart';
 
 const _russianCatalogCopy = {
+  'postsTabNewPost': 'Новый чат',
   'postsTabArchive': 'Архив',
   'postsSummaryArchived': 'Только для чтения по истечении срока',
   'postCardOpen': ruOpen,

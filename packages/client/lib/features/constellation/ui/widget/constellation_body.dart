@@ -1637,6 +1637,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         cubit,
         ConstellationPostPreviewSheet(
           post: post,
+          stackSecondaryActions: context.windowClass != WindowClass.compact,
           authorDisplayName:
               cubit.profileForPersonId(post.authorId)?.shownName ?? '',
           onOpen: () => _openBeacon(context, post.id),
@@ -4300,6 +4301,9 @@ class _ConstellationPhantomMarkerState
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(
           key: const Key('constellation.phantom.ghost_badge'),
+          // This is a status symbol, not unread activity.
+          backgroundColor: tt.neutralCounter,
+          textColor: tt.onNeutralCounter,
           // The marker's accessible label also includes its localized status.
           label: const Text('👻'),
           child: DecoratedBox(

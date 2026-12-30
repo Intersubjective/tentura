@@ -211,7 +211,7 @@ void main() {
       (const Locale('ru'), 'Теги людей', 'Выбрать несколько'),
     ]) {
       testWidgets(
-        '$locale: the phone map overflow keeps all four tools and opens People tags once',
+        '${locale.languageCode}: the phone map keeps Create inline and opens People tags from More once',
         (
           tester,
         ) async {
@@ -251,11 +251,12 @@ void main() {
           final tags = find.text(title);
           final select = find.text(selectLabel);
           final items = {
-            for (final action in ['legend', 'select', 'createHere', 'filters'])
+            for (final action in ['legend', 'select', 'filters'])
               action: legacyItem(action),
             title: tags,
             selectLabel: select,
           };
+          expect(legacyItem('createHere'), findsNothing);
           final initiallyVisible = items.map(
             (label, item) => MapEntry(label, item.evaluate().length),
           );
@@ -270,7 +271,14 @@ void main() {
           await tester.pumpAndSettle();
           expect(selection.state.arranging, isFalse);
 
-          await tapLegacyItem('createHere');
+          final create = find
+              .byKey(
+                const Key('constellation.app_bar.create_here'),
+              )
+              .hitTestable();
+          expect(create, findsOneWidget);
+          await tester.tap(create);
+          await tester.pumpAndSettle();
           final request = find.byKey(
             const Key('constellation.canvas.create_menu.request'),
           );

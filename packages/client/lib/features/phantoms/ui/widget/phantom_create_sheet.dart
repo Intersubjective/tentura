@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/app/sentry/report_user_facing_error.dart';
@@ -24,6 +25,7 @@ Future<void> showAddPerson(
   BuildContext context, {
   required ConstellationAnchorPosition? position,
   required Future<void> Function(BuildContext) onImportContacts,
+  String? initialName,
   Future<void> Function()? onSaved,
   Future<void> Function(String createdId)? onPersonCreated,
 }) {
@@ -35,6 +37,7 @@ Future<void> showAddPerson(
     builder: (_) => _PhantomCreateSheet(
       create: create,
       position: position,
+      initialName: initialName,
       onSaved: onSaved,
       onPersonCreated: onPersonCreated,
       onImportContacts: onImportContacts,
@@ -79,12 +82,14 @@ class _PhantomCreateSheet extends StatefulWidget {
     required this.create,
     required this.position,
     required this.onImportContacts,
+    this.initialName,
     this.onSaved,
     this.onPersonCreated,
   });
 
   final PhantomCreationCase create;
   final ConstellationAnchorPosition? position;
+  final String? initialName;
   final Future<void> Function()? onSaved;
   final Future<void> Function(String createdId)? onPersonCreated;
   final Future<void> Function(BuildContext) onImportContacts;
@@ -99,7 +104,12 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   final _savedHeading = FocusNode();
   final _tagIds = <String>{};
   late final _tagsLoaded = widget.create.loadTags();
-  String _name = '';
+  late final _nameController = TextEditingController(
+    text: CodePointLengthLimitingTextInputFormatter.truncate(
+      widget.initialName ?? '',
+      kTitleMaxLength,
+    ),
+  );
   String _note = '';
   bool _noteExpanded = false;
   String? _emoji;
@@ -107,6 +117,8 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   bool _busy = false;
   String? _saveError;
   _InviteStep? _inviteStep;
+
+  String get _name => _nameController.text;
 
   String? get _validName {
     final name = _name.trim();
@@ -127,6 +139,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _invite.dispose();
     _scroll.dispose();
     _savedHeading.dispose();
@@ -164,6 +177,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
 
   Future<void> _pickPhoto() async {
     if (_busy) return;
+    if (kIsWeb) {
+      // Close the text-input connection before the chooser takes browser focus
+      // and the busy state disables the fields. Keep the picker in this gesture.
+      final focus = FocusManager.instance;
+      focus.primaryFocus?.unfocus();
+      focus.applyFocusChangesIfNeeded();
+    }
     setState(() => _busy = true);
     try {
       final photo = await pickPhantomImage();
@@ -360,13 +380,16 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
           SizedBox(width: tt.avatarTextGap),
           Expanded(
             child: TextField(
+              controller: _nameController,
               decoration: InputDecoration(labelText: l10n.personCreateName),
               enabled: canEdit,
               textCapitalization: TextCapitalization.words,
               inputFormatters: const [
                 CodePointLengthLimitingTextInputFormatter(kTitleMaxLength),
               ],
-              onChanged: (name) => setState(() => _name = name),
+              onChanged: (_) => setState(() {
+                // Rebuild validation and discard state from the controller.
+              }),
             ),
           ),
         ],

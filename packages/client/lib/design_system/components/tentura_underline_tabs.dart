@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'tentura_count_badge.dart';
+import 'tentura_unread_dot.dart';
 import '../tentura_radii.dart';
 import '../tentura_spacing.dart';
 import '../tentura_text.dart';
@@ -32,6 +33,7 @@ class TenturaUnderlineTabs extends StatefulWidget {
     this.icons,
     this.badges,
     this.attentionBadgeTabs = const {},
+    this.unreadBadgeTabs = const {},
     this.secondaryBadges,
     this.dots,
     this.dotSemanticsLabel,
@@ -55,6 +57,10 @@ class TenturaUnderlineTabs extends StatefulWidget {
 
   /// Tabs whose primary badge counts decisions awaiting the viewer.
   final Set<int> attentionBadgeTabs;
+
+  /// Tabs whose primary badge counts unseen activity. Decision styling wins
+  /// if a tab is also marked in [attentionBadgeTabs].
+  final Set<int> unreadBadgeTabs;
 
   /// Optional per-tab second count. Same length as [tabs] when non-null;
   /// entries null or <=0 are hidden.
@@ -454,6 +460,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       onTap: () => widget.onChanged(index),
       badge: badge,
       attentionBadge: widget.attentionBadgeTabs.contains(index),
+      unreadBadge: widget.unreadBadgeTabs.contains(index),
       secondaryBadge: secondaryBadge,
       dot: dot,
       dotSemanticsLabel: widget.dotSemanticsLabel,
@@ -491,6 +498,7 @@ class _TabCell extends StatelessWidget {
     this.icon,
     this.badge,
     this.attentionBadge = false,
+    this.unreadBadge = false,
     this.secondaryBadge,
     this.dot = false,
     this.dotSemanticsLabel,
@@ -510,11 +518,18 @@ class _TabCell extends StatelessWidget {
   final VoidCallback onTap;
   final int? badge;
   final bool attentionBadge;
+  final bool unreadBadge;
   final int? secondaryBadge;
   final bool dot;
   final String? dotSemanticsLabel;
   final double attentionBackgroundOpacity;
   final TenturaTabCountStyle countStyle;
+
+  TenturaCountBadge _primaryCountBadge(int count) {
+    if (attentionBadge) return TenturaCountBadge.attention(count: count);
+    if (unreadBadge) return TenturaCountBadge.unread(count: count);
+    return TenturaCountBadge.neutral(count: count);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -530,11 +545,10 @@ class _TabCell extends StatelessWidget {
     Widget? iconWidget;
     if (icon != null) {
       iconWidget = Icon(icon, size: _kTabIconSize, color: color);
-      if (badgeOverlay && (hasPrimaryBadge || hasSecondaryBadge)) {
-        final overlayCount = hasPrimaryBadge ? badge! : secondaryBadge!;
-        final countPill = hasPrimaryBadge && attentionBadge
-            ? TenturaCountBadge.attention(count: overlayCount)
-            : TenturaCountBadge.neutral(count: overlayCount);
+      if (badgeOverlay && hasAnyBadge) {
+        final countPill = hasPrimaryBadge
+            ? _primaryCountBadge(badge!)
+            : TenturaCountBadge.neutral(count: secondaryBadge!);
         iconWidget = Stack(
           clipBehavior: Clip.none,
           children: [
@@ -550,15 +564,8 @@ class _TabCell extends StatelessWidget {
             padding: EdgeInsets.only(left: tt.tightGap),
             child: Semantics(
               label: dotSemanticsLabel,
-              child: SizedBox.square(
-                key: const ValueKey<String>('tentura-tab-dot'),
-                dimension: tt.unreadDotSize,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tt.neutralCounter,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+              child: const TenturaUnreadDot(
+                key: ValueKey<String>('tentura-tab-dot'),
               ),
             ),
           )
@@ -580,10 +587,8 @@ class _TabCell extends StatelessWidget {
                         TenturaText.bodySmall(color),
                       ),
                     )
-                  else if (attentionBadge)
-                    TenturaCountBadge.attention(count: badge!)
                   else
-                    TenturaCountBadge.neutral(count: badge!),
+                    _primaryCountBadge(badge!),
                 if (hasPrimaryBadge && hasSecondaryBadge)
                   SizedBox(width: tt.tightGap),
                 if (hasSecondaryBadge)

@@ -1,4 +1,32 @@
-import 'package:flutter/widgets.dart' show PageView;
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:logging/logging.dart';
+import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/data/repository/clipboard_image_repository.dart';
+import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
+import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
+import 'package:tentura/features/context/data/repository/context_repository.dart';
+import 'package:tentura/features/context/domain/entity/context_entity.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
+import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
+import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
+
+import '../../../support/field_toolbar_checks.dart';
+import '../../auth/auth_test_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -10,7 +38,236 @@ import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news_
 import '../fixtures/field_viewer_session.dart';
 import 'dashboard_fixture.dart';
 
+class _SignedInAuth extends Fake implements AuthCubit {
+  @override
+  AuthState get state =>
+      AuthState(currentAccountId: 'a', updatedAt: dashboardMonday);
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _Settings extends Fake implements SettingsCubit {
+  @override
+  Stream<SettingsState> get stream => const Stream.empty();
+}
+
+class _Contexts extends Fake implements ContextRepository {
+  @override
+  Stream<RepositoryEvent<ContextEntity>> get changes => const Stream.empty();
+
+  @override
+  Future<Iterable<String>> fetch({bool fromCache = true}) async => [];
+}
+
+/// The two actual composer routes and the wire-backed Field, without the
+/// unrelated Home tabs or auth redirects.
+class _FieldComposerRouter extends RootRouter {
+  _FieldComposerRouter(this.home, PostJoinNavigationCubit postJoin)
+    : super(Logger('field-composer'), _SignedInAuth(), _Settings(), postJoin);
+  final Widget home;
+  final launches = <String>[];
+
+  @override
+  List<AutoRoute> get routes => [
+    AutoRoute(
+      page: PageInfo(HomeRoute.name, builder: (_) => home),
+      path: '/',
+      initial: true,
+    ),
+    for (final route in super.routes)
+      if (route.path == kPathBeaconNew || route.path == kPathPostNew) route,
+  ];
+}
+
+class _ComposerVisits extends NavigatorObserver {
+  _ComposerVisits(this.routes);
+  final List<String> routes;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final name = route.settings.name;
+    if (name == BeaconCreateRoute.name || name == PostCreateRoute.name) {
+      routes.add(name!);
+    }
+  }
+}
+
 void main() {
+  for (final visitedGraph in [false, true]) {
+    testWidgets(
+      'Field creation restores the scrolled Overview on dismissal and composer Back (visited Graph: $visitedGraph)',
+      (tester) async {
+        final session = FieldViewerSession(
+          tester,
+          overview: true,
+          fieldResponse: () {
+            final response = dashboardWire(
+              capped: false,
+              viewerId: 'a',
+              authorId: 'peer',
+            );
+            final field =
+                response['constellationField'] as Map<String, dynamic>;
+            final entry =
+                (field['requests'] as List<Map<String, Object?>>).single;
+            field['requests'] = [
+              entry,
+              for (var i = 0; i < 10; i++)
+                {...entry, 'id': 'req-$i', 'title': 'Request from wire $i'},
+            ];
+            return response;
+          },
+        );
+        final postJoin = PostJoinNavigationCubit();
+        late _FieldComposerRouter router;
+        await session.run(
+          () async {
+            final field = session.field;
+            final overview = find.byType(FieldOverview);
+            final composer = session.context.read<ConstellationComposerCubit>();
+            final viewport = field.graphController;
+            final l10n = L10n.of(session.context)!;
+            Future<void> tap(Finder widget) async {
+              expect(widget.hitTestable(), findsOneWidget);
+              await tester.tap(widget);
+              await session.pump();
+            }
+
+            expect(
+              session.count('a', 'ConstellationFieldFetch'),
+              greaterThan(0),
+            );
+            expect(
+              session.context.read<FieldDashboardCubit>().state.all.map(
+                (entry) => entry.request.title,
+              ),
+              contains('Need tools'),
+            );
+            if (visitedGraph) {
+              await tap(fieldButton('view_mode.map'));
+              expect(field.state.viewMode, ConstellationViewMode.map);
+              expect(viewport.viewportSize, isNotNull);
+              await tap(fieldButton('view_mode.overview'));
+              expect(viewport.viewportSize, isNotNull);
+            }
+            expect(overview, findsOneWidget);
+            final scrollView = find
+                .descendant(
+                  of: overview,
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first;
+            final scrollable = find
+                .descendant(of: scrollView, matching: find.byType(Scrollable))
+                .first;
+            double offset() =>
+                tester.state<ScrollableState>(scrollable).position.pixels;
+            await tester.drag(scrollView, const Offset(0, -330));
+            await tester.pumpAndSettle();
+            final scrolled = offset();
+            expect(scrolled, greaterThan(0));
+            void restored() {
+              expect(overview, findsOneWidget);
+              expect(session.field, same(field));
+              expect(field.state.viewMode, ConstellationViewMode.overview);
+              expect(field.state.isComposing, isFalse);
+              expect(composer.createCubit, isNull);
+              expect(offset(), closeTo(scrolled, 0.1));
+              expect(session.mutations, isEmpty);
+              expect(tester.takeException(), isNull);
+            }
+
+            final plus = fieldButton('create_here');
+            Future<void> openMenu() async {
+              await tap(plus);
+              expect(fieldCreationMenuLabels(tester), [
+                l10n.newBeacon,
+                l10n.postsTabNewPost,
+                l10n.personCreateEntry,
+              ]);
+            }
+
+            await openMenu();
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await session.pump();
+            expect(fieldCreationMenuLabels(tester), isEmpty);
+            restored();
+
+            await openMenu();
+            await tap(find.text(l10n.personCreateEntry));
+            final sheetTitle = find.text(l10n.personCreateTitle);
+            expect(sheetTitle.hitTestable(), findsOneWidget);
+            Navigator.of(tester.element(sheetTitle)).pop();
+            await session.pump();
+            expect(sheetTitle, findsNothing);
+            restored();
+
+            final routes = <String>[];
+            for (final (label, screen, path, route) in [
+              (
+                l10n.newBeacon,
+                BeaconCreateScreen,
+                kPathBeaconNew,
+                BeaconCreateRoute.name,
+              ),
+              (
+                l10n.postsTabNewPost,
+                PostCreateScreen,
+                kPathPostNew,
+                PostCreateRoute.name,
+              ),
+            ]) {
+              await openMenu();
+              await tap(find.text(label));
+              final destination = find.byType(screen);
+              expect(destination, findsOneWidget);
+              expect(Uri.parse(router.currentUrl).path, path);
+              routes.add(route);
+              expect(router.launches, routes);
+              expect(find.byType(ConstellationComposerSheet), findsNothing);
+              expect(composer.createCubit, isNull);
+              expect(field.state.isComposing, isFalse);
+              await tester.binding.handlePopRoute();
+              await session.pump();
+              expect(destination, findsNothing);
+              expect(Uri.parse(router.currentUrl).path, '/');
+              restored();
+            }
+          },
+          compact: true,
+          wireComposerWrites: true,
+          routeHome: (home) {
+            router = _FieldComposerRouter(home, postJoin);
+            GetIt.I
+              ..registerSingleton<AppNavigator>(router)
+              ..registerSingleton(ClipboardImageRepository())
+              ..registerSingleton(ImageRepository())
+              ..registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'))
+              ..registerSingleton<AuthCase>(
+                buildTestAuthCase(EmptyAuthLocal(), EmptyAuthRemote()),
+              )
+              ..registerSingleton<ContextRepository>(_Contexts())
+              ..registerSingleton<PhantomRepositoryPort>(
+                PhantomRepository(session.remote),
+              );
+            return router;
+          },
+          routeBuilder: (_, child) => MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: GetIt.I<ProfileCubit>()),
+              BlocProvider(
+                create: (_) => ScreenCubit.local(GetIt.I<UiEffectPort>()),
+              ),
+            ],
+            child: TenturaResponsiveScope(child: child!),
+          ),
+          navigatorObservers: () => [_ComposerVisits(router.launches)],
+        );
+      },
+    );
+  }
+
   for (final compact in [true, false]) {
     testWidgets(
       'real Field opens Overview, search and graph; compact=$compact',

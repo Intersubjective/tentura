@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -28,10 +27,7 @@ class ConversationsNavbarItem extends StatelessWidget {
         return Semantics(
           label: L10n.of(context)!.activityNavBadgeNewActivity,
           identifier: 'conversations-unread-dot',
-          child: BadgeTheme(
-            data: TenturaBadgeStyles.navUnreadDot(context),
-            child: Badge(child: icon),
-          ),
+          child: Badge(child: icon),
         );
       },
     );

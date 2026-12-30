@@ -86,7 +86,7 @@ class _DashboardNewsState extends State<DashboardNews>
             mainAxisSize: MainAxisSize.min,
             children: [
               _markAll(context),
-              TenturaCountBadge.neutral(count: news.length, text: count),
+              TenturaCountBadge.unread(count: news.length, text: count),
               TextButton(
                 onPressed: () => widget.actions.show(DashboardPage.news),
                 style: TextButton.styleFrom(

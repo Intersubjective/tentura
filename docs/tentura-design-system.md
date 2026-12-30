@@ -43,7 +43,7 @@ The photo stroke uses eight-digit ARGB.
 | `attentionContainer` / `onAttentionContainer` | `#FFDBD1` / `#3A0B01` | `#5A2A20` / `#FFDBD1` | Decision card and its content ink |
 | `attentionInset` / `attentionInsetBorder` | `#FFF1EC` / transparent | `#3D1D17` / `#7E3F31` | Recessed preview in a decision card and its optional border |
 | `attentionCounter` / `onAttentionCounter` | `#FFDAD1` / `#7C2410` | `#5A2A20` / `#FFDBD1` | Decision count |
-| `neutralCounter` / `onNeutralCounter` | `#E3E9F0` / `#40484F` | `#29333C` / `#C4CFD9` | Default counter, unread counts |
+| `neutralCounter` / `onNeutralCounter` | `#E3E9F0` / `#40484F` | `#29333C` / `#C4CFD9` | Collection-size counters |
 | `finishedTile` / `onFinishedTile` | `#E3E9F0` / `#52606D` | `#313D48` / `#C0CBD4` | Finished or archived Request tile |
 | `good` / `goodContainer` / `onGoodContainer` | `#047857` / `#B7F1C4` / `#00210C` | `#7DDB9E` / `#00522A` / `#B7F1C4` | Positive outcomes |
 | `warn` / `warnContainer` / `onWarnContainer` | `#B45309` / `#FEF3C7` / `#92400E` | `#FBBF24` / `#43300C` / `#FDE68A` | Risks and deadlines |
@@ -273,7 +273,7 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
 4. **Hairlines** — use [`TenturaHairlineDivider`](../packages/client/lib/design_system/components/tentura_hairline_divider.dart) to separate rows within a surface.
 5. **Tabs** — use [`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart) on beacon detail. Tabs are **48 px** tall at standard text size and use **14 px** labels with 20 px line height. Selected labels use weight 600 and `primary`. Inactive labels use weight 500 and `onSurfaceVariant`. The **3 px** primary indicator has rounded top corners and is as wide as the label. The **1 px** divider spans the row and uses the `divider` token. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot. Badges do not affect that fit decision, and they never change slot widths: a count that does not fit beside its label sits on the label's top corner. Icon-only tabs keep the label via Tooltip / Semantics and underline the icon.
    - **`compactIconTabs`** — `Set<int>` of tab indices rendered at fixed width (`context.tt.tabCompactWidth`: **56** dp compact, **64** dp regular/expanded) with icon-only cells; badges overlay the icon. Request detail no longer uses it: Now, Chat and People are equal labeled slots (labels fall back to icon-only when they do not fit).
-   - **Counts** use `TenturaCountBadge`, neutral by default with opt-in attention for decisions. Use `TenturaTabCountStyle.plainText` for a collection size shown as a muted tabular number after the label ("Unread 7", "Not yet seen 3"). No parenthesised "(3)".
+   - **Counts** use `TenturaCountBadge`, neutral for collection sizes, unread for unseen activity, and attention for decisions. Use `TenturaTabCountStyle.plainText` for a collection size shown as a muted tabular number after the label ("Unread 7", "Not yet seen 3"). No parenthesised "(3)".
    - **Tab hit target** — every tab cell has a 48 px minimum interactive height, including icon-only compact cells. Cells can grow for wrapped or scaled text.
 6. **Button hierarchy** is themed in `TenturaTheme`. **Filled** = one primary action per card state. Use `TenturaButtonStyles.attention(context)` only inside attention containers and `TenturaButtonStyles.destructive(context)` for destructive filled actions (`onError` on `error`). Use **Filled.tonal** for secondary actions, **Text** for low-emphasis actions, and **Outlined** for a neutral frame with brand ink. All use a stadium shape, `tt.buttonHeight` and `labelLarge`. Disabled filled buttons use neutral grey.
 7. **Actions** — [`TenturaTextAction`](../packages/client/lib/design_system/components/tentura_text_action.dart) / [`TenturaCommandButton`](../packages/client/lib/design_system/components/tentura_command_button.dart) for inline and command actions.
@@ -282,14 +282,16 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
 
 ### Badges and counters
 
-Badges and counters default to **neutral** for collection sizes, new activity and unread messages. The unread dot on a row or card (`TenturaUnreadDot`) is **primary**, like «N new»; the dots on a navigation item and on the Field map stay neutral. Use **attention** only for decisions awaiting the viewer, such as Needs you, offers to review, pending offers on the People tab of the viewer’s own Request, and the decision count on the Requests navigation item. Material badges opt in with `TenturaBadgeStyles.attention(context)`. Count badges opt in with `TenturaCountBadge.attention`. Error red is reserved for errors and destructive actions and is never used for badges.
+Collection sizes use the **neutral** pair (`neutralCounter` / `onNeutralCounter`) through `TenturaCountBadge.neutral`. Unread dots and counts, including navigation, tabs and the Field map’s high-contrast dots, use **primary**. Use `TenturaUnreadDot` for inline dots and `TenturaCountBadge.unread` for unseen-item totals, with `onPrimary` for the label. Plain Material `Badge` inherits this accent pair from `TenturaTheme`, so anchored markers on navigation, Field controls and the chat jump button do not need a local override. A selected calendar day already filled with primary uses the day’s own ink for its dot. Markers must contrast at least 3:1 against their surface, and count text at least 4.5:1 against its fill.
+
+Use **attention** only for decisions awaiting the viewer, such as Needs you, offers to review, pending offers on the People tab of the viewer’s own Request, and the decision count on the Requests navigation item. Material badges opt in with `TenturaBadgeStyles.attention(context)`; count badges use `TenturaCountBadge.attention`. Error red is reserved for errors and destructive actions and is never used for badges.
 
 ### Badge slots
 
 | Slot | Avatars | Field nodes | Graph nodes |
 |---|---|---|---|
 | top-start | — | Object state (blocked, unavailable, deleted account, or Request status) if present, else trust disc | — |
-| top-end | Author star | Neutral unread dot | Forwarded on |
+| top-end | Author star | Primary unread dot | Forwarded on |
 | bottom-end | Presence dot, or the chain status of a recipient on Forward | Forward-tree outcome marks | — |
 | bottom-start | — | +N count | +N count (anonymous-forwarder count wins over hidden-neighbour count) |
 | bottom-centre | — | — | Recipient marker label |

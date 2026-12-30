@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/home/ui/widget/how_tentura_works_content.dart';
 import 'package:tentura/features/profile/ui/widget/profile_body.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../support/profile_screen_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -52,80 +54,134 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'the profile hub keeps Settings in App and opens the editor from a separate action',
-    (
-      tester,
-    ) async {
-      const profile = Profile(id: 'U1', displayName: 'Viewer');
-      final viewer = LoadedOwnProfile(profile);
-      final effects = FakeUiEffectPort();
-      addTearDown(viewer.close);
-      await tester.pumpWidget(
-        profileTestApp(
-          viewer: viewer,
-          home: BlocProvider(
-            create: (_) => ScreenCubit(effects),
-            child: Scaffold(
-              body: CustomScrollView(
-                slivers: [ProfileBody(profile: profile, profileCubit: viewer)],
+  for (final (locale, people, invitations) in const [
+    (Locale('en'), 'My People', 'Invitations'),
+    (Locale('ru'), 'Мои люди', 'Приглашения'),
+  ]) {
+    testWidgets(
+      'Profile management menu preserves its destinations and opens People and Invitations once ($locale)',
+      (tester) async {
+        const profile = Profile(id: 'U1', displayName: 'Viewer');
+        final viewer = LoadedOwnProfile(profile);
+        final effects = FakeUiEffectPort();
+        final navigator = registerFakeAppNavigator();
+        addTearDown(viewer.close);
+        await tester.pumpWidget(
+          profileTestApp(
+            viewer: viewer,
+            locale: locale,
+            home: BlocProvider(
+              create: (_) => ScreenCubit(effects),
+              child: Scaffold(
+                body: CustomScrollView(
+                  slivers: [
+                    ProfileBody(profile: profile, profileCubit: viewer),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final l10n = lookupL10n(const Locale('en'));
-      expect(find.byType(TenturaMenuGroup), findsNWidgets(2));
-      expect(find.byType(TenturaMenuTile), findsNWidgets(5));
-      for (final (title, items) in [
-        (
-          l10n.profileSectionNetwork,
-          [l10n.showInviteGenealogy, l10n.showBeacons, l10n.myFactsTitle],
-        ),
-        (l10n.settingsSectionApp, [l10n.orientationReopen, l10n.labelSettings]),
-      ]) {
-        final group = find.byWidgetPredicate(
-          (widget) => widget is TenturaMenuGroup && widget.title == title,
         );
-        expect(group, findsOneWidget);
-        for (final item in items) {
-          final tile = inside(
-            group,
-            find.widgetWithText(TenturaMenuTile, item),
-          );
-          expect(tile, findsOneWidget);
-          expect(
-            tester.getSize(tile).height,
-            greaterThanOrEqualTo(kMinInteractiveDimension),
-          );
+        await tester.pumpAndSettle();
+        final l10n = lookupL10n(locale);
+        Finder tile(String label) =>
+            find.widgetWithText(TenturaMenuTile, label);
+        Future<void> tap(Finder target) async {
+          expect(target, findsOneWidget);
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target.hitTestable());
+          await tester.pumpAndSettle();
         }
-      }
 
-      final settings = find.widgetWithText(TenturaMenuTile, l10n.labelSettings);
-      await tester.ensureVisible(settings);
-      await tester.pumpAndSettle();
-      await tester.tap(settings);
-      await tester.pumpAndSettle();
-      expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
-        kPathSettings,
-      ]);
+        final edit = find.widgetWithText(
+          FilledButton,
+          l10n.profileOverflowEdit,
+        );
+        expect(edit, findsOneWidget);
+        expect(
+          find.ancestor(of: edit, matching: find.byType(TenturaMenuGroup)),
+          findsNothing,
+        );
+        final paths = <String>[];
+        for (final (target, path) in [
+          (tile(l10n.showInviteGenealogy), kPathInviteGenealogy),
+          (tile(l10n.showBeacons), '$kPathBeaconViewAll/${profile.id}'),
+          (tile(l10n.myFactsTitle), kPathMyFacts),
+          (tile(l10n.labelSettings), kPathSettings),
+          (edit, kPathProfileEdit),
+        ]) {
+          await tap(target);
+          paths.add(path);
+          expect(
+            effects.emitted.whereType<NavigatePush>().map((e) => e.path),
+            paths,
+          );
+          expect(navigator.intents, isEmpty);
+        }
+        await tap(tile(l10n.orientationReopen));
+        final how = find.byType(HowTenturaWorksContent);
+        expect(
+          inside(how, find.text(l10n.orientationIntroReopen)),
+          findsOneWidget,
+        );
+        Navigator.of(tester.element(how)).pop();
+        await tester.pumpAndSettle();
+        expect(navigator.intents, isEmpty);
+        expect(tester.takeException(), isNull);
 
-      final edit = find.widgetWithText(FilledButton, l10n.profileOverflowEdit);
-      expect(edit, findsOneWidget);
-      expect(
-        find.ancestor(of: edit, matching: find.byType(TenturaMenuGroup)),
-        findsNothing,
-      );
-      await tester.ensureVisible(edit);
-      await tester.pumpAndSettle();
-      await tester.tap(edit);
-      await tester.pumpAndSettle();
-      expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
-        kPathSettings,
-        kPathProfileEdit,
-      ]);
-    },
-  );
+        expect(find.byType(TenturaMenuGroup), findsNWidgets(2));
+        expect(find.byType(TenturaMenuTile), findsNWidgets(7));
+        for (final (title, items) in [
+          (
+            l10n.profileSectionNetwork,
+            [
+              people,
+              invitations,
+              l10n.showInviteGenealogy,
+              l10n.showBeacons,
+              l10n.myFactsTitle,
+            ],
+          ),
+          (
+            l10n.settingsSectionApp,
+            [l10n.orientationReopen, l10n.labelSettings],
+          ),
+        ]) {
+          final group = find.byWidgetPredicate(
+            (widget) => widget is TenturaMenuGroup && widget.title == title,
+          );
+          expect(group, findsOneWidget);
+          final rows = inside(group, find.byType(TenturaMenuTile));
+          expect(rows, findsNWidgets(items.length));
+          for (final item in items) {
+            final row = inside(group, tile(item));
+            expect(row, findsOneWidget);
+            expect(
+              tester.getSize(row).height,
+              greaterThanOrEqualTo(kMinInteractiveDimension),
+            );
+          }
+          if (title == l10n.profileSectionNetwork) {
+            final labels = tester
+                .widgetList<TenturaMenuTile>(rows)
+                .map((w) => w.title)
+                .toList();
+            expect(labels.indexOf(invitations), labels.indexOf(people) + 1);
+          }
+        }
+
+        final previousEffects = effects.emitted.toList();
+        await tap(tile(people));
+        expect(navigator.intents, [const NavIntent('openMyPeople')]);
+        expect(effects.emitted, previousEffects);
+        await tap(tile(invitations));
+        expect(navigator.intents, [
+          const NavIntent('openMyPeople'),
+          const NavIntent('openInvitations'),
+        ]);
+        expect(effects.emitted, previousEffects);
+      },
+    );
+  }
 }

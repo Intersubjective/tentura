@@ -212,7 +212,7 @@ Future<void> _openImport(WidgetTester tester, List<String> names) async {
     tester,
     find.descendant(
       of: find.byWidgetPredicate((widget) => widget is PopupMenuItem<Object?>),
-      matching: find.text(l10n.personCreateAction),
+      matching: find.text(l10n.personCreateEntry),
     ),
   );
   await tapConstellationControl(

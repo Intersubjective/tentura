@@ -16,7 +16,6 @@ import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart'
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
@@ -24,6 +23,7 @@ import '../../../integration_test/support/add_person_sheet_controls.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import 'fixtures/open_add_person.dart';
 
 /// Mathematical Bold Capital A…Z (U+1D400…), two UTF-16 units each.
 String _mathematicalBoldLetter(int index) =>
@@ -37,6 +37,164 @@ String _mathematicalBoldName(int codePoints) => List.generate(
 const _launchLabel = 'Open add-person sheet';
 
 void main() {
+  group('Prefilled name', () {
+    testWidgets(
+      'empty inputs close cleanly; an untouched name saves and reports its ID',
+      (
+        tester,
+      ) async {
+        for (final initialName in [omittedInitialName, null, '']) {
+          final owner = _RecordingOwner();
+          await _withOpenSheet(
+            tester,
+            'ru',
+            (copy) async {
+              expect(_nameText(tester, copy), isEmpty);
+              expect(
+                tester.widget<FilledButton>(addPersonAction('ru')).onPressed,
+                isNull,
+              );
+              await tester.tap(find.byTooltip(copy.buttonClose));
+              await _settle(tester);
+              expect(_nameField(copy), findsNothing);
+              expect(find.byType(TenturaConfirmDialog), findsNothing);
+              expect(owner.requestedNames, isEmpty);
+            },
+            initialName: initialName,
+            owner: owner,
+          );
+        }
+
+        const name = 'Анна';
+        final owner = _RecordingOwner();
+        final ids = <String>[];
+        var saves = 0;
+        await _withOpenSheet(
+          tester,
+          'ru',
+          (copy) async {
+            expect(_nameText(tester, copy), name);
+            await _savePrefill(tester, copy, owner, name);
+            expect(ids, [_RecordingOwner.createdId]);
+            expect(saves, 1);
+          },
+          initialName: name,
+          owner: owner,
+          onPersonCreated: (id) async => ids.add(id),
+          onSaved: () async {
+            saves++;
+          },
+        );
+      },
+    );
+
+    for (final replacement in ['Анна Соседка', '']) {
+      testWidgets(
+        replacement.isEmpty
+            ? 'clearing the name survives a keyboard and window resize'
+            : 'editing the name survives a keyboard and window resize and saves the edit',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = kPhoneSurface;
+          addTearDown(tester.view.reset);
+          final owner = _RecordingOwner();
+          await _withOpenSheet(
+            tester,
+            'ru',
+            (copy) async {
+              expect(_nameText(tester, copy), 'Анна');
+              await tester.enterText(_nameField(copy), replacement);
+              await _settle(tester);
+              tester.view.viewInsets = const FakeViewPadding(bottom: 307);
+              await _settle(tester);
+              expect(_nameText(tester, copy), replacement);
+              final save = addPersonAction('ru');
+              expect(
+                tester.widget<FilledButton>(save).onPressed,
+                replacement.isEmpty ? isNull : isNotNull,
+              );
+              tester.view.resetViewInsets();
+              const resized = Size(410, 720);
+              tester.view.physicalSize = resized;
+              await tester.binding.setSurfaceSize(resized);
+              addTearDown(() => tester.binding.setSurfaceSize(null));
+              await _settle(tester);
+              expect(_nameText(tester, copy), replacement);
+              if (replacement.isEmpty) {
+                expect(tester.widget<FilledButton>(save).onPressed, isNull);
+                expect(owner.requestedNames, isEmpty);
+              } else {
+                await _savePrefill(tester, copy, owner, replacement);
+              }
+            },
+            initialName: 'Анна',
+            owner: owner,
+          );
+        },
+      );
+    }
+
+    for (final (label, initialName, sentName) in [
+      ('surrounding spaces', '  Анна  ', 'Анна'),
+      (
+        'the Unicode limit',
+        _mathematicalBoldName(kTitleMaxLength),
+        _mathematicalBoldName(kTitleMaxLength),
+      ),
+      (
+        'one supplementary letter over the limit',
+        _mathematicalBoldName(kTitleMaxLength + 1),
+        _mathematicalBoldName(kTitleMaxLength),
+      ),
+    ]) {
+      testWidgets('$label saves with typed-input normalization', (
+        tester,
+      ) async {
+        final owner = _RecordingOwner();
+        await _withOpenSheet(
+          tester,
+          'ru',
+          (copy) async {
+            final shown = _nameText(tester, copy);
+            expect(
+              label == 'surrounding spaces' ? shown.trim() : shown,
+              sentName,
+            );
+            await _savePrefill(tester, copy, owner, sentName);
+          },
+          initialName: initialName,
+          owner: owner,
+        );
+      });
+    }
+
+    testWidgets('whitespace and too few supplementary letters cannot save', (
+      tester,
+    ) async {
+      for (final initialName in [
+        '   ',
+        _mathematicalBoldName(kTitleMinLength - 1),
+      ]) {
+        final owner = _RecordingOwner();
+        await _withOpenSheet(
+          tester,
+          'ru',
+          (copy) async {
+            final shown = _nameText(tester, copy);
+            expect(shown.trim(), initialName.trim());
+            expect(
+              tester.widget<FilledButton>(addPersonAction('ru')).onPressed,
+              isNull,
+            );
+            expect(owner.requestedNames, isEmpty);
+          },
+          initialName: initialName,
+          owner: owner,
+        );
+      }
+    });
+  });
+
   testWidgets('the avatar menu applies an emoji to the add-person draft', (
     tester,
   ) async {
@@ -83,38 +241,42 @@ void main() {
   testWidgets(
     'The add action stays on the root sheet above the home navigation bar',
     (
-    tester,
-  ) async {
-    final owner = _RecordingOwner();
-    await _withOpenSheet(
       tester,
-      'ru',
-      (copy) async {
-        final nav = find.byType(HomeBottomNavigationBar);
-        expect(nav, findsOneWidget);
-        const name = 'Анна';
-        await tester.enterText(_nameField(copy), name);
-        await _settle(tester);
+    ) async {
+      final owner = _RecordingOwner();
+      await _withOpenSheet(
+        tester,
+        'ru',
+        (copy) async {
+          final nav = find.byType(HomeBottomNavigationBar);
+          expect(nav, findsOneWidget);
+          const name = 'Анна';
+          await tester.enterText(_nameField(copy), name);
+          await _settle(tester);
 
-        final save = addPersonAction(copy.localeName);
-        expect(save, findsOneWidget);
-        expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
-        final button = tester.getRect(save);
-        final view = tester.getRect(find.byType(BottomSheet));
-        expect(button.top, greaterThanOrEqualTo(view.top));
-        expect(view.bottom, greaterThan(tester.getTopLeft(nav).dy));
-        expect(button.bottom, lessThanOrEqualTo(view.bottom));
-        expect(save.hitTestable(at: const Alignment(0, -0.9)), findsOneWidget);
-        expect(save.hitTestable(at: const Alignment(0, 0.9)), findsOneWidget);
-        await tester.tap(save);
-        await _settle(tester);
-        expect(owner.requestedNames, [name]);
-        expect(personAddedHeading(copy.localeName, name), findsOneWidget);
-      },
-      owner: owner,
-      showHomeBar: true,
-    );
-  });
+          final save = addPersonAction(copy.localeName);
+          expect(save, findsOneWidget);
+          expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+          final button = tester.getRect(save);
+          final view = tester.getRect(find.byType(BottomSheet));
+          expect(button.top, greaterThanOrEqualTo(view.top));
+          expect(view.bottom, greaterThan(tester.getTopLeft(nav).dy));
+          expect(button.bottom, lessThanOrEqualTo(view.bottom));
+          expect(
+            save.hitTestable(at: const Alignment(0, -0.9)),
+            findsOneWidget,
+          );
+          expect(save.hitTestable(at: const Alignment(0, 0.9)), findsOneWidget);
+          await tester.tap(save);
+          await _settle(tester);
+          expect(owner.requestedNames, [name]);
+          expect(personAddedHeading(copy.localeName, name), findsOneWidget);
+        },
+        owner: owner,
+        showHomeBar: true,
+      );
+    },
+  );
 
   group('Add-person name counts Unicode code points', () {
     testWidgets(
@@ -264,6 +426,32 @@ void main() {
   });
 }
 
+String _nameText(WidgetTester tester, L10n copy) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: _nameField(copy),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .controller
+    .text;
+
+Future<void> _savePrefill(
+  WidgetTester tester,
+  L10n copy,
+  _RecordingOwner owner,
+  String name,
+) async {
+  final save = addPersonAction(copy.localeName);
+  expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+  await tester.ensureVisible(save);
+  await _settle(tester);
+  await tester.tap(save.hitTestable());
+  await _settle(tester);
+  expect(owner.requestedNames, [name]);
+  expect(personAddedHeading(copy.localeName, name), findsOneWidget);
+}
+
 Finder _nameField(L10n copy) => find.byWidgetPredicate(
   (widget) =>
       widget is TextField &&
@@ -282,7 +470,21 @@ Future<void> _withOpenSheet(
   Future<void> Function(L10n copy) exercise, {
   _RecordingOwner? owner,
   bool showHomeBar = false,
+  Object? initialName = omittedInitialName,
+  Future<void> Function(String)? onPersonCreated,
+  Future<void> Function()? onSaved,
 }) async {
+  final open = bindAddPerson(
+    initialName: initialName,
+    onPersonCreated: onPersonCreated,
+    onSaved: onSaved,
+    position: const ConstellationAnchorPosition(
+      xUnits: 1,
+      yUnits: 1,
+      coordinateSpaceVersion: 1,
+    ),
+    onImportContacts: (_) async {},
+  );
   await usePhoneSurface(tester);
   if (showHomeBar) {
     tester.view.devicePixelRatio = 1;
@@ -304,15 +506,7 @@ Future<void> _withOpenSheet(
         final launcherBody = Builder(
           builder: (context) => TextButton(
             onPressed: () => unawaited(
-              showAddPerson(
-                context,
-                position: const ConstellationAnchorPosition(
-                  xUnits: 1,
-                  yUnits: 1,
-                  coordinateSpaceVersion: 1,
-                ),
-                onImportContacts: (_) async {},
-              ),
+              open(context),
             ),
             child: const Text(_launchLabel),
           ),
@@ -359,6 +553,7 @@ Future<void> _withOpenSheet(
 }
 
 final class _RecordingOwner {
+  static const createdId = 'PH000000000001';
   final sent = <WireSent>[];
   final requestedNames = <String>[];
 
@@ -367,7 +562,7 @@ final class _RecordingOwner {
       case 'PhantomCreate':
         final name = call.variables['name']! as String;
         requestedNames.add(name);
-        return {'phantomCreate': 'PH000000000001'};
+        return {'phantomCreate': createdId};
       default:
         return {};
     }

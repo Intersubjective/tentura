@@ -2050,6 +2050,10 @@
   "@profileSectionNetwork": {
     "context": "ProfileScreen"
   },
+  "profileMyPeople": "My People",
+  "@profileMyPeople": {
+    "context": "ProfileScreen"
+  },
   "showInviteGenealogy": "Invite tree",
   "@showInviteGenealogy": {
     "context": "Profile"
@@ -7421,9 +7425,9 @@
     }
   },
   "postCardView": "View",
-  "postsTabNewPost": "New post",
+  "postsTabNewPost": "New chat",
   "@postsTabNewPost": {
-    "description": "Empty-state action that starts a new Post."
+    "description": "Action label and composer heading for starting a Post."
   },
   "postCardOpen": "Open",
   "postCardAddressedToYou": "to you",
@@ -11018,10 +11022,6 @@
   "personEmojiRemove": "Remove emoji",
   "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
   "personPhotoInvalidFormat": "This photo has an invalid or unsupported format. Choose another photo.",
-  "personCreateAction": "+ Person",
-  "@personCreateAction": {
-    "description": "Short add-person action in the Field app bar and empty banner."
-  },
   "contactImportEntry": "Import from contacts",
   "contactImportAction": "Import",
   "contactImportSearch": "Search contacts",

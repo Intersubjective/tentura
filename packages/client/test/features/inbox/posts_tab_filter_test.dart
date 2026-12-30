@@ -17,6 +17,7 @@ import '../../support/typography_expectations.dart';
 
 import 'posts_filter_row_expectations.dart';
 import 'posts_tab_wire_test_support.dart';
+import '../../support/count_badge_expectations.dart';
 
 const _pinned = 'Закреплённый пост Анны';
 const _myLive = 'Мой живой пост';
@@ -141,6 +142,32 @@ void _expectAbsent(List<String> excerpts) {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Unread marker: the Posts Drafts chip keeps its neutral collection count in ${brightness.name}',
+      (tester) async {
+        await withPostsTab(
+          tester,
+          size: const Size(375, 667),
+          brightness: brightness,
+          wire: PostsTabWire(_mixedRows()),
+          body: (h) async {
+            final badge = postsDraftBadge('Черновики', count: 2);
+            final tt = tester.element(badge).tt;
+            expectCountBadge(
+              tester,
+              badge: badge,
+              count: '2',
+              background: tt.neutralCounter,
+              foreground: tt.onNeutralCounter,
+            );
+            expect(tester.takeException(), isNull);
+          },
+        );
+      },
+    );
+  }
+
   _registerChromeTests();
   _registerReachabilityTests();
   for (final viewport in postsTabViewports) {

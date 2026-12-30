@@ -37,69 +37,78 @@ void main() {
         '25',
       ),
     ]) {
-      testWidgets(description, (tester) async {
-        final inbox = FakeInboxRepository();
-        final repo = ActivityTestAttentionRepo(
-          firstPage: [
-            for (var i = 0; i < joiners; i++) pendingActivityInviteReceipt(i),
-          ],
-        );
-        wireActivityOffersV2(
-          inbox: inbox,
-          attention: repo,
-          items: [
-            for (var i = 0; i < offers; i++) activityTestOffer('offer-$i'),
-          ],
-          nextCursor: hasMore ? 'next-offers' : null,
-          totalCount: hasMore ? 25 : offers,
-        );
-        final setup = PendingActivityPromptSetup();
-        GetIt.I.registerSingleton<InviteAcceptedSetupPort>(setup);
-        addTearDown(() => GetIt.I.unregister<InviteAcceptedSetupPort>());
-        final boot = await bootActivityStream(
-          inboxRepo: inbox,
-          attentionRepo: repo,
-          setup: setup,
-        );
-        addTearDown(boot.dispose);
-        await pumpActivityStream(
-          tester,
-          boot: boot,
-          logicalSize: const Size(800, 900),
-        );
+      for (final themeMode in [ThemeMode.light, ThemeMode.dark]) {
+        testWidgets(
+          'Unread marker: $description with a neutral header in ${themeMode.name}',
+          (tester) async {
+            final inbox = FakeInboxRepository();
+            final repo = ActivityTestAttentionRepo(
+              firstPage: [
+                for (var i = 0; i < joiners; i++)
+                  pendingActivityInviteReceipt(i),
+              ],
+            );
+            wireActivityOffersV2(
+              inbox: inbox,
+              attention: repo,
+              items: [
+                for (var i = 0; i < offers; i++) activityTestOffer('offer-$i'),
+              ],
+              nextCursor: hasMore ? 'next-offers' : null,
+              totalCount: hasMore ? 25 : offers,
+            );
+            final setup = PendingActivityPromptSetup();
+            GetIt.I.registerSingleton<InviteAcceptedSetupPort>(setup);
+            addTearDown(() => GetIt.I.unregister<InviteAcceptedSetupPort>());
+            final boot = await bootActivityStream(
+              inboxRepo: inbox,
+              attentionRepo: repo,
+              setup: setup,
+            );
+            addTearDown(boot.dispose);
+            await pumpActivityStream(
+              tester,
+              boot: boot,
+              themeMode: themeMode,
+              logicalSize: const Size(800, 900),
+            );
 
-        expect(find.byType(RequestAttentionCard), findsNWidgets(offers));
-        // Every joiner has a pinned card of their own; the list is lazy, so
-        // only the first is certainly built.
-        expect(
-          find.descendant(
-            of: find.byKey(
-              TestIds.key(TestIds.activityPromptPin('prompt-batch-0')),
-            ),
-            matching: find.byType(InviteAcceptedReceiptCard),
-          ),
-          findsOneWidget,
+            expect(find.byType(RequestAttentionCard), findsNWidgets(offers));
+            // Every joiner has a pinned card of their own; the list is lazy, so
+            // only the first is certainly built.
+            expect(
+              find.descendant(
+                of: find.byKey(
+                  TestIds.key(TestIds.activityPromptPin('prompt-batch-0')),
+                ),
+                matching: find.byType(InviteAcceptedReceiptCard),
+              ),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            final header = find.bySemanticsIdentifier(
+              TestIds.activityForYouHeader,
+            );
+            expect(header, findsOneWidget);
+            final badge = find.descendant(
+              of: header,
+              matching: find.byType(TenturaCountBadge),
+            );
+            final tokens = tester.element(header).tt;
+            expectCountBadge(
+              tester,
+              badge: badge,
+              count: count,
+              background: tokens.neutralCounter,
+              foreground: tokens.onNeutralCounter,
+            );
+            expect(
+              find.descendant(of: header, matching: find.text('For you')),
+              findsOneWidget,
+            );
+          },
         );
-        expect(tester.takeException(), isNull);
-        final header = find.bySemanticsIdentifier(TestIds.activityForYouHeader);
-        expect(header, findsOneWidget);
-        final badge = find.descendant(
-          of: header,
-          matching: find.byType(TenturaCountBadge),
-        );
-        final tokens = tester.element(header).tt;
-        expectCountBadge(
-          tester,
-          badge: badge,
-          count: count,
-          background: tokens.neutralCounter,
-          foreground: tokens.onNeutralCounter,
-        );
-        expect(
-          find.descendant(of: header, matching: find.text('For you')),
-          findsOneWidget,
-        );
-      });
+      }
     }
   });
 

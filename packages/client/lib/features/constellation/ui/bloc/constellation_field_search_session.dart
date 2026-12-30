@@ -137,6 +137,15 @@ class ConstellationFieldSearchSession extends ChangeNotifier {
     return row;
   }
 
+  /// A confirmed person write must refresh an open search even when the
+  /// re-read returns the same Field snapshot. If the read already caused an
+  /// invalidation (or the user changed searches), leave the newer query alone.
+  Future<void> refreshAfterFieldRead(Future<void> Function() read) async {
+    final generation = _generation;
+    await read();
+    if (_isOpen && generation == _generation) _ask();
+  }
+
   /// Asks the current query again from its start. The rows stay until the
   /// answer, which replaces them all; a failure leaves none of them.
   void _ask() {

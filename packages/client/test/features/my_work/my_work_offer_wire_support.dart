@@ -514,6 +514,7 @@ Future<void> withOfferDesk(
   Locale locale = const Locale('en'),
   Size size = requestsPhone,
   LocalizationsDelegate<L10n>? localizationsOverride,
+  Future<void> Function(WidgetTester, MyWorkCubit)? mountDesk,
   Future<void> Function(BeaconViewCubit detail, List<WireSent> sent)?
   checkDetail,
 }) async {
@@ -572,13 +573,17 @@ Future<void> withOfferDesk(
               .timeout(const Duration(seconds: 6));
           expect(loaded.loadError, isNull);
           expect(sent.map((r) => r.operationName), contains('MyWorkInit'));
-          await mountRequests(
-            tester,
-            desk,
-            locale: locale,
-            size: size,
-            localizationsOverride: localizationsOverride,
-          );
+          if (mountDesk != null) {
+            await mountDesk(tester, desk);
+          } else {
+            await mountRequests(
+              tester,
+              desk,
+              locale: locale,
+              size: size,
+              localizationsOverride: localizationsOverride,
+            );
+          }
           await check(desk, sent, beacons, forwards);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());

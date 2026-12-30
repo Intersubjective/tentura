@@ -14,6 +14,7 @@ import '../../support/requests_chip_row.dart';
 import '../../support/requests_filter_sheet.dart' show smallRequestsPhone;
 import '../inbox/posts_tab_wire_test_support.dart';
 import 'requests_title_test_support.dart';
+import '../../support/count_badge_expectations.dart';
 
 const _filters = {
   'Active': MyWorkFilter.active,
@@ -112,6 +113,35 @@ void _expectFades(
 
 void main() {
   setUpRequestsTitleTests();
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Unread marker: the Requests Drafts chip keeps its neutral collection count in ${brightness.name}',
+      (tester) async {
+        final desk = stubRequestsDesk(loadedRequests(drafts: 2));
+        await mountRequests(
+          tester,
+          desk,
+          size: kPhoneSurface,
+          brightness: brightness,
+          locale: const Locale('ru'),
+        );
+        final chip = find.ancestor(
+          of: requestsChip(lookupL10n(const Locale('ru')).myWorkFilterDrafts),
+          matching: find.byType(FilterChip),
+        );
+        final badge = descendantOf(chip, countBadgeWithLabel('2'));
+        final tt = tester.element(chip).tt;
+        expectCountBadge(
+          tester,
+          badge: badge,
+          count: '2',
+          background: tt.neutralCounter,
+          foreground: tt.onNeutralCounter,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'Requests and Posts expose their chips under the shared filter row',
@@ -212,7 +242,7 @@ void main() {
     );
 
     testWidgets(
-      'desktop sort is a labelled anchored menu with no create action in ${brightness.name} mode',
+      'desktop sort stays anchored in the title alongside a separate bar add action in ${brightness.name} mode',
       (tester) async {
         final semantics = tester.ensureSemantics();
         try {
@@ -222,10 +252,6 @@ void main() {
             desk,
             size: requestsTablet,
             brightness: brightness,
-          );
-          expect(
-            descendantOf(requestsBar, find.byIcon(Icons.add)),
-            findsNothing,
           );
           final trigger = find.text('Newest first');
           expect(trigger.hitTestable(), findsOneWidget);
@@ -281,9 +307,43 @@ void main() {
           await _tap(tester, updatedTrigger);
           _expectRadios(tester, _sortLabels, 'Oldest first');
           expect(desk.sorts, [MyWorkSort.oldest]);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(requestsAdd('New request').hitTestable(), findsOneWidget);
+          expect(
+            descendantOf(requestsBar, find.byIcon(Icons.add)),
+            findsOneWidget,
+          );
         } finally {
           semantics.dispose();
         }
+      },
+    );
+  }
+
+  for (final (size, scale) in const [
+    (Size(375, 667), 1.3),
+    (Size(768, 1024), 1.0),
+    (Size(1440, 900), 1.0),
+    (Size(667, 375), 1.0),
+  ]) {
+    testWidgets(
+      'Russian Requests at $size and ${scale}x text fits its add action in the window',
+      (tester) async {
+        await mountRequests(
+          tester,
+          stubRequestsDesk(loadedRequests(inProgress: 1)),
+          size: size,
+          locale: const Locale('ru'),
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Запросы').hitTestable(), findsOneWidget);
+        final add = requestsAdd('Новый запрос');
+        expect(add, findsOneWidget);
+        expect(add.hitTestable(), findsOneWidget);
+        final button = tester.getRect(add);
+        expect((Offset.zero & size).intersect(button), button);
       },
     );
   }

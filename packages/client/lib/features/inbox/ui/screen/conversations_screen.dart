@@ -76,7 +76,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         actions: [
           if (canCreatePost)
             IconButton(
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.edit_square),
               tooltip: l10n.postsTabNewPost,
               onPressed: () => context.read<ScreenCubit>().showPostCreate(),
             ),

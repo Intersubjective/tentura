@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permissions.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_banner.dart';
@@ -108,6 +110,77 @@ void main() {
       }
       expectSetupCount(0);
     });
+
+    testWidgets('phone bar orders setup, add, sort and account left to right', (
+      tester,
+    ) async {
+      await mountRequestsWithSetup(tester);
+      expectSetupCount(2);
+      final controls = [
+        descendantOf(requestsBar, setupChip),
+        requestsAdd('New request'),
+        descendantOf(requestsBar, find.byTooltip('Filter and sort')),
+        descendantOf(
+          requestsBar,
+          find.byKey(HomeAccountAvatarButton.buttonKey),
+        ),
+      ];
+      double? previous;
+      for (final control in controls) {
+        expect(control.hitTestable(), findsOneWidget);
+        final x = tester.getCenter(control).dx;
+        if (previous != null) expect(x, greaterThan(previous));
+        previous = x;
+      }
+    });
+
+    for (final (size, expanded) in const [
+      (Size(768, 1024), false),
+      (Size(1440, 900), true),
+    ]) {
+      testWidgets(
+        '$size keeps setup and sorting outside the bar and responds to filter and sort choices',
+        (tester) async {
+          final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
+          await mountRequestsWithSetup(tester, size: size, desk: desk);
+          final controls = expanded ? requestsFilterPane : requestsPageTitle;
+          expectSetupCount(2);
+          expect(
+            descendantOf(controls, setupChip).hitTestable(),
+            findsOneWidget,
+          );
+          expect(descendantOf(requestsBar, setupChip), findsNothing);
+          expect(
+            descendantOf(requestsBar, find.byTooltip('Filter and sort')),
+            findsNothing,
+          );
+          expect(
+            descendantOf(requestsBar, find.text('Newest first')),
+            findsNothing,
+          );
+          expect(
+            descendantOf(controls, find.text('Newest first')).hitTestable(),
+            findsOneWidget,
+          );
+          if (!expanded) {
+            await tester.tap(descendantOf(controls, find.text('Newest first')));
+            await tester.pumpAndSettle();
+          }
+          final oldest = find.text('Oldest first');
+          expect(oldest.hitTestable(), findsOneWidget);
+          await tester.tap(oldest);
+          await tester.pumpAndSettle();
+          expect(desk.sorts, [MyWorkSort.oldest]);
+          final drafts = requestsChip('Drafts');
+          expect(drafts.hitTestable(), findsOneWidget);
+          await tester.tap(drafts);
+          await tester.pumpAndSettle();
+          expect(desk.filters, [MyWorkFilter.drafts]);
+          expect(find.text('Garden project open-0'), findsNothing);
+          expect(requestsAdd('New request').hitTestable(), findsOneWidget);
+        },
+      );
+    }
 
     for (final brightness in Brightness.values) {
       testWidgets(

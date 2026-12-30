@@ -28,6 +28,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 
+import '../../support/expansion_panel_expectations.dart';
+import '../../support/phone_surface.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit, RoomBodyHarnessProfileCubit;
@@ -170,6 +172,46 @@ Future<void> _openActions(
 }
 
 void main() {
+  testWidgets(
+    'removed people expansion panel in Questions draws 16 px frames',
+    (
+      tester,
+    ) async {
+      const ru = Locale('ru');
+      final port = FakeLobbyPort(viewerId: 'Uauthor')..banned.add('Unina');
+      await _pumpLobby(
+        tester,
+        port,
+        'Uauthor',
+        size: kPhoneSurface,
+        locale: ru,
+      );
+
+      final fold = find.byKey(const Key('beaconLobbyBannedFold'));
+      final header = find.descendant(
+        of: fold,
+        matching: find.text(lookupL10n(ru).beaconLobbyBannedHeading),
+      );
+      final person = find.descendant(
+        of: fold,
+        matching: find.text('Name of Unina'),
+      );
+      expect(header.hitTestable(), findsOneWidget);
+      expect(person, findsNothing);
+      final divider = tester.element(fold).tt.divider;
+      final collapsed = paintedExpansionFrame(tester, fold, header);
+
+      await tester.tap(header);
+      await _pumpFrames(tester);
+      expect(person.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final expanded = paintedExpansionFrame(tester, fold, header);
+
+      final frame = insetDividerFrame(divider);
+      expect([collapsed, expanded], orderedEquals([frame, frame]));
+    },
+  );
+
   group('Questions message removal actions', () {
     for (final secondaryTap in [false, true]) {
       final gesture = secondaryTap ? 'secondary tap' : 'long press';
