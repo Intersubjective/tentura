@@ -400,12 +400,16 @@ class ScreenLoadErrorPanel extends StatefulWidget {
     required this.details,
     required this.onRetry,
     this.onSignInAgain,
+    this.showSupportDetails = true,
     super.key,
   });
 
   final ScreenLoadErrorDetails details;
   final VoidCallback onRetry;
   final VoidCallback? onSignInAgain;
+
+  /// Whether to include the technical reference, copy action and details.
+  final bool showSupportDetails;
 
   @override
   State<ScreenLoadErrorPanel> createState() => _ScreenLoadErrorPanelState();
@@ -473,12 +477,14 @@ class _ScreenLoadErrorPanelState extends State<ScreenLoadErrorPanel> {
                 style: TenturaText.bodyMedium(scheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: tt.sectionGap),
-              Text(
-                l10n.screenLoadErrorSupportRef(details.supportRef),
-                style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
+              if (widget.showSupportDetails) ...[
+                SizedBox(height: tt.sectionGap),
+                Text(
+                  l10n.screenLoadErrorSupportRef(details.supportRef),
+                  style: TenturaText.bodySmall(scheme.onSurfaceVariant),
+                  textAlign: TextAlign.center,
+                ),
+              ],
               SizedBox(height: tt.sectionGap),
               FilledButton(
                 onPressed: onRetry,
@@ -491,29 +497,31 @@ class _ScreenLoadErrorPanelState extends State<ScreenLoadErrorPanel> {
                   child: Text(l10n.authSessionProblemFixAction),
                 ),
               ],
-              SizedBox(height: tt.tightGap),
-              TextButton(
-                onPressed: () {
-                  unawaited(copyTextToClipboard(_clipboardText(l10n)));
-                },
-                child: Text(l10n.copyToClipboard),
-              ),
-              if (details.detail case final detail?
-                  when detail != details.message && detail.isNotEmpty)
-                AccordionExpansionTile(
-                  key: ValueKey(detail),
-                  id: details.supportRef,
-                  framed: false,
-                  maintainState: false,
-                  title: Text(l10n.beaconDetailsSection),
-                  children: [
-                    Text(
-                      detail,
-                      style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+              if (widget.showSupportDetails) ...[
+                SizedBox(height: tt.tightGap),
+                TextButton(
+                  onPressed: () {
+                    unawaited(copyTextToClipboard(_clipboardText(l10n)));
+                  },
+                  child: Text(l10n.copyToClipboard),
                 ),
+                if (details.detail case final detail?
+                    when detail != details.message && detail.isNotEmpty)
+                  AccordionExpansionTile(
+                    key: ValueKey(detail),
+                    id: details.supportRef,
+                    framed: false,
+                    maintainState: false,
+                    title: Text(l10n.beaconDetailsSection),
+                    children: [
+                      Text(
+                        detail,
+                        style: TenturaText.bodySmall(scheme.onSurfaceVariant),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+              ],
             ],
           ),
         ),

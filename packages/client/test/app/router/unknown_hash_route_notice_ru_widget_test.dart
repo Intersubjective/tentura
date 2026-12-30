@@ -178,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows the RU snackbar once on wildcard fallback', (
+  testWidgets('shows one RU notice on Field for each wildcard fallback', (
     tester,
   ) async {
     await pumpUnknownHashRoute(tester);
@@ -191,22 +191,24 @@ void main() {
             widget.text.toPlainText() == 'Эта ссылка недоступна',
       ),
     );
-    expect(router.currentUrl, '/home/constellation');
-    expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
-    expect(messageText, findsOneWidget);
-    expect(find.byType(SnackBar), findsOneWidget);
+    for (final nextPath in [null, '/settings/zzz']) {
+      if (nextPath != null) {
+        unawaited(router.openPath(nextPath));
+        await tester.pumpAndSettle();
+      }
+      expect(router.currentUrl, '/home/constellation');
+      expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
+      expect(UnknownHashRouteNotice.instance.hasPending, isFalse);
+      expect(messageText, findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
 
-    final box = tester.getRect(messageText);
-    expect(box.width, lessThanOrEqualTo(kPhoneSurface.width));
-    expect(box.bottom, lessThanOrEqualTo(kPhoneSurface.height));
+      final box = tester.getRect(messageText);
+      expect(box.width, lessThanOrEqualTo(kPhoneSurface.width));
+      expect(box.bottom, lessThanOrEqualTo(kPhoneSurface.height));
 
-    snackbarKey.currentState!.hideCurrentSnackBar();
-    await tester.pumpAndSettle();
-    expect(find.byType(SnackBar), findsNothing);
-    unawaited(router.openPath('/settings/zzz'));
-    await tester.pumpAndSettle();
-    expect(router.currentUrl, '/home/constellation');
-    expect(UnknownHashRouteNotice.instance.hasPending, isFalse);
-    expect(find.byType(SnackBar), findsNothing);
+      snackbarKey.currentState!.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    }
   });
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/app/router/unknown_hash_route_notice.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart'
     show AuthCubit, GetIt;
@@ -12,11 +13,13 @@ import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news.
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../../support/field_search_wire.dart';
 import '../../../support/forward_outcome_wire.dart';
 import '../../../support/home_navigation_test_support.dart';
+import '../../../support/phone_surface.dart';
 import '../../../support/profile_shared_requests_wire.dart';
 import '../../../support/statement_activity_wire.dart';
 import '../../../support/statement_app_harness.dart';
@@ -77,6 +80,42 @@ Future<void> _withoutGraphOrRequests(
 }
 
 void main() {
+  for (final (language, compact) in [('en', false), ('ru', true)]) {
+    statementTest(
+      'An unknown cold hash shows one notice on the Home Field ($language)',
+      (tester, app) async {
+        UnknownHashRouteNotice.instance.resetForTest();
+        addTearDown(UnknownHashRouteNotice.instance.resetForTest);
+        _serveRequests(app);
+        if (compact) {
+          await usePhoneSurface(tester);
+        } else {
+          tester.view.physicalSize = const Size(1440, 900);
+        }
+        tester.platformDispatcher.textScaleFactorTestValue = 1;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await app.openAt('/#/nonexistent/route', locale: Locale(language));
+        _expectFieldSelected(tester, app);
+        final notice = find.byType(SnackBar);
+        expect(notice, findsOneWidget);
+        expect(
+          find.descendant(
+            of: notice,
+            matching: find.text(
+              compact ? 'Эта ссылка недоступна' : "This link isn't available",
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await app.settle();
+        expect(notice, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final withRequest in [true, false]) {
     statementTest(
       withRequest

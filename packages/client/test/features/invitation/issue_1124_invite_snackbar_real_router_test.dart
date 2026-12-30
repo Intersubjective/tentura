@@ -284,6 +284,60 @@ void main() {
         .join(' ');
   }
 
+  for (final (language, compact) in [
+    ('en', false),
+    ('ru', false),
+    ('ru', true),
+  ]) {
+    testWidgets(
+      'An invalid invite hash shows one invite notice on Field ($language, ${compact ? 'phone' : 'desktop'})',
+      (tester) async {
+        if (compact) {
+          await usePhoneSurface(tester);
+        } else {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(1440, 900);
+          addTearDown(tester.view.reset);
+        }
+        tester.platformDispatcher.textScaleFactorTestValue = 1;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        repo.previewResult = const InvitePreview(
+          codeStatus: InviteCodeStatus.invalid,
+          callerStatus: InviteCallerStatus.existingUser,
+        );
+        await pumpInviteDeepLink(
+          tester,
+          rawInvitePath: '/#/invite/Ideadbeef0000',
+          locale: Locale(language),
+          skipDeepLinkTransform: true,
+        );
+        await finishInviteFallback(tester);
+        await tester.pumpAndSettle();
+        expect(repo.previewCalls, 1);
+        expect(router.currentUrl, '/home/constellation');
+        expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(
+              language == 'ru'
+                  ? 'Это приглашение недоступно.'
+                  : "This invite isn't available.",
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (status, copy) in [
     (InviteCodeStatus.invalid, "This invite isn't available."),
     (InviteCodeStatus.consumed, 'This invite is no longer valid.'),

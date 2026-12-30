@@ -9,17 +9,16 @@ import 'package:tentura/features/home/ui/widget/home_tab_transition_listener.dar
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
-/// One-shot snackbar after a hash URL falls back through the `*` redirect (#1106).
+/// Pending snackbar for a link that falls back through the `*` redirect.
 final class UnknownHashRouteNotice {
   UnknownHashRouteNotice._();
 
   static final instance = UnknownHashRouteNotice._();
 
   var _pending = false;
-  var _shownThisSession = false;
   final _scheduleListeners = <VoidCallback>{};
 
-  bool get hasPending => _pending && !_shownThisSession;
+  bool get hasPending => _pending;
 
   /// Notified when [schedule] sets a new pending notice (cold-start race /
   /// in-app wildcard while already on Field).
@@ -32,7 +31,6 @@ final class UnknownHashRouteNotice {
   }
 
   void schedule() {
-    if (_shownThisSession) return;
     final wasPending = _pending;
     _pending = true;
     if (!wasPending) {
@@ -43,19 +41,17 @@ final class UnknownHashRouteNotice {
   }
 
   bool takePending() {
-    if (!_pending || _shownThisSession) return false;
+    if (!_pending) return false;
     _pending = false;
-    _shownThisSession = true;
     return true;
   }
 
   void resetForTest() {
     _pending = false;
-    _shownThisSession = false;
   }
 }
 
-/// Shows [L10n.unknownHashRouteSnackBar] once on the default Home tab after a
+/// Shows [L10n.unknownHashRouteSnackBar] on the default Home tab after each
 /// wildcard fallback.
 class UnknownHashRouteNoticeListener extends StatefulWidget {
   const UnknownHashRouteNoticeListener({

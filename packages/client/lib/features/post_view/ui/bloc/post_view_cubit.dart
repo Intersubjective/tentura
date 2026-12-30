@@ -9,6 +9,7 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon/domain/exception.dart';
@@ -188,8 +189,14 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
       return;
     } on Object catch (e) {
       if (isClosed) return;
+      if (e is ConnectionUplinkException && !state.isSuccess) {
+        // The offline entry screen owns retry; other failures keep the
+        // existing error effect, including a stream that ends without data.
+        emit(state.copyWith(status: StateHasError(e)));
+        return;
+      }
       _effects.emit(ShowError(e));
-      if (state is! PostViewUnavailable) {
+      if (state is! PostViewUnavailable && state.isLoading) {
         emit(state.copyWith(status: const StateIsSuccess()));
       }
       return;

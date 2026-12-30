@@ -23,6 +23,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/beacon/beacon_room_composer_leave.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/post_expiry_clock.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/post_view_cubit.dart';
@@ -211,14 +212,21 @@ class _PostViewScreenState extends State<PostViewScreen> {
         onOpenPostPeople: () => run(PostAction.participants),
       ),
     );
+    final failure = switch (state.status) {
+      StateHasError(:final error) => describeScreenLoadError(
+        error: error,
+        l10n: l10n,
+      ),
+      _ => null,
+    };
     return Scaffold(
       appBar: TenturaTopBar.of(
         context,
         title: Semantics(
-          button: true,
-          hint: l10n.postHeaderOpenInfo,
+          button: state.isSuccess,
+          hint: state.isSuccess ? l10n.postHeaderOpenInfo : null,
           child: InkWell(
-            onTap: () => run(PostAction.info),
+            onTap: state.isSuccess ? () => run(PostAction.info) : null,
             child: Text(
               l10n.postScreenTitle,
               style: TenturaText.titleLarge(context.tt.text),
@@ -228,23 +236,37 @@ class _PostViewScreenState extends State<PostViewScreen> {
         leading: BackButton(onPressed: _leave),
         // The empty slot of the Request's loading line: the panes of both
         // pages start at the same height.
-        progress: split ? TenturaTopBar.loadingBar(context, false) : null,
-        actions: [
-          if (state.beacon.viewerCanForwardAt(now))
-            IconButton(
-              icon: const Icon(Icons.north_east),
-              tooltip: l10n.labelForward,
-              onPressed: () => run(PostAction.forward),
-            ),
-          _Overflow(
-            state: state,
-            lifetimeNow: now,
-            postBuddingEnabled: widget.postBuddingEnabled,
-            onSelected: run,
-          ),
-        ],
+        progress: split || state.isLoading
+            ? TenturaTopBar.loadingBar(context, state.isLoading)
+            : null,
+        actions: state.isSuccess
+            ? [
+                if (state.beacon.viewerCanForwardAt(now))
+                  IconButton(
+                    icon: const Icon(Icons.north_east),
+                    tooltip: l10n.labelForward,
+                    onPressed: () => run(PostAction.forward),
+                  ),
+                _Overflow(
+                  state: state,
+                  lifetimeNow: now,
+                  postBuddingEnabled: widget.postBuddingEnabled,
+                  onSelected: run,
+                ),
+              ]
+            : null,
       ),
-      body: split
+      // Do not start the room's own reads until the Post is available. If
+      // the first load failed offline, retry then starts a fresh room load.
+      body: failure != null
+          ? ScreenLoadErrorPanel(
+              details: failure,
+              onRetry: () => unawaited(cubit.fetch()),
+              showSupportDetails: failure.kind != ScreenLoadErrorKind.network,
+            )
+          : state.isLoading
+          ? null
+          : split
           ? TenturaSupportingPaneLayout.independent(
               cardPanes: true,
               primarySlivers: [
