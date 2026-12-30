@@ -19,6 +19,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
+import '../../support/unread_marker_expectations.dart';
 
 final class _Accounts implements AttentionAccountPort {
   final _changes = StreamController<String>.broadcast();
@@ -103,13 +104,14 @@ Future<void> _pumpNavItem(
   WidgetTester tester,
   HomeAttentionCubit home, {
   bool selected = false,
+  ThemeData? theme,
 }) async {
   await tester.pumpWidget(
     BlocProvider<HomeAttentionCubit>.value(
       value: home,
       child: MaterialApp(
         locale: const Locale('en'),
-        theme: TenturaTheme.light(),
+        theme: theme ?? TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: Scaffold(
@@ -142,6 +144,35 @@ void main() {
   tearDown(() async {
     await accounts.close();
   });
+
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: Requests nav keeps attention colors for decisions in ${theme.brightness.name}',
+      (tester) async {
+        repository.surfaceSummaryValue = const AttentionSurfaceSummary(
+          myDeskCount: 4,
+          myDeskDot: true,
+        );
+        final home = await _bootHome(
+          accounts: accounts,
+          repository: repository,
+          tester: tester,
+        );
+        addTearDown(home.close);
+        await _pumpNavItem(tester, home, theme: theme);
+        final count = find.byKey(MyWorkNavbarItem.countKey);
+        final scheme = theme.colorScheme;
+        expect(
+          (
+            paintedMarkerFill(tester, count),
+            paintedMarkerLabel(tester, count, '4'),
+          ),
+          (scheme.tertiary, scheme.onTertiary),
+        );
+        expect(find.byKey(MyWorkNavbarItem.dotKey), findsNothing);
+      },
+    );
+  }
 
   testWidgets('shows numeric badge for live obligations', (tester) async {
     // CHANGES IN U18c: the legacy `needsYouTotal: 9` that stood beside this

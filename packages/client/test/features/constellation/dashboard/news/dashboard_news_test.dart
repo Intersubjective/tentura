@@ -12,6 +12,9 @@ import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import '../../../../support/fake_app_navigator.dart';
 import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
+import '../../../../support/count_badge_expectations.dart';
+import '../../../../support/unread_marker_expectations.dart';
+import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
 
 const _markAll = 'Отметить всё прочитанным';
 const _read = 'Отметить прочитанным';
@@ -28,6 +31,7 @@ Future<FieldDashboardCubit> _pumpNews(
   double scale = 1,
   Size size = const Size(375, 667),
   DashboardMemoryStore? store,
+  ThemeData? theme,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -42,7 +46,7 @@ Future<FieldDashboardCubit> _pumpNews(
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('ru'),
-      theme: TenturaTheme.light(),
+      theme: theme ?? TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       builder: (context, child) => MediaQuery(
@@ -79,6 +83,65 @@ Future<FieldDashboardCubit> _pumpNews(
   );
   await tester.pumpAndSettle();
   return cubit;
+}
+
+void registerFieldNewsContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: the full news list paints the Request dot in ${theme.brightness.name}',
+      (tester) async {
+        await _pumpNews(tester, fullPage: true, theme: theme);
+        final title = _title(0);
+        expect(title, findsOneWidget);
+        final row = find.ancestor(
+          of: title,
+          matching: find.byType(TenturaListRow),
+        );
+        final dot = find.descendant(
+          of: row,
+          matching: find.byType(TenturaUnreadDot),
+        );
+        expectUnreadMarker(
+          tester,
+          dot,
+          surfaces: [tester.element(row).tt.card],
+        );
+      },
+    );
+    for (final inCarousel in [false, true]) {
+      testWidgets(
+        'Unread marker: Field Overview shows an accent new count in ${inCarousel ? 'the network carousel' : 'the news header'} in ${theme.brightness.name}',
+        (tester) async {
+          final session = FieldViewerSession(
+            tester,
+            overview: true,
+            fieldResponse: dashboardWire,
+          );
+          await session.run(
+            () async {
+              final news = find.byType(DashboardNews);
+              final owner = inCarousel ? find.byType(DashboardNetwork) : news;
+              final l10n = L10n.of(session.context)!;
+              final label = inCarousel ? l10n.dashboardNewCount('1+') : '1+';
+              final badge = find.descendant(
+                of: owner,
+                matching: countBadgeWithLabel(label),
+              );
+              expect(tester.takeException(), isNull);
+              expectUnreadMarker(
+                tester,
+                badge,
+                label: label,
+                surfaces: [session.context.tt.bg],
+              );
+            },
+            compact: true,
+            theme: theme,
+          );
+        },
+      );
+    }
+  }
 }
 
 void main() {

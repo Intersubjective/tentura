@@ -32,6 +32,8 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
+import '../../support/unread_marker_expectations.dart';
 
 void _ignore(Object? _) {}
 void _noop() {}
@@ -190,6 +192,86 @@ List<String> _segmentTooltips(WidgetTester tester) => tester
     )
     .map((tip) => tip.message)
     .toList();
+
+void registerFieldControlContrast() {
+  for (final theme in unreadMarkerThemes) {
+    for (final compact in [true, false]) {
+      testWidgets(
+        'Unread marker: Field ${compact ? 'More' : 'Filters'} shows an accent dot only with active filters in ${theme.brightness.name}',
+        (tester) async {
+          final cubit = await _loadCubit();
+          addTearDown(cubit.close);
+          await _pumpAppBar(
+            tester,
+            cubit: cubit,
+            theme: theme,
+            size: compact ? const Size(375, 667) : const Size(1280, 800),
+            locale: const Locale('ru'),
+          );
+          final button = _tool(compact ? 'more' : 'filters');
+          final badge = find.descendant(
+            of: button,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is TenturaUnreadDot ||
+                  widget is Badge && widget.label == null,
+            ),
+          );
+          expect(
+            find.descendant(of: badge, matching: find.byType(DecoratedBox)),
+            findsNothing,
+          );
+          cubit.setFilterLocation(LocationFilter.hasLocation);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expectUnreadMarker(
+            tester,
+            badge,
+            surfaces: [theme.colorScheme.surface],
+          );
+        },
+      );
+    }
+  }
+
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: the Field tag button shows its selected tag count in the app badge colors in ${theme.brightness.name}',
+      (tester) async {
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        await _pumpAppBar(
+          tester,
+          cubit: cubit,
+          theme: theme,
+          size: kPhoneSurface,
+          locale: const Locale('ru'),
+          body: const ConstellationTagRow(
+            ownTags: [],
+            autoTags: [ConstellationAutoTagKind.mutualContact],
+            filter: ConstellationTagFilter(
+              selectedAuto: {ConstellationAutoTagKind.mutualContact},
+            ),
+            onToggleOwn: _ignore,
+            onToggleAuto: _ignore,
+            onModeChanged: _ignore,
+            onAddTag: _noop,
+            onShowAll: _noop,
+          ),
+        );
+        final button = find.byKey(ConstellationTagRow.allTagsButtonKey);
+        final count = find.descendant(of: button, matching: find.byType(Badge));
+        expect(tester.takeException(), isNull);
+        expectUnreadMarker(
+          tester,
+          count,
+          label: '1',
+          surfaces: [theme.colorScheme.surface],
+        );
+      },
+    );
+  }
+}
 
 void main() {
   group('Field creation', () {

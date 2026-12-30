@@ -8,6 +8,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../support/count_badge_expectations.dart';
 import '../support/phone_surface.dart';
+import '../support/unread_marker_expectations.dart';
 
 Widget _tabsHarness({
   required Widget child,
@@ -51,6 +52,49 @@ Finder _indicatorsBelow(WidgetTester tester, Finder label) {
       };
     }),
   );
+}
+
+void registerPlanDotContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: a count-free tab paints an accent dot and announces it in ${theme.brightness.name}',
+      (tester) async {
+        await usePhoneSurface(tester);
+        const announcement = 'В плане есть новое';
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: TenturaUnderlineTabs(
+                tabs: const ['Обзор', 'План'],
+                selectedIndex: 0,
+                onChanged: (_) {},
+                dots: const [false, true],
+                dotSemanticsLabel: announcement,
+              ),
+            ),
+          ),
+        );
+        expect(find.bySemanticsLabel(RegExp(announcement)), findsOneWidget);
+        final dotSlot = find.byKey(const ValueKey('tentura-tab-dot'));
+        expect(dotSlot, findsOneWidget);
+        expectUnreadMarker(
+          tester,
+          dotSlot,
+          surfaces: [theme.scaffoldBackgroundColor],
+        );
+        expect(
+          find.descendant(
+            of: dotSlot,
+            matching: find.byType(TenturaUnreadDot),
+            matchRoot: true,
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 void main() {

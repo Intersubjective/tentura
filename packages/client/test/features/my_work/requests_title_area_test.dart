@@ -14,6 +14,7 @@ import '../../support/requests_chip_row.dart';
 import '../../support/requests_filter_sheet.dart' show smallRequestsPhone;
 import '../inbox/posts_tab_wire_test_support.dart';
 import 'requests_title_test_support.dart';
+import '../../support/count_badge_expectations.dart';
 
 const _filters = {
   'Active': MyWorkFilter.active,
@@ -112,6 +113,35 @@ void _expectFades(
 
 void main() {
   setUpRequestsTitleTests();
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Unread marker: the Requests Drafts chip keeps its neutral collection count in ${brightness.name}',
+      (tester) async {
+        final desk = stubRequestsDesk(loadedRequests(drafts: 2));
+        await mountRequests(
+          tester,
+          desk,
+          size: kPhoneSurface,
+          brightness: brightness,
+          locale: const Locale('ru'),
+        );
+        final chip = find.ancestor(
+          of: requestsChip(lookupL10n(const Locale('ru')).myWorkFilterDrafts),
+          matching: find.byType(FilterChip),
+        );
+        final badge = descendantOf(chip, countBadgeWithLabel('2'));
+        final tt = tester.element(chip).tt;
+        expectCountBadge(
+          tester,
+          badge: badge,
+          count: '2',
+          background: tt.neutralCounter,
+          foreground: tt.onNeutralCounter,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'Requests and Posts expose their chips under the shared filter row',

@@ -25,6 +25,11 @@ import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_screen_harness.dart';
 import 'help_offer_author_seen_test_support.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_threads_repository.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../support/unread_marker_expectations.dart';
+import '../beacon_threads/room_cubit_fakes.dart';
 
 const _ask = 'Who can pick up the supplies?';
 
@@ -99,6 +104,81 @@ class _RoomWithCollectingBaton extends BeaconViewRecordingRoomCubit {
 
   @override
   Stream<RoomState> get stream => Stream.value(state);
+}
+
+void registerWireDiscussionBadgeContrast() {
+  tearDown(unregisterBeaconViewHarnessGetIt);
+
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: three unread replies from the server reach the Discussion tab in ${theme.brightness.name}',
+      (tester) async {
+        registerRoomCubitProfileCubit(kAuthor.id);
+        final realtime = buildTestRealtimeSync();
+        addTearDown(realtime.port.dispose);
+        final sent = <WireSent>[];
+        await withRemoteWire(
+          {
+            'BeaconThreadsList': {
+              '__typename': 'query_root',
+              'beaconThreads': [
+                {
+                  '__typename': 'v2_BeaconThreadRow',
+                  'threadId': 'general',
+                  'threadKind': 'general',
+                  'messageCount': 3,
+                  'unreadCount': 3,
+                  'lastSeenAt': null,
+                  'lastMessageAt': '2026-01-04T02:58:00Z',
+                  'lastMessageAuthorId': kOfferer.id,
+                  'lastMessagePreview': null,
+                },
+              ],
+            },
+          },
+          sent,
+          (remote) async {
+            final repo = BeaconThreadsRepository(remote, realtime.port);
+            final threads = ThreadsCubit(
+              beaconId: kAuthorSeenBeaconId,
+              beaconThreadsCase: roomCubitMakeCase(
+                repo,
+                realtimeSyncCase: realtime.case_,
+              ),
+            );
+            addTearDown(repo.dispose);
+            addTearDown(threads.close);
+            await threads.fetch();
+            expect(
+              sent.map((request) => request.operationName),
+              contains('BeaconThreadsList'),
+            );
+            await pumpBeaconViewHarness(
+              tester,
+              size: const Size(375, 667),
+              locale: const Locale('ru'),
+              beaconState: beaconViewHarnessAuthorState(
+                beaconId: kAuthorSeenBeaconId,
+                authorId: kAuthor.id,
+              ),
+              threadsState: threads.state,
+              threadsCubit: threads,
+              brightness: theme.brightness,
+            );
+            final tab = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+            expect(tester.takeException(), isNull);
+            expectUnreadMarker(
+              tester,
+              find.descendant(of: tab, matching: countBadgeWithLabel('3')),
+              label: '3',
+              surfaces: [theme.scaffoldBackgroundColor],
+            );
+          },
+          sessionSubject: kAuthor.id,
+        );
+      },
+    );
+  }
 }
 
 void main() {

@@ -66,7 +66,7 @@ void main() {
         expect(
           {'constructors': countVariants, 'color arguments': colorArguments},
           {
-            'constructors': {'neutral', 'attention'},
+            'constructors': {'neutral', 'attention', 'unread'},
             'color arguments': isEmpty,
           },
         );

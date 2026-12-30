@@ -378,6 +378,7 @@ class FieldViewerSession {
   Future<void> run(
     Future<void> Function() body, {
     bool compact = false,
+    ThemeData? theme,
     bool wireComposerWrites = false,
     TransitionBuilder? routeBuilder,
     List<NavigatorObserver> Function()? navigatorObservers,
@@ -496,14 +497,14 @@ class FieldViewerSession {
     _app = router == null
         ? MaterialApp(
             locale: locale,
-            theme: TenturaTheme.light(),
+            theme: theme ?? TenturaTheme.light(),
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             home: home,
           )
         : MaterialApp.router(
             locale: locale,
-            theme: TenturaTheme.light(),
+            theme: theme ?? TenturaTheme.light(),
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             builder: routeBuilder,

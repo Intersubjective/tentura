@@ -653,7 +653,7 @@ void main() {
     });
   });
 
-  test('a re-themed palette flows through the whole theme', () {
+  test('Unread marker: a re-themed palette flows through the whole theme', () {
     const brand = Color(0xFF7C3AED);
     const selection = Color(0xFFCCFBF1);
     final custom = TenturaColorPalette(
@@ -715,8 +715,8 @@ void main() {
     expect(theme.colorScheme.secondaryContainer, selection);
     expect(theme.navigationBarTheme.indicatorColor, selection);
     expect(theme.navigationRailTheme.indicatorColor, selection);
-    expect(theme.badgeTheme.backgroundColor, custom.neutralCounter);
-    expect(theme.badgeTheme.textColor, custom.onNeutralCounter);
+    expect(theme.badgeTheme.backgroundColor, theme.colorScheme.primary);
+    expect(theme.badgeTheme.textColor, theme.colorScheme.onPrimary);
   });
 
   group('avatarHueFor', () {

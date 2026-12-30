@@ -31,6 +31,8 @@ import 'activity_quiet_group_support.dart';
 import 'post_feed_card_test_support.dart';
 import 'posts_russian_copy.dart';
 import 'posts_tab_wire_test_support.dart';
+import '../../support/unread_marker_expectations.dart';
+import '../../support/count_badge_expectations.dart';
 
 final _now = DateTime.utc(2026, 10, 3, 12);
 
@@ -102,6 +104,85 @@ List<String> _ids(List<PostSummary> posts) => [for (final p in posts) p.id];
 PostsCubit? cubitOrNull;
 
 PostsCubit get cubit => cubitOrNull!;
+
+Future<void> _pumpPostsTab(
+  WidgetTester tester,
+  Future<PostsCubit> Function() buildCubit, {
+  PostsTabView view = const PostsTabView(),
+  PostsFilter filter = PostsFilter.active,
+  ThemeData? theme,
+}) async {
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  final cubit = (await tester.runAsync(buildCubit))!..setFilter(filter);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('ru'),
+      theme: theme ?? TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(800, 1600)),
+        child: TenturaResponsiveScope(
+          child: Scaffold(
+            body: BlocProvider<PostsCubit>.value(
+              value: cubit,
+              child: view,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void registerPostsFeedContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: the Posts feed distinguishes two new replies from a read card in ${theme.brightness.name}',
+      (tester) async {
+        final sync = buildTestRealtimeSync();
+        addTearDown(sync.port.dispose);
+        final repository = _FakePostsRepository()
+          ..posts = [_post('Punread', unreadCount: 2), _post('Pread')];
+        await _pumpPostsTab(tester, () async {
+          final cubit = PostsCubit(
+            postsCase: buildTestPostsCase(repository, sync.case_),
+            clock: () => _now,
+          );
+          addTearDown(cubit.close);
+          await _settle();
+          return cubit;
+        }, theme: theme);
+        final unread = postFeedEntry('Punread');
+        final context = tester.element(unread);
+        final label = L10n.of(context)!.postCardNewReplies(2);
+        final badge = find.descendant(
+          of: unread,
+          matching: countBadgeWithLabel(label),
+        );
+        expect(postFeedEntry('Pread'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: postFeedEntry('Pread'),
+            matching: find.byType(TenturaCountBadge),
+          ),
+          findsNothing,
+        );
+        expectUnreadMarker(
+          tester,
+          badge,
+          label: label,
+          surfaces: [context.tt.card],
+        );
+      },
+    );
+  }
+}
 
 void main() {
   group('Post feed card on the Posts screen', () {
@@ -906,35 +987,7 @@ void main() {
       WidgetTester tester, {
       PostsTabView view = const PostsTabView(),
       PostsFilter filter = PostsFilter.active,
-    }) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.runAsync(buildCubit);
-      cubit.setFilter(filter);
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('ru'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(800, 1600)),
-            child: TenturaResponsiveScope(
-              child: Scaffold(
-                body: BlocProvider<PostsCubit>.value(
-                  value: cubit,
-                  child: view,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
+    }) => _pumpPostsTab(tester, buildCubit, view: view, filter: filter);
 
     Finder rowOf(String id) => postFeedEntry(id);
 

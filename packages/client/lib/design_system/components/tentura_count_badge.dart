@@ -4,20 +4,25 @@ import '../tentura_radii.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 
-/// Tabular count for a collection or for decisions awaiting the viewer.
+enum _CountBadgeTone { neutral, attention, unread }
+
+/// Tabular count for a collection, decisions awaiting the viewer, or unread activity.
 class TenturaCountBadge extends StatelessWidget {
   const TenturaCountBadge.neutral({required this.count, this.text, super.key})
-    : _attention = false;
+    : _tone = _CountBadgeTone.neutral;
 
   const TenturaCountBadge.attention({required this.count, super.key})
-    : _attention = true,
+    : _tone = _CountBadgeTone.attention,
       text = null;
+
+  const TenturaCountBadge.unread({required this.count, this.text, super.key})
+    : _tone = _CountBadgeTone.unread;
 
   final int count;
 
-  /// Optional localized copy for a neutral count with a qualifier.
+  /// Optional localized copy for a count with a qualifier.
   final String? text;
-  final bool _attention;
+  final _CountBadgeTone _tone;
 
   /// Counts above this read as `99+`.
   static const int maxShown = 99;
@@ -49,6 +54,12 @@ class TenturaCountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final scheme = Theme.of(context).colorScheme;
+    final (fill, ink) = switch (_tone) {
+      _CountBadgeTone.neutral => (tt.neutralCounter, tt.onNeutralCounter),
+      _CountBadgeTone.attention => (tt.attentionCounter, tt.onAttentionCounter),
+      _CountBadgeTone.unread => (scheme.primary, scheme.onPrimary),
+    };
     return ConstrainedBox(
       constraints: BoxConstraints(
         minWidth: tt.counterPillMinWidth,
@@ -56,7 +67,7 @@ class TenturaCountBadge extends StatelessWidget {
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: _attention ? tt.attentionCounter : tt.neutralCounter,
+          color: fill,
           borderRadius: BorderRadius.circular(TenturaRadii.pill),
         ),
         child: Padding(
@@ -69,12 +80,8 @@ class TenturaCountBadge extends StatelessWidget {
               // Qualified copy shares a line with bodySmall metadata. Match
               // its font metrics even when the enclosing Wrap changes runs.
               style: text == null
-                  ? _labelStyle(
-                      _attention ? tt.onAttentionCounter : tt.onNeutralCounter,
-                    )
-                  : TenturaText.withTabular(
-                      TenturaText.labelLarge(tt.onNeutralCounter),
-                    ),
+                  ? _labelStyle(ink)
+                  : TenturaText.withTabular(TenturaText.labelLarge(ink)),
             ),
           ),
         ),
