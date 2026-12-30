@@ -636,6 +636,47 @@ void _expectBannerActions(WidgetTester tester) {
   }
 }
 
+Future<void> _tabThroughBarActions(WidgetTester tester) async {
+  final buttons = find
+      .descendant(
+        of: _bar,
+        matching: find.byWidgetPredicate(
+          (w) => switch (w) {
+            TextButton() => w.enabled,
+            FilledButton() => w.enabled,
+            OutlinedButton() => w.enabled,
+            IconButton() => w.onPressed != null,
+            _ => false,
+          },
+        ),
+      )
+      .evaluate()
+      .toSet();
+  expect(buttons, contains(tester.element(_clear)));
+  final visited = <Element>{};
+  FocusNode? start;
+  for (var step = 0; step < 100; step++) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final focus = FocusManager.instance.primaryFocus;
+    Element? button;
+    focus?.context?.visitAncestorElements((e) {
+      if (buttons.contains(e)) button = e;
+      return button == null;
+    });
+    if (button == null) continue;
+    if (focus == start) {
+      expect(visited, unorderedEquals(buttons));
+      return;
+    }
+    if (identical(button, tester.element(_clear))) start ??= focus;
+    if (start != null) {
+      expect(visited.add(button!), isTrue, reason: 'duplicate stop: $button');
+    }
+  }
+  fail('Tab did not cycle back to Clear; visited $visited of $buttons');
+}
+
 void main() {
   group('Field toolbar access', () {
     for (final expanded in [false, true]) {
@@ -1187,6 +1228,16 @@ void main() {
         0,
         reason: 'navigation must be absent before leaving the selected group',
       );
+    },
+  );
+
+  testWidgets(
+    'wide map group actions visit each bar control once per Tab cycle',
+    (tester) async {
+      await _pump(tester, size: _wide);
+      await _select(tester);
+      expect(find.descendant(of: _body, matching: _bar), findsOneWidget);
+      await _tabThroughBarActions(tester);
     },
   );
 

@@ -2243,19 +2243,22 @@ class _ConstellationBodyState extends State<ConstellationBody>
             if (wide)
               SizedBox(
                 height: kMinInteractiveDimension + tt.tightGap * 2,
-                child: Row(
-                  children: [
-                    for (final tools in [toolbar, selectionBar])
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth:
-                              bodyConstraints.maxWidth -
-                              5 * kMinInteractiveDimension,
+                child: FocusTraversalGroup(
+                  policy: WidgetOrderTraversalPolicy(),
+                  child: Row(
+                    children: [
+                      for (final tools in [toolbar, selectionBar])
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                bodyConstraints.maxWidth -
+                                5 * kMinInteractiveDimension,
+                          ),
+                          child: tools,
                         ),
-                        child: tools,
-                      ),
-                    const Expanded(child: ConstellationVisibilityBar()),
-                  ],
+                      const Expanded(child: ConstellationVisibilityBar()),
+                    ],
+                  ),
                 ),
               )
             else if (shareStrip)

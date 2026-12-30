@@ -1699,6 +1699,7 @@ class ConstellationSelectionBar extends StatelessWidget {
         if (group.isNotEmpty)
           Tooltip(
             message: '${l10n.constellationSelectionClear}: $label',
+            excludeFromSemantics: true,
             child: TextButton.icon(
               icon: const Icon(Icons.close),
               label: Text('$label ${group.length}'),
