@@ -1348,20 +1348,6 @@ class MockHelpOfferRepositoryPort extends _i1.Mock
           as _i3.Future<bool>);
 
   @override
-  _i3.Future<List<String>> fetchActiveHelpTypes({
-    required String? beaconId,
-    required String? userId,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#fetchActiveHelpTypes, [], {
-              #beaconId: beaconId,
-              #userId: userId,
-            }),
-            returnValue: _i3.Future<List<String>>.value(<String>[]),
-          )
-          as _i3.Future<List<String>>);
-
-  @override
   _i3.Future<void> setRoleLabel({
     required String? beaconId,
     required String? offerUserId,
@@ -2396,26 +2382,16 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i3.Future<_i26.BeaconRoomMessageRecord?>);
 
   @override
-  _i3.Future<Map<String, String?>> helpTypesByUserId(String? beaconId) =>
+  _i3.Future<Map<String, String>> activeOfferRoleLabelsByUserId(
+    String? beaconId,
+  ) =>
       (super.noSuchMethod(
-            Invocation.method(#helpTypesByUserId, [beaconId]),
-            returnValue: _i3.Future<Map<String, String?>>.value(
-              <String, String?>{},
+            Invocation.method(#activeOfferRoleLabelsByUserId, [beaconId]),
+            returnValue: _i3.Future<Map<String, String>>.value(
+              <String, String>{},
             ),
           )
-          as _i3.Future<Map<String, String?>>);
-
-  @override
-  _i3.Future<Map<String, ({String? helpType, String roleLabel})>>
-  activeHelpOfferHintsByUserId(String? beaconId) =>
-      (super.noSuchMethod(
-            Invocation.method(#activeHelpOfferHintsByUserId, [beaconId]),
-            returnValue:
-                _i3.Future<
-                  Map<String, ({String? helpType, String roleLabel})>
-                >.value(<String, ({String? helpType, String roleLabel})>{}),
-          )
-          as _i3.Future<Map<String, ({String? helpType, String roleLabel})>>);
+          as _i3.Future<Map<String, String>>);
 
   @override
   _i3.Future<void> insertActivityEvent({

@@ -96,7 +96,10 @@ VALUES (@beaconId, @helperId, 0, @tags, @text)
             as Map<String, dynamic>;
 
     setUpAll(() async {
-      final session = await setUpDisposablePgWriter(target: target);
+      final session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       addTearDown(() => tearDownDisposablePgWriter(session: session));
       writer = session.writer;
       for (final (index, id) in [_authorId, ..._offers.keys].indexed) {

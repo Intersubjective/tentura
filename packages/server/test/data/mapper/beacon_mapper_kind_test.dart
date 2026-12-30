@@ -25,7 +25,6 @@ void main() {
     updatedAt: createdAt,
     ticker: 0,
     tags: '',
-    needs: '',
     status: 3,
     coverSource: 0,
     reviewReopenCount: 0,

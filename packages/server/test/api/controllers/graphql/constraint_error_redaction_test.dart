@@ -31,7 +31,10 @@ Future<void> main() async {
   test(
     'GraphQL hides a constraint failure when witness-window rollback also fails',
     () async {
-      final session = await setUpDisposablePgWriter(target: target);
+      final session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       addTearDown(() => tearDownDisposablePgWriter(session: session));
       final writer = session.writer;
       for (final id in [_ego, _witness]) {

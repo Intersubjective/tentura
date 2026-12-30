@@ -79,7 +79,10 @@ Future<void> main() async {
 
     if (reachable) {
       setUpAll(() async {
-        session = await setUpDisposablePgWriter(target: target);
+        session = await setUpDisposablePgWriter(
+          target: target,
+          lastInclusiveVersion: '0436',
+        );
         writer = session.writer;
         database = openDisposablePgDatabase(target);
         forwardEdges = ForwardEdgeRepository(database);

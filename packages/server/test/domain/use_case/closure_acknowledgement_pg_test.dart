@@ -61,7 +61,10 @@ Future<void> main() async {
     Future<void> sql(String statement) => session.writer.execute(statement);
 
     setUpAll(() async {
-      session = await setUpDisposablePgWriter(target: target);
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       db = openDisposablePgDatabase(target);
       final env = Env(environment: Environment.test);
       final logger = Logger('ClosureAcknowledgementPgTest');

@@ -58,18 +58,7 @@ Future<String> saveDraft(
 }
 
 /// The stored Request fields, timing included, read straight from PostgreSQL.
-Future<JsonObject> storedRequest(RequestPgFixture data, String id) async {
-  final rows = await data.mcp.oauth.query(
-    '''
-SELECT id, user_id, title, description, needs, primary_need_slug, status,
-       published_at, start_at, end_at, deadline_date::text AS deadline_date
-FROM public.beacon WHERE id = @id
-''',
-    {'id': id},
-  );
-  expect(rows, hasLength(1), reason: 'No beacon row $id');
-  return rows.single.toColumnMap();
-}
+Future<JsonObject> storedRequest(RequestPgFixture data, String id) => data.row(id);
 
 Future<bool> requestRowExists(RequestPgFixture data, String id) async =>
     (await data.mcp.oauth.query(
@@ -104,8 +93,8 @@ void expectStoredTiming(JsonObject row, JsonObject timing) {
 }
 
 void expectNoStoredRequirements(JsonObject row) {
-  expect(row['needs'], '');
-  expect(row, containsPair('primary_need_slug', isNull));
+  expect(row['has_needs'], isFalse);
+  expect(row['has_primary_need_slug'], isFalse);
 }
 
 /// A `tentura.read` token for [user], independent of the agent's write grant.

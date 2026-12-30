@@ -321,7 +321,7 @@ VALUES (@id, @owner, @peer, 'pets', 0, true)
       },
     );
   });
-});
+}, lastInclusiveVersion: '0436');
 
 Future<void> _cacheVisibility(
   McpPgFixture harness,

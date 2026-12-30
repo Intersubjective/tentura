@@ -102,6 +102,7 @@ Future<void> lifecycleTests(
   String name,
   void Function(Lifecycle Function()) tests, {
   int connections = 1,
+  String? lastInclusiveVersion,
   int? factCopyRateMax,
   bool admission = false,
 }) async {
@@ -129,6 +130,7 @@ Future<void> lifecycleTests(
             return await setUpAgentClientDatabase(
               target,
               maxConnectionCount: connections,
+              lastInclusiveVersion: lastInclusiveVersion,
               factCopyRateMax: factCopyRateMax,
               oauthPreloadEnabled: false,
               contactMatchHmacKeys: '1:request-privacy-test-key',

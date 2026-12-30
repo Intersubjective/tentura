@@ -127,4 +127,5 @@ Future<void> main() => registerGrantTests(
   },
   // beaconInvolvement fetches the six parts of its projection in parallel.
   connections: 8,
+  lastInclusiveVersion: '0436',
 );

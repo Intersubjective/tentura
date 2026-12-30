@@ -81,7 +81,10 @@ void _draftTests(
     setUpAll(() async {
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
       document = File(documentPath).readAsStringSync();
-      session = await setUpDisposablePgWriter(target: target);
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       writer = session.writer;
       // The scheduling barrier below holds a stable wait until released.
       // Leave it more room than the shared 30-second observation budget.

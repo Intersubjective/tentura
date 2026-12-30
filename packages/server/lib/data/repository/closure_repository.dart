@@ -22,7 +22,6 @@ import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
 
 import 'beacon_hierarchy_repository.dart';
 import 'commitment_repository.dart' show insertCommitmentEvent;
-import 'help_offer_repository.dart' show decodeHelpOfferTypes;
 import 'trust_ledger_repository.dart';
 
 import '../database/tentura_db.dart';
@@ -394,7 +393,7 @@ WHERE beacon_id = $1 AND epoch = $2 AND user_id = $3
       .customSelect(
         r'''
 SELECT m.user_id, m.active_at_open, m.arrival_edge_id, m.departure,
-  u.display_name, u.image_id::text AS image_id, o.help_type, o.message
+  u.display_name, u.image_id::text AS image_id, o.message
 FROM public.beacon_closure_member m
 LEFT JOIN public."user" u ON u.id = m.user_id
 LEFT JOIN public.beacon_help_offer o
@@ -412,10 +411,6 @@ ORDER BY m.user_id
           departure: _departureFromInt(row.readNullable<int>('departure')),
           displayName: row.readNullable<String>('display_name'),
           avatarId: row.readNullable<String>('image_id'),
-          helpTypes: switch (row.readNullable<String>('help_type')) {
-            final String stored => decodeHelpOfferTypes(stored),
-            null => null,
-          },
           offerText: row.readNullable<String>('message'),
         ),
       )

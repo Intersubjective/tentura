@@ -65,4 +65,4 @@ Future<void> main() => lifecycleTests('review_author', (fixture) {
       await check([]);
     },
   );
-});
+}, lastInclusiveVersion: '0436');

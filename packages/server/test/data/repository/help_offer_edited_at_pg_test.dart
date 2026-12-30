@@ -131,7 +131,7 @@ Future<void> main() async {
       expect((await read()).editedAt, isNull);
     }, skip: skip);
 
-    test('the helper changing the text or help types sets it', () async {
+    test('only changes to the active offer text advance the edit time', () async {
       await offers.upsert(
         beaconId: beaconId,
         userId: helperId,
@@ -147,9 +147,16 @@ Future<void> main() async {
         message: 'I can bring a van at 10',
         helpTypes: const ['transport', 'tools'],
       );
-      final typesEdit = await read();
-      expect(typesEdit.editedAt, isNotNull);
-      expect(typesEdit.editedAt!.isAfter(textEdit.editedAt!), isTrue);
+      expect((await read()).editedAt, textEdit.editedAt);
+
+      await offers.upsert(
+        beaconId: beaconId,
+        userId: helperId,
+        message: 'I can bring a van at 11',
+      );
+      final nextEdit = await read();
+      expect(nextEdit.editedAt, isNotNull);
+      expect(nextEdit.editedAt!.isAfter(textEdit.editedAt!), isTrue);
 
       // Later accept writes keep the edit time.
       await writer.execute(
@@ -159,7 +166,7 @@ Future<void> main() async {
         '''),
         parameters: {'beacon': beaconId, 'helper': helperId},
       );
-      expect((await read()).editedAt, typesEdit.editedAt);
+      expect((await read()).editedAt, nextEdit.editedAt);
     }, skip: skip);
 
     test('withdrawal and removal are not edits', () async {

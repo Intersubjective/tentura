@@ -6,7 +6,6 @@ import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
-import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
@@ -45,19 +44,18 @@ Future<void> main() async {
       : 'Postgres admin database not reachable for disposable test target';
 
   group('forwarding preserves historical reasons', () {
+    late DisposablePgWriterSession session;
     late Connection writer;
     late TenturaDb database;
     late ForwardCase forwardCase;
     late ForwardEdgeRepository forwardEdgeRepo;
 
     setUpAll(() async {
-      await target.recreate();
-      writer = await Connection.open(
-        target.databaseEnv.pgEndpoint,
-        settings: target.databaseEnv.pgEndpointSettings,
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
       );
-      await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      writer = session.writer;
 
       database = TenturaDb(target.databaseEnv);
       forwardEdgeRepo = ForwardEdgeRepository(database);
@@ -114,8 +112,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
 
     tearDownAll(() async {
       await database.close();
-      await writer.close();
-      await target.drop();
+      await tearDownDisposablePgWriter(session: session);
     });
 
     Future<String> createEdgeWithTransport() async {

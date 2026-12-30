@@ -60,6 +60,7 @@ Future<void> main() async {
     late final OAuthAuthorizeFixture oauth;
     setUpAll(() async {
       oauth = await startTokenFixture(
+        lastInclusiveVersion: '0436',
         target,
         contactMatchHmacKeys: '$_newestKeyVersion:$_newestKey',
       );
@@ -176,7 +177,10 @@ mutation ImportCheckedContacts(\$rows: [v2_PhantomImportContactInput!]!) {
       addTearDown(() {
         driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
       });
-      final session = await setUpDisposablePgWriter(target: target);
+      final session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       addTearDown(() => tearDownDisposablePgWriter(session: session));
       addTearDown(() async {
         getIt.skipDoubleRegistration = false;

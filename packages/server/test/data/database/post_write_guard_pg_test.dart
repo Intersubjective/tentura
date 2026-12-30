@@ -76,6 +76,11 @@ Future<void> main() async {
         expect(after.length, before.length);
         for (var i = 0; i < before.length; i++) {
           for (final key in before[i].keys) {
+            if (entry.key == 'Post' &&
+                (key == 'needs' || key == 'primary_need_slug')) {
+              expect(after[i], isNot(contains(key)));
+              continue;
+            }
             expect(
               after[i][key],
               before[i][key],

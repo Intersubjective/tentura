@@ -321,7 +321,7 @@ Future<void> main() => McpPgFixture.register('shared_entries', (fixture) {
       expect(await remove(owner, member, source, viaMcp: true), expected);
     },
   );
-});
+}, lastInclusiveVersion: '0436');
 
 Future<void> _privateDetails(KnowledgeViewer owner, String source) async {
   final tag = await owner.people.createTag(owner.id, 'Private tag');

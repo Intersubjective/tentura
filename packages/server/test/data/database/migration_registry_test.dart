@@ -1,3 +1,10 @@
+@Tags(['repo-files'])
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:migrant/testing.dart';
 import 'package:test/test.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
@@ -9,6 +16,54 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 /// but the next migration added after the baseline can reintroduce it.
 void main() {
   final migrations = migrationsForTesting;
+
+  test('storage retirement follows the unchanged migration history', () {
+    // Freeze the sources and names at 3c331fa21b7b. CI checkouts can be
+    // shallow, so compare the frozen history without relying on git refs.
+    final history =
+        Directory('lib/data/database/migration')
+            .listSync()
+            .whereType<File>()
+            .where(
+              (file) =>
+                  file.uri.pathSegments.last.startsWith('m') &&
+                  file.path.endsWith('.dart') &&
+                  file.uri.pathSegments.last.compareTo('m0436.dart') <= 0,
+            )
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    final manifest = history
+        .map(
+          (file) =>
+              '${file.uri.pathSegments.last}:${sha256.convert(file.readAsBytesSync())}\n',
+        )
+        .join();
+    expect(
+      sha256.convert(utf8.encode(manifest)).toString(),
+      '4756c82b5631a698ec2921f1ae4a5aeeba3a5169b469b350259ffb490087a8d1',
+      reason: 'Historical migrations must stay byte-for-byte unchanged',
+    );
+    final versions = migrations.map((m) => m.version).toList();
+    expect(
+      versions.take(history.length),
+      history.map((f) => f.uri.pathSegments.last.substring(1, 5)),
+    );
+    final appended = versions.skip(history.length);
+    expect(
+      appended,
+      hasLength(1),
+      reason: 'Register exactly one forward migration',
+    );
+    final version = appended.single;
+    for (final historical in versions.take(history.length)) {
+      expect(historical.compareTo(version), lessThan(0));
+    }
+    expect(versions.last, version);
+    expect(
+      File('lib/data/database/migration/m$version.dart').existsSync(),
+      isTrue,
+    );
+  });
 
   test('the registry starts at the squashed baseline', () {
     expect(migrations.first.version, '0193');

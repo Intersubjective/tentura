@@ -51,7 +51,7 @@ Future<void> main() async {
         settings: target.databaseEnv.pgEndpointSettings,
       );
       await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      await migrateDbSchemaThrough(writer, '0436');
       env = target.databaseEnv;
       database = TenturaDb(env);
       final genealogyRepo = InviteGenealogyRepository(

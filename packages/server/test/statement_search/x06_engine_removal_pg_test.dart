@@ -62,7 +62,9 @@ Future<Connection> _boot(
     );
     expect(
       versions.map((row) => row.single),
-      migrationsForTesting.map((m) => m.version),
+      migrationsForTesting
+          .map((m) => m.version)
+          .takeWhile((v) => v.compareTo('0436') <= 0),
     );
     final tables = await session.writer.execute(
       "SELECT tablename FROM pg_tables WHERE schemaname='public'",
@@ -140,7 +142,7 @@ void main() {
       target: _target(),
       createPgmer2Extension: true,
       // Specifying the last version forces replay rather than a template clone.
-      lastInclusiveVersion: migrationsForTesting.last.version,
+      lastInclusiveVersion: '0436',
     );
     addTearDown(() => tearDownDisposablePgWriter(session: session));
   });

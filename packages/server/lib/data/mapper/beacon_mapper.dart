@@ -36,10 +36,6 @@ BeaconEntity beaconModelToEntity(
   addressLabel: model.addressLabel,
   images: images?.map(imageModelToEntity).toList() ?? const [],
   tags: model.tags.split(',').toSet(),
-  needs: model.needs.isEmpty
-      ? const <String>{}
-      : model.needs.split(',').toSet(),
-  primaryNeedSlug: model.primaryNeedSlug,
   heroIconId: model.heroIconId,
   heroColorId: model.heroColorId,
   coverImageId: model.coverImageId?.uuid,

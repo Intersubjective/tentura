@@ -21,7 +21,6 @@ import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
 const _offerMessage = 'I can bring tools and help with the planting.';
-const _helpTypes = ['tools', 'time'];
 
 Future<void> main() => McpPgFixture.register('candidate_assess', (fixture) {
   late McpPgFixture harness;
@@ -43,14 +42,13 @@ Future<void> main() => McpPgFixture.register('candidate_assess', (fixture) {
   Future<void> seedOffer() => harness.oauth.query(
     '''
 INSERT INTO public.beacon_help_offer
-  (beacon_id, user_id, message, help_type, status, offer_kind)
-VALUES (@request, @candidate, @message, @helpTypes, 0, 0)
+  (beacon_id, user_id, message, status, offer_kind)
+VALUES (@request, @candidate, @message, 0, 0)
 ''',
     {
       'request': request,
       'candidate': candidate,
       'message': _offerMessage,
-      'helpTypes': jsonEncode(_helpTypes),
     },
   );
 

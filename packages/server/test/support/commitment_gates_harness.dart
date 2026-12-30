@@ -148,22 +148,6 @@ final class InMemoryHelpOfferRepository implements HelpOfferRepositoryPort {
   }) async => _offers[_key(beaconId, userId)]?.isActive ?? false;
 
   @override
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  }) async {
-    final offer = _offers[_key(beaconId, userId)];
-    if (offer == null || !offer.isActive) {
-      return const [];
-    }
-    final raw = offer.helpType;
-    if (raw == null || raw.isEmpty) {
-      return const [];
-    }
-    return [raw];
-  }
-
-  @override
   Future<void> setRoleLabel({
     required String beaconId,
     required String offerUserId,

@@ -450,7 +450,12 @@ INSERT INTO public.beacon_closure_result (beacon_id, epoch, user_id, outcome, ba
 VALUES ('$request', 1, '$b', 1, 1, 1), ('$request', 1, '$c', 1, 1, 1)
 ''');
     await migrateDbSchema(f.pg);
-    added = (await columns()).difference(before)
+    final after = await columns();
+    // Only the retired label ledger leaves the settlement snapshot.
+    const retired = 'beacon_closure_acknowledgement';
+    expect(protected.remove(retired), isTrue);
+    expect(after.map((col) => col.$1), isNot(contains(retired)));
+    added = after.difference(before)
       // Not storage of prompts: how a forward was delivered, on a table that
       // Hasura tracks. post_inbox_hasura_pg_test proves that column private.
       ..remove(('beacon_forward_edge', 'quiet_delivery'))

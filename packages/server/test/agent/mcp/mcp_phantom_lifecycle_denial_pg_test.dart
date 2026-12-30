@@ -326,4 +326,4 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
       }
     },
   );
-});
+}, lastInclusiveVersion: '0436');

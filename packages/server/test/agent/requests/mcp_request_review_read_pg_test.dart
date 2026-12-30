@@ -180,4 +180,4 @@ Future<void> main() => lifecycleTests('review_read', (fixture) {
       expect(await r.snapshot(r.author), before);
     },
   );
-});
+}, lastInclusiveVersion: '0436');

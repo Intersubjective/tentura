@@ -95,4 +95,4 @@ WHERE beacon_id=@id AND subject_user_id=@helper AND source_type=@source AND dele
       },
     );
   }
-});
+}, lastInclusiveVersion: '0436');

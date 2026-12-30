@@ -60,12 +60,6 @@ class HelpOfferRepositoryMock implements HelpOfferRepositoryPort {
   }) => Future.value(false);
 
   @override
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  }) => Future.value(const []);
-
-  @override
   Future<void> setRoleLabel({
     required String beaconId,
     required String offerUserId,

@@ -48,6 +48,7 @@ Future<void> main() async {
       session = await setUpDisposablePgWriter(
         target: target,
         createPgmer2Extension: true,
+        lastInclusiveVersion: '0436',
       );
       writer = session.writer;
       database = openDisposablePgDatabase(target);

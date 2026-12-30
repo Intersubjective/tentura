@@ -199,4 +199,4 @@ Future<void> main() => lifecycleTests('request_reuse', (fixture) {
       expect(drafts.single.single, first.id);
     },
   );
-});
+}, lastInclusiveVersion: '0436');

@@ -9,7 +9,6 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_system_settlement_repository.dart';
@@ -87,6 +86,7 @@ Future<void> main() async {
       ? false
       : 'Postgres admin database not reachable for disposable test target';
 
+  late DisposablePgWriterSession session;
   late Connection writer;
   late TenturaDb db;
   late ClosureRepository repo;
@@ -278,13 +278,11 @@ WHERE beacon_id = '$_beacon' AND epoch = $epoch
 
   if (skipReason == false) {
     setUpAll(() async {
-      await target.recreate();
-      writer = await Connection.open(
-        target.databaseEnv.pgEndpoint,
-        settings: target.databaseEnv.pgEndpointSettings,
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
       );
-      await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      writer = session.writer;
       db = TenturaDb(target.databaseEnv);
       repo = ClosureRepository(db);
       uow = MutatingUnitOfWork(db);
@@ -292,8 +290,7 @@ WHERE beacon_id = '$_beacon' AND epoch = $epoch
 
     tearDownAll(() async {
       await db.close();
-      await writer.close();
-      await target.drop();
+      await tearDownDisposablePgWriter(session: session);
     });
 
     setUp(() async {
