@@ -258,6 +258,7 @@ LIMIT 2
     OwnerGraphScope scope, {
     required String phantomId,
     required String senderId,
+    String? beaconId,
     String? unclaimedInviteId,
   }) async {
     requireOwnerGraphScope(_database, scope, senderId);
@@ -266,6 +267,7 @@ LIMIT 2
 UPDATE public.phantom_pending_forward
 SET state = 'lapsed', lapse_reason = $4, resolved_at = now()
 WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
+  AND ($5::text IS NULL OR beacon_id = $5)
   AND ($3::text IS NULL OR EXISTS (
     SELECT 1 FROM public.invitation
     WHERE id = $3 AND phantom_id = $1 AND user_id = $2 AND invited_id IS NULL
@@ -277,6 +279,7 @@ WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
         Variable.withString(senderId),
         Variable<String>(unclaimedInviteId),
         Variable.withString(PhantomForwardLapsed.forwardNoLongerAllowed.reason),
+        Variable<String>(beaconId),
       ],
       updates: {_database.phantomPendingForwards},
       updateKind: UpdateKind.update,
