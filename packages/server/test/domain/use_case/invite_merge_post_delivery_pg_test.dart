@@ -68,6 +68,68 @@ Future<void> main() => postDeliveryGroup(
       },
     );
 
+    group('$deferredPostAvailability on a shared personal link', () {
+      for (final signup in [true, false]) {
+        test(
+          'an ${signup ? 'invited signup' : 'existing-account acceptance'} gets only the active siblings',
+          () async {
+            final expired = await db.publish();
+            final closed = await db.publish(contact: expired.contact);
+            final live = await db.publish(contact: expired.contact);
+            final request = await db.queueRequest(expired);
+            expect(closed.invite, expired.invite);
+            expect(live.invite, expired.invite);
+            await db.makeUnavailable(expired.post, PostUnavailable.expired);
+            await db.makeUnavailable(closed.post, PostUnavailable.closed);
+            final unavailable = [expired.post, closed.post];
+            final before = {
+              for (final post in unavailable) post: await db.lifecycle(post),
+            };
+
+            final String recipient;
+            if (signup) {
+              final user = await getIt<UserRepositoryPort>()
+                  .createInvitedWithCredential(
+                    invitationId: expired.invite,
+                    type: CredentialType.emailOtp,
+                    identifier: 'late-contact@example.test',
+                    displayName: 'Avery',
+                  );
+              recipient = user.id;
+              expect(recipient, isNot(anyOf(author, joiner, peer, previous)));
+            } else {
+              await db.accept(expired);
+              recipient = joiner;
+            }
+            final merge = await db.merge(expired, recipient: recipient);
+            await db.expectDelivered(live.post, merge, recipient: recipient);
+            final requestDelivery = await db.pending(request);
+            expect(
+              requestDelivery,
+              fields({
+                'state': 'delivered',
+                'merge_id': merge,
+                'recipient_id': recipient,
+                'forward_edge_id': isA<String>(),
+              }),
+            );
+            expect(await db.edges(request, recipient), [
+              fields({
+                'id': requestDelivery['forward_edge_id'],
+                'sender_id': author,
+              }),
+            ]);
+            await db.expectRelay(request, recipient, postNote);
+
+            for (final post in unavailable) {
+              expect(await db.lifecycle(post), before[post]);
+              await db.expectUnavailable(post, recipient, mergeId: merge);
+            }
+          },
+        );
+      }
+    });
+
     for (final (label, change) in [
       ('closed', 'status = 6'),
       ('rootless', 'post_root_message_id = NULL'),

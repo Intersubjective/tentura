@@ -7,12 +7,14 @@ import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
+import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
@@ -36,6 +38,11 @@ const notAllowed = 'forward_no_longer_allowed';
 
 typedef DeliveryRow = Map<String, Object?>;
 typedef PendingPost = ({String post, String contact, String invite});
+
+// Select just the deferred availability cases in files with older tests.
+const deferredPostAvailability = 'Deferred Post availability';
+
+enum PostUnavailable { expired, closed }
 
 Matcher fields(DeliveryRow expected) => allOf([
   for (final entry in expected.entries) containsPair(entry.key, entry.value),
@@ -104,10 +111,16 @@ VALUES (@author, @user, 1), (@user, @author, 1)
 
   Future<PendingPost> publish({
     String? contact,
+    int? lifetimeHours,
     BeaconForwardPolicyValue policy = BeaconForwardPolicyValue.open,
   }) async {
     final person = contact ?? await createContact();
-    final post = await publishPost(author, contact: person, policy: policy);
+    final post = await publishPost(
+      author,
+      contact: person,
+      lifetimeHours: lifetimeHours,
+      policy: policy,
+    );
     expect(
       await pending(post.post),
       fields({
@@ -123,6 +136,7 @@ VALUES (@author, @user, 1), (@user, @author, 1)
   Future<({String post, Map<String, String> codes})> publishPost(
     String owner, {
     String? contact,
+    int? lifetimeHours,
     BeaconForwardPolicyValue policy = BeaconForwardPolicyValue.open,
   }) async {
     final id =
@@ -146,6 +160,7 @@ VALUES (@owner, '', '', 3, 1, 1, false) RETURNING id
       phantomRecipientIds: [if (contact != null) contact],
       notes: {if (contact != null) contact: postNote},
       forwardPolicy: policy,
+      lifetimeHours: lifetimeHours,
     );
     expect(
       (await sql(
@@ -159,6 +174,120 @@ FROM public.beacon WHERE id = @post
     );
     return (post: id, codes: published.phantomInviteCodes);
   }
+
+  Future<DeliveryRow> lifecycle(String post) async => (await rows(
+    '''
+SELECT status, published_at, expires_at, post_root_message_id
+FROM public.beacon WHERE id = @post
+''',
+    {'post': post},
+  )).single;
+
+  // Fast-forward by moving both endpoints equally, preserving the lifetime
+  // stamped by publish (or shorten). The close worker does not run here.
+  Future<DeliveryRow> moveDeadline(String post, {required int minutes}) async =>
+      (await rows(
+        '''
+UPDATE public.beacon
+SET published_at = now() + @minutes::int * interval '1 minute' - (expires_at - published_at),
+    expires_at = now() + @minutes::int * interval '1 minute'
+WHERE id = @post
+RETURNING status, published_at, expires_at, now() AS check_instant
+''',
+        {'post': post, 'minutes': minutes},
+      )).single;
+
+  Future<void> makeUnavailable(String post, PostUnavailable cause) async {
+    switch (cause) {
+      case PostUnavailable.expired:
+        await moveDeadline(post, minutes: -1);
+        expect(await lifecycle(post), containsPair('status', 0));
+      case PostUnavailable.closed:
+        await getIt<PostCase>().close(userId: author, beaconId: post);
+        expect(await lifecycle(post), containsPair('status', 6));
+    }
+  }
+
+  Future<String> queueRequest(PendingPost share) async {
+    final request =
+        (await sql(
+              '''
+INSERT INTO public.beacon
+  (user_id, title, description, status, kind, is_discoverable, published_at)
+VALUES (@author, 'Help with the garden', 'Saturday morning', 0, 0, false, now())
+RETURNING id
+''',
+              {'author': author},
+            )).single.single!
+            as String;
+    final code = await getIt<PhantomCase>().forwardRequest(
+      ownerId: author,
+      phantomId: share.contact,
+      beaconId: request,
+      note: postNote,
+    );
+    expect(code, share.invite);
+    expect(await pending(request), containsPair('state', 'pending'));
+    return request;
+  }
+
+  Future<String> linkManually(PendingPost share) async {
+    await connect(joiner);
+    final merges = getIt<PhantomMergeCase>();
+    expect(
+      await merges.link(
+        ownerId: author,
+        phantomId: share.contact,
+        userId: joiner,
+      ),
+      isTrue,
+    );
+    final proposal = (await merges.pendingLinkProposalIds(joiner)).single;
+    expect(
+      await merges.answerLinkProposal(
+        id: proposal,
+        userId: joiner,
+        confirm: true,
+      ),
+      isTrue,
+    );
+    return (await sql(
+          'SELECT current_merge_id FROM public.phantom WHERE id = @contact',
+          {'contact': share.contact},
+        )).single.single!
+        as String;
+  }
+
+  Future<void> expectUnavailable(
+    String post,
+    String recipient, {
+    String? mergeId,
+  }) async {
+    expect(
+      await pending(post),
+      fields({
+        'state': 'lapsed',
+        'lapse_reason': notAllowed,
+        'forward_edge_id': null,
+        'resolved_at': isA<DateTime>(),
+        'merge_id': ?mergeId,
+        if (mergeId != null) 'recipient_id': recipient,
+      }),
+    );
+    await expectExcluded(post, recipient);
+    expect(await lapseCards(author), isEmpty);
+    await expectLater(
+      readPostRoot(post, recipient),
+      throwsA(isA<UnauthorizedException>()),
+    );
+  }
+
+  Future<DeliveryRow?> readPostRoot(String post, String user) async =>
+      getIt<BeaconRoomCase>().roomMessageTarget(
+        beaconId: post,
+        messageId: (await lifecycle(post))['post_root_message_id']! as String,
+        userId: user,
+      );
 
   Future<void> direct(
     String post,
@@ -221,13 +350,20 @@ WHERE p.id = @contact AND j.invitation_id = @invite
     return merge(share);
   }
 
-  // Stop at the boundary between the committed merge and the first delivery
-  // transaction. No claim, eligibility decision or outcome is synthesized.
   Future<String> interrupt(
     PendingPost share, {
     String recipient = joiner,
   }) async {
     await accept(share, recipient: recipient);
+    return interruptAfterAcceptance(share, recipient: recipient);
+  }
+
+  // Stop at the boundary between the committed merge and the first delivery
+  // transaction. No claim, eligibility decision or outcome is synthesized.
+  Future<String> interruptAfterAcceptance(
+    PendingPost share, {
+    required String recipient,
+  }) async {
     final worker = PhantomMergeCase(
       getIt<OwnerGraphTransactionPort>(),
       getIt<PhantomRepositoryPort>(),

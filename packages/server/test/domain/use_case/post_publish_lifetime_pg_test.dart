@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'multi-connection'])
 library;
 
 import 'package:logging/logging.dart';
@@ -6,6 +6,9 @@ import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_dispatch_repository.dart';
@@ -54,6 +57,7 @@ import 'package:tentura_server/env.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/post_forward_delivery_fixture.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
 const _author = 'Ulifeauthor01';
@@ -68,6 +72,15 @@ const _statusOpen = 0;
 const _statusDraft = 3;
 
 Future<void> main() async {
+  await postDeliveryGroup(
+    '$deferredPostAvailability at publication deadlines',
+    'post_deferred_lifetime',
+    _deferredLifetimeTests,
+  );
+  await _publicationTests();
+}
+
+Future<void> _publicationTests() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_POST_PUBLISH_LIFETIME_TEST_DB',
     defaultNamePrefix: 'tentura_test_post_publish_lifetime',
@@ -192,20 +205,22 @@ Future<void> main() async {
       expect(await expiryAfter(72), (true, true));
     });
 
-    test('an explicit lifetime on publish wins over the saved draft value',
-        () async {
-      await harness.posts.updatePostDraft(
-        authorId: _author,
-        beaconId: _beacon,
-        body: _body,
-        forwardPolicy: BeaconForwardPolicyValue.closed,
-        lifetimeHours: 6,
-      );
+    test(
+      'an explicit lifetime on publish wins over the saved draft value',
+      () async {
+        await harness.posts.updatePostDraft(
+          authorId: _author,
+          beaconId: _beacon,
+          body: _body,
+          forwardPolicy: BeaconForwardPolicyValue.closed,
+          lifetimeHours: 6,
+        );
 
-      await publish(lifetimeHours: 24);
+        await publish(lifetimeHours: 24);
 
-      expect(await expiryAfter(24), (true, true));
-    });
+        expect(await expiryAfter(24), (true, true));
+      },
+    );
 
     for (final invalid in [0, 73, -1]) {
       test('a lifetime of $invalid hours is rejected and the draft stays a '
@@ -235,6 +250,140 @@ Future<void> main() async {
       expect(await lifetimeRow(), before);
     });
   });
+}
+
+void _deferredLifetimeTests(PostDeliveryFixture db) {
+  Future<DeliveryRow> expectLifetime(String post, int hours) async {
+    final lifecycle = await db.lifecycle(post);
+    expect(lifecycle['status'], 0);
+    expect(
+      (lifecycle['expires_at']! as DateTime).difference(
+        lifecycle['published_at']! as DateTime,
+      ),
+      Duration(hours: hours),
+    );
+    return lifecycle;
+  }
+
+  for (final (lifetime, label) in [
+    (1, 'one hour'),
+    (72, '72 hours'),
+    (null, 'the default'),
+  ]) {
+    for (final before in [true, false]) {
+      test(
+        'with $label, a personal invite ${before ? 'delivers just before' : 'lapses just after'} its deadline',
+        () async {
+          final share = await db.publish(lifetimeHours: lifetime);
+          await expectLifetime(share.post, lifetime ?? 72);
+          final moved = await db.moveDeadline(
+            share.post,
+            minutes: before ? 1 : -1,
+          );
+          await expectLifetime(share.post, lifetime ?? 72);
+          final merge = await db.redeem(share);
+          expect(
+            await db.lifecycle(share.post),
+            fields({
+              'status': 0,
+              'expires_at': moved['expires_at'],
+            }),
+          );
+          if (before) {
+            await db.expectDelivered(share.post, merge);
+          } else {
+            await db.expectUnavailable(share.post, joiner, mergeId: merge);
+          }
+        },
+      );
+    }
+  }
+
+  test(
+    'the Post stops being deliverable at the deadline, not a minute later',
+    () async {
+      final share = await db.publish();
+      final deadline = await db.moveDeadline(share.post, minutes: 0);
+      expect(deadline['expires_at'], deadline['check_instant']);
+      // The policy has an injectable instant; the delivery use case reads the
+      // real clock and evaluates the deadline in its own transaction.
+      expect(
+        BeaconPostLifetime.isExpired(
+          kind: BeaconKind.post.value,
+          status: BeaconStatus.open,
+          expiresAt: deadline['expires_at']! as DateTime,
+          now: deadline['check_instant']! as DateTime,
+        ),
+        isTrue,
+      );
+      final merge = await db.redeem(share);
+      expect(await db.lifecycle(share.post), containsPair('status', 0));
+      await db.expectUnavailable(share.post, joiner, mergeId: merge);
+    },
+  );
+
+  test(
+    'a personal invite lapses at the shortened deadline, not the original deadline',
+    () async {
+      final share = await db.publish();
+      final original = await expectLifetime(share.post, 72);
+      final shortened = (original['published_at']! as DateTime).add(
+        const Duration(hours: 2),
+      );
+      await getIt<PostCase>().shorten(
+        userId: author,
+        beaconId: share.post,
+        expiresAt: shortened,
+      );
+      expect((await expectLifetime(share.post, 2))['expires_at'], shortened);
+      final moved = await db.moveDeadline(share.post, minutes: -1);
+      final earlierPublish = moved['published_at']! as DateTime;
+      final check = moved['check_instant']! as DateTime;
+      expect(
+        earlierPublish.add(const Duration(hours: 72)).isAfter(check),
+        isTrue,
+      );
+      expect((moved['expires_at']! as DateTime).isBefore(check), isTrue);
+      final merge = await db.redeem(share);
+      expect(await db.lifecycle(share.post), containsPair('status', 0));
+      await db.expectUnavailable(share.post, joiner, mergeId: merge);
+    },
+  );
+
+  test(
+    'repeating publication returns pending invite codes only until the deadline',
+    () async {
+      final share = await db.publish();
+      Future<PostPublishResult> republish() => getIt<PostCase>().publish(
+        authorId: author,
+        beaconId: share.post,
+        body: 'The greenhouse is open on Sunday.',
+        mentionUserIds: const [],
+        mentionOffsets: const [],
+        mentionLengths: const [],
+        recipientIds: const [],
+        notes: const {},
+        phantomRecipientIds: [share.contact],
+      );
+      final whileOpen = await republish();
+      expect(whileOpen.alreadyPublished, isTrue);
+      expect(whileOpen.phantomInviteCodes, {share.contact: share.invite});
+
+      final deadline = await db.moveDeadline(share.post, minutes: -1);
+      final afterDeadline = await republish();
+      expect(afterDeadline.alreadyPublished, isTrue);
+      expect(afterDeadline.rootMessageId, whileOpen.rootMessageId);
+      expect(afterDeadline.expiresAt, deadline['expires_at']);
+      expect(
+        await db.lifecycle(share.post),
+        fields({
+          'expires_at': deadline['expires_at'],
+          'status': 0,
+        }),
+      );
+      expect(afterDeadline.phantomInviteCodes, isEmpty);
+    },
+  );
 }
 
 /// status, policy, edges, addressees, messages, receipts, root message id.

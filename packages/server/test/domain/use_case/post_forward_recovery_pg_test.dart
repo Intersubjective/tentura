@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
@@ -228,5 +229,88 @@ SELECT current_merge_id, merged_user_id FROM public.phantom WHERE id = @contact
         await db.expectExcluded(share.post, peer);
       },
     );
+    group('$deferredPostAvailability after unmerge', () {
+      Future<void> unmerge(PendingPost share, String merge) async {
+        expect(
+          await getIt<PhantomMergeCase>().unmerge(
+            ownerId: author,
+            phantomId: share.contact,
+            mergeId: merge,
+          ),
+          isTrue,
+        );
+      }
+
+      for (final cause in PostUnavailable.values) {
+        for (final offered in [false, true]) {
+          final state = offered ? 'offered' : 'claimed';
+          test(
+            'undo and a second personal invite cannot revive a $state share of an ${cause.name} Post',
+            () async {
+              final share = await db.publish();
+              final merge = offered
+                  ? await db.linkManually(share)
+                  : await db.interrupt(share);
+              expect(
+                await db.pending(share.post),
+                fields({
+                  'state': state,
+                  'merge_id': merge,
+                  'recipient_id': joiner,
+                }),
+              );
+              await db.makeUnavailable(share.post, cause);
+              await unmerge(share, merge);
+              await db.expectUnavailable(share.post, joiner);
+              final lapsed = await db.pending(share.post);
+
+              // Ensure a new code: the merge consumed or revoked the old one.
+              // Deliver a live share too, so a no-op second merge cannot pass.
+              final code = await getIt<PhantomCase>().saveInvite(
+                ownerId: author,
+                id: share.contact,
+                rotate: false,
+              );
+              expect(code, isNot(share.invite));
+              final live = await db.publish(contact: share.contact);
+              expect(live.invite, code);
+              await db.accept(live, recipient: previous);
+              final nextMerge = await db.merge(live, recipient: previous);
+              await db.expectDelivered(
+                live.post,
+                nextMerge,
+                recipient: previous,
+              );
+              await db.sweep();
+              expect(await db.pending(share.post), lapsed);
+              await db.expectUnavailable(share.post, previous);
+              await db.expectUnavailable(share.post, joiner);
+            },
+          );
+        }
+      }
+
+      test(
+        'undo restores the still-open manual offer to an unassigned pending share',
+        () async {
+          final share = await db.publish();
+          final merge = await db.linkManually(share);
+          expect(
+            await db.pending(share.post),
+            containsPair('state', 'offered'),
+          );
+          await unmerge(share, merge);
+          expect(
+            await db.pending(share.post),
+            fields({
+              'state': 'pending',
+              'merge_id': null,
+              'recipient_id': null,
+            }),
+          );
+          await db.expectExcluded(share.post, joiner);
+        },
+      );
+    });
   },
 );

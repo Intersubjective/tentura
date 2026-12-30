@@ -34,8 +34,9 @@ import 'package:tentura_server/utils/id.dart';
 import '../database/query_row_timestamp.dart';
 import '../database/tentura_db.dart';
 import '../mapper/beacon_mapper.dart';
-import 'post_lock_repository.dart';
 import 'participant_activity_sql.dart';
+import 'post_availability_sql.dart';
+import 'post_lock_repository.dart';
 
 export 'package:tentura_server/domain/entity/beacon_entity.dart';
 
@@ -1102,12 +1103,13 @@ WHERE id = $1 AND kind = 1''',
   }) async {
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 SELECT f.phantom_id, i.id
 FROM public.phantom_pending_forward f
 JOIN public.invitation i ON i.phantom_id = f.phantom_id AND i.user_id = f.sender_id
-WHERE f.beacon_id = $1 AND f.sender_id = $2 AND f.state = 'pending'
-  AND i.invited_id IS NULL
+JOIN public.beacon b ON b.id = f.beacon_id
+WHERE f.beacon_id = \$1 AND f.sender_id = \$2 AND f.state = 'pending'
+  AND i.invited_id IS NULL AND $postIsOpenSql
 ''',
           variables: [
             Variable.withString(postId),
