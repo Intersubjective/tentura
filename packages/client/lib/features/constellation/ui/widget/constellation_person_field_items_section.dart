@@ -434,19 +434,28 @@ class _PersonFieldItemRow extends StatelessWidget {
                         ),
                       ),
                     ],
+                    if (onToggleHidden case final toggle?) ...[
+                      SizedBox(height: tt.tightGap),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TenturaTextAction(
+                          key: TestIds.key(
+                            showAgain
+                                ? TestIds.constellationShowAgain
+                                : TestIds.constellationHideFromField,
+                          ),
+                          label: showAgain
+                              ? l10n.constellationShowAgain
+                              : l10n.constellationHideFromField,
+                          onPressed: toggle,
+                          flushStart: true,
+                          minInteractive: true,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              if (onToggleHidden case final toggle?) ...[
-                SizedBox(width: tt.tightGap),
-                TenturaTextAction(
-                  label: showAgain
-                      ? l10n.constellationShowAgain
-                      : l10n.constellationHideFromField,
-                  onPressed: toggle,
-                  minInteractive: true,
-                ),
-              ],
             ],
           ),
         ),
