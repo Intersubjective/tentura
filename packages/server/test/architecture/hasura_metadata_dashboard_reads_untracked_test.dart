@@ -19,6 +19,14 @@ void main() {
       dashboardStorageTables,
       reason: 'Dashboard storage is not registered yet',
     );
+    final private = dashboardPrivateStorageMigrations();
+    for (final migration in private.entries) {
+      expect(
+        migration.value.where(tracked.contains),
+        isEmpty,
+        reason: 'Hasura must not expose Dashboard state from ${migration.key}',
+      );
+    }
     expect(
       tracked.intersection({
         for (final name in created) (schema: dashboardSchema, name: name),

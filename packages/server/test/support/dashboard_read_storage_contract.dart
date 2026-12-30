@@ -65,17 +65,34 @@ Map<String, Set<DashboardRelation>> dashboardSnapshotStorageMigrations() {
     r'dashboard[^;]*(?:snapshot|selection)|(?:snapshot|selection)[^;]*dashboard',
     caseSensitive: false,
   );
+  return _dashboardRelations(snapshot);
+}
+
+/// Only Dashboard targets are private; a migration can also alter public
+/// relations or mention the Dashboard in a comment.
+Map<String, Set<DashboardRelation>> dashboardPrivateStorageMigrations() =>
+    _dashboardRelations(
+      RegExp('dashboard', caseSensitive: false),
+      dashboardOnly: true,
+    );
+
+Map<String, Set<DashboardRelation>> _dashboardRelations(
+  RegExp feature, {
+  bool dashboardOnly = false,
+}) {
   final ddl = RegExp(
     r'\b(?:CREATE\s+(?:UNLOGGED\s+)?|ALTER\s+)TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:ONLY\s+)?(?:"?(\w+)"?\.)?"?(\w+)',
     caseSensitive: false,
   );
   return {
     for (final migration in migrationsForTesting)
-      if (snapshot.hasMatch(migration.statements.join('\n')))
+      if (feature.hasMatch(migration.statements.join('\n')))
         migration.version: {
           for (final sql in migration.statements)
             for (final match in ddl.allMatches(sql))
-              (schema: match[1] ?? 'public', name: match[2]!),
+              if (!dashboardOnly ||
+                  match[2]!.toLowerCase().startsWith('dashboard'))
+                (schema: match[1] ?? 'public', name: match[2]!),
         },
   }..removeWhere((_, tables) => tables.isEmpty);
 }

@@ -17,6 +17,29 @@ typedef DashboardEventSnapshot = ({
   String? continuation,
 });
 
+typedef DashboardReadResult = ({String receipt, int revision});
+
+sealed class DashboardReadCommand {
+  const DashboardReadCommand();
+}
+
+final class ReadDashboardEvent extends DashboardReadCommand {
+  const ReadDashboardEvent(this.eventKey);
+  final String eventKey;
+}
+
+/// A null beaconId means the whole frozen selection, never the live queue.
+final class ReadDashboardSelection extends DashboardReadCommand {
+  const ReadDashboardSelection(this.selection, {this.beaconId});
+  final String selection;
+  final String? beaconId;
+}
+
+final class UndoDashboardRead extends DashboardReadCommand {
+  const UndoDashboardRead(this.receipt);
+  final String receipt;
+}
+
 /// Public events on Requests still available to the viewer.
 abstract interface class ConstellationFieldEventsPort {
   static const window = Duration(days: 7);
@@ -38,4 +61,9 @@ abstract interface class ConstellationFieldEventsPort {
   Future<List<DashboardEventIdentity>> resolveSelection(String reference);
 
   Future<void> cleanupExpiredSnapshots();
+
+  Future<DashboardReadResult> applyDashboardRead(
+    DashboardReadCommand command,
+    String operationId,
+  );
 }

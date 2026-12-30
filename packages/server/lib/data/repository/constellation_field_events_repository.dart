@@ -300,14 +300,19 @@ ORDER BY d.position
 
   // Match durable marks at the same microsecond precision as
   // DashboardEventIdentity. A publication keeps its identity across reopens.
+  static final _eventKey =
+      '''
+e.beacon_id || ':' ||
+    CASE WHEN e.destination IS NULL THEN 'newRequest'
+         ELSE (CASE e.destination WHEN '${BeaconStatus.closed.smallintValue}' THEN 'closure' ELSE 'enoughHelp' END)
+           || ':' || (extract(epoch FROM e.created_at) * 1000000)::bigint::text END
+''';
+
   static final _unread =
       '''
 NOT EXISTS (
   SELECT 1 FROM public.dashboard_event_read m
-  WHERE m.viewer_id = \$1 AND m.event_key = e.beacon_id || ':' ||
-    CASE WHEN e.destination IS NULL THEN 'newRequest'
-         ELSE (CASE e.destination WHEN '${BeaconStatus.closed.smallintValue}' THEN 'closure' ELSE 'enoughHelp' END)
-           || ':' || (extract(epoch FROM e.created_at) * 1000000)::bigint::text END
+  WHERE m.viewer_id = \$1 AND m.event_key = $_eventKey
 )
 ''';
 
@@ -332,6 +337,11 @@ snapshot AS (
 )
 ''';
 
+  static const _sameEvent = '''
+t.beacon_id = e.beacon_id AND t.destination IS NOT DISTINCT FROM e.destination
+AND (t.destination IS NULL OR t.created_at = e.created_at)
+''';
+
   // Resolve the anchor independently of live eligibility: it may itself
   // have been read or revoked. Never rerank or add later arrivals.
   static final _resume =
@@ -345,10 +355,161 @@ snapshot AS (
   SELECT e.* FROM snapshot s JOIN public.dashboard_event_snapshot_item e USING (selection)
   JOIN readable r ON r.id = e.beacon_id
   WHERE $_unread AND EXISTS (
-    SELECT 1 FROM events t WHERE t.beacon_id = e.beacon_id
-      AND t.destination IS NOT DISTINCT FROM e.destination
-      AND (t.destination IS NULL OR t.created_at = e.created_at)
+    SELECT 1 FROM events t WHERE $_sameEvent
   )
 )
+''';
+
+  @override
+  Future<DashboardReadResult> applyDashboardRead(
+    DashboardReadCommand command,
+    String operationId,
+  ) async {
+    final viewer = _viewer;
+    if (operationId.trim().isEmpty || operationId.length > 1024) {
+      throw const IdWrongException();
+    }
+    final actor = Variable.withString(viewer);
+    final operation = Variable.withString(operationId);
+    return _database.withMutatingUser(viewer, () async {
+      final bound = await _storage.transitionLowerBound();
+      // Same lock as reserve_dashboard_snapshot. Check the operation in a
+      // fresh statement after any concurrent writer commits, before checking
+      // expiry: even an expired selection can have a lost response.
+      await _database.customStatement(
+        r'SELECT 1 FROM public.dashboard_activation WHERE viewer_id = $1 FOR UPDATE',
+        [viewer],
+      );
+      final previous = await _database
+          .customSelect(
+            r'''
+SELECT receipt, revision FROM public.dashboard_read_operation
+WHERE viewer_id = $1 AND operation_id = $2
+''',
+            variables: [actor, operation],
+          )
+          .getSingleOrNull();
+      if (previous != null) return _result(previous);
+
+      final context = Variable.withString(kConstellationContext);
+      final cutoff = Variable.withString(bound.toUtc().toIso8601String());
+      final query = switch (command) {
+        ReadDashboardEvent(:final eventKey) => _database.customSelect(
+          '$_dashboardSource, $_markExact',
+          variables: [
+            actor,
+            context,
+            cutoff,
+            operation,
+            Variable.withString(eventKey),
+          ],
+        ),
+        ReadDashboardSelection(:final selection, :final beaconId) =>
+          _database.customSelect(
+            '$_dashboardSource, $_markSelection',
+            variables: [
+              actor,
+              context,
+              cutoff,
+              operation,
+              Variable.withString(selection),
+              Variable<String>(beaconId),
+            ],
+          ),
+        UndoDashboardRead(:final receipt) => _database.customSelect(
+          '$_dashboardSource, $_undo',
+          variables: [actor, context, cutoff, Variable.withString(receipt)],
+        ),
+      };
+      final outcome = await query.getSingleOrNull();
+      if (outcome == null) throw _invalidReference;
+      if (outcome.read<bool>('changed')) {
+        // PostgreSQL delivers the single NOTIFY only on successful commit.
+        await _database.customStatement(
+          r'''
+UPDATE public.dashboard_activation SET revision = revision + 1
+WHERE viewer_id = $1 RETURNING public.emit_realtime_entity_change(
+  'constellation_field', 'global', 'update', ARRAY[viewer_id])
+''',
+          [viewer],
+        );
+      }
+      final saved = await _database
+          .customSelect(
+            r'''
+INSERT INTO public.dashboard_read_operation (viewer_id, operation_id, revision)
+SELECT viewer_id, $2, revision FROM public.dashboard_activation WHERE viewer_id = $1
+RETURNING receipt, revision
+''',
+            variables: [actor, operation],
+          )
+          .getSingle();
+      return _result(saved);
+    });
+  }
+
+  static DashboardReadResult _result(QueryRow row) => (
+    receipt: row.read<String>('receipt'),
+    revision: row.read<int>('revision'),
+  );
+
+  // A later explicit read protects the old mark without taking ownership of
+  // it. Only an insert returns true, so protection alone is not a read delta.
+  static const _mark = r'''
+written AS (
+  INSERT INTO public.dashboard_event_read AS m
+    (viewer_id, beacon_id, event_key, operation_id, undoable)
+  SELECT $1, beacon_id, event_key, $4, true FROM targets
+  ON CONFLICT (viewer_id, event_key) DO UPDATE SET undoable = false
+  WHERE m.undoable
+  RETURNING undoable
+)
+SELECT EXISTS (SELECT 1 FROM written WHERE undoable) AS changed
+''';
+
+  static final _markExact =
+      '''
+targets AS (
+  SELECT DISTINCT e.beacon_id, $_eventKey AS event_key
+  FROM events e JOIN readable r ON r.id = e.beacon_id
+  WHERE $_eventKey = \$5
+), $_mark
+''';
+
+  // An empty valid snapshot returns a no-op; an unavailable one returns no
+  // row. Intersect in PostgreSQL so unloaded members never cross the wire.
+  static final _markSelection =
+      '''
+snapshot AS (
+  SELECT selection FROM public.dashboard_event_snapshot
+  WHERE viewer_id = \$1 AND selection = \$5 AND expires_at > statement_timestamp()
+), targets AS (
+  SELECT DISTINCT e.beacon_id, $_eventKey AS event_key
+  FROM snapshot s JOIN public.dashboard_event_snapshot_item t USING (selection)
+  JOIN events e ON $_sameEvent
+  JOIN readable r ON r.id = e.beacon_id
+  WHERE (\$6::text IS NULL OR e.beacon_id = \$6)
+), $_mark FROM snapshot
+''';
+
+  // Consume the receipt even for a partial undo: a later retry cannot revive
+  // a skipped mark when access returns. All CTEs see the pre-update row.
+  static final _undo =
+      '''
+original AS (
+  SELECT operation_id FROM public.dashboard_read_operation
+  WHERE viewer_id = \$1 AND receipt = \$4
+), consumed AS (
+  UPDATE public.dashboard_read_operation SET undone = true
+  WHERE viewer_id = \$1 AND receipt = \$4 AND NOT undone
+  RETURNING operation_id
+), restored AS (
+  DELETE FROM public.dashboard_event_read m
+  USING consumed c, events e JOIN readable r ON r.id = e.beacon_id
+  WHERE m.viewer_id = \$1 AND m.operation_id = c.operation_id AND m.undoable
+    AND m.event_key = $_eventKey
+  RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM restored) AS changed FROM original
 ''';
 }

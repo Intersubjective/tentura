@@ -12,6 +12,8 @@ class DashboardActivations extends Table {
     onDelete: KeyAction.cascade,
   )();
 
+  late final revision = int64().withDefault(const CustomExpression('0'))();
+
   late final activatedAt = customType(
     PgTypes.timestampWithTimezone,
   ).withDefault(const CustomExpression('clock_timestamp()'))();
@@ -39,6 +41,8 @@ class DashboardEventReads extends Table {
 
   late final eventKey = text()();
   late final operationId = text()();
+
+  late final undoable = boolean().withDefault(const Constant(false))();
 
   late final readAt = customType(
     PgTypes.timestampWithTimezone,
@@ -89,4 +93,24 @@ class DashboardEventSnapshotItems extends Table {
 
   @override
   String get tableName => 'dashboard_event_snapshot_item';
+}
+
+class DashboardReadOperations extends Table {
+  late final viewerId = text().references(
+    Users,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+  late final operationId = text()();
+  late final receipt = text().unique().withDefault(
+    const CustomExpression('gen_random_uuid()::text'),
+  )();
+  late final revision = int64()();
+  late final undone = boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {viewerId, operationId};
+
+  @override
+  String get tableName => 'dashboard_read_operation';
 }
