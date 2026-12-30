@@ -148,6 +148,7 @@ class ForwardScreenWire {
   /// Whether the Request is the viewer's own.
   bool authoredByViewer = false;
   bool viewerCanForward = true;
+  bool servesPost = false;
   String accountId = forwardViewer.id;
 
   /// Lets a test model a server-side eligibility change on creation.
@@ -284,6 +285,16 @@ class ForwardScreenWire {
           ...forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
               as Map<String, dynamic>,
           'viewer_can_forward': viewerCanForward,
+          if (servesPost) ...{
+            'kind': 1,
+            'title': '',
+            'description': 'A Post to share',
+            'post_root_message_id': 'Mpostroot001',
+            'expires_at': DateTime.now()
+                .toUtc()
+                .add(const Duration(days: 1))
+                .toIso8601String(),
+          },
           if (authoredByViewer)
             'author': {
               ...(forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
@@ -497,6 +508,7 @@ class ForwardScreenWire {
           tester,
           cubit: cubit,
           locale: locale,
+          feedback: servesPost ? effects : null,
         );
         await body();
       },

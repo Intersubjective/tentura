@@ -23,6 +23,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/typography_expectations.dart';
 import 'support/forward_screen_wire_harness.dart';
 import 'support/forward_transparency_harness.dart';
+import 'support/picker_add_person_driver.dart';
 
 const _anna = 'Uanna00000001';
 const _boris = 'Uboris0000001';
@@ -447,6 +448,124 @@ void main() {
     }, size: kWideForwardSurface);
   });
 
+  for (final (locale, size, scale) in pickerLayouts) {
+    final l10n = lookupL10n(locale);
+    final label =
+        '${locale.languageCode} ${size.width.toInt()}×${size.height.toInt()}';
+    for (final action
+        in size == const Size(375, 667) && locale.languageCode == 'en'
+            ? ['Send', 'invite explicitly']
+            : ['invite explicitly']) {
+      testWidgets(
+        '$label Post forwarding saves a contact without adding a recipient: $action',
+        (tester) async {
+          final wire = _wire()..servesPost = true;
+          await wire.run(
+            tester,
+            () async {
+              Future<void> settle() async {
+                await tester.pumpAndSettle();
+              }
+
+              expect(wire.cubit.state.beacon?.kind, BeaconKind.post);
+              expect(find.text(l10n.forwardPostTitle), findsOneWidget);
+              await _pick(tester, [_anna]);
+              final route = ModalRoute.of(tester.element(_picker))!;
+              final count = find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text &&
+                    [
+                      l10n.forwardToCount(1),
+                      l10n.forwardNextToCount(1),
+                    ].contains(widget.data),
+              );
+              expect(count, findsOneWidget);
+              await openPickerAddPerson(tester, l10n, settle);
+              expect(wire.sentMutations, isEmpty);
+              expect(tester.takeException(), isNull);
+              if (action == 'Send') {
+                await closePickerAddPerson(tester, l10n, settle);
+                expect(pickerSavedOnlyNotice(l10n), findsNothing);
+                expect(wire.sentMutations, isEmpty);
+                expect(ModalRoute.of(tester.element(_picker)), same(route));
+                expect(route.isCurrent, isTrue);
+                expect(wire.cubit.state.selectedIds, {_anna});
+                expect(count, findsOneWidget);
+                await openPickerAddPerson(tester, l10n, settle);
+              }
+              await savePickerPerson(tester, l10n, settle);
+              expect(ModalRoute.of(tester.element(_picker)), same(route));
+              expect(route.isCurrent, isTrue);
+              expect(wire.navigator.intents, isEmpty);
+              expect(wire.cubit.state.selectedIds, {_anna});
+              expect(
+                wire.cubit.state.candidates.map((row) => row.id),
+                isNot(contains(_created)),
+              );
+              expect(forwardRow(_created), findsNothing);
+              expect(count, findsOneWidget);
+              _expectOnlyCreate(wire);
+              expect(
+                wire.sentNamed('PhantomCreate').single.variables['name'],
+                pickerNewPerson,
+              );
+              expectPickerSavedOnlyMessage(
+                tester,
+                l10n,
+                checkOnScreen: scale == 1.3,
+              );
+              expect(tester.takeException(), isNull);
+              if (action == 'Send') {
+                await tapPickerAction(tester, _footer, settle);
+                await tapPickerAction(tester, _send, settle);
+                final forward = wire.sentNamed('ForwardBeacon').single;
+                expect(forward.variables['beaconId'], forwardRequestId);
+                expect(forward.variables['recipientIds'], [_anna]);
+                expect(wire.sentMutations.map((call) => call.operationName), [
+                  'PhantomCreate',
+                  'ForwardBeacon',
+                ]);
+              } else {
+                await tapPickerAction(
+                  tester,
+                  pickerPublicationInvite(l10n),
+                  settle,
+                );
+                expect(find.byType(ShareCodeDialog), findsOneWidget);
+                expect(find.text(l10n.personCreateTitle), findsNothing);
+                expect(
+                  wire
+                      .sentNamed('InvitationCreate')
+                      .single
+                      .variables['beaconId'],
+                  forwardRequestId,
+                );
+              }
+              expect(tester.takeException(), isNull);
+            },
+            locale: locale,
+            size: size,
+            textScale: scale,
+          );
+        },
+      );
+    }
+  }
+
+  testWidgets('a Post without forwarding permission has no Add person action', (
+    tester,
+  ) async {
+    final wire = _wire()
+      ..servesPost = true
+      ..viewerCanForward = false;
+    await wire.run(tester, () async {
+      expect(find.text(_ru.forwardPostNotAllowed), findsOneWidget);
+      expect(_picker, findsNothing);
+      expect(pickerAddPerson(_ru), findsNothing);
+      expect(wire.sentMutations, isEmpty);
+    });
+  });
+
   group('Adding a person while forwarding', () {
     for (final (label, size, scale) in [
       ('phone with enlarged text', const Size(375, 667), 1.3),
@@ -559,9 +678,7 @@ void main() {
       });
     });
 
-    testWidgets('only a forwardable standalone Request offers Add person', (
-      tester,
-    ) async {
+    testWidgets('Add person follows the host profile', (tester) async {
       final wire = _wire()..viewerCanForward = false;
       await wire.run(tester, () async {
         expect(
@@ -591,15 +708,8 @@ void main() {
         );
         expect(_picker, findsOneWidget);
         expect(_search, findsOneWidget);
+        expect(pickerAddPerson(_ru), findsOneWidget);
         for (final (label, embedded, profile, id) in [
-          (
-            'new Request recipient step',
-            true,
-            ForwardTargetProfile.request,
-            forwardRequestId,
-          ),
-          ('Post composer', true, ForwardTargetProfile.post, forwardRequestId),
-          ('Post target', false, ForwardTargetProfile.post, forwardRequestId),
           (
             'Post-to-Request invite',
             true,
@@ -607,6 +717,19 @@ void main() {
             '',
           ),
           ('Request without an ID', false, ForwardTargetProfile.request, ''),
+          (
+            'new Request recipient step',
+            true,
+            ForwardTargetProfile.request,
+            forwardRequestId,
+          ),
+          (
+            'Post composer',
+            true,
+            ForwardTargetProfile.post,
+            forwardRequestId,
+          ),
+          ('Post target', false, ForwardTargetProfile.post, forwardRequestId),
         ]) {
           final cubit = ForwardCubit(
             beaconId: id,
@@ -615,6 +738,7 @@ void main() {
             budPostId: profile == ForwardTargetProfile.postBudInvite
                 ? 'Bpost'
                 : null,
+            forwardCase: wire.forwardCase,
             debugSkipInitialLoad: true,
             debugInitialState: reopened.state.copyWith(
               beaconId: id,
@@ -642,14 +766,14 @@ void main() {
           );
           expect(_picker, findsOneWidget, reason: label);
           expect(_search, findsOneWidget, reason: label);
-          expect(_addPerson, findsNothing, reason: label);
+          expect(
+            pickerAddPerson(_ru),
+            id.isNotEmpty && profile != ForwardTargetProfile.postBudInvite
+                ? findsOneWidget
+                : findsNothing,
+            reason: label,
+          );
         }
-        await pumpForwardTransparencyPage(
-          tester,
-          cubit: reopened,
-          locale: const Locale('ru'),
-        );
-        expect(_addPerson, findsOneWidget);
       });
     });
 
@@ -936,6 +1060,26 @@ void main() {
       );
     }
 
+    testWidgets(
+      'an eligible contact in the English Request picker is ticked without a save-only notice',
+      (tester) async {
+        final wire = _wire();
+        final en = lookupL10n(const Locale('en'));
+        await wire.run(tester, () async {
+          Future<void> settle() async {
+            await tester.pumpAndSettle();
+          }
+
+          await _pick(tester, [_anna]);
+          await openPickerAddPerson(tester, en, settle);
+          await savePickerPerson(tester, en, settle);
+          _expectOnlyCreate(wire);
+          await _expectTickedPerson(tester, wire, {_anna, _created});
+          expect(pickerSavedOnlyNotice(en), findsNothing);
+        }, locale: const Locale('en'));
+      },
+    );
+
     testWidgets('only explicit Send forwards to the account and hands over '
         'the created person’s link with their note', (tester) async {
       final wire = _wire();
@@ -945,6 +1089,7 @@ void main() {
         await _savePerson(tester);
         await _dismissSavedPerson(tester);
         await _expectTickedPerson(tester, wire, {_anna, _created});
+        expect(pickerSavedOnlyNotice(_ru), findsNothing);
         await _tap(tester, _footer);
         await _note(tester, _created, 'Посмотри, пожалуйста');
         _expectOnlyCreate(wire);

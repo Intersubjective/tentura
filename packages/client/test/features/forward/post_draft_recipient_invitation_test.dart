@@ -1,5 +1,5 @@
 // The production route wrapper, Ferry mappers, repositories and cubits stay
-// in path. Only HTTP and the invitation repository are replaced.
+// in path. HTTP is faked; legacy prompt tests use a stub invitation repository.
 import 'dart:async';
 import 'dart:convert';
 
@@ -44,7 +44,18 @@ import 'package:tentura/ui/util/ui_utils.dart' show snackbarKey;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/people_tags_widget_harness.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/env.dart';
+import 'support/forward_screen_wire_harness.dart';
+import 'support/picker_add_person_driver.dart';
 import '../../support/post_draft_wire.dart';
 import '../../support/test_forward_case.dart';
 import '../../support/fake_app_navigator.dart';
@@ -127,6 +138,8 @@ class _Router extends Fake implements StackRouter {
 }
 
 class _Invitations extends Fake implements InvitationRepository {
+  _Invitations({this.wire});
+  final InvitationRepository? wire;
   final created = <String?>[];
   @override
   Stream<void> get changes => const Stream.empty();
@@ -151,6 +164,12 @@ class _Invitations extends Fake implements InvitationRepository {
     String? beaconId,
   }) async {
     created.add(beaconId);
+    if (wire case final repository?) {
+      return repository.create(
+        addresseeName: addresseeName,
+        beaconId: beaconId,
+      );
+    }
     return InvitationEntity(
       id: 'Iabc123def456',
       beaconId: beaconId,
@@ -164,6 +183,8 @@ class _Invitations extends Fake implements InvitationRepository {
 }
 
 class _Wire extends PostDraftWire {
+  final mutations = <WireSent>[];
+  final peopleWire = ForwardScreenWire(people: []);
   bool live = false;
   bool noContacts = false;
   bool failCreate = false;
@@ -172,13 +193,40 @@ class _Wire extends PostDraftWire {
 
   @override
   Future<http.Response> respond(http.Request request) async {
+    if (request.url.path.endsWith('/session/access-token')) {
+      return super.respond(request);
+    }
     final payload = jsonDecode(request.body) as Map<String, dynamic>;
-    final name = payload['operationName'];
+    final name = payload['operationName'] as String;
+    final call = (
+      operationName: name,
+      variables: (payload['variables'] as Map).cast<String, dynamic>(),
+    );
+    if ((payload['query'] as String).trimLeft().startsWith('mutation ')) {
+      mutations.add(call);
+    }
+    if ([
+      'PhantomCreate',
+      'ConstellationFieldFetch',
+      'InvitationCreate',
+    ].contains(name)) {
+      sent.add(call);
+      final data = await peopleWire.respond(call);
+      if (name == 'InvitationCreate') {
+        (data['invitationCreate'] as Map)['beacon_id'] =
+            call.variables['beaconId'];
+      }
+      return http.Response(
+        jsonEncode({'data': data}),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     if (name == 'BeaconCreate') await createHold?.future;
     if ((name == 'BeaconCreate' && failCreate) ||
         (name == 'PostPublish' && failPublish)) {
       sent.add((
-        operationName: name as String,
+        operationName: name,
         variables: (payload['variables'] as Map).cast<String, dynamic>(),
       ));
       return http.Response(
@@ -195,7 +243,7 @@ class _Wire extends PostDraftWire {
     if (name == 'BeaconInvolvementData' ||
         (name == 'ForwardCandidatesFetch' && noContacts)) {
       sent.add((
-        operationName: name as String,
+        operationName: name,
         variables: (payload['variables'] as Map).cast<String, dynamic>(),
       ));
       return http.Response(
@@ -291,16 +339,30 @@ Future<void> _withComposer(
   String forwardToUserId = '',
   Set<String> initialRecipientIds = const {},
   String draftId = '',
+  double textScale = 1,
+  bool wireAddPerson = false,
 }) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.runAsync(
     () => http.runWithClient(() async {
       final server = wire;
       final effects = FakeUiEffectPort();
-      final invitations = _Invitations();
+      final personRemote = wireAddPerson
+          ? RemoteApiService(
+              const Env(),
+              const WebSocketClientRealtimeSocketFactory(),
+            )
+          : null;
+      await personRemote?.setSessionAuth();
+      final wireInvites = personRemote == null
+          ? null
+          : InvitationRepository(personRemote);
+      final invitations = _Invitations(wire: wireInvites);
       final router = _Router();
       final remote = _Remote(
         await buildClient(
@@ -318,6 +380,7 @@ Future<void> _withComposer(
       final forwards = ForwardRepository(remote, beacons, sync.port);
       await GetIt.I.reset();
       registerFakeAppNavigator();
+      if (wireAddPerson) registerEmptyPeopleTags();
       GetIt.I
         ..registerSingleton<Logger>(Logger('post-picker-test'))
         ..registerSingleton<UiEffectPort>(effects)
@@ -326,6 +389,7 @@ Future<void> _withComposer(
           ClipboardImageRepository(),
         )
         ..registerSingleton<InvitationRepository>(invitations)
+        ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
         ..registerSingleton<BeaconCreateCase>(
           buildBeaconCreateCase(beacons: beacons),
         )
@@ -333,6 +397,11 @@ Future<void> _withComposer(
           PostPublishCase(PostPublishRepository(remote)),
         )
         ..registerSingleton<ForwardCase>(buildTestForwardCase(forwards));
+      if (personRemote != null) {
+        GetIt.I.registerSingleton<ConstellationRepositoryPort>(
+          ConstellationRepository(personRemote),
+        );
+      }
       try {
         await tester.pumpWidget(
           MaterialApp(
@@ -387,6 +456,8 @@ Future<void> _withComposer(
         await beacons.dispose();
         await sync.port.dispose();
         await remote.client.dispose();
+        await wireInvites?.dispose();
+        await personRemote?.close();
         await GetIt.I.reset();
       }
     }, () => MockClient((request) => wire.respond(request))),
@@ -602,7 +673,173 @@ Future<void> _requestPrompt(
   }
 }
 
+void _postDraftUnchanged(WidgetTester tester, _Harness h, L10n l10n) {
+  final state = h.create(tester).state;
+  expect(state.draftId, _postId);
+  expect(state.postLifetimeHours, 24);
+  expect(state.description, 'Hello friends');
+  expect(state.isLive, isFalse);
+  expect(h.wire.live, isFalse);
+  expect(h.wire.lifetimeHours, 24);
+  expect(h.wire.body, 'Hello friends');
+  expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+  expect(h.forward(tester).state.selectedIds, {_person});
+  expect(find.text(l10n.postCreateSendToCount(1)), findsOneWidget);
+  expect(h.invitations.created, isEmpty);
+}
+
 void main() {
+  for (final (locale, size, scale) in pickerLayouts) {
+    final l10n = lookupL10n(locale);
+    final tag =
+        '${locale.languageCode} ${size.width.toInt()}×${size.height.toInt()}';
+    for (final action
+        in size == const Size(375, 667) && locale.languageCode == 'en'
+            ? ['Send', 'cancel Add person', 'invite explicitly']
+            : ['invite explicitly']) {
+      testWidgets(
+        '$tag Post composer preserves its recipients through Add person: $action',
+        (
+          tester,
+        ) async {
+          final wire = _Wire();
+          await _withComposer(
+            tester,
+            locale,
+            size,
+            (h) async {
+              Future<void> settle() => _frames(tester);
+              await tester.enterText(
+                find.byKey(PostCreateScreen.textFieldKey),
+                'Hello friends',
+              );
+              FocusManager.instance.primaryFocus?.unfocus();
+              await settle();
+              await _scrollPostCreateBody(tester);
+              await choosePostLifetime(tester, 24);
+              await _typeAndNext(tester, h);
+              await _pick(tester, h);
+              _postDraftUnchanged(tester, h, l10n);
+              final route = ModalRoute.of(
+                tester.element(find.byType(ForwardRecipientPicker)),
+              );
+              expect(route, isNotNull);
+              _expectNoLayoutOverflow(tester, 'on entering recipients');
+              final before = wire.mutations.length;
+              await openPickerAddPerson(tester, l10n, settle);
+              expect(wire.mutations.skip(before), isEmpty);
+              _expectNoLayoutOverflow(tester, 'with Add person open');
+              if (action == 'cancel Add person') {
+                await closePickerAddPerson(tester, l10n, settle);
+                expect(wire.mutations.skip(before), isEmpty);
+                expect(pickerSavedOnlyNotice(l10n), findsNothing);
+              } else {
+                await savePickerPerson(tester, l10n, settle);
+                final after = wire.mutations.skip(before).toList();
+                expect(after.map((call) => call.operationName), [
+                  'PhantomCreate',
+                ]);
+                expect(after.single.variables['name'], pickerNewPerson);
+                expectPickerSavedOnlyMessage(
+                  tester,
+                  l10n,
+                  checkOnScreen: scale == 1.3,
+                );
+              }
+              _postDraftUnchanged(tester, h, l10n);
+              expect(
+                ModalRoute.of(
+                  tester.element(find.byType(ForwardRecipientPicker)),
+                ),
+                same(route),
+              );
+              expect(route!.isCurrent, isTrue);
+              expect(find.text(pickerNewPerson), findsNothing);
+              expect(
+                h.forward(tester).state.candidates.map((row) => row.id),
+                isNot(contains(ForwardScreenWire.createdPhantomId)),
+              );
+              _expectNoLayoutOverflow(tester, 'after returning to recipients');
+              if (action == 'Send') {
+                await tapPickerAction(
+                  tester,
+                  find.text(l10n.postCreateSendToCount(1)),
+                  settle,
+                );
+                expect(
+                  wire.calls('PostPublish').single.variables['recipientIds'],
+                  [_person],
+                );
+                for (final op in [
+                  'PostPublish',
+                  'ForwardBeacon',
+                  'ForwardRequestToPlaceholder',
+                ]) {
+                  for (final call in wire.calls(op)) {
+                    expect(
+                      jsonEncode(call.variables),
+                      isNot(contains(ForwardScreenWire.createdPhantomId)),
+                    );
+                  }
+                }
+              } else if (action == 'invite explicitly') {
+                Future<void> openInvite() async {
+                  await tapPickerAction(
+                    tester,
+                    pickerPublicationInvite(l10n, skipOffstage: false),
+                    settle,
+                  );
+                  _expectPublishPrompt(subject: 'Post draft');
+                  _postWording(tester, locale, l10n);
+                  _expectNoLayoutOverflow(
+                    tester,
+                    'with the separate invite confirmation open',
+                  );
+                }
+
+                await openInvite();
+                await _cancelPrompt(tester);
+                expect(
+                  wire.mutations.skip(before).map((call) => call.operationName),
+                  ['PhantomCreate'],
+                );
+                _postDraftUnchanged(tester, h, l10n);
+                await openInvite();
+                await tapPickerAction(
+                  tester,
+                  find.text(l10n.beaconMakeLiveWithoutSending),
+                  settle,
+                );
+                final publish = wire.calls('PostPublish').single;
+                expect(publish.variables['id'], _postId);
+                expect(publish.variables['recipientIds'], isEmpty);
+                expect(h.invitations.created, [_postId]);
+                expect(find.byType(ShareCodeDialog), findsOneWidget);
+                expect(
+                  find.text(l10n.forwardInviteDialogTitlePost),
+                  findsOneWidget,
+                );
+                _expectNoLayoutOverflow(tester, 'with the share dialog open');
+                expect(
+                  wire.mutations.skip(before).map((call) => call.operationName),
+                  ['PhantomCreate', 'PostPublish', 'InvitationCreate'],
+                );
+                expect(
+                  wire.calls('InvitationCreate').single.variables['beaconId'],
+                  _postId,
+                );
+                expect(h.forward(tester).state.selectedIds, {_person});
+              }
+            },
+            wire: wire,
+            textScale: scale,
+            wireAddPerson: true,
+          );
+        },
+      );
+    }
+  }
+
   for (final layout in [
     (locale: const Locale('ru'), size: const Size(375, 667)),
     (locale: const Locale('en'), size: const Size(1280, 800)),

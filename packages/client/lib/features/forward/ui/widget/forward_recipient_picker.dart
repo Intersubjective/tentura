@@ -29,6 +29,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../bloc/forward_avatar_hint_cubit.dart';
@@ -738,20 +739,44 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     super.dispose();
   }
 
+  bool _canAddPerson(ForwardCubit cubit, ForwardTargetProfile profile) {
+    if (!kPhantomsEnabled ||
+        widget.beaconId.isEmpty ||
+        !profile.offersAddPerson) {
+      return false;
+    }
+    if (profile.canSelectNewContact(embedded: widget.embedded)) {
+      return cubit.canAddOwnRecipient;
+    }
+    return widget.embedded || _allowsForwardAt(cubit.state, cubit);
+  }
+
   Future<void> _addPerson(BuildContext context, ForwardCubit cubit) async {
     final accountId = context.read<ProfileCubit>().state.profile.id;
-    if (accountId.isEmpty || !cubit.canAddOwnRecipient) return;
+    final profile = _profile(cubit.state);
+    if (accountId.isEmpty || !_canAddPerson(cubit, profile)) return;
+    final select = profile.canSelectNewContact(embedded: widget.embedded);
+    var savedOnly = false;
     await showNonMapAddPerson(
       context,
       accountId: accountId,
       friendNames: () => cubit.state.candidates
           .where((candidate) => !candidate.isPlaceholder)
           .map((candidate) => candidate.profile.shownName),
-      onPersonCreated: (id) => cubit.refreshAndSelectPlaceholder(
-        id,
-        expectedAccountId: accountId,
-      ),
+      onPersonCreated: (id) async {
+        if (select) {
+          await cubit.refreshAndSelectPlaceholder(
+            id,
+            expectedAccountId: accountId,
+          );
+        } else {
+          savedOnly = true;
+        }
+      },
     );
+    if (savedOnly && context.mounted) {
+      showSnackBar(context, text: L10n.of(context)!.forwardContactSavedOnly);
+    }
   }
 
   Future<void> _inviteNewPerson(
@@ -1166,12 +1191,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                     final addBesideSearch =
                                         context.shortViewportHeight &&
                                         !noConnections;
-                                    final canAddPerson =
-                                        !widget.embedded &&
-                                        widget.beaconId.isNotEmpty &&
-                                        profile ==
-                                            ForwardTargetProfile.request &&
-                                        cubit.canAddOwnRecipient;
+                                    final canAddPerson = _canAddPerson(
+                                      cubit,
+                                      profile,
+                                    );
                                     void add() =>
                                         unawaited(_addPerson(context, cubit));
                                     final addPerson = !canAddPerson

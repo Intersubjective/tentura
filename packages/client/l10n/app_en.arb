@@ -11059,6 +11059,7 @@
   "@personCreateName": {
     "description": "Name field for adding a person to the map."
   },
+  "forwardContactSavedOnly": "Contact saved, but it can't be selected as a recipient here",
   "personCreateEntry": "Add person",
   "personCreateTitle": "New person",
   "personCreateSubtitle": "They’ll appear on your map. You can invite them in the next step.",

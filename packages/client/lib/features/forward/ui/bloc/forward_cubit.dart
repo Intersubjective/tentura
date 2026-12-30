@@ -502,10 +502,9 @@ class ForwardCubit extends Cubit<ForwardState> {
   List<ForwardCandidate> _placeholders = const [];
 
   bool get _supportsOwnPlaceholders =>
-      !embedded &&
+      state.profile.canSelectNewContact(embedded: embedded) &&
       budPostId == null &&
       state.beaconId.isNotEmpty &&
-      state.profile == ForwardTargetProfile.request &&
       (_forwardCase?.supportsOwnPlaceholders ?? false);
 
   bool get canAddOwnRecipient =>

@@ -22,6 +22,12 @@ enum ForwardTargetProfile {
 
   bool get nudgesOfferHelp => _isRequest;
 
+  /// Saving a personal contact is independent of inviting to the publication.
+  bool get offersAddPerson => !_isPostBudInvite;
+
+  /// Only standalone Request forwarding accepts people without accounts.
+  bool canSelectNewContact({required bool embedded}) => _isRequest && !embedded;
+
   bool get showsInviteNewPersonBar => !_isPostBudInvite;
 
   bool get showsTagChips => !_isPostBudInvite;

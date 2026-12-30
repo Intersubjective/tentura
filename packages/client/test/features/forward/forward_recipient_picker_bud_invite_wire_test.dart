@@ -35,6 +35,13 @@ import 'package:tentura/ui/test_ids.dart';
 import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
 import '../contacts/contacts_case_test.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
+import 'package:tentura/features/beacon_create/ui/widget/post_bud_invite_step.dart';
+
+import '../../support/beacon_create_case_factory.dart';
+import 'support/picker_add_person_driver.dart';
+
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -82,8 +89,12 @@ class _FakeBeaconFactCardRepository implements BeaconFactCardRepository {
 }
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
+  _MockProfileCubit({this.signedIn = false});
+  final bool signedIn;
   @override
-  ProfileState get state => const ProfileState();
+  ProfileState get state => signedIn
+      ? const ProfileState(profile: Profile(id: 'Uviewer000001'))
+      : const ProfileState();
 
   @override
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
@@ -205,6 +216,7 @@ Future<ForwardCubit> _pumpLoadedPicker(
   Locale locale = const Locale('en'),
   String? wireDisplayName,
   bool phoneSurface = false,
+  bool actualStep = false,
 }) async {
   if (phoneSurface) {
     await usePhoneSurface(tester);
@@ -226,15 +238,26 @@ Future<ForwardCubit> _pumpLoadedPicker(
       home: MultiBlocProvider(
         providers: [
           BlocProvider<ForwardCubit>.value(value: cubit),
-          BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-        ],
-        child: const Scaffold(
-          body: ForwardRecipientPicker(
-            beaconId: '',
-            embedded: true,
-            copyProfile: ForwardTargetProfile.postBudInvite,
-            recipientNoteHint: 'Note for the invite',
+          if (actualStep)
+            BlocProvider<BeaconCreateCubit>(
+              create: (_) => BeaconCreateCubit(
+                beaconCreateCase: buildBeaconCreateCase(),
+                effects: FakeUiEffectPort(),
+              ),
+            ),
+          BlocProvider<ProfileCubit>.value(
+            value: _MockProfileCubit(signedIn: actualStep),
           ),
+        ],
+        child: Scaffold(
+          body: actualStep
+              ? const PostBudInviteStep()
+              : const ForwardRecipientPicker(
+                  beaconId: '',
+                  embedded: true,
+                  copyProfile: ForwardTargetProfile.postBudInvite,
+                  recipientNoteHint: 'Note for the invite',
+                ),
         ),
       ),
     ),
@@ -253,6 +276,35 @@ void main() {
   tearDown(() async {
     await GetIt.I.reset();
   });
+
+  for (final empty in [false, true]) {
+    testWidgets(
+      'the Post member invitation step offers only invitable members (${empty ? 'empty' : 'loaded'})',
+      (tester) async {
+        final cubit = await _pumpLoadedPicker(
+          tester,
+          empty: empty,
+          actualStep: true,
+        );
+        final l10n = lookupL10n(const Locale('en'));
+        expect(
+          cubit.state.candidates.map((row) => row.id),
+          unorderedEquals(empty ? <String>[] : [_warmA, _warmB, _viaMember]),
+        );
+        expect(
+          tester
+              .widgetList<ForwardRecipientRow>(find.byType(ForwardRecipientRow))
+              .map((row) => row.candidate.id),
+          unorderedEquals(empty ? <String>[] : [_warmA, _warmB, _viaMember]),
+        );
+        expect(pickerAddPerson(l10n), findsNothing);
+        expect(find.byTooltip(l10n.personCreateEntry), findsNothing);
+        expect(pickerPublicationInvite(l10n), findsNothing);
+        expect(find.text(l10n.forwardInviteNewPerson), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   group('Invite picker loaded from the server', () {
     testWidgets(
