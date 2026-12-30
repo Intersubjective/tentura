@@ -62,9 +62,7 @@ final class ConstellationFieldEventsRepository
         .customSelect(
           '''
 WITH ${dashboardBound == null ? '' : '$fieldPopulationCtesSql,'}
-pinned AS (
-  SELECT beacon_id FROM public.beacon_pinned WHERE user_id = \$1
-), events AS (
+$fieldPinnedCteSql, events AS (
   SELECT e.beacon_id, e.created_at, e.diff->>'toStatus' AS destination
   FROM public.beacon_activity_event e
   JOIN public.beacon b ON b.id = e.beacon_id
@@ -106,23 +104,13 @@ ${dashboardBound == null ? 'LIMIT ${kConstellationRequestCap + 1}' : ''}
         .get();
   }
 
-  // Overview gives visible and bond peers precedence over temporary peers,
-  // and selects only the first explaining Request per temporary peer.
   static final _publicationsSql =
       '''
   UNION ALL
   SELECT b.id, b.published_at, NULL::text
   FROM public.beacon b
   WHERE b.status IN (${BeaconStatus.open.smallintValue}, ${BeaconStatus.needsMoreHelp.smallintValue}) AND b.kind = 0
-    AND (
-      b.id IN (SELECT beacon_id FROM pinned)
-      OR (b.is_discoverable AND b.user_id IN (SELECT id FROM visible))
-      OR b.id IN (
-        SELECT DISTINCT ON (id) beacon_id FROM temporary
-        WHERE id NOT IN (SELECT id FROM visible UNION SELECT id FROM bond)
-        ORDER BY id, direction, beacon_id
-      )
-    )
+    AND ($fieldRequestSourceSql)
     AND NOT ${constellationViewerParticipatesSql(viewerParam: r'$1', beaconAlias: 'b')}
 ''';
 

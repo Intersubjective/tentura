@@ -14,6 +14,26 @@ visible AS MATERIALIZED (
 )
 ''';
 
+/// Viewer pins for both Dashboard reads and legacy transitions.
+const fieldPinnedCteSql = r'''
+pinned AS (
+  SELECT beacon_id FROM public.beacon_pinned WHERE user_id = $1
+)
+''';
+
+/// Field sources for Request `b`, before status, hides and content access.
+/// Visible and bond peers take precedence over temporary peers; only the
+/// first explaining Request per temporary peer qualifies through that source.
+const fieldRequestSourceSql = '''
+  b.id IN (SELECT beacon_id FROM pinned)
+  OR (b.is_discoverable AND b.user_id IN (SELECT id FROM visible))
+  OR b.id IN (
+    SELECT DISTINCT ON (id) beacon_id FROM temporary
+    WHERE id NOT IN (SELECT id FROM visible UNION SELECT id FROM bond)
+    ORDER BY id, direction, beacon_id
+  )
+''';
+
 /// One or more L00 terms qualify a current document. This is only a source
 /// of candidates: the viewer's population and read wall still apply.
 const fieldContentMatchesSql = r'''
