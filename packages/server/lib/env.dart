@@ -109,7 +109,8 @@ Duration? _parseEnvDuration(String? raw) {
 /// Raised for the coordinated #781 release.
 /// Raised to 7.92.0: older clients send the removed `recipientBandProvenance`
 /// argument to `beaconForward`, which fails GraphQL validation.
-const kDefaultMinClientVersion = '7.92.0';
+/// Raised to 7.93.0 for Statements: m0440 retires the legacy schema.
+const kDefaultMinClientVersion = '7.93.0';
 
 class Env {
   Env({
