@@ -406,8 +406,10 @@ Future<Map<String, Rect>> _measure(
 void main() {
   setUpAll(loadBundledBodyFont);
   for (final size in const [
+    Size(320, 568),
     Size(375, 667),
     Size(390, 844),
+    Size(667, 375),
     Size(768, 1024),
     Size(1440, 900),
   ]) {
@@ -493,5 +495,41 @@ void main() {
         );
       }
     }
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      'B2 sheet fixture keeps section and heading gaps at 375 px text scale $scale',
+      (tester) async {
+        const size = Size(375, 667);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TenturaTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: TenturaResponsiveScope(
+              child: Scaffold(
+                body: MediaQuery(
+                  data: MediaQueryData(
+                    size: size,
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: _content(const Locale('en'), false),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final differences = <String>[];
+        await _measure(tester, size, false, false, differences);
+        expect(differences, isEmpty);
+      },
+    );
   }
 }

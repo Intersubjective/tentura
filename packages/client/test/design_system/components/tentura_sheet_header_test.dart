@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
+import '../../support/min_interactive_hit.dart';
+
 const _title = 'Edit note';
 const _subtitle = 'Visible to participants';
 const _leadingKey = Key('sheet-leading');
@@ -120,6 +122,21 @@ void main() {
     final size = tester.getSize(_close.hitTestable());
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('the sheet close control dispatches from every edge in a real sheet', (
+    tester,
+  ) async {
+    var closed = 0;
+    await _openSheet(
+      tester,
+      TenturaSheetHeader(title: _title, onClose: () => closed++),
+    );
+    final close = _close.hitTestable();
+    expectMinInteractiveHitDispatch(tester, close);
+    await tapNearBottomEdge(tester, close);
+    await tester.pumpAndSettle();
+    expect(closed, 1);
   });
 
   testWidgets('a custom close callback runs once and leaves the sheet open', (

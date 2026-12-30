@@ -7,6 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/alignment_expectations.dart';
+import '../../support/min_interactive_hit.dart';
 import '../../support/typography_expectations.dart';
 import '../../support/count_badge_expectations.dart';
 import '../support/surface_widget_harness.dart';
@@ -99,7 +100,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
         final offsets = <String>[];
-        for (final width in [375, 390, 768, 1440]) {
+        for (final width in [320, 375, 390, 768, 1440]) {
           tester.view.physicalSize = Size(width.toDouble(), 900);
           for (final wrapped in [false, true]) {
             final detail = wrapped
@@ -173,6 +174,19 @@ void main() {
       },
     );
   }
+
+  testWidgets('the populated section info action keeps a 48 dp hit dispatch', (
+    tester,
+  ) async {
+    await _pumpHeading(
+      tester,
+      direction: TextDirection.ltr,
+      width: 320,
+    );
+    final action = find.widgetWithIcon(IconButton, Icons.info_outline);
+    expectMinInteractiveHitDispatch(tester, action);
+  });
+
   for (final direction in TextDirection.values) {
     final rtl = direction == TextDirection.rtl;
     testWidgets(

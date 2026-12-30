@@ -15,7 +15,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/mock_stack_router_scope.dart';
-import '../../support/phone_surface.dart';
+import '../../support/phone_surface.dart' show kNarrowPhoneSurface, kPhoneSurface, usePhoneSurface;
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_create/fake_beacon_ports.dart';
 import 'noisy_wall_screen_support.dart';
@@ -168,6 +168,60 @@ void main() {
         tester.getTopLeft(heading).dx,
         closeTo(tester.getTopLeft(card).dx, .5),
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Settings headings stay on the card edge at 320×568 RU text scale 2.0',
+    (tester) async {
+      await usePhoneSurface(tester);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = kNarrowPhoneSurface;
+      addTearDown(tester.view.reset);
+      final viewer = _Viewer();
+      final getIt = GetIt.I..pushNewScope();
+      addTearDown(getIt.popScope);
+      getIt
+        ..registerSingleton<AuthCubit>(_Account())
+        ..registerSingleton<ProfileCubit>(viewer)
+        ..registerSingleton<SettingsCubit>(_Settings());
+      addTearDown(registerNoisyWallForScreenTest());
+      addTearDown(registerReconcilePortForScreenTest());
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: MaterialApp(
+            theme: TenturaTheme.light(),
+            locale: const Locale('ru'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: TenturaResponsiveScope(
+              child: wrapWithMockStackRouter(
+                BlocProvider<ProfileCubit>.value(
+                  value: viewer,
+                  child: const SettingsScreen(peopleTagsEnabled: false),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final edge = tester.getTopLeft(find.byType(Card).first).dx;
+      final headings = find.byType(TenturaSectionHeader, skipOffstage: false);
+      expect(headings, findsAtLeast(3));
+      for (final heading in headings.evaluate()) {
+        final label = (heading.widget as TenturaSectionHeader).label;
+        final text = find.descendant(
+          of: find.byWidget(heading.widget, skipOffstage: false),
+          matching: find.text(label, skipOffstage: false),
+          skipOffstage: false,
+        );
+        expect(tester.getTopLeft(text).dx, closeTo(edge, .5), reason: label);
+      }
       expect(tester.takeException(), isNull);
     },
   );

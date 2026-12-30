@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../features/beacon_threads/fact_picker_sheet_test.dart'
     show openRequestFactSearch;
+import '../../support/min_interactive_hit.dart';
+import '../../support/phone_surface.dart';
 import '../../support/search_field_expectations.dart';
 
 // Exercise the component in the real picker, observing exactly what crosses
@@ -133,6 +135,30 @@ void main() {
       expect(updates, ['c', 'couch', '']);
       expectSharedSearch(field);
       journey.expectReset();
+    },
+  );
+
+  testWidgets(
+    'RU phone: the search clear suffix keeps a 48 dp hit through the bottom edge',
+    (tester) async {
+      await usePhoneSurface(tester);
+      final updates = <String>[];
+      final field = await openRequestFactSearch(tester, onQuery: updates.add);
+      await tester.showKeyboard(field);
+      for (final text in ['q', 'query']) {
+        tester.testTextInput.enterText(text);
+        await tester.pump();
+      }
+      final clear = find.descendant(
+        of: field,
+        matching: find.byType(IconButton),
+        matchRoot: true,
+      );
+      expectMinSemanticsHit(tester, clear);
+      await tapNearBottomEdge(tester, clear);
+      await tester.pump();
+      expect(updates, ['q', 'query', '']);
+      expectSharedSearch(field);
     },
   );
 }

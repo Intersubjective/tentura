@@ -85,6 +85,10 @@ void main() {
       await tapNearTopEdge(tester, avatarSlot);
       await tester.pump();
       expect(opened, 1);
+      opened = 0;
+      await tapNearBottomEdge(tester, avatarSlot);
+      await tester.pump();
+      expect(opened, 1);
       expect(tester.takeException(), isNull);
     },
   );
@@ -100,8 +104,10 @@ void main() {
         ),
       );
       final send = find.byKey(TestIds.key(TestIds.forwardSubmit));
-      expectMinInteractiveHit(tester, send);
+      expectMinInteractiveHitDispatch(tester, send);
       await tapNearTopEdge(tester, send);
+      await tester.pump();
+      await tapNearBottomEdge(tester, send);
       await tester.pump();
       expect(tester.takeException(), isNull);
     },
@@ -131,7 +137,7 @@ void main() {
         ),
       );
       final invite = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
-      expectMinInteractiveHit(tester, invite);
+      expectMinInteractiveHitDispatch(tester, invite);
       expect(tester.takeException(), isNull);
     },
   );

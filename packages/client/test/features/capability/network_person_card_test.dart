@@ -15,6 +15,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../../support/min_interactive_hit.dart';
 import '../../support/people_section_expectations.dart';
 import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -313,6 +314,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(_rowCopy(), ['You']);
         expect(tester.getSize(row).height, greaterThanOrEqualTo(72));
+      },
+    );
+
+    testWidgets(
+      'the People row overflow menu keeps a 48 dp hit dispatch on a 320 px phone',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 667));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.runAsync(loadBundledBodyFont);
+        const peer = Profile(id: 'U-peer', displayName: 'Lena');
+        await tester.pumpWidget(
+          _wrap(profile: peer, personCard: const NetworkPersonCard(profile: peer)),
+        );
+        await tester.pumpAndSettle();
+        final menu = find.byType(PersonMenuButton);
+        expectMinInteractiveHitDispatch(tester, menu);
+        await tapNearBottomEdge(tester, menu);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(lookupL10n(const Locale('en')).peopleTagsAddToTag),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
       },
     );
 
