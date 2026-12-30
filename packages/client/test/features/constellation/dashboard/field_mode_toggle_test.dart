@@ -10,6 +10,7 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/dashboard_calendar.dart';
 import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -31,6 +32,14 @@ const _modes = [ConstellationViewMode.overview, ConstellationViewMode.map];
 
 Finder _in(Finder root, Finder matching) =>
     find.descendant(of: root, matching: matching);
+
+void _expectBothModeIcons(WidgetTester tester) {
+  expect(
+    _in(_toggle, find.byIcon(Icons.grid_view_outlined)),
+    findsOneWidget,
+  );
+  expect(_in(_toggle, find.byIcon(TenturaIcons.graph)), findsOneWidget);
+}
 
 Finder _segment(ConstellationViewMode mode) => find.byKey(
   TestIds.key(
@@ -69,10 +78,12 @@ void main() {
           expect(field.server.fieldReads, greaterThan(0));
           expect(field.cubit.state.field!.directContactIds, contains(alex.id));
           _expectView(field, ConstellationViewMode.overview);
+          _expectBothModeIcons(field.tester);
           final overview = _Toolbar.read(field);
           final dashboardOffset = await _selectDayAndScroll(field, agendaDay);
 
           await _show(field, ConstellationViewMode.map);
+          _expectBothModeIcons(field.tester);
           final graph = _Toolbar.read(field);
           if (!checkWords) await _useGraphActions(field, phone: phone);
           final before = field.camera;
@@ -85,6 +96,7 @@ void main() {
           expect((camera.topLeft - before.topLeft).distance, greaterThan(1));
 
           await _show(field, ConstellationViewMode.overview);
+          _expectBothModeIcons(field.tester);
           final returned = _Toolbar.read(field);
           expect(_dashboardState(tester).selectedDay, agendaDay);
           expect(
@@ -127,6 +139,13 @@ void main() {
           expect(bars.map((bar) => bar.names), everyElement(_labels));
           expect(graph.rect.left, closeTo(overview.rect.left, 1));
           expect(graph.rect.center.dy, closeTo(overview.rect.center.dy, 1));
+          expect(
+            [overview.rect.size, graph.rect.size, returned.rect.size]
+                .map((size) => size.width)
+                .toSet(),
+            hasLength(1),
+            reason: 'Both mode icons stay visible so the toggle width is stable',
+          );
           for (final bar in bars) {
             expect(
               bar.actions.map((action) => action.left),

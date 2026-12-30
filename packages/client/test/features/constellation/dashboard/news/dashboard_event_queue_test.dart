@@ -21,7 +21,6 @@ import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news_
 import 'package:tentura/features/constellation/ui/screen/field_dashboard_screen.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
-import '../../../../support/a11y_spoken.dart';
 import '../../../../support/constellation_activity_wire_fixture.dart';
 import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/field_journey.dart';
@@ -156,7 +155,21 @@ Future<Finder> _openAll(FieldJourney field, {bool russian = true}) async {
   return _full;
 }
 
-Finder _close(Finder row) => inSurface(row, find.byType(TenturaDismissButton));
+Future<void> _dismissEventRow(
+  FieldJourney field,
+  Finder row,
+  String title,
+) async {
+  final tester = field.tester;
+  if (eventRowsUsePhoneDismiss(tester)) {
+    final grip = inSurface(row, find.text(title, findRichText: true));
+    await _reach(field, grip);
+    await tester.drag(grip, const Offset(-130, 0));
+    await field.app.settle(rounds: 7);
+    return;
+  }
+  await _press(field, inSurface(row, find.byType(TenturaDismissButton)));
+}
 Finder _title(Finder row, String title) =>
     inSurface(row, find.text(title, findRichText: true));
 
@@ -225,12 +238,16 @@ void _appearance(
   expect(tester.getSize(avatar), const Size.square(32));
   if (glyph == null) {
     expect(inSurface(row, find.byType(TenturaAvatarBadge)), findsNothing);
-    expect(
-      tester
-          .widgetList<Icon>(inSurface(row, find.byType(Icon)))
-          .map((w) => w.icon),
-      [Icons.close],
-    );
+    if (eventRowsUsePhoneDismiss(tester)) {
+      expect(inSurface(row, find.byIcon(Icons.close)), findsNothing);
+    } else {
+      expect(
+        tester
+            .widgetList<Icon>(inSurface(row, find.byType(Icon)))
+            .map((w) => w.icon),
+        [Icons.close],
+      );
+    }
     return;
   }
   expect(tester.widget<TenturaAvatar>(avatar).profile.id, 'event-author');
@@ -316,25 +333,22 @@ void _expectNoRawEventColors() {
   }
 }
 
-void _semantics(FieldJourney field, Finder row, String open) {
+void _semantics(
+  FieldJourney field,
+  Finder row,
+  String open,
+  String title, {
+  required bool russian,
+}) {
   final tester = field.tester;
-  final bounds = tester.getRect(row).inflate(1);
-  final controls = find.semantics.byPredicate((node) {
-    if (node.isMergedIntoParent) return false;
-    final rect = semanticsRect(node); // fieldTest sets DPR to 1.
-    return !rect.isEmpty &&
-        bounds.contains(rect.topLeft) &&
-        bounds.contains(rect.bottomRight) &&
-        (spokenTextOf(node).isNotEmpty ||
-            node.getSemanticsData().hasAction(SemanticsAction.tap));
-  }).evaluate();
-  expect(controls, hasLength(2));
-  expect(
-    controls.map(spokenTextOf).where((label) => label == open),
-    hasLength(1),
-  );
-  expect(controls.map(spokenTextOf), everyElement(isNotEmpty));
-  for (final control in controls) {
+  final closeLabel =
+      '${russian ? 'Отметить прочитанным' : 'Mark as read'}: $title';
+  expect(eventRowDismissSemantics(row, open), findsOneWidget);
+  expect(eventRowDismissSemantics(row, closeLabel), findsOneWidget);
+  for (final control in [
+    tester.getSemantics(eventRowDismissSemantics(row, open)),
+    tester.getSemantics(eventRowDismissSemantics(row, closeLabel)),
+  ]) {
     expect(control, isSemantics(isButton: true, hasTapAction: true));
   }
 }
@@ -366,10 +380,23 @@ void main() {
           expect(_titles(surface), _previewTitles);
           for (final (i, title) in _previewTitles.indexed) {
             final row = eventRow(surface, title);
-            await _reach(field, _close(row));
-            final rect = field.tester.getRect(_close(row));
-            expect(rect.left, greaterThanOrEqualTo(0));
-            expect(rect.right, lessThanOrEqualTo(russian ? 375 : 1440));
+            final phone = eventRowsUsePhoneDismiss(field.tester);
+            if (phone) {
+              expect(
+                inSurface(row, find.byType(TenturaDismissButton)),
+                findsNothing,
+              );
+              await _reach(
+                field,
+                inSurface(row, find.text(title, findRichText: true)),
+              );
+            } else {
+              final close = inSurface(row, find.byType(TenturaDismissButton));
+              await _reach(field, close);
+              final rect = field.tester.getRect(close);
+              expect(rect.left, greaterThanOrEqualTo(0));
+              expect(rect.right, lessThanOrEqualTo(1440));
+            }
             _appearance(
               field,
               row,
@@ -379,14 +406,24 @@ void main() {
             final label = (russian
                 ? ['Новый запрос', 'Запрос закрыт', 'Достаточно помощи']
                 : ['New request', 'Request closed', 'Enough help'])[i];
-            _semantics(field, row, '$label · $title');
+            _semantics(
+              field,
+              row,
+              '$label · $title',
+              title,
+              russian: russian,
+            );
           }
           if (russian) {
             expect(
               MediaQuery.textScalerOf(field.tester.element(surface)).scale(10),
               closeTo(13, .001),
             );
-            await _press(field, _close(eventRow(surface, _closed)));
+            await _dismissEventRow(
+              field,
+              eventRow(surface, _closed),
+              _closed,
+            );
             expect(_titles(surface), ['Bring seeds', _help]);
             await _press(field, find.text(_undo));
             expect(_titles(surface), _previewTitles);
@@ -445,11 +482,15 @@ void main() {
       final full = await _openAll(field);
       expect(_titles(full), _fullTitles);
       await field.app.goBack();
-      await _press(field, _close(eventRow(_preview, _closed)));
+      await _dismissEventRow(field, eventRow(_preview, _closed), _closed);
       expect(_titles(_preview), ['Bring seeds', _help, 'Move pots']);
       _count(4);
       await _press(field, find.text(_undo));
-      await _press(field, _close(eventRow(_preview, 'Bring seeds')));
+      await _dismissEventRow(
+        field,
+        eventRow(_preview, 'Bring seeds'),
+        'Bring seeds',
+      );
       expect(_titles(_preview), [_closed, _help, 'Move pots']);
       _count(4);
       expect(_titles(await _openAll(field)), [
@@ -491,10 +532,14 @@ void main() {
       final network = find.byType(DashboardNetwork);
       expect(inSurface(network, find.text('Новых: 3')), findsOneWidget);
       _count(5);
-      await _press(field, _close(eventRow(_preview, _help)));
+      await _dismissEventRow(field, eventRow(_preview, _help), _help);
       _count(4);
       expect(inSurface(network, find.text('Новых: 3')), findsOneWidget);
-      await _press(field, _close(eventRow(_preview, 'Bring seeds')));
+      await _dismissEventRow(
+        field,
+        eventRow(_preview, 'Bring seeds'),
+        'Bring seeds',
+      );
       _count(3);
       expect(inSurface(network, find.text('Новых: 2')), findsOneWidget);
     },
@@ -534,7 +579,7 @@ void main() {
               await field.tester.drag(title, const Offset(-160, 0));
               await field.app.settle(rounds: 7);
             } else {
-              await _press(field, _close(row));
+              await _dismissEventRow(field, row, _shared);
             }
             expect(_titles(surface), [_shared]);
             _appearance(
@@ -567,7 +612,7 @@ void main() {
           final surface = fullPage ? await _openAll(field) : _preview;
           final original = fullPage ? _fullTitles : _previewTitles;
           expect(_titles(surface), original);
-          await _press(field, _close(eventRow(surface, title)));
+          await _dismissEventRow(field, eventRow(surface, title), title);
           final remaining = _fullTitles
               .where((item) => item != title)
               .take(fullPage ? 5 : 3)

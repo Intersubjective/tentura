@@ -1440,6 +1440,8 @@ final gqlTypeConstellationRequest =
         field('coverSource', graphQLInt),
         field('coverThumb', gqlTypeImagePublic),
         field('coverImage', gqlTypeImagePublic),
+        field('heroIconId', graphQLString),
+        field('heroColorId', graphQLString),
         field('pinState', graphQLString),
         field('parentBeaconId', graphQLString),
       ]);

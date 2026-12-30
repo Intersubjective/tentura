@@ -25,7 +25,30 @@ const _undo = 'Отменить';
 
 Finder _title(int i) =>
     find.textContaining('Собрать яблоки $i', findRichText: true);
-Finder _close(int i) => find.byTooltip('$_read: Собрать яблоки $i');
+Finder _eventDismiss(int i, Size layoutSize) {
+  final label = '$_read: Собрать яблоки $i';
+  if (_wideEventsLayout(layoutSize)) {
+    return find.byTooltip(label);
+  }
+  return find.bySemanticsLabel(label);
+}
+
+bool _wideEventsLayout(Size size) => size.width >= 600;
+
+Future<void> _dismissRow(
+  WidgetTester tester,
+  int index,
+  Size layoutSize,
+) async {
+  final title = _title(index);
+  await tester.ensureVisible(title);
+  if (_wideEventsLayout(layoutSize)) {
+    await tester.tap(_eventDismiss(index, layoutSize).hitTestable());
+  } else {
+    await tester.drag(title.hitTestable(), const Offset(-130, 0));
+  }
+  await tester.pumpAndSettle();
+}
 
 Future<FieldDashboardCubit> _pumpNews(
   WidgetTester tester, {
@@ -125,7 +148,10 @@ void registerFieldNewsContrast() {
         expect(row, findsOneWidget);
         expect(inSurface(row, find.byType(TenturaAvatar)), findsOneWidget);
         expect(inSurface(row, find.byType(TenturaUnreadDot)), findsNothing);
-        await tester.tap(inSurface(row, find.byType(TenturaDismissButton)));
+        await field.tester.drag(
+          inSurface(row, find.text('Need tools')),
+          const Offset(-140, 0),
+        );
         await field.app.settle();
         await field.app.goBack();
         await field.app.settle();
@@ -202,12 +228,12 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.tap(
-          find.descendant(
-            of: news,
-            matching: find.byTooltip('$_read: Need tools'),
-          ),
+        final needTools = find.descendant(
+          of: news,
+          matching: find.text('Need tools', findRichText: true),
         );
+        await tester.ensureVisible(needTools);
+        await tester.drag(needTools.hitTestable(), const Offset(-130, 0));
         await session.pump();
         expect(cubit.state.news, isEmpty);
         expect(news, findsNothing);
@@ -230,7 +256,12 @@ void main() {
         fieldResponse: () => newsWire(viewerId: 'viewer'),
       );
       await session.run(() async {
-        expectCompactEvents(tester, find.byType(DashboardNews), russian: true);
+        expectEventListRows(
+          tester,
+          find.byType(DashboardNews),
+          russian: true,
+          phoneDismiss: true,
+        );
       }, compact: true);
     },
   );
@@ -243,7 +274,8 @@ void main() {
         tester,
       ) async {
         final nav = registerFakeAppNavigator();
-        final cubit = await _pumpNews(tester, fullPage: fullPage);
+        const layout = Size(375, 667);
+        final cubit = await _pumpNews(tester, fullPage: fullPage, size: layout);
         final original = [for (var i = 0; i < 8; i++) '$i', 'undated'];
         final news = find.byType(DashboardNews);
         List<String> ids() =>
@@ -256,11 +288,11 @@ void main() {
         }
         for (final dx in [0.0, -130.0, 130.0]) {
           if (dx == 0) {
-            await tester.tap(_close(1).hitTestable());
+            await _dismissRow(tester, 1, layout);
           } else {
             await tester.drag(_title(1).hitTestable(), Offset(dx, 0));
+            await tester.pumpAndSettle();
           }
-          await tester.pumpAndSettle();
           expect(nav.intents, isEmpty);
           expect(ids(), original.where((id) => id != '1').toList());
           expect(_title(1), findsNothing);
@@ -421,10 +453,11 @@ void main() {
     testWidgets(
       'close middle shifts rows and fills from below in 240ms; reduced=$reduced',
       (tester) async {
-        await _pumpNews(tester, reduceMotion: reduced);
+        const layout = Size(1440, 900);
+        await _pumpNews(tester, reduceMotion: reduced, size: layout);
         final second = tester.getCenter(_title(1)).dy;
         final third = tester.getCenter(_title(2)).dy;
-        await tester.tap(_close(1));
+        await tester.tap(_eventDismiss(1, layout).hitTestable());
         await tester.pump();
         await tester.pump();
         expect(_title(1), findsNothing);
@@ -546,8 +579,7 @@ void main() {
     (tester) async {
       final store = DashboardMemoryStore()..fail = true;
       final cubit = await _pumpNews(tester, store: store, fullPage: true);
-      await tester.tap(_close(1));
-      await tester.pumpAndSettle();
+      await _dismissRow(tester, 1, const Size(375, 667));
       expect(cubit.state.news, hasLength(9));
       expect(find.text('Не удалось сохранить отметки'), findsOneWidget);
       store.fail = false;
@@ -589,11 +621,37 @@ void main() {
     expect(cubit.state.news.first.id, '1');
   });
 
+  testWidgets('phone Events preview hides the close icon but keeps swipe', (
+    tester,
+  ) async {
+    await _pumpNews(tester);
+    final row = eventRow(find.byType(DashboardNews), 'Собрать яблоки 1');
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.close)),
+      findsNothing,
+    );
+    await _dismissRow(tester, 1, const Size(375, 667));
+    expect(row, findsNothing);
+  });
+
+  testWidgets('desktop Events preview keeps close controls', (tester) async {
+    await _pumpNews(tester, size: const Size(1440, 900));
+    final close = find.descendant(
+      of: eventRow(find.byType(DashboardNews), 'Собрать яблоки 1'),
+      matching: find.byType(TenturaDismissButton),
+    );
+    expect(close, findsOneWidget);
+    expect(
+      tester.getSize(close).shortestSide,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+  });
+
   testWidgets('keyboard and semantics expose separate open and close actions', (
     tester,
   ) async {
     final nav = registerFakeAppNavigator();
-    final cubit = await _pumpNews(tester);
+    final cubit = await _pumpNews(tester, size: const Size(1440, 900));
     expect(
       tester.getSemantics(find.byTooltip(_markAll)),
       isSemantics(isButton: true, hasTapAction: true, tooltip: _markAll),

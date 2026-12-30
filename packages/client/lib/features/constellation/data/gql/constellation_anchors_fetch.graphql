@@ -54,6 +54,8 @@ query ConstellationAnchorsFetch(
       coverImage {
         ...ImageModelV2
       }
+      heroIconId
+      heroColorId
     }
     anchorProjection {
       revision
@@ -104,6 +106,8 @@ query ConstellationAnchorsFetch(
         coverImage {
           ...ImageModelV2
         }
+        heroIconId
+        heroColorId
       }
       supportPeers {
         id

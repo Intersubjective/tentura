@@ -173,6 +173,8 @@ abstract class ConstellationRequest with _$ConstellationRequest {
     @Default(BeaconCoverSource.photo) BeaconCoverSource coverSource,
     ImageEntity? coverThumb,
     ImageEntity? coverImage,
+    String? heroIconId,
+    String? heroColorId,
 
     /// The Post this Request budded from, when the viewer can read it.
     String? parentBeaconId,

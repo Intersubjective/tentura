@@ -408,9 +408,13 @@ class _ConstellationViewModeToggle extends StatelessWidget {
         final tt = context.tt;
         final labelWidth = _labelWidth(context, mapLabel, overviewLabel);
         final available = constraints.maxWidth / 2 - 2 * tt.tightGap;
-        final showLabels = labelWidth <= available;
-        final showIcons =
-            !showLabels ||
+        const showIcons = true;
+        final compact = context.windowClass == WindowClass.compact;
+        // Large phone text keeps icons-only segments so the toolbar width
+        // does not jump when other actions take a different amount of space.
+        final allowLabels =
+            !compact || MediaQuery.textScalerOf(context).scale(1) <= 1.0;
+        final showLabels = allowLabels &&
             labelWidth + tt.controlIconSize + TenturaSpacing.photoGap <=
                 available;
         // A separate ButtonSegment.icon forces 28 dp of horizontal padding

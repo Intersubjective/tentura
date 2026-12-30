@@ -17,6 +17,7 @@ import '../gql/_g/constellation_anchors_fetch.data.gql.dart';
 import '../gql/_g/constellation_field_fetch.data.gql.dart';
 import '../gql/_g/constellation_field_requests_fetch.data.gql.dart';
 
+
 List<ConstellationRequest> mapConstellationFieldRequestsFetch(
   Iterable<GConstellationFieldRequestsFetchData_constellationFieldRequests>
   requests,
@@ -43,6 +44,8 @@ List<ConstellationRequest> mapConstellationFieldRequestsFetch(
       coverSource: request.coverSource,
       coverThumb: request.coverThumb as ImageModelV2?,
       coverImage: request.coverImage,
+      heroIconId: request.heroIconId,
+      heroColorId: request.heroColorId,
       parentBeaconId: request.parentBeaconId,
       hasUnread: request.has_unread ?? false,
     ),
@@ -327,9 +330,9 @@ ConstellationRequest _mapRequestFields({
   required bool viewerHasForwardEdge,
   required String? forwardedById,
   required String? forwardedByName,
-  FieldAdmittedHelpers? admittedHelpers,
   required int helpOfferCount,
   required int coverSource,
+  FieldAdmittedHelpers? admittedHelpers,
   String? pinState,
   String? startAt,
   String? endAt,
@@ -338,6 +341,8 @@ ConstellationRequest _mapRequestFields({
   String? addressLabel,
   ImageModelV2? coverThumb,
   GImageModelV2? coverImage,
+  String? heroIconId,
+  String? heroColorId,
   String? parentBeaconId,
   bool hasUnread = false,
 }) => ConstellationRequest(
@@ -370,6 +375,8 @@ ConstellationRequest _mapRequestFields({
   coverSource: BeaconCoverSource.fromWireOrPhoto(coverSource),
   coverThumb: coverThumb?.asEntity,
   coverImage: coverImage == null ? null : ImageModelV2(coverImage).asEntity,
+  heroIconId: heroIconId,
+  heroColorId: heroColorId,
   parentBeaconId: parentBeaconId,
   hasUnread: hasUnread,
 );
@@ -411,6 +418,8 @@ ConstellationRequest _mapFieldFetchRequest(
   coverSource: request.coverSource,
   coverThumb: request.coverThumb as ImageModelV2?,
   coverImage: request.coverImage,
+  heroIconId: request.heroIconId,
+  heroColorId: request.heroColorId,
   parentBeaconId: request.parentBeaconId,
   hasUnread: request.has_unread ?? false,
 );
@@ -439,6 +448,8 @@ ConstellationRequest _mapAnchorsFetchRequest(
   coverSource: request.coverSource,
   coverThumb: request.coverThumb as ImageModelV2?,
   coverImage: request.coverImage,
+  heroIconId: request.heroIconId,
+  heroColorId: request.heroColorId,
   parentBeaconId: request.parentBeaconId,
 );
 
@@ -497,6 +508,8 @@ ConstellationAnchorProjection _mapFieldFetchAnchorProjection(
           coverSource: request.coverSource,
           coverThumb: request.coverThumb as ImageModelV2?,
           coverImage: request.coverImage,
+          heroIconId: request.heroIconId,
+          heroColorId: request.heroColorId,
           parentBeaconId: request.parentBeaconId,
           hasUnread: request.has_unread ?? false,
         ),
@@ -563,6 +576,8 @@ ConstellationAnchorProjection _mapAnchorsFetchAnchorProjection(
           coverSource: request.coverSource,
           coverThumb: request.coverThumb as ImageModelV2?,
           coverImage: request.coverImage,
+          heroIconId: request.heroIconId,
+          heroColorId: request.heroColorId,
           parentBeaconId: request.parentBeaconId,
         ),
   ],
