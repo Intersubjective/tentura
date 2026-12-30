@@ -16,6 +16,7 @@ class Assistant(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.send_header('Cache-Control', 'public')
+        self.send_header('Set-Cookie', 'from=bot')
         self.send_header('X-Got-Cookie', self.headers.get('Cookie', ''))
         self.end_headers()
         self.wfile.write(self.path.encode())
@@ -64,6 +65,8 @@ def same_host(config):
                 assert response.read().decode() == path
                 assert response.getheader('Cache-Control') == 'no-store'
                 assert not response.getheader('X-Got-Cookie')
+                assert not response.getheader('Set-Cookie')
+                assert response.getheader('Content-Security-Policy').endswith('sandbox')
         finally:
             proc.terminate()
             proc.wait()

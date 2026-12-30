@@ -151,9 +151,16 @@
 	# two OAuth paths. Tentura's session cookies are not passed to it.
 	@assistant path /oauth/client.json /oauth/callback
 	handle @assistant {
+		# These pages are on Tentura's origin: the sandbox keeps anything the bot
+		# returns out of it (no scripts, no storage, no cookies).
 		header {
 			Cache-Control "no-store"
 			Referrer-Policy "no-referrer"
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox"
+			X-Content-Type-Options "nosniff"
+			-Set-Cookie
+			-Service-Worker-Allowed
+			-Clear-Site-Data
 			defer
 		}
 		reverse_proxy assistant:8081 {
