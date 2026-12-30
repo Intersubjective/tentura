@@ -130,4 +130,4 @@ ORDER BY tag_slug
       await check(inviter, other, state: 'answered');
     },
   );
-});
+}, lastInclusiveVersion: '0436');

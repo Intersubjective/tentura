@@ -77,7 +77,7 @@ Future<void> main() => lifecycleTests('review_revoke', (fixture) {
       expect(await absent('without-peer'), withPeer);
     },
   );
-});
+}, lastInclusiveVersion: '0436');
 
 Future<JsonObject> _withdraw(
   Review r,

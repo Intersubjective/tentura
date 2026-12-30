@@ -46,12 +46,6 @@ abstract class HelpOfferRepositoryPort {
     required String userId,
   });
 
-  /// Decoded help-type slugs from the subject's active offer on [beaconId].
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  });
-
   /// Sets [roleLabel] on the active offer. Empty/null clears to SQL NULL.
   /// Mutates as [actorUserId] (self, author, or steward).
   Future<void> setRoleLabel({

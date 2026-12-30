@@ -92,7 +92,7 @@ void main() {
     );
   }
 
-  for (final size in const [Size(390, 844), Size(1440, 900)]) {
+  for (final size in const [Size(320, 568), Size(390, 844), Size(1440, 900)]) {
     for (final dark in [false, true]) {
       testWidgets(
         'profile actions and cards fit ${size.width.toInt()}×${size.height.toInt()} in ${dark ? 'dark' : 'light'} mode',
@@ -122,7 +122,7 @@ void main() {
           final availability = tester.getRect(_availability);
           final network = tester.getRect(_menu(l10n.profileSectionNetwork));
           final app = tester.getRect(_menu(l10n.settingsSectionApp));
-          if (size.width == 390) {
+          if (size.width < 600) {
             expect(availability.bottom, lessThanOrEqualTo(network.top));
             expect(network.bottom, lessThanOrEqualTo(app.top));
             expect(availability.left, closeTo(network.left, 1));

@@ -32,4 +32,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'RU phone: bud «Далее» advances on a bottom-edge tap',
+    (tester) async {
+      await usePhoneSurface(tester);
+
+      final h = BudHarness(parent: budPost());
+      await pumpBudCreateScreen(
+        tester,
+        h,
+        locale: const Locale('ru'),
+        surface: kPhoneSurface,
+      );
+
+      final next = find.byKey(const Key('PostBud.NextButton'));
+      await tapNearBottomEdge(tester, next);
+      await settleBud(tester);
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

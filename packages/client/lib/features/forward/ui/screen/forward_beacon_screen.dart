@@ -60,6 +60,8 @@ class ForwardBeaconPage extends StatelessWidget {
         backgroundColor: context.tt.bg,
         body: SafeArea(
           child: TenturaContentColumn(
+            // Keep the search field mounted as the width cap comes and goes.
+            maxWidth: context.tt.contentMaxWidth ?? double.infinity,
             child:
                 BlocSelector<
                   ForwardCubit,

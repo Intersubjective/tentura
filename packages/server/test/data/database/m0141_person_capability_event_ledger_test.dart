@@ -1,7 +1,6 @@
 @Tags(['pg'])
 library;
 
-
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -20,28 +19,27 @@ Future<void> main() async {
       : 'Postgres admin database not reachable for disposable test target';
 
   group('m0141 person_capability_event ledger extension', () {
+    late DisposablePgWriterSession session;
     late Connection writer;
 
     setUpAll(() async {
       if (skipReason != false) return;
-      await target.recreate();
-      writer = await Connection.open(
-        target.databaseEnv.pgEndpoint,
-        settings: target.databaseEnv.pgEndpointSettings,
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
       );
-      await writer.execute('SET check_function_bodies = false');
+      writer = session.writer;
     });
 
     tearDownAll(() async {
       if (skipReason != false) return;
-      await writer.close();
-      await target.drop();
+      await tearDownDisposablePgWriter(session: session);
     });
 
     test(
       'fresh schema gains provenance columns, CHECK, and indexes',
       () async {
-        await migrateDbSchema(writer);
+        await migrateDbSchemaThrough(writer, '0436');
 
         final columns = await writer.execute(r'''
 SELECT column_name, is_nullable
@@ -94,7 +92,7 @@ ORDER BY indexname
     test(
       'rejects invalid source_type and duplicate forward-reason rows',
       () async {
-        await migrateDbSchema(writer);
+        await migrateDbSchemaThrough(writer, '0436');
 
         await _seedFixture(writer);
 
@@ -146,7 +144,6 @@ INSERT INTO public.person_capability_event (
       },
       skip: skipReason,
     );
-
   });
 }
 
@@ -182,5 +179,3 @@ VALUES (
 ON CONFLICT DO NOTHING
 ''');
 }
-
-

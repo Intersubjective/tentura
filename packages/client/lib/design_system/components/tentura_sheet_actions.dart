@@ -152,10 +152,10 @@ class TenturaSheetActions extends StatelessWidget {
               ),
               SizedBox(width: tt.rowGap),
             ],
-            if (fill)
-              Expanded(child: primaryAction)
-            else
-              Flexible(child: primaryAction),
+            Flexible(
+              fit: fill ? FlexFit.tight : FlexFit.loose,
+              child: primaryAction,
+            ),
           ],
         );
       },

@@ -167,9 +167,6 @@ Future<void> main() async {
         final before = await _snapshot(writer, preserved);
         expect(before.values.map((rows) => rows.length), [2, 1, 1, 1, 1]);
 
-        await migrateDbSchema(writer);
-
-        expect(await _snapshot(writer, preserved), before);
         final migrations = dashboardStorageMigrations();
         expect(
           migrations,
@@ -178,6 +175,9 @@ Future<void> main() async {
         );
         expect(migrations.keys.single.compareTo('0436'), greaterThan(0));
         expect(migrations.values.single, dashboardStorageTables);
+        // Compare whole rows before m0440 intentionally drops beacon columns.
+        await migrateDbSchemaThrough(writer, migrations.keys.single);
+        expect(await _snapshot(writer, preserved), before);
         await _expectStorage(writer);
         for (final table in dashboardStorageTables) {
           expect(

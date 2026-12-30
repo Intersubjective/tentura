@@ -147,8 +147,7 @@ SELECT
   b.cover_source,
   b.cover_image_id::text AS cover_image_id,
   b.cover_thumb_image_id::text AS cover_thumb_image_id,
-  b.primary_need_slug, b.hero_icon_id, b.hero_color_id,
-  b.needs
+  b.hero_icon_id, b.hero_color_id
 FROM public.beacon b
 JOIN public.beacon parent ON parent.id = b.parent_beacon_id
 LEFT JOIN public."user" u ON u.id = b.user_id
@@ -227,8 +226,7 @@ SELECT
   b.cover_source,
   b.cover_image_id::text AS cover_image_id,
   b.cover_thumb_image_id::text AS cover_thumb_image_id,
-  b.primary_need_slug, b.hero_icon_id, b.hero_color_id,
-  b.needs
+  b.hero_icon_id, b.hero_color_id
 FROM public.beacon b
 LEFT JOIN public."user" u ON u.id = b.user_id
 WHERE b.id = $1
@@ -557,10 +555,6 @@ SELECT
       );
     }
 
-    final needsRaw = row.readNullable<String>('needs') ?? '';
-    final needs = {
-      if (needsRaw.isNotEmpty) ...needsRaw.split(','),
-    };
     final helpers = helpersByBeacon[row.read<String>('id')];
     final ownerId = row.readNullable<String>('user_id');
     return BeaconHierarchySummary(
@@ -584,8 +578,6 @@ SELECT
       coverThumbImageId: row.readNullable<String>('cover_thumb_image_id'),
       heroIconId: row.readNullable<String>('hero_icon_id'),
       heroColorId: row.readNullable<String>('hero_color_id'),
-      primaryNeedSlug: row.readNullable<String>('primary_need_slug'),
-      needs: needs,
       statusChangedAt: row.readNullable<String>('status_changed_at') == null
           ? null
           : DateTime.parse(row.read<String>('status_changed_at')).toUtc(),

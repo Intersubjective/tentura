@@ -86,4 +86,4 @@ Future<void> main() => McpPgFixture.register('private_labels', (fixture) {
       },
     );
   }
-});
+}, lastInclusiveVersion: '0436');

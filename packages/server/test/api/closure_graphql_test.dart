@@ -1094,7 +1094,6 @@ final class _Repo implements ClosureRepositoryPort {
   Future<void> lockRequest(String beaconId) async {}
 
   @override
-
   Future<List<ClosureMemberRow>> members({
     required String beaconId,
     required int epoch,
@@ -1241,12 +1240,6 @@ final class _Commitments implements CommitmentRepositoryPort {
 }
 
 final class _NoHelpOffers implements HelpOfferRepositoryPort {
-  @override
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  }) async => const [];
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

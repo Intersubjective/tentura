@@ -26,6 +26,7 @@ import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/people_new_subtitle.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -191,6 +192,15 @@ void main() {
               );
               expect(card, findsOneWidget);
               _expectParagraphNotTruncated(tester, expected, within: card);
+              if (viewport.width <= 375) {
+                _expectInviteSubtitleTrailing(
+                  tester,
+                  card,
+                  inviteeName: _inviteeName,
+                  subtitle: expected,
+                  viewportWidth: viewport.width,
+                );
+              }
               expect(tester.takeException(), isNull);
             } finally {
               await tester.pumpWidget(const SizedBox.shrink());
@@ -238,6 +248,44 @@ void main() {
       });
     }
   });
+}
+
+void _expectInviteSubtitleTrailing(
+  WidgetTester tester,
+  Finder card, {
+  required String inviteeName,
+  required String subtitle,
+  required double viewportWidth,
+}) {
+  final subtitleFinder = find.descendant(
+    of: card,
+    matching: find.text(subtitle, skipOffstage: false),
+    skipOffstage: false,
+  );
+  final subtitleParagraph = tester.renderObject<RenderParagraph>(
+    subtitleFinder,
+  );
+  expect(subtitleParagraph.constraints.maxWidth, greaterThanOrEqualTo(96));
+
+  final nameFinder = find.descendant(
+    of: card,
+    matching: find.text(inviteeName, skipOffstage: false),
+    skipOffstage: false,
+  );
+  final menu = find.descendant(
+    of: card,
+    matching: find.byType(PersonMenuButton),
+  );
+  final menuLeft = tester.getRect(menu).left;
+  expect(tester.getRect(nameFinder).right, lessThanOrEqualTo(menuLeft + 0.5));
+  expect(
+    tester.getRect(subtitleFinder).right,
+    lessThanOrEqualTo(menuLeft + 0.5),
+  );
+  expect(
+    tester.getRect(menu).right,
+    lessThanOrEqualTo(viewportWidth + 0.5),
+  );
 }
 
 void _expectParagraphNotTruncated(

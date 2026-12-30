@@ -53,7 +53,10 @@ Future<void> main() async {
       addTearDown(
         () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = warning,
       );
-      final session = await setUpDisposablePgWriter(target: target);
+      final session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       addTearDown(() => tearDownDisposablePgWriter(session: session));
       db = session.writer;
       await enforceOwnerScope(session);

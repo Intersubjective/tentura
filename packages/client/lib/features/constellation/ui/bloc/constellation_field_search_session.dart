@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Offset;
 
 import '../../domain/entity/constellation_field_search_result.dart';
 import 'constellation_cubit.dart';
@@ -32,6 +33,7 @@ class ConstellationFieldSearchSession extends ChangeNotifier {
   FieldSearchNextPage _nextPage = FieldSearchNextPage.idle;
   ({String row, String id})? _picked;
   String? _focusRequest;
+  ({double scale, Offset centre})? _resultsCamera;
 
   bool get isOpen => _isOpen;
   String get query => _query;
@@ -123,7 +125,20 @@ class ConstellationFieldSearchSession extends ChangeNotifier {
     required String row,
     required String id,
     required VoidCallback select,
+    bool preserveCamera = false,
   }) {
+    // Person previews return to the search viewpoint. Locating a Request
+    // or Post instead establishes a new map position, even after Back.
+    final graph = _field.graphController;
+    final viewport = graph.viewportSize;
+    if (!preserveCamera) {
+      _resultsCamera = null;
+    } else if (viewport != null) {
+      _resultsCamera ??= (
+        scale: graph.cameraScale,
+        centre: graph.viewportLocalToScene(viewport.center(Offset.zero)),
+      );
+    }
     _picked = (row: row, id: id);
     _focusRequest = null;
     select();
@@ -180,6 +195,18 @@ class ConstellationFieldSearchSession extends ChangeNotifier {
       id == _field.state.selectedRequestId ||
       id == _field.state.selectedPhantomId;
 
+  /// Resume after the results have laid out: a preview can both centre
+  /// the map on a person and change the size of its viewport.
+  void restoreResultsCamera() {
+    final camera = _resultsCamera;
+    if (camera == null || _picked != null) return;
+    _resultsCamera = null;
+    final graph = _field.graphController;
+    graph
+      ..zoomBy(camera.scale / graph.cameraScale)
+      ..jumpToPosition(camera.centre);
+  }
+
   void _syncPick() {
     final picked = _picked;
     if (picked == null || _isSelected(picked.id)) return;
@@ -198,6 +225,7 @@ class ConstellationFieldSearchSession extends ChangeNotifier {
     _nextPage = FieldSearchNextPage.idle;
     _picked = null;
     _focusRequest = null;
+    _resultsCamera = null;
     scrollOffset = 0;
   }
 

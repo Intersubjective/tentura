@@ -1908,9 +1908,7 @@ class BeaconRoomCase extends UseCaseBase {
       userIds: userIds,
     );
     final profileByUserId = await _room.userProfilesByIds(userIds);
-    final helpOfferHintsByUserId = await _room.activeHelpOfferHintsByUserId(
-      beaconId,
-    );
+    final roleLabels = await _room.activeOfferRoleLabelsByUserId(beaconId);
     return rows
         .map(
           (r) => <String, Object?>{
@@ -1945,9 +1943,7 @@ class BeaconRoomCase extends UseCaseBase {
             'lastSeenRoomAt': lastSeenByUserId[r.userId]
                 ?.toUtc()
                 .toIso8601String(),
-            'roleLabel': helpOfferHintsByUserId.containsKey(r.userId)
-                ? helpOfferHintsByUserId[r.userId]!.roleLabel
-                : null,
+            'roleLabel': roleLabels[r.userId],
             'createdAt': r.createdAt.toIso8601String(),
             'updatedAt': r.updatedAt.toIso8601String(),
           },

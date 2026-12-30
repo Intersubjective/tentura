@@ -124,8 +124,8 @@ UPDATE public.beacon
         description = CASE WHEN kind = 1 THEN '' ELSE $4 END,
         context = NULL, lat = NULL, long = NULL,
         address_label = NULL, start_at = NULL, end_at = NULL, deadline_date = NULL,
-        tags = '', needs = '',
-        primary_need_slug = NULL, cover_image_id = NULL, cover_thumb_image_id = NULL,
+        tags = '',
+        cover_image_id = NULL, cover_thumb_image_id = NULL,
         cover_source = 0
       WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($1::jsonb)))
         AND user_id = $2''',

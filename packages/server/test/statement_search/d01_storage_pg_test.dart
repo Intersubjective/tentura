@@ -79,7 +79,7 @@ void main() {
     );
     // With no storage migration yet, head itself is the predecessor. An
     // explicit version forces an empty database instead of a template clone.
-    final head = migrations.last.version;
+    const head = '0439'; // Last schema containing the legacy fixture.
     if (first == 0) {
       fail(
         'Cannot test an upgrade: statement storage has no predecessor migration.',
@@ -139,7 +139,7 @@ FROM public.beacon b ORDER BY 1
         else
           fail('Invalid Request snapshot'),
     ];
-    await migrateDbSchema(upgraded);
+    await migrateDbSchemaThrough(upgraded, head);
     added = (await publicTableNames(pg)).difference(previous).toList()..sort();
   });
 

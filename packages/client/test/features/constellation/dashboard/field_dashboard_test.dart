@@ -4,7 +4,7 @@ import 'dashboard_fixture.dart';
 
 void main() {
   test(
-    'local start only, chronological Monday–Sunday and weekend, independent of selected week',
+    'Calendar ranges and current-week filters stay chronological when browsing another week',
     () async {
       final cubit = dashboardCubit(
         field: dashboardField(
@@ -29,7 +29,6 @@ void main() {
       final s = cubit.state;
       expect(s.selectedDay, DateTime(2028, 9, 24));
       expect(s.week.first, DateTime(2028, 9, 18));
-      expect(s.onDay(s.week.first).single.id, 'next');
       expect(s.filtered(DashboardFilter.week).map((e) => e.id), [
         'first',
         'early',
@@ -41,6 +40,124 @@ void main() {
       ]);
       expect(s.all.last.id, 'none');
       expect(s.onDay(dashboardMonday).single.id, 'first');
+      expect(s.onDay(s.week.first).map((e) => e.id), ['late', 'next']);
+    },
+  );
+  test(
+    'Current-week filters include overlapping ranges once and exclude undated Requests',
+    () async {
+      final friday = dashboardRequest(
+        'fri-sun',
+        start: DateTime(2028, 9, 15, 10),
+      ).copyWith(endAt: DateTime(2028, 9, 17, 18));
+      final tuesday = dashboardRequest(
+        'tue-thu',
+        start: DateTime(2028, 9, 12, 10),
+      ).copyWith(endAt: DateTime(2028, 9, 14, 18));
+      final earlier = dashboardRequest(
+        'sat-tue',
+        start: DateTime(2028, 9, 9, 10),
+      ).copyWith(endAt: DateTime(2028, 9, 12, 18));
+      final cubit = dashboardCubit();
+      addTearDown(cubit.close);
+      await cubit.ready;
+      final results = <String, Object>{};
+      for (final request in [friday, tuesday, earlier]) {
+        cubit.replaceField(dashboardField(requests: [request]));
+        final state = cubit.state;
+        results[request.id] = [
+          state.filtered(DashboardFilter.week).map((e) => e.id).toList(),
+          state.filtered(DashboardFilter.weekend).map((e) => e.id).toList(),
+          [
+            for (var day = 11; day <= 17; day++)
+              state.onDay(DateTime(2028, 9, day)).map((e) => e.id).toList(),
+          ],
+        ];
+      }
+      cubit.replaceField(
+        dashboardField(
+          requests: [
+            dashboardRequest(
+              'start-only',
+              start: DateTime(2028, 9, 16, 23).toUtc(),
+            ),
+            dashboardRequest('end-only').copyWith(endAt: DateTime(2028, 9, 17)),
+            dashboardRequest(
+              'deadline-only',
+            ).copyWith(deadlineDate: DateTime(2028, 9, 17)),
+            dashboardRequest(
+              'reversed',
+              start: DateTime(2028, 9, 19, 10),
+            ).copyWith(endAt: DateTime(2028, 9, 15)),
+          ],
+        ),
+      );
+      final state = cubit.state;
+      results['without a valid range'] = [
+        state.filtered(DashboardFilter.week).map((e) => e.id).toList(),
+        state.filtered(DashboardFilter.weekend).map((e) => e.id).toList(),
+        [
+          for (var day = 11; day <= 20; day++)
+            state.onDay(DateTime(2028, 9, day)).map((e) => e.id).toList(),
+        ],
+      ];
+      expect(results, {
+        'fri-sun': [
+          ['fri-sun'],
+          ['fri-sun'],
+          [
+            <String>[],
+            <String>[],
+            <String>[],
+            <String>[],
+            ['fri-sun'],
+            ['fri-sun'],
+            ['fri-sun'],
+          ],
+        ],
+        'tue-thu': [
+          ['tue-thu'],
+          <String>[],
+          [
+            <String>[],
+            ['tue-thu'],
+            ['tue-thu'],
+            ['tue-thu'],
+            <String>[],
+            <String>[],
+            <String>[],
+          ],
+        ],
+        'sat-tue': [
+          ['sat-tue'],
+          <String>[],
+          [
+            ['sat-tue'],
+            ['sat-tue'],
+            <String>[],
+            <String>[],
+            <String>[],
+            <String>[],
+            <String>[],
+          ],
+        ],
+        'without a valid range': [
+          ['start-only'],
+          ['start-only'],
+          [
+            <String>[],
+            <String>[],
+            <String>[],
+            <String>[],
+            <String>[],
+            ['start-only'],
+            <String>[],
+            <String>[],
+            ['reversed'],
+            <String>[],
+          ],
+        ],
+      });
     },
   );
   test(

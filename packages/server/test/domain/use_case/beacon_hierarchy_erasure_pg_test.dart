@@ -145,10 +145,6 @@ Future<void> main() async {
         "DELETE FROM public.beacon_closure WHERE beacon_id LIKE 'Berasure%'",
       );
       await writer.execute(
-        "DELETE FROM public.person_capability_event "
-        "WHERE observer_user_id LIKE 'Uerasure%' OR subject_user_id LIKE 'Uerasure%'",
-      );
-      await writer.execute(
         "DELETE FROM public.beacon_fact_card WHERE beacon_id LIKE 'Berasure%'",
       );
       await writer.execute(

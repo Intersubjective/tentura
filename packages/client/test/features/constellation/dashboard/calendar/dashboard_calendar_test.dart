@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
+import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/dashboard_calendar.dart';
 import 'package:tentura/features/constellation/ui/dashboard/dashboard_actions.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -106,6 +107,32 @@ void registerFieldCalendarContrast() {
     );
   }
 }
+
+({bool tinted, FontWeight? weight, int dots}) _dayMarkers(
+  WidgetTester tester,
+  int day,
+) {
+  final number = find.text('$day');
+  final tile = find.ancestor(of: number, matching: find.byType(Ink)).first;
+  final fill = (tester.widget<Ink>(tile).decoration! as BoxDecoration).color;
+  return (
+    tinted: fill == tester.element(number).tt.selection,
+    weight: tester.widget<Text>(number).style?.fontWeight,
+    dots: find
+        .descendant(of: tile, matching: find.byType(TenturaUnreadDot))
+        .evaluate()
+        .length,
+  );
+}
+
+({bool tinted, FontWeight weight, int dots}) _markers({
+  required bool occupied,
+  bool unread = false,
+}) => (
+  tinted: occupied,
+  weight: occupied ? FontWeight.w700 : FontWeight.w400,
+  dots: unread ? 1 : 0,
+);
 
 void main() {
   testWidgets(
@@ -223,6 +250,176 @@ void main() {
       expect(fill('11'), context.tt.selection);
       expect(style('11').fontWeight, FontWeight.w700);
     });
+  }
+
+  for (final (month, surface) in [
+    (false, 'Week strip'),
+    (true, 'Month grid'),
+  ]) {
+    testWidgets(
+      '$surface highlights every covered day and clears all its dots on read',
+      (tester) async {
+        final cubit = dashboardCubit(
+          field: dashboardField(
+            requests: [
+              dashboardRequest(
+                'range',
+                start: DateTime(2028, 9, 12, 10).toUtc(),
+              ).copyWith(endAt: DateTime(2028, 9, 14, 18).toUtc()),
+            ],
+          ),
+        )..selectDay(DateTime(2028, 9, 16));
+        await _pump(tester, cubit, month: month);
+        final unread = [
+          for (var day = 11; day <= 15; day++) _dayMarkers(tester, day),
+        ];
+        expect(await cubit.markRead('range'), isTrue);
+        await tester.pumpAndSettle();
+        final read = [
+          for (var day = 11; day <= 15; day++) _dayMarkers(tester, day),
+        ];
+        expect(
+          {'unread': unread, 'read': read},
+          {
+            for (final isNew in [true, false])
+              isNew ? 'unread' : 'read': [
+                _markers(occupied: false),
+                for (var day = 12; day <= 14; day++)
+                  _markers(occupied: true, unread: isNew),
+                _markers(occupied: false),
+              ],
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      '$surface ignores enough-help Requests but shows open and needs-help ranges',
+      (tester) async {
+        final needsHelp = dashboardRequest(
+          'needs-help',
+          status: 7,
+          start: DateTime(2028, 9, 14, 10),
+        ).copyWith(endAt: DateTime(2028, 9, 16, 18));
+        final cubit = dashboardCubit(
+          field: dashboardField(
+            requests: [
+              dashboardRequest(
+                'enough-alone',
+                status: 8,
+                start: DateTime(2028, 9, 11, 10),
+              ).copyWith(endAt: DateTime(2028, 9, 12, 18)),
+              for (final (id, status) in [
+                ('enough-shared', 8),
+                ('open', 0),
+              ])
+                dashboardRequest(
+                  id,
+                  status: status,
+                  start: DateTime(2028, 9, 14, 10),
+                ).copyWith(endAt: DateTime(2028, 9, 16, 18)),
+              needsHelp,
+            ],
+          ),
+        )..selectDay(DateTime(2028, 9, 17));
+        await _pump(tester, cubit, month: month);
+        final markers = [
+          for (var day = 11; day <= 16; day++) _dayMarkers(tester, day),
+        ];
+        final rows = <List<String>>[];
+        for (var day = 11; day <= 16; day++) {
+          final number = find.text('$day');
+          await tester.ensureVisible(number);
+          await tester.tap(number);
+          await tester.pumpAndSettle();
+          rows.add(
+            tester
+                .widgetList<Text>(
+                  find.descendant(
+                    of: find.byType(CalendarAgenda),
+                    matching: find.textContaining('Собрать яблоки'),
+                  ),
+                )
+                .map((text) => text.data!)
+                .toList()
+              ..sort(),
+          );
+        }
+        // Needs-help alone must still drive the tint and dot, not just its row.
+        cubit
+          ..replaceField(dashboardField(requests: [needsHelp]))
+          ..selectDay(DateTime(2028, 9, 17));
+        await tester.pumpAndSettle();
+        final needsHelpMarkers = [
+          for (var day = 14; day <= 16; day++) _dayMarkers(tester, day),
+        ];
+        expect(
+          {
+            'markers': markers,
+            'rows': rows,
+            'needsHelpMarkers': needsHelpMarkers,
+          },
+          {
+            'markers': [
+              for (var day = 11; day <= 13; day++) _markers(occupied: false),
+              for (var day = 14; day <= 16; day++)
+                _markers(occupied: true, unread: true),
+            ],
+            'needsHelpMarkers': [
+              for (var day = 14; day <= 16; day++)
+                _markers(occupied: true, unread: true),
+            ],
+            'rows': [
+              <String>[],
+              <String>[],
+              <String>[],
+              for (var day = 14; day <= 16; day++)
+                ['Собрать яблоки needs-help', 'Собрать яблоки open'],
+            ],
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      '$surface agenda orders overlapping ranges by start time and breaks ties by ID',
+      (tester) async {
+        final tiedStart = DateTime(2028, 9, 13, 9);
+        final cubit = dashboardCubit(
+          field: dashboardField(
+            requests: [
+              dashboardRequest('late', start: DateTime(2028, 9, 13, 12)),
+              dashboardRequest(
+                'b',
+                start: tiedStart,
+              ).copyWith(title: 'Собрать яблоки Alpha'),
+              dashboardRequest(
+                'a',
+                start: tiedStart,
+              ).copyWith(title: 'Собрать яблоки Zulu'),
+              dashboardRequest(
+                'yesterday',
+                start: DateTime(2028, 9, 12, 20),
+              ).copyWith(endAt: DateTime(2028, 9, 13, 18)),
+            ],
+          ),
+        );
+        await _pump(tester, cubit, month: month);
+        await tester.tap(find.text('13'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widgetList<Text>(find.textContaining('Собрать яблоки'))
+              .map((w) => w.data),
+          [
+            'Собрать яблоки yesterday',
+            'Собрать яблоки Zulu',
+            'Собрать яблоки Alpha',
+            'Собрать яблоки late',
+          ],
+        );
+      },
+    );
   }
 
   testWidgets('swipes and arrows keep Saturday and do not consume news', (

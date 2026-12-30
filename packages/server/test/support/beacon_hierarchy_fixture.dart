@@ -368,9 +368,9 @@ ON CONFLICT DO NOTHING
       await writer.execute(
         Sql.named(r'''
 INSERT INTO public.beacon_help_offer (
-  beacon_id, user_id, message, help_type, status, offer_kind, stake_state
+  beacon_id, user_id, message, status, offer_kind, stake_state
 ) VALUES (
-  @beaconId, @userId, '', '[]', 0, 0, 0
+  @beaconId, @userId, '', 0, 0, 0
 )
 ON CONFLICT (beacon_id, user_id) DO NOTHING
 '''),

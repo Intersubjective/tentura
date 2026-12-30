@@ -43,9 +43,6 @@ import 'table/email_auth_transactions.dart';
 import 'table/author_invite_edges.dart';
 import 'table/beacon_help_offers.dart';
 import 'table/beacon_help_offer_admission_events.dart';
-import 'table/capability_evidence_edges.dart';
-import 'table/capability_evidence_generations.dart';
-import 'table/capability_routing_mutes.dart';
 import 'table/constellation_anchor_cursors.dart';
 import 'table/constellation_anchors.dart';
 import 'table/beacon_commitment_events.dart';
@@ -63,7 +60,6 @@ import 'table/beacon_room_message_attachments.dart';
 import 'table/beacon_room_message_reactions.dart';
 import 'table/coordination_items.dart';
 import 'table/dashboard_read_storage.dart';
-import 'table/ego_witness_windows.dart';
 import 'table/beacon_room_messages.dart';
 import 'table/beacon_items_seen.dart';
 import 'table/beacon_people_seen.dart';
@@ -83,7 +79,6 @@ import 'table/invitations.dart';
 import 'table/pollings.dart';
 import 'table/polling_acts.dart';
 import 'table/polling_variants.dart';
-import 'table/person_capability_events.dart';
 import 'table/person_field_first_seen_inits.dart';
 import 'table/phantom_link_hint_dismissals.dart';
 import 'table/phantom_merge_jobs.dart';
@@ -143,9 +138,6 @@ part 'tentura_db.g.dart';
     BeaconHelpOffers,
     BeaconHelpOfferAdmissionEvents,
     BeaconCommitmentEvents,
-    CapabilityEvidenceEdges,
-    CapabilityEvidenceGenerations,
-    CapabilityRoutingMutes,
     AttributedStatements,
     StatementRevisions,
     StatementReservations,
@@ -173,7 +165,6 @@ part 'tentura_db.g.dart';
     BeaconRoomMessageAttachments,
     BeaconRoomMessageReactions,
     CoordinationItems,
-    EgoWitnessWindows,
     BeaconRoomMessages,
     BeaconRoomSeen,
     BeaconItemsSeen,
@@ -194,7 +185,6 @@ part 'tentura_db.g.dart';
     InviteSeedPromptStates,
     Invitations,
     MrPublishEpochs,
-    PersonCapabilityEvents,
     PersonFieldFirstSeenInits,
     PhantomLinkHintDismissals,
     PhantomMergeJobs,

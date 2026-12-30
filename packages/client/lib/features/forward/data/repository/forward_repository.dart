@@ -14,6 +14,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/help_offer_status.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 
@@ -85,10 +86,11 @@ class ForwardRepository {
   ) : relationshipChanges = realtimeSync.entityChanges
           .where(
             (change) =>
+                RealtimeSyncCase.isBlockMarker(change) ||
                 change.kind == RealtimeEntityKind.relationship ||
                 change.kind == RealtimeEntityKind.profile,
           )
-          .map((_) {}) {
+          .map((change) => change.kind) {
     _helpOfferInvalidationSub = realtimeSync.entityChanges
         .where((change) => change.kind == RealtimeEntityKind.helpOffer)
         .listen(
@@ -103,7 +105,7 @@ class ForwardRepository {
 
   /// Emits when who the viewer can see, or what about them, may have changed.
   /// A `profile` hint also says that a published statement was taken down.
-  final Stream<void> relationshipChanges;
+  final Stream<RealtimeEntityKind> relationshipChanges;
 
   final RemoteRequestClient _remoteApiService;
   final BeaconRepository _beaconRepository;

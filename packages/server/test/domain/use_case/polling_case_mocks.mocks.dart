@@ -370,26 +370,16 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i2.Future<_i5.BeaconRoomMessageRecord?>);
 
   @override
-  _i2.Future<Map<String, String?>> helpTypesByUserId(String? beaconId) =>
+  _i2.Future<Map<String, String>> activeOfferRoleLabelsByUserId(
+    String? beaconId,
+  ) =>
       (super.noSuchMethod(
-            Invocation.method(#helpTypesByUserId, [beaconId]),
-            returnValue: _i2.Future<Map<String, String?>>.value(
-              <String, String?>{},
+            Invocation.method(#activeOfferRoleLabelsByUserId, [beaconId]),
+            returnValue: _i2.Future<Map<String, String>>.value(
+              <String, String>{},
             ),
           )
-          as _i2.Future<Map<String, String?>>);
-
-  @override
-  _i2.Future<Map<String, ({String? helpType, String roleLabel})>>
-  activeHelpOfferHintsByUserId(String? beaconId) =>
-      (super.noSuchMethod(
-            Invocation.method(#activeHelpOfferHintsByUserId, [beaconId]),
-            returnValue:
-                _i2.Future<
-                  Map<String, ({String? helpType, String roleLabel})>
-                >.value(<String, ({String? helpType, String roleLabel})>{}),
-          )
-          as _i2.Future<Map<String, ({String? helpType, String roleLabel})>>);
+          as _i2.Future<Map<String, String>>);
 
   @override
   _i2.Future<void> insertActivityEvent({

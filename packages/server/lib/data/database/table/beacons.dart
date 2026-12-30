@@ -33,8 +33,6 @@ class Beacons extends Table
 
   late final tags = text().withDefault(const Constant(''))();
 
-  late final needs = text().withDefault(const Constant(''))();
-
   // 0=open, 1=cancelled, 2=deleted, 3=draft, 5=reviewOpen, 6=closed,
   // 7=needsMoreHelp, 8=enoughHelp
   late final Column<int> status = integer().withDefault(const Constant(0))();
@@ -42,9 +40,6 @@ class Beacons extends Table
   late final statusChangedAt = customType(
     PgTypes.timestampWithTimezone,
   ).nullable()();
-
-  /// Canonical primary capability slug; null iff [needs] is empty.
-  late final primaryNeedSlug = text().nullable()();
 
   late final heroIconId = text().nullable()();
   late final heroColorId = text().nullable()();

@@ -51,4 +51,4 @@ Future<void> main() => lifecycleTests('review_joiner', (fixture) {
       }
     },
   );
-});
+}, lastInclusiveVersion: '0436');

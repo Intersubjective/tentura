@@ -110,12 +110,8 @@ abstract class BeaconRoomRepositoryPort {
     String pollingId,
   );
 
-  Future<Map<String, String?>> helpTypesByUserId(String beaconId);
-
-  /// Active help-offer fields keyed by user id. Key present ⇒ active offer.
-  /// [roleLabel] is never null when the key is present (`''` if unset in DB).
-  Future<Map<String, ({String? helpType, String roleLabel})>>
-  activeHelpOfferHintsByUserId(String beaconId);
+  /// Active offers only: an unset role is empty, a missing user has no offer.
+  Future<Map<String, String>> activeOfferRoleLabelsByUserId(String beaconId);
 
   Future<void> insertActivityEvent({
     required String beaconId,

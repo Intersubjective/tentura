@@ -1383,3 +1383,6 @@ void main() {
     );
   }
 }
+
+/// The feedback card driver for cross-surface journeys.
+typedef FeedbackReader = _Reader;

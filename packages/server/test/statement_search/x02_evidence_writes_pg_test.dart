@@ -28,7 +28,9 @@ const _evidence = [
 ];
 const _categories = 'needs:"pets,transport" primaryNeedSlug:"pets"';
 
-Future<void> main() => McpPgFixture.register('request_cooperation', (fixture) {
+Future<void> main() => McpPgFixture.register('request_cooperation', (
+  fixture,
+) {
   late KnowledgeViewer author;
   late KnowledgeViewer helper;
   final actors = LifecycleActors();
@@ -1052,4 +1054,4 @@ VALUES (@id,1,@subject,@author,'transport','anonymous')
       );
     },
   );
-});
+}, lastInclusiveVersion: '0436');

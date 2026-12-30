@@ -638,4 +638,4 @@ WHERE c.viewer_id=@owner AND c.subject_id=@user''',
       expect(await owner.snapshot(_history), before);
     },
   );
-});
+}, lastInclusiveVersion: '0436');

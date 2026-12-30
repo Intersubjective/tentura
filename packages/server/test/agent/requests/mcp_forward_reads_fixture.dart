@@ -30,7 +30,7 @@ Future<void> forwardTests(
     await graph.seed();
   });
   run(() => graph);
-});
+}, lastInclusiveVersion: '0436');
 
 // The same branches and statuses as the app's beacon_forward_tree_pg_test.
 // Give each test its own Request, people (except the OAuth owner) and edges.

@@ -215,6 +215,30 @@ void _reject(String name, String issue, void Function(Json) edit) {
 }
 
 void main() {
+  test(
+    'retired storage leaves no pending removals and keeps invitation prompts',
+    () {
+      final inventory = rows(contract('inventory'), 'rows');
+      final pending = <String>[];
+      for (final row in inventory) {
+        if (row['owner'] != 'X07' || row['decision'] != 'remove') continue;
+        final symbol = row['symbol']! as String;
+        final file = File('${repo.path}/${row['path']}');
+        if (file.existsSync() && file.readAsStringSync().contains(symbol)) {
+          pending.add('${row['path']}: $symbol');
+        }
+      }
+      expect(pending, isEmpty);
+      _check(repo);
+      expect(
+        inventory
+            .where((r) => r['symbol'] == 'InviteSeedPromptStates')
+            .map((r) => r['decision']),
+        contains('preserve'),
+      );
+    },
+  );
+
   group('Engine retirement inventory', () {
     test(
       'no pending engine removals or slug and help-type validation remain',

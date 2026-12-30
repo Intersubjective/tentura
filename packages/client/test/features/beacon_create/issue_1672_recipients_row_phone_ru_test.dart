@@ -8,15 +8,16 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _name = 'QA-FX 1615 Recipient';
@@ -56,13 +57,19 @@ ForwardCubit _embeddedCubit() {
   );
 }
 
-void _expectNameReadable(WidgetTester tester, String name) {
+void _expectNameReadable(
+  WidgetTester tester,
+  String name, {
+  required double viewportWidth,
+}) {
   final finder = find.text(name);
   expect(finder, findsOneWidget);
   final paragraph = tester.renderObject<RenderParagraph>(
     find.descendant(of: finder, matching: find.byType(RichText)),
   );
   expect(paragraph.text.toPlainText(), name);
+  expect(paragraph.didExceedMaxLines, isFalse);
+  expect(paragraph.constraints.maxWidth, greaterThanOrEqualTo(120));
   expect(
     paragraph.getBoxesForSelection(
       TextSelection(baseOffset: 0, extentOffset: name.length),
@@ -70,39 +77,59 @@ void _expectNameReadable(WidgetTester tester, String name) {
     isNotEmpty,
     reason: 'name not laid out',
   );
+  final nameRect = tester.getRect(finder);
+  final checkbox = find.byKey(
+    TestIds.key(TestIds.forwardRecipientCheckbox('r1')),
+  );
+  final boxRect = tester.getRect(checkbox);
+  expect(nameRect.right, lessThanOrEqualTo(boxRect.left + 0.5));
+  expect(boxRect.right, lessThanOrEqualTo(viewportWidth + 0.5));
 }
 
-void main() {
-  testWidgets('375×667 RU embedded picker shows the full recipient name', (
-    tester,
-  ) async {
-    final cubit = _embeddedCubit();
-    addTearDown(cubit.close);
-
+Future<void> _pumpPicker(WidgetTester tester, Size surface) async {
+  final cubit = _embeddedCubit();
+  addTearDown(cubit.close);
+  if (surface == kPhoneSurface) {
     await usePhoneSurface(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('ru'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MultiBlocProvider(
-          providers: [
-            BlocProvider<ForwardCubit>.value(value: cubit),
-            BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-          ],
-          child: const Scaffold(
-            body: ForwardRecipientPicker(
-              beaconId: 'draft-1672',
-              embedded: true,
-            ),
+  } else {
+    await useNarrowPhoneSurface(tester);
+  }
+  await tester.runAsync(loadBundledBodyFont);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('ru'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: TenturaTheme.light(),
+      home: MultiBlocProvider(
+        providers: [
+          BlocProvider<ForwardCubit>.value(value: cubit),
+          BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+        ],
+        child: const Scaffold(
+          body: ForwardRecipientPicker(
+            beaconId: 'draft-1672',
+            embedded: true,
           ),
         ),
       ),
-    );
-    await tester.pumpAndSettle();
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
-    _expectNameReadable(tester, _name);
-    expect(tester.takeException(), isNull);
-  });
+void main() {
+  setUpAll(loadBundledBodyFont);
+
+  for (final surface in [kPhoneSurface, const Size(320, 568)]) {
+    testWidgets(
+      'embedded picker keeps the full recipient name at '
+      '${surface.width.toInt()}×${surface.height.toInt()} RU',
+      (tester) async {
+        await _pumpPicker(tester, surface);
+        _expectNameReadable(tester, _name, viewportWidth: surface.width);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

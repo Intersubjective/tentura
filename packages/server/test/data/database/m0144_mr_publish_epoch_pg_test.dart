@@ -4,12 +4,10 @@ library;
 import 'package:drift/drift.dart' show Variable;
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
-import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
-import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/meritrank_repository.dart';
@@ -53,7 +51,7 @@ Future<void> main() async {
       ? false
       : 'Postgres admin database not reachable for disposable test target';
 
-  late Connection writer;
+  late DisposablePgWriterSession session;
   late TenturaDb database;
   late MeritrankRepository meritRank;
   late UserTrustEdgeRepository trustEdgeRepo;
@@ -63,14 +61,11 @@ Future<void> main() async {
 
   if (skipReason == false) {
     setUpAll(() async {
-      await target.recreate();
-      writer = await Connection.open(
-        target.databaseEnv.pgEndpoint,
-        settings: target.databaseEnv.pgEndpointSettings,
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+        createPgmer2Extension: true,
       );
-      await writer.execute('SET check_function_bodies = false');
-      await writer.execute('CREATE EXTENSION IF NOT EXISTS pgmer2');
-      await migrateDbSchema(writer);
       database = TenturaDb(target.databaseEnv);
       meritRank = MeritrankRepository(database);
       trustEdgeRepo = UserTrustEdgeRepository(
@@ -123,8 +118,7 @@ Future<void> main() async {
 
     tearDownAll(() async {
       await database.close();
-      await writer.close();
-      await target.drop();
+      await tearDownDisposablePgWriter(session: session);
     });
   }
 

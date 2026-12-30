@@ -670,8 +670,8 @@ ON CONFLICT DO NOTHING
   await oauth.query(
     '''
 INSERT INTO public.beacon_help_offer
-  (beacon_id, user_id, message, help_type, status, offer_kind)
-VALUES (@request, @person, 'Legacy-shaped offer', '[]', 0, 0)
+  (beacon_id, user_id, message, status, offer_kind)
+VALUES (@request, @person, 'Legacy-shaped offer', 0, 0)
 ON CONFLICT DO NOTHING
 ''',
     {'request': legacyCallRequest, 'person': legacyCallPerson},

@@ -72,6 +72,7 @@ class _ConstellationFieldSearchResultsState
   void _restoreFocus(String row) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _session.restoreResultsCamera();
       final node = _rowFocus[row];
       (node?.context == null ? widget.input : node!).requestFocus();
     });
@@ -91,6 +92,7 @@ class _ConstellationFieldSearchResultsState
   ) => _session.pick(
     row: row,
     id: id,
+    preserveCamera: true,
     select: () => cubit.pickFieldSearchPerson(
       id,
       insets: _cameraInsets(context, cubit),
@@ -506,7 +508,20 @@ class _ConstellationFieldSearchResultsState
             key: Key('constellation.field_search.$row'),
             focusNode: _focusOf(row),
             leading: Icon(Icons.article_outlined, size: tt.iconSize),
-            title: Text(hit.rootExcerpt, overflow: TextOverflow.ellipsis),
+            title: Text.rich(
+              searchMatchSpan(
+                context,
+                hit.rootExcerpt,
+                RegExp(
+                      RegExp.escape(_session.query),
+                      caseSensitive: false,
+                      unicode: true,
+                    )
+                    .allMatches(hit.rootExcerpt)
+                    .map((m) => (start: m.start, end: m.end)),
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
             subtitle: Text(
               _beaconSubtitle(
                 l10n,

@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
@@ -138,7 +139,7 @@ class ForwardCubit extends Cubit<ForwardState> {
 
   StreamSubscription<void>? _peopleTagsSub;
 
-  StreamSubscription<void>? _relationshipChangesSub;
+  StreamSubscription<RealtimeEntityKind>? _relationshipChangesSub;
 
   PeopleTagsCase? get _peopleTags =>
       GetIt.I.isRegistered<PeopleTagsCase>() ? GetIt.I<PeopleTagsCase>() : null;
@@ -437,7 +438,12 @@ class ForwardCubit extends Cubit<ForwardState> {
     var people = const <ConstellationFieldSearchPersonHit>[];
     try {
       _relationshipChangesSub ??= forwardCase.relationshipChanges.listen(
-        (_) => _refreshSuggestions(),
+        (kind) {
+          if (kind == RealtimeEntityKind.constellationField) {
+            unawaited(_loadCandidates(forceReload: true));
+          }
+          _refreshSuggestions();
+        },
       );
       people = await forwardCase.fetchSuggestions(
         beaconId: state.beaconId,

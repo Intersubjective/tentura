@@ -233,11 +233,12 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
         },
       );
     });
-  });
+  }, lastInclusiveVersion: '0436');
 
   final counter = QueryCounter();
   await McpPgFixture.register(
     'people_context_statements',
+    lastInclusiveVersion: '0436',
     beforeStart: () async {
       getIt
         ..skipDoubleRegistration = true

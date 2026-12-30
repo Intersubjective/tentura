@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
@@ -10,6 +11,7 @@ import 'package:tentura/features/rating/ui/bloc/rating_cubit.dart';
 import 'package:tentura/features/rating/ui/screen/rating_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 
 class _RatingCubitStub extends Mock implements RatingCubit {
   _RatingCubitStub(this._state);
@@ -86,7 +88,41 @@ Future<void> _pumpRating(
   await tester.pumpAndSettle();
 }
 
+const _viewportRightGutter = 359;
+
 void main() {
+  setUpAll(loadBundledBodyFont);
+
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    testWidgets(
+      'rating keeps the name and class columns inside the gutter '
+      '(${locale.languageCode} 375×667 #1602)',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await _pumpRating(tester, locale: locale);
+        final l10n = L10n.of(tester.element(find.byType(RatingScreen)))!;
+        final name = find.text('Jasper');
+        expect(name, findsOneWidget);
+        final nameParagraph = tester.renderObject<RenderParagraph>(name);
+        expect(nameParagraph.didExceedMaxLines, isFalse);
+
+        final scoreHeader = find.text(l10n.rankFromYouCompact);
+        expect(scoreHeader, findsOneWidget);
+        expect(
+          tester.getRect(name).right,
+          lessThanOrEqualTo(tester.getRect(scoreHeader).left + 0.5),
+        );
+
+        final classHeader = find.text(l10n.classLabel);
+        expect(tester.getRect(classHeader).right, lessThanOrEqualTo(_viewportRightGutter));
+
+        final rowClass = find.text(l10n.classOneWayOut);
+        expect(tester.getRect(rowClass).right, lessThanOrEqualTo(_viewportRightGutter));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'EN 375×667 puts search under the bar and uses short rank headers (#1602)',
     (tester) async {
