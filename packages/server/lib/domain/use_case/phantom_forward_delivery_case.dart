@@ -65,6 +65,7 @@ final class PhantomForwardDeliveryCase {
     required String id,
     required String? mergeId,
     ({String beaconId, String? recipientId})? expectedTarget,
+    BeaconKind? expectedKind,
   }) async {
     final resolution = await _settle(
       senderId,
@@ -75,6 +76,7 @@ final class PhantomForwardDeliveryCase {
         expectedTarget: expectedTarget,
       ),
       source: PhantomForwardDeliverySource.manualOffer,
+      expectedKind: expectedKind,
     );
     return switch (resolution) {
       PhantomForwardDelivered(:final result) => result,
@@ -135,6 +137,7 @@ final class PhantomForwardDeliveryCase {
     String senderId,
     FutureOr<PhantomForwardClaim> Function() readClaim, {
     required PhantomForwardDeliverySource source,
+    BeaconKind? expectedKind,
   }) => _ownerGraph.run(
     {senderId},
     senderId,
@@ -162,7 +165,9 @@ final class PhantomForwardDeliveryCase {
           source: source,
         );
         final confirming = source == PhantomForwardDeliverySource.manualOffer;
-        if (confirming && target is! PhantomForwardDelivery) {
+        if (confirming &&
+            (target is! PhantomForwardDelivery ||
+                (expectedKind != null && target.kind != expectedKind))) {
           throw IdNotFoundException(id: claim.id);
         }
         if (target == null) return null;

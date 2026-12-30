@@ -468,9 +468,6 @@ final class ForwardCase extends UseCaseBase {
         rejectBlocked: true,
         inferParentEdge: false,
       );
-      if (source == PhantomForwardDeliverySource.manualOffer) {
-        BeaconKindPolicy.requireRequest(checked.beacon);
-      }
     } on ExceptionBase {
       if (source == PhantomForwardDeliverySource.manualOffer) rethrow;
       return PhantomForwardLapsed.forwardNoLongerAllowed;

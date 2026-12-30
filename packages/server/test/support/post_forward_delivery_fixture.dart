@@ -22,6 +22,7 @@ import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dar
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import 'disposable_pg_target.dart';
 import 'owner_graph_contention.dart';
@@ -29,10 +30,11 @@ import 'pg_test_public_keys.dart';
 import 'pg_wait.dart';
 import 'post_contact_publication.dart';
 
-const author = 'Upostsend001';
-const joiner = 'Upostjoin001';
-const peer = 'Upostpeer001';
-const previous = 'Upostprev001';
+const author = 'Uf05700000001';
+const joiner = 'Uf05700000002';
+const peer = 'Uf05700000003';
+const previous = 'Uf05700000004';
+const postBody = 'The greenhouse is open on Sunday.';
 const postNote = 'Come see the new greenhouse.';
 const notAllowed = 'forward_no_longer_allowed';
 
@@ -112,6 +114,7 @@ VALUES (@author, @user, 1), (@user, @author, 1)
   Future<PendingPost> publish({
     String? contact,
     int? lifetimeHours,
+    bool photoOnly = false,
     BeaconForwardPolicyValue policy = BeaconForwardPolicyValue.open,
   }) async {
     final person = contact ?? await createContact();
@@ -119,6 +122,7 @@ VALUES (@author, @user, 1), (@user, @author, 1)
       author,
       contact: person,
       lifetimeHours: lifetimeHours,
+      photoOnly: photoOnly,
       policy: policy,
     );
     expect(
@@ -137,6 +141,7 @@ VALUES (@author, @user, 1), (@user, @author, 1)
     String owner, {
     String? contact,
     int? lifetimeHours,
+    bool photoOnly = false,
     BeaconForwardPolicyValue policy = BeaconForwardPolicyValue.open,
   }) async {
     final id =
@@ -149,10 +154,28 @@ VALUES (@owner, '', '', 3, 1, 1, false) RETURNING id
               {'owner': owner},
             )).single.single!
             as String;
+    if (photoOnly) {
+      final upload = await sql(
+        'INSERT INTO public.image (author_id) VALUES (@owner) RETURNING id::text',
+        {'owner': owner},
+      );
+      // A completed photo upload, before publication moves it to the root.
+      await sql(
+        '''
+INSERT INTO public.post_draft_attachment (id, beacon_id, kind, image_id)
+VALUES (@attachment, @post, 1, @image::uuid)
+''',
+        {
+          'attachment': generateId('A'),
+          'post': id,
+          'image': upload.single.single,
+        },
+      );
+    }
     final published = await getIt<PostCase>().publish(
       authorId: owner,
       beaconId: id,
-      body: 'The greenhouse is open on Sunday.',
+      body: photoOnly ? '' : postBody,
       mentionUserIds: const [],
       mentionOffsets: const [],
       mentionLengths: const [],
