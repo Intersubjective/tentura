@@ -66,6 +66,7 @@ Future<void> _pumpPage(
   required Locale locale,
   NavigatorObserver? observer,
   UiEffectPort? feedback,
+  ThemeData? theme,
 }) async {
   registerForwardTransparencyDependencies();
   final profile = RoomBodyHarnessProfileCubit(forwardViewer);
@@ -79,7 +80,7 @@ Future<void> _pumpPage(
         BlocProvider<ScreenCubit>.value(value: screen),
       ],
       child: MaterialApp(
-        theme: TenturaTheme.light(),
+        theme: theme ?? TenturaTheme.light(),
         locale: locale,
         supportedLocales: L10n.supportedLocales,
         localizationsDelegates: L10n.localizationsDelegates,
@@ -104,6 +105,7 @@ Future<void> pumpForwardTransparencyPage(
   ForwardCubit? cubit,
   Widget? picker,
   UiEffectPort? feedback,
+  ThemeData? theme,
 }) async {
   final forward =
       cubit ??
@@ -128,6 +130,7 @@ Future<void> pumpForwardTransparencyPage(
     locale: locale,
     observer: observer,
     feedback: feedback,
+    theme: theme,
   );
 }
 

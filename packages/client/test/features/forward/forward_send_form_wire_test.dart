@@ -77,7 +77,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Переслать 3 людям'), findsOneWidget);
         expect(
-          find.descendant(of: _send, matching: find.text('Переслать (3)')),
+          find.descendant(
+            of: _send,
+            matching: find.text('Переслать · 3 получателя'),
+          ),
           findsOneWidget,
         );
         expect(find.textContaining('увидят, что его'), findsOneWidget);

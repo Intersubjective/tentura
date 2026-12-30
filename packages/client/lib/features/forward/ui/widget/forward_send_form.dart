@@ -352,6 +352,7 @@ class ForwardSendFormActions extends StatelessWidget {
     primaryIdentifier: TestIds.forwardSendFormSubmit,
     primaryLabel: label,
     onPrimary: onSend,
+    outlined: true,
   );
 }
 
@@ -412,12 +413,16 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
       widget.candidate,
       isPost: widget.isPost,
     );
-    // Large text needs the whole width for the name.
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final beforeEdit = _noteBeforeEdit;
     final noteButton = widget.takesNote && beforeEdit == null
         ? TextButton(
             key: ForwardSendForm.noteButtonKey(_id),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.symmetric(
+                horizontal: tt.buttonHPaddingCompact,
+              ),
+            ),
             onPressed: () => setState(() => _noteBeforeEdit = _note.text),
             child: Text(
               note.isEmpty
@@ -441,21 +446,28 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
             widget.candidate,
             small: true,
           ),
-          title: Text(name, style: TenturaText.titleSmall(tt.text)),
+          // The name has the row's width: the note button goes below it
+          // where the two do not fit side by side.
+          title: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: tt.rowGap,
+              children: [
+                Text(name, style: TenturaText.titleSmall(tt.text)),
+                ?noteButton,
+              ],
+            ),
+          ),
           subtitle: chain == null
               ? null
               : ForwardRecipientCaptionText(chain, wrap: largeText),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!largeText && noteButton != null) Flexible(child: noteButton),
-              IconButton(
-                key: ForwardSendForm.removeKey(_id),
-                tooltip: l10n.forwardRemoveRecipientName(name),
-                icon: Icon(Icons.close, size: tt.iconSize, color: tt.textMuted),
-                onPressed: () => cubit.toggleSelection(_id),
-              ),
-            ],
+          trailing: IconButton(
+            key: ForwardSendForm.removeKey(_id),
+            tooltip: l10n.forwardRemoveRecipientName(name),
+            icon: Icon(Icons.close, size: tt.iconSize, color: tt.textMuted),
+            onPressed: () => cubit.toggleSelection(_id),
           ),
         ),
         if (note.isNotEmpty && beforeEdit == null)
@@ -471,11 +483,6 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
               overflow: TextOverflow.ellipsis,
               style: TenturaText.bodySmall(tt.textMuted),
             ),
-          ),
-        if (largeText && noteButton != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: noteButton,
           ),
         if (beforeEdit != null) ...[
           PerRecipientNoteInput(

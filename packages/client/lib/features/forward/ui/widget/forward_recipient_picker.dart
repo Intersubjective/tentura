@@ -279,18 +279,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         ),
         if (tags.isNotEmpty && tagsAsButton) ...[
           SizedBox(width: tt.rowGap),
-          SizedBox(
-            height: tt.searchBarHeight,
-            child: ForwardTagsButton(
-              activeCount: tags
-                  .where((tag) => state.tagFilter.containsKey(tag.id))
-                  .length,
-              onPressed: () => unawaited(
-                showForwardTagsDialog(
-                  context,
-                  cubit: cubit,
-                  onToggle: onToggleTag,
-                ),
+          ForwardTagsButton(
+            activeCount: tags
+                .where((tag) => state.tagFilter.containsKey(tag.id))
+                .length,
+            onPressed: () => unawaited(
+              showForwardTagsDialog(
+                context,
+                cubit: cubit,
+                onToggle: onToggleTag,
               ),
             ),
           ),
@@ -976,18 +973,52 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     );
   }
 
+  /// Whether there is room for the tools and the send form beside the list.
+  bool _hasSidePane(BuildContext context, BoxConstraints constraints) =>
+      !widget.embedded &&
+      tenturaSupportingPanesFit(context.tt, constraints.maxWidth);
+
+  /// The width of the screen's centred columns beside each other.
+  double _columnsWidth(BuildContext context, BoxConstraints constraints) =>
+      math.min(
+        constraints.maxWidth - context.tt.screenHPadding * 2,
+        _columnsMaxWidth,
+      );
+
+  /// The line under the top bar, as wide as what is below it.
+  Widget _topBarDivider(BuildContext context, BoxConstraints constraints) =>
+      Center(
+        child: SizedBox(
+          width: _hasSidePane(context, constraints)
+              ? _columnsWidth(context, constraints)
+              : null,
+          child: const TenturaHairlineDivider(),
+        ),
+      );
+
   /// [body] in place of the list while there is none: the route keeps its way
   /// out, a host has one of its own.
   Widget _withTopBar(BuildContext context, ForwardState state, Widget body) =>
       widget.embedded
       ? body
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildTopBar(context, state),
-            const TenturaHairlineDivider(),
-            Expanded(child: body),
-          ],
+      : LayoutBuilder(
+          builder: (context, constraints) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildTopBar(context, state),
+              _topBarDivider(context, constraints),
+              Expanded(
+                child: _hasSidePane(context, constraints)
+                    ? Center(
+                        child: SizedBox(
+                          width: _columnsWidth(context, constraints),
+                          child: body,
+                        ),
+                      )
+                    : body,
+              ),
+            ],
+          ),
         );
 
   @override
@@ -1127,17 +1158,12 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             return LayoutBuilder(
               builder: (context, constraints) {
                 // Room for the tools and the send form beside the list.
-                final sidePane =
-                    !widget.embedded &&
-                    tenturaSupportingPanesFit(tt, constraints.maxWidth);
+                final sidePane = _hasSidePane(context, constraints);
                 final tagsAsButton = _tagsAsButton(context, sidePane: sidePane);
                 // The field's label floats over its top edge while it is in
                 // use.
                 final searchPadding = tagsAsButton ? tt.iconTextGap : tt.rowGap;
-                final columnsWidth = math.min(
-                  constraints.maxWidth - tt.screenHPadding * 2,
-                  _columnsMaxWidth,
-                );
+                final columnsWidth = _columnsWidth(context, constraints);
                 // The columns bring their own side margins.
                 final sidePadding = sidePane ? 0.0 : tt.screenHPadding;
                 final inset = sidePane
@@ -1169,12 +1195,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                       ),
                                   ],
                                 ),
-                                Center(
-                                  child: SizedBox(
-                                    width: sidePane ? columnsWidth : null,
-                                    child: const TenturaHairlineDivider(),
-                                  ),
-                                ),
+                                _topBarDivider(context, constraints),
                               ],
                               Expanded(
                                 child: PeopleTagFilterOptions(
@@ -1486,12 +1507,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     ],
   );
 
-  /// From here up the tools and the send form hold still and only the picked
+  /// From here up, at the standard text size, the tools and the send form hold still and only the picked
   /// people scroll.
   static const _fixedPaneMinHeight = 600.0;
 
-  /// The send form with one row of picked people.
-  static const _sendFormMinHeight = 440.0;
+  /// The send form with two rows of picked people, at the standard text size.
+  static const _sendFormMinHeight = 540.0;
+
+  /// The search row and a first row of tags, whatever the form asks for.
+  static const _toolsMinHeight = 112.0;
 
   /// The card in the form's place while no one is picked.
   static const _pickHintHeight = 96.0;
@@ -1506,7 +1530,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     required List<Widget> tools,
   }) {
     final tt = context.tt;
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final largeText = textScaler.scale(1) > 1.3;
     return LayoutBuilder(
       key: ForwardRecipientPicker.sidePaneKey,
       builder: (context, constraints) =>
@@ -1514,7 +1539,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             selector: (state) => state.selectedIds.length,
             builder: (context, picked) {
               final holdsStill =
-                  !largeText && constraints.maxHeight >= _fixedPaneMinHeight;
+                  !largeText &&
+                  constraints.maxHeight >=
+                      textScaler.scale(_fixedPaneMinHeight);
               final toolsColumn = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: tools,
@@ -1575,9 +1602,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                   ConstrainedBox(
                     // Many tags scroll rather than push the form out.
                     constraints: BoxConstraints(
-                      maxHeight:
-                          constraints.maxHeight -
-                          (picked == 0 ? _pickHintHeight : _sendFormMinHeight),
+                      maxHeight: math.max(
+                        constraints.maxHeight -
+                            (picked == 0
+                                ? _pickHintHeight
+                                : textScaler.scale(_sendFormMinHeight)),
+                        textScaler.scale(_toolsMinHeight),
+                      ),
                     ),
                     child: SingleChildScrollView(child: toolsColumn),
                   ),

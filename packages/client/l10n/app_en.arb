@@ -3135,7 +3135,7 @@
   },
   "forwardRequestNotAllowed": "You can’t forward this Request.",
   "forwardPostNotAllowed": "You can’t forward this Post.",
-  "forwardToCount": "Forward ({count})",
+  "forwardToCount": "Forward · {count, plural, one{{count} recipient} other{{count} recipients}}",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
     "placeholders": {

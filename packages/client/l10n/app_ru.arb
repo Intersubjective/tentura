@@ -2805,7 +2805,7 @@
   },
   "forwardRequestNotAllowed": "Вы не можете переслать этот запрос.",
   "forwardPostNotAllowed": "Вы не можете переслать этот пост.",
-  "forwardToCount": "Переслать ({count})",
+  "forwardToCount": "Переслать · {count, plural, one{{count} получатель} few{{count} получателя} many{{count} получателей} other{{count} получателя}}",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
     "placeholders": {

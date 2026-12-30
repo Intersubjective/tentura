@@ -436,6 +436,7 @@ class ForwardScreenWire {
     Set<String> initialTagIds = const {},
     bool preselectLineage = false,
     bool withCandidateDetails = false,
+    ThemeData? theme,
   }) async {
     // The view, not the surface: MediaQuery must see the phone too.
     tester.view
@@ -508,6 +509,7 @@ class ForwardScreenWire {
           tester,
           cubit: cubit,
           locale: locale,
+          theme: theme,
           feedback: servesPost ? effects : null,
         );
         await body();
