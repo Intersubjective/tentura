@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -47,7 +49,9 @@ final class PersonForwardCase extends UseCaseBase {
       profileWithContactOverlay(profile);
 
   Future<PersonForwardLoad> load(String personId) async {
-    await _contactsCase.refresh();
+    // Use cached names now. The picker follows contactChanges, so a pending
+    // cache write need not block the list.
+    unawaited(_contactsCase.refresh());
     final myId = await _authLocalRepository.getCurrentAccountId();
     if (personId == myId) {
       throw StateError('Cannot send requests to yourself');

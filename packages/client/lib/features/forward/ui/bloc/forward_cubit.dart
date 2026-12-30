@@ -24,6 +24,7 @@ import '../../domain/entity/forward_candidate.dart';
 import '../../domain/entity/forward_handover_link.dart';
 import '../../domain/exception.dart';
 import '../message/forward_messages.dart';
+import 'forward_load_scope.dart';
 import 'forward_state.dart';
 import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
@@ -196,6 +197,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       ? const ForwardCandidatesEmpty()
       : const ForwardCandidatesReady();
 
+  final _loads = ForwardLoadScope();
   String? _loadMemoKey;
   int _loadGeneration = 0;
 
@@ -256,8 +258,9 @@ class ForwardCubit extends Cubit<ForwardState> {
       ),
     );
     try {
-      final myId = await forwardCase.getCurrentAccountId();
-      if (!isCurrentLoad()) {
+      // Bound the local account lookup too: it runs before any HTTP timeout.
+      final myId = await _loads.wait(forwardCase.getCurrentAccountId());
+      if (myId == null || !isCurrentLoad()) {
         return;
       }
       final budPostId = this.budPostId;
@@ -268,15 +271,16 @@ class ForwardCubit extends Cubit<ForwardState> {
           ),
         );
       }
-      final load = budPostId != null
-          ? await forwardCase.loadPostBudInviteCandidates(budPostId)
-          : await forwardCase.loadForwardCandidates(
+      final candidatesFuture = budPostId != null
+          ? forwardCase.loadPostBudInviteCandidates(budPostId)
+          : forwardCase.loadForwardCandidates(
               beaconId: state.beaconId,
               context: state.context,
               isPost: state.profile == ForwardTargetProfile.post,
               checkPermissionAt: checkForwardPermission ? now : null,
             );
-      if (!isCurrentLoad()) {
+      final load = await _loads.wait(candidatesFuture);
+      if (load == null || !isCurrentLoad()) {
         return;
       }
       final memoKey =
@@ -822,6 +826,7 @@ class ForwardCubit extends Cubit<ForwardState> {
     // resolve (unlike a plain StreamSubscription).
     if (isClosed) return;
     _suggestionsTimer?.cancel();
+    _loads.close();
     await _reloadWhenOnline.close();
     await _forwardChangesSub?.cancel();
     await _contactChangesSub?.cancel();

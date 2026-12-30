@@ -12,6 +12,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import '../../domain/entity/person_forward_row.dart';
 import '../../domain/use_case/person_forward_case.dart';
 import '../message/person_forward_messages.dart';
+import 'forward_load_scope.dart';
 import 'person_forward_state.dart';
 import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
@@ -47,6 +48,7 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
     _subscribeLiveUpdates();
   }
 
+  final _loads = ForwardLoadScope();
   final PersonForwardCase? _case;
   final UiEffectPort _effects;
   final DateTime Function() _clock;
@@ -79,6 +81,7 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
 
   @override
   Future<void> close() async {
+    _loads.close();
     await _forwardChangesSub?.cancel();
     await _contactChangesSub?.cancel();
     return super.close();
@@ -89,8 +92,8 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
     if (case_ == null || isClosed) return;
     emit(state.copyWith(status: StateStatus.isLoading, loadError: null));
     try {
-      final load = await case_.load(state.personId);
-      if (isClosed) return;
+      final load = await _loads.wait(case_.load(state.personId));
+      if (load == null || isClosed) return;
       final eligible = [
         for (final row in load.rows)
           if (row.isEligible) row.beacon.id,
@@ -139,6 +142,7 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
       }
       if (e is ConnectionUplinkException ||
           e is RequestTimeoutException ||
+          e is TimeoutException ||
           e is RemoteApiException ||
           e is RemoteApiRetryLaterException) {
         // A failed read says nothing about current eligibility. Reuse the
