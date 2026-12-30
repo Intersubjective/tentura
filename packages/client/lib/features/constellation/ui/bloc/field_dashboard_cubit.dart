@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../../domain/entity/field_dashboard.dart';
 import '../../domain/use_case/field_dashboard_case.dart';
@@ -26,11 +28,18 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
        ) {
     ready = _load();
     _scheduleMidnight();
+    if (initial != null) unawaited(_refreshEvents());
   }
   final FieldDashboardCase _case;
   final String viewerId;
   final DateTime Function() _now;
   ConstellationField? _field;
+  static const _noEvents = (
+    events: <ConstellationFieldEvent<ImageEntity>>[],
+    capped: false,
+  );
+  ConstellationFieldEvents<ImageEntity> _events = _noEvents;
+  int _eventsGeneration = 0;
   late final Future<void> ready;
   Timer? _midnight;
   Set<String>? _read;
@@ -62,11 +71,33 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   }
 
   void replaceField(ConstellationField? field) {
+    if (identical(_field, field)) return;
     _field = field;
-    _undo = _undo.intersection({
-      for (final r in field?.requests ?? const <ConstellationRequest>[])
-        if (!r.isPlaceholder) r.id,
-    });
+    if (field == null) {
+      _eventsGeneration++;
+      _events = _noEvents;
+    } else {
+      unawaited(_refreshEvents());
+    }
+    _refresh();
+  }
+
+  Future<void> _refreshEvents() async {
+    final generation = ++_eventsGeneration;
+    final ConstellationFieldEvents<ImageEntity> events;
+    try {
+      events = await _case.fetchEvents();
+    } on Object {
+      // Transitions are supplementary. If this read is unavailable, no
+      // previously visible transition should outlive the failed refresh.
+      if (!isClosed && generation == _eventsGeneration) {
+        _events = _noEvents;
+        _refresh();
+      }
+      return;
+    }
+    if (isClosed || generation != _eventsGeneration) return;
+    _events = events;
     _refresh();
   }
 
@@ -81,17 +112,18 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     DashboardFilter? filter,
     int? index,
   }) {
-    emit(
-      _case.project(
-        field: _field,
-        readIds: _read,
-        today: today ?? state.today,
-        selectedDay: day ?? state.selectedDay,
-        filter: filter ?? state.filter,
-        cardIndex: index ?? state.cardIndex,
-        canUndo: _undo.isNotEmpty,
-      ),
+    final next = _case.project(
+      field: _field,
+      readIds: _read,
+      today: today ?? state.today,
+      selectedDay: day ?? state.selectedDay,
+      filter: filter ?? state.filter,
+      cardIndex: index ?? state.cardIndex,
+      events: _events,
+      undoIds: _undo,
     );
+    _undo = next.undoableIds;
+    emit(next);
   }
 
   Future<bool> markRead(String id, {bool undoable = true}) => _change(
@@ -104,7 +136,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   );
 
   /// On retry, pass the immutable news [batch] captured at the original tap.
-  Future<bool> markAll({List<DashboardEntry>? batch}) =>
+  Future<bool> markAll({List<DashboardEvent>? batch}) =>
       _change({for (final e in batch ?? state.news) e.id}, read: true);
   Future<bool> undo() => _change(_undo, read: false);
 

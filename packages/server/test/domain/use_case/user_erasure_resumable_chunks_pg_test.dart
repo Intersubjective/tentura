@@ -850,11 +850,7 @@ class _Injecting implements UserErasurePort {
   }
 
   @override
-  Future<void> deleteUserScopedEvaluationAndCapabilityRows({
-    required String userId,
-  }) => _inner.deleteUserScopedEvaluationAndCapabilityRows(userId: userId);
 
-  @override
   Future<void> deleteOrdinaryRoomMessagesAuthoredByUser({
     required String userId,
   }) => _inner.deleteOrdinaryRoomMessagesAuthoredByUser(userId: userId);

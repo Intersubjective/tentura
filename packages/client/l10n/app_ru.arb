@@ -1250,11 +1250,6 @@
     "description": "Explains discoverability when the toggle is off (used as subtitle when off, or as the sibling alternative when on)."
   },
   "constellationCreateHere": "Создать здесь",
-  "constellationTitle": "Поле",
-  "@constellationTitle": {
-    "description": "App bar title on the Field (Constellation) screen",
-    "context": "ConstellationScreen"
-  },
   "constellationFitAll": "Показать всё поле",
   "@constellationFitAll": {
     "description": "Tooltip for the Field map control that fits every visible node into view",
@@ -1524,8 +1519,10 @@
   },
   "constellationViewModeOverview": "Обзор",
   "dashboardEmpty": "В вашей сети пока нет открытых запросов",
-  "dashboardNews": "Новое",
+  "dashboardNews": "События",
   "dashboardNewRequest": "Новый запрос",
+  "dashboardRequestClosed": "Запрос закрыт",
+  "dashboardEnoughHelp": "Достаточно помощи",
   "dashboardAll": "Все",
   "dashboardMarkRead": "Отметить прочитанным",
   "dashboardMarkAll": "Отметить всё прочитанным",
@@ -1579,7 +1576,7 @@
       }
     }
   },
-  "dashboardNetwork": "В моей сети",
+  "dashboardNetwork": "Запросы",
   "dashboardOpen": "Открыто",
   "dashboardWeek": "На неделе",
   "dashboardWeekend": "В выходные",
@@ -1613,7 +1610,7 @@
       }
     }
   },
-  "constellationViewModeMap": "Поле",
+  "constellationViewModeMap": "Граф",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
   },

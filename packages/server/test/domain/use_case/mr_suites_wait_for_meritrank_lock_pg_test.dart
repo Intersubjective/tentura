@@ -18,12 +18,6 @@ import '../../support/meritrank_lock_probe.dart';
 /// every run.
 const _suites = <({String file, String databaseEnvVar})>[
   (
-    file:
-        'test/domain/use_case/'
-        'forward_band_witness_admission_integration_pg_test.dart',
-    databaseEnvVar: 'TENTURA_G3A_INTEGRATION_TEST_DB',
-  ),
-  (
     file: 'test/domain/use_case/trust_cutover_case_mr_test.dart',
     databaseEnvVar: 'TENTURA_TRUST_CUTOVER_TEST_DB',
   ),

@@ -21,7 +21,6 @@ import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/bud_anchor_sweep_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
@@ -33,7 +32,6 @@ import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/post_bud_repository.dart';
 import 'package:tentura_server/data/repository/post_lock_repository.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
@@ -41,7 +39,6 @@ import 'package:tentura_server/data/repository/user_contact_repository.dart';
 import 'package:tentura_server/data/repository/user_profile_batch_lookup.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
 import 'package:tentura_server/data/repository/vote_user_friendship_lookup.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/domain/closure/finalize_reason.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
@@ -70,7 +67,6 @@ import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/post_bud_case.dart';
@@ -2083,11 +2079,9 @@ final class _Stack {
     final forwardEdges = ForwardEdgeRepository(db);
     final inbox = InboxRepository(db);
     final postLock = PostLockRepository(db);
-    final witnessWindow = WitnessWindowRepository(db);
     final blockRepository = UserBlockRepository(
       env,
       db,
-      witnessWindow: witnessWindow,
     );
     final users = UserRepository(
       env,
@@ -2138,7 +2132,6 @@ final class _Stack {
       env: env,
       logger: logger,
     );
-    final capability = CapabilityEvidenceRepository(db);
     final authorInvites = AuthorInviteRepository(db);
     final postBud = PostBudRepository(db, _AllVisible());
     final forwardCase = ForwardCase(
@@ -2146,7 +2139,6 @@ final class _Stack {
       ForwardAttributionRepository(db),
       helpOffers,
       inbox,
-      capability,
       beacons,
       blockRepository,
       _AllVisible(),
@@ -2199,11 +2191,6 @@ final class _Stack {
         beacons,
         commitments,
         inbox,
-        CapabilityCase(
-          PersonCapabilityEventRepository(db),
-          env: env,
-          logger: logger,
-        ),
         FakeBeaconAccessGuard(),
         roomRepository: room,
         attentionIntents: intents,
@@ -2276,11 +2263,9 @@ final class _Stack {
         beacons,
         commitments,
         inbox,
-        capability,
         hierarchy,
         roomRepository: BeaconRoomRepository(db),
         trustLedger: TrustLedgerRepository(db),
-        witnessWindow: witnessWindow,
         closureCase: closure,
         authorInvites: authorInvites,
         attentionSystemSettlement: settlement,

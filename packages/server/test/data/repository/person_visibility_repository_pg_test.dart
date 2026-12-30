@@ -17,7 +17,6 @@ import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/attention_dispatch_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_notification_context_port.dart';
@@ -86,7 +85,6 @@ Future<void> main() async {
         _NoopForwardAttribution(),
         helpOfferRepo,
         _NoopInbox(),
-        _NoopCapabilityEvidence(),
         _StaticBeaconRepo(),
         FakeUserBlockRepository(),
         visibilityRepo,
@@ -223,8 +221,6 @@ class _NoopInbox extends Fake implements InboxRepositoryPort {
     bool touchForwardOrdering = true,
   }) async {}
 }
-
-class _NoopCapabilityEvidence extends Fake implements CapabilityEvidencePort {}
 
 class _NoopAttentionDispatch extends Fake implements AttentionDispatchPort {
   @override

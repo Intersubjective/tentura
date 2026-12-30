@@ -173,7 +173,7 @@ Map<String, dynamic> _fieldWithOneRequest() {
   return response;
 }
 
-/// The pointer tooltips on the Overview/Field toggle's segments (#678: kept off
+/// The pointer tooltips on the Overview/Graph toggle's segments (#678: kept off
 /// the segments themselves so they add no second name).
 List<String> _segmentTooltips(WidgetTester tester) => tester
     .widgetList<SemanticsFreeTooltip>(
@@ -281,7 +281,7 @@ void main() {
         });
       }
 
-      testWidgets('$mode Overview and Field use the theme when selected', (
+      testWidgets('$mode Overview and Graph use the theme when selected', (
         tester,
       ) async {
         final cubit = await _loadCubit();
@@ -296,7 +296,7 @@ void main() {
         final tt = tester.element(toggle).tt;
         final resolved = <String, (Color?, Color?, Color?)>{};
         for (final (title, glyph) in [
-          ('Field', TenturaIcons.graph),
+          ('Graph', TenturaIcons.graph),
           ('Overview', Icons.grid_view_outlined),
         ]) {
           final label = find.descendant(of: toggle, matching: find.text(title));
@@ -326,7 +326,7 @@ void main() {
             .style;
         expect(tester.takeException(), isNull);
         expect(resolved, {
-          for (final title in ['Overview', 'Field'])
+          for (final title in ['Overview', 'Graph'])
             title: (tt.selection, tt.onSelection, tt.onSelection),
         });
         expect(
@@ -431,35 +431,36 @@ void main() {
       await cubit.close();
     });
 
-    testWidgets('narrow width drops Overview/Field labels but keeps icons', (
+    testWidgets('narrow width drops Overview/Graph labels but keeps icons', (
       tester,
     ) async {
       final cubit = await _loadCubit();
       await _pumpAppBar(tester, cubit: cubit, size: const Size(280, 800));
 
       expect(
-        find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+        find.descendant(of: _tool('view_mode'), matching: find.text('Graph')),
         findsNothing,
       );
       expect(find.text('Overview'), findsNothing);
       expect(find.byIcon(TenturaIcons.graph), findsOneWidget);
       expect(find.byIcon(Icons.grid_view_outlined), findsOneWidget);
+      expect(_segmentTooltips(tester), ['Overview', 'Graph']);
       await cubit.close();
     });
 
-    testWidgets('wide width keeps Overview/Field labels', (tester) async {
+    testWidgets('wide width keeps Overview/Graph labels', (tester) async {
       final cubit = await _loadCubit();
       await _pumpAppBar(tester, cubit: cubit, size: const Size(900, 800));
 
       expect(
-        find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+        find.descendant(of: _tool('view_mode'), matching: find.text('Graph')),
         findsOneWidget,
       );
       expect(find.text('Overview'), findsOneWidget);
       await cubit.close();
     });
 
-    testWidgets('text scale 1.3 at wide width keeps Overview/Field labels', (
+    testWidgets('text scale 1.3 at wide width keeps Overview/Graph labels', (
       tester,
     ) async {
       final cubit = await _loadCubit();
@@ -471,7 +472,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(
-        find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+        find.descendant(of: _tool('view_mode'), matching: find.text('Graph')),
         findsOneWidget,
       );
       expect(find.text('Overview'), findsOneWidget);
@@ -548,12 +549,12 @@ void main() {
         find.byKey(const Key('constellation.app_bar.view_mode')),
       );
       expect(toggle.segments.length, 2);
-      expect(_segmentTooltips(tester), ['Overview', 'Field']);
+      expect(_segmentTooltips(tester), ['Overview', 'Graph']);
       await cubit.close();
     });
   });
   // #659: on a 390 px phone the bar used to squeeze the title to "F…" and
-  // the Overview/Field toggle to two 18x32 slivers.
+  // the Overview/Graph toggle to two 18x32 slivers.
   group('on a phone', () {
     const phone = Size(390, 844);
     final more = find.byKey(const Key('constellation.app_bar.more'));
@@ -590,24 +591,21 @@ void main() {
       (const Locale('en'), 'Field'),
       (const Locale('ru'), 'Поле'),
     ]) {
-      testWidgets('the title is not cut ($locale)', (tester) async {
-        await pumpPhone(tester, locale: locale);
-        expect(tester.takeException(), isNull);
-        final paragraph = tester.renderObject<RenderParagraph>(
-          find.text(title),
-        );
-        final intrinsic = paragraph.getMaxIntrinsicWidth(double.infinity);
-        expect(paragraph.size.width, greaterThanOrEqualTo(intrinsic - 0.5));
-        // Shown whole and still readable: not shrunk to a speck either.
-        expect(
-          tester.getRect(find.text(title)).width,
-          greaterThanOrEqualTo(0.75 * intrinsic),
-        );
-      });
+      testWidgets(
+        'the graph uses the mode control instead of a heading ($locale)',
+        (
+          tester,
+        ) async {
+          await pumpPhone(tester, locale: locale);
+          expect(tester.takeException(), isNull);
+          expect(_tool('view_mode').hitTestable(), findsOneWidget);
+          expect(find.text(title), findsNothing);
+        },
+      );
     }
 
     for (final size in [kNarrowPhoneSurface, kPhoneSurface]) {
-      testWidgets('Overview gives the scaled RU title priority at $size', (
+      testWidgets('Overview keeps both Russian mode controls usable at $size', (
         tester,
       ) async {
         final cubit = await _loadCubit();
@@ -624,38 +622,36 @@ void main() {
             icon: const Icon(Icons.account_circle),
           ),
         );
-        final switchWidth = tester.getSize(_tool('view_mode')).width;
-        if (size == kNarrowPhoneSurface) {
-          // With wide test glyphs, leave all but the two tap targets to the title.
-          expect(switchWidth, 2 * kMinInteractiveDimension);
-        } else {
-          final title = tester.renderObject<RenderParagraph>(
-            find.text('Поле').first,
-          );
-          expect(title.didExceedMaxLines, isFalse);
-          expect(
-            switchWidth,
-            greaterThanOrEqualTo(2 * kMinInteractiveDimension),
-          );
-        }
         expect(tester.takeException(), isNull);
+        final switchSize = tester.getSize(_tool('view_mode'));
+        expect(
+          switchSize.width,
+          greaterThanOrEqualTo(2 * kMinInteractiveDimension),
+        );
+        expect(find.text('Поле'), findsNothing);
       });
     }
 
-    // A larger system text size is the reader's choice: the title keeps it
-    // (and ellipsizes) instead of being scaled back down to fit.
-    testWidgets('at text scale 2.0 the title is not shrunk', (tester) async {
+    testWidgets('at text scale 2.0 the two modes remain reachable', (
+      tester,
+    ) async {
       await pumpPhone(tester, textScaler: const TextScaler.linear(2));
       expect(tester.takeException(), isNull);
-      final title = find.text('Field');
-      final paragraph = tester.renderObject<RenderParagraph>(title);
-      expect(
-        tester.getRect(title).height,
-        closeTo(paragraph.size.height, 0.5),
+      final segments = find.descendant(
+        of: _tool('view_mode'),
+        matching: find.byType(TextButton),
       );
+      expect(segments.hitTestable(), findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        expect(
+          tester.getSize(segments.at(i)).shortestSide,
+          greaterThanOrEqualTo(48),
+        );
+      }
+      expect(find.text('Field'), findsNothing);
     });
 
-    testWidgets('both Overview/Field segments are full 48 dp targets', (
+    testWidgets('both mode segments are full 48 dp targets', (
       tester,
     ) async {
       await pumpPhone(tester);
@@ -749,7 +745,7 @@ void main() {
     addTearDown(cubit.close);
     await _pumpAppBar(tester, cubit: cubit, size: const Size(900, 800));
     expect(
-      find.descendant(of: _tool('view_mode'), matching: find.text('Field')),
+      find.descendant(of: _tool('view_mode'), matching: find.text('Graph')),
       findsOneWidget,
     );
 
@@ -758,14 +754,14 @@ void main() {
           find.ancestor(
             of: find.descendant(
               of: _tool('view_mode'),
-              matching: find.text('Field'),
+              matching: find.text('Graph'),
             ),
             matching: find.byType(TextButton),
           ),
         )
         .getSemanticsData();
     final spoken = '${data.label}\n${data.tooltip}';
-    expect(RegExp('Field').allMatches(spoken), hasLength(1));
+    expect(RegExp('Graph').allMatches(spoken), hasLength(1));
     semantics.dispose();
   });
 
@@ -804,35 +800,70 @@ void main() {
       return found;
     }
 
-    for (final (mode, size) in [
-      (ConstellationViewMode.map, const Size(900, 800)),
-      (ConstellationViewMode.overview, const Size(900, 800)),
-      (ConstellationViewMode.map, const Size(400, 800)),
+    for (final (locale, names) in [
+      (const Locale('en'), ['Overview', 'Graph']),
+      (const Locale('ru'), ['Обзор', 'Граф']),
     ]) {
-      testWidgets('in ${mode.name} view at ${size.width.toInt()} wide', (
-        tester,
-      ) async {
-        final semantics = tester.ensureSemantics();
-        final cubit = await _loadCubit();
-        addTearDown(cubit.close);
-        cubit.setViewMode(mode);
-        await _pumpAppBar(tester, cubit: cubit, size: size);
+      for (final mode in ConstellationViewMode.values) {
+        for (final (layout, size, scale) in [
+          ('labelled', const Size(900, 800), 1.0),
+          ('icon-only', const Size(280, 800), 4.0),
+        ]) {
+          testWidgets('$locale $layout segments in ${mode.name} view', (
+            tester,
+          ) async {
+            final semantics = tester.ensureSemantics();
+            try {
+              final cubit = await _loadCubit();
+              addTearDown(cubit.close);
+              cubit.setViewMode(mode);
+              await _pumpAppBar(
+                tester,
+                cubit: cubit,
+                size: size,
+                locale: locale,
+                textScaler: TextScaler.linear(scale),
+                // Overview has one fewer action. Reserve the same segment
+                // width so both modes exercise the icon-only fallback.
+                account:
+                    layout == 'icon-only' &&
+                        mode == ConstellationViewMode.overview
+                    ? const SizedBox(width: kMinInteractiveDimension)
+                    : null,
+              );
 
-        for (final name in ['Overview', 'Field']) {
-          final nodes = namedNodes(tester, name);
-          expect(nodes, hasLength(1), reason: '$name is one node');
-          expect(nodes.single.label, name, reason: '$name is its label');
-          expect(nodes.single.tooltip, isEmpty, reason: '$name, no tooltip');
+              for (final name in names) {
+                final nodes = namedNodes(tester, name);
+                expect(nodes, hasLength(1), reason: '$name is one button node');
+                final node = nodes.single;
+                expect(node.label, name, reason: '$name is its label');
+                expect(
+                  node.tooltip,
+                  isEmpty,
+                  reason: '$name has no second name',
+                );
+                expect('${node.value}${node.hint}', isNot(contains(name)));
+                expect(
+                  find.descendant(
+                    of: _tool('view_mode'),
+                    matching: find.text(name),
+                  ),
+                  layout == 'icon-only' ? findsNothing : findsOneWidget,
+                );
+              }
+            } finally {
+              semantics.dispose();
+            }
+          });
         }
-        semantics.dispose();
-      });
+      }
     }
 
     // #678 (QA on 7.54.0): hovering a toolbar button put its tooltip into
     // the tree beside it, and the web read the button as "Map Map", "List
     // List" or "Show legend Show legend" while (and after) it showed.
     for (final (mode, name) in [
-      (ConstellationViewMode.map, 'Field'),
+      (ConstellationViewMode.map, 'Graph'),
       (ConstellationViewMode.map, 'Overview'),
       (ConstellationViewMode.overview, 'Overview'),
       (ConstellationViewMode.map, 'Show legend'),
@@ -847,7 +878,7 @@ void main() {
         final shownBefore = find.text(name).evaluate().length;
 
         final button = switch (name) {
-          'Field' => find.byIcon(TenturaIcons.graph),
+          'Graph' => find.byIcon(TenturaIcons.graph),
           'Overview' => find.byIcon(Icons.grid_view_outlined),
           'Show legend' => find.byKey(
             const Key('constellation.app_bar.legend'),
@@ -874,26 +905,6 @@ void main() {
         semantics.dispose();
       });
     }
-
-    testWidgets('in Russian', (tester) async {
-      final semantics = tester.ensureSemantics();
-      final cubit = await _loadCubit();
-      addTearDown(cubit.close);
-      await _pumpAppBar(
-        tester,
-        cubit: cubit,
-        size: const Size(900, 800),
-        locale: const Locale('ru'),
-      );
-
-      for (final name in ['Обзор', 'Поле']) {
-        final nodes = namedNodes(tester, name);
-        expect(nodes, hasLength(1), reason: '$name is one node');
-        expect(nodes.single.label, name);
-        expect(nodes.single.tooltip, isEmpty);
-      }
-      semantics.dispose();
-    });
   });
 
   // #659: on a phone the degree chips ran off the edge with no hint.

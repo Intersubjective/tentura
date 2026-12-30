@@ -4,7 +4,6 @@ import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/port/candidate_familiarity_repository_port.dart';
 
 import '../database/tentura_db.dart';
-import 'help_offer_repository.dart' show decodeHelpOfferTypes;
 
 final class CandidateFamiliarityRepository {
   const CandidateFamiliarityRepository(this._db);
@@ -63,7 +62,7 @@ $_votes
           '''
 SELECT candidate.created_at::text AS account_created_at, candidate.display_name,
        offer.created_at::text AS offer_created_at,
-       offer.message, offer.help_type, offer.offer_kind,
+       offer.message, offer.offer_kind,
        outgoing.subject IS NOT NULL AS connects,
        $_ties,
        mutual.n AS mutual_count, mutual.ids AS mutual_ids,
@@ -111,7 +110,6 @@ WHERE b.id = \$2 AND b.user_id = \$1 AND b.kind = 0
       offer: (
         createdAt: DateTime.parse(row.read<String>('offer_created_at')),
         message: row.read<String>('message'),
-        helpTypes: decodeHelpOfferTypes(row.readNullable<String>('help_type')),
         isBackup: row.read<int>('offer_kind') == HelpOfferKind.backup,
       ),
       mergedPhantomIds: row.read<List<Object?>>('merged_ids').cast<String>(),

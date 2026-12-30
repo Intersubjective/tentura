@@ -196,7 +196,6 @@ const pathTable = <String, List<LockStep>>{
     (ResourceKind.phantom, 'new phantoms', null),
   ],
   'phantom contacts set': [_actor, _phantom],
-  'phantom capability label set': [_actor, _phantom],
   'phantom delete': [_actor, _invites, _phantom],
   'phantom rename': [
     _actor,

@@ -22,13 +22,11 @@ import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
 import 'package:tentura_server/env.dart';
@@ -153,17 +151,11 @@ ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status
           MutatingUnitOfWork(db),
           dispatch,
         );
-        final capabilityCase = CapabilityCase(
-          PersonCapabilityEventRepository(db),
-          env: env,
-          logger: logger,
-        );
         case_ = HelpOfferCase(
           helpOffers,
           beacons,
           commitments,
           InboxRepository(db),
-          capabilityCase,
           access,
           roomRepository: room,
           attentionIntents: attentionIntents,

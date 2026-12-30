@@ -11,8 +11,6 @@ import 'package:tentura_server/api/controllers/graphql/unmapped_graphql_error.da
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNull, isNotNull;
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 
 import '../../../support/disposable_pg_target.dart';
 
@@ -71,7 +69,6 @@ FOR EACH ROW EXECUTE FUNCTION public.fail_witness_storage()
         scopeInterceptor: _ProbeAbortedRollback.new,
       );
       addTearDown(database.close);
-      final repository = WitnessWindowRepository(database);
       Object? observed;
       final controller = GraphqlController(
         target.databaseEnv,
@@ -84,16 +81,11 @@ FOR EACH ROW EXECUTE FUNCTION public.fail_witness_storage()
                   graphQLString,
                   resolve: (_, _) async {
                     try {
-                      await repository.storeWindow(
-                        egoId: _ego,
-                        normalizedContext: '',
-                        weights: const [
-                          WitnessWeight(
-                            witnessUserId: _witness,
-                            m: 1,
-                            admitted: true,
-                          ),
-                        ],
+                      await database.withTransaction(
+                        () => database.customStatement('''
+INSERT INTO ego_witness_window(ego_user_id,context,witness_user_id,m,admitted,computed_at,mr_epoch)
+VALUES ('$_ego','','$_witness',1,true,now(),0)
+'''),
                       );
                       return 'stored';
                     } on Object catch (error) {

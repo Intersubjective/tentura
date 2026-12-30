@@ -418,14 +418,12 @@ class ConstellationRequestRecord {
     required this.authorId,
     required this.title,
     required this.status,
-    required this.needs,
     required this.hasCoordinates,
     required this.isMine,
     required this.viewerHasActiveHelpOffer,
     required this.viewerIsRoomParticipant,
     required this.viewerHasForwardEdge,
     required this.helpOfferCount,
-    this.primaryNeedSlug,
     this.startAt,
     this.endAt,
     this.deadlineDate,
@@ -455,8 +453,6 @@ class ConstellationRequestRecord {
   }) : authorId = '',
        title = '',
        status = 0,
-       needs = const [],
-       primaryNeedSlug = null,
        startAt = null,
        endAt = null,
        deadlineDate = null,
@@ -483,8 +479,6 @@ class ConstellationRequestRecord {
   final String authorId;
   final String title;
   final int status;
-  final List<String> needs;
-  final String? primaryNeedSlug;
   final DateTime? startAt;
   final DateTime? endAt;
   final DateTime? deadlineDate;
@@ -544,8 +538,6 @@ class ConstellationRequestRecord {
           other.authorId == authorId &&
           other.title == title &&
           other.status == status &&
-          _stringListEquals(other.needs, needs) &&
-          other.primaryNeedSlug == primaryNeedSlug &&
           other.startAt == startAt &&
           other.endAt == endAt &&
           other.deadlineDate == deadlineDate &&
@@ -578,8 +570,6 @@ class ConstellationRequestRecord {
     authorId,
     title,
     status,
-    Object.hashAll(needs),
-    primaryNeedSlug,
     startAt,
     endAt,
     deadlineDate,

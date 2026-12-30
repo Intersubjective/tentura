@@ -20,6 +20,7 @@ import 'server_image_provider.dart';
 enum TenturaAvatarSize {
   big,
   medium,
+  compact,
   small,
   tiny,
 }
@@ -156,6 +157,7 @@ class TenturaAvatar extends StatelessWidget {
     return switch (bucket) {
       TenturaAvatarSize.big => tt.avatarBigSize,
       TenturaAvatarSize.medium => tt.avatarSize,
+      TenturaAvatarSize.compact => tt.eventAvatarSize,
       TenturaAvatarSize.small => tt.metadataAvatarSize,
       TenturaAvatarSize.tiny => tt.avatarTinySize,
     };

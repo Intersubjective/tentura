@@ -133,7 +133,6 @@ final class _Fixture {
         MockForwardAttributionRepositoryPort(),
         helpOffers,
         MockInboxRepositoryPort(),
-        MockCapabilityEvidencePort(),
         beacons,
         FakeUserBlockRepository(),
         MockPersonVisibilityRepositoryPort(),

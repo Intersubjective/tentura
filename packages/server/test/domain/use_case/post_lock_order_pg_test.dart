@@ -19,7 +19,6 @@ import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart'
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
@@ -35,7 +34,6 @@ import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_contact_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
 import 'package:tentura_server/data/repository/vote_user_friendship_lookup.dart';
-import 'package:tentura_server/data/repository/witness_window_repository.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/task_entity.dart';
 import 'package:tentura_server/domain/entity/forward_delivery_result.dart';
@@ -1561,13 +1559,10 @@ _Stack _buildStack(TenturaDb db, Env env, {ImageRepositoryPort? images}) {
   final beacons = BeaconRepository(db);
   final helpOffers = HelpOfferRepository(db);
   final inbox = InboxRepository(db);
-  final capability = CapabilityEvidenceRepository(db);
   final forwardEdges = ForwardEdgeRepository(db);
-  final witnessWindow = WitnessWindowRepository(db);
   final blocks = UserBlockRepository(
     env,
     db,
-    witnessWindow: witnessWindow,
   );
   final users = UserRepository(
     env,
@@ -1600,7 +1595,6 @@ _Stack _buildStack(TenturaDb db, Env env, {ImageRepositoryPort? images}) {
     ForwardAttributionRepository(db),
     helpOffers,
     inbox,
-    capability,
     beacons,
     blocks,
     _AllVisiblePeers(),
@@ -1688,11 +1682,9 @@ _Stack _buildStack(TenturaDb db, Env env, {ImageRepositoryPort? images}) {
       beacons,
       CommitmentRepository(db),
       inbox,
-      capability,
       hierarchy,
       roomRepository: BeaconRoomRepository(db),
       trustLedger: TrustLedgerRepository(db),
-      witnessWindow: witnessWindow,
       env: env,
       logger: logger,
     ),

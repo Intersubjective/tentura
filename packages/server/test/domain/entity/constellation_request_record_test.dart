@@ -10,7 +10,6 @@ ConstellationRequestRecord _record({
   authorId: 'U1',
   title: 'Move a sofa',
   status: 0,
-  needs: const [],
   hasCoordinates: false,
   isMine: true,
   viewerHasActiveHelpOffer: false,

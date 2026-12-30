@@ -5,7 +5,6 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
@@ -18,7 +17,6 @@ import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/fake_beacon_hierarchy_repository.dart';
-import '../../support/mocks/witness_window_repository_mock.dart';
 import '../../support/recording_commitment_repository.dart';
 import '../../support/commitment_gates_harness.dart';
 
@@ -114,16 +112,8 @@ final class _Inbox extends Fake implements InboxRepositoryPort {
       const [];
 }
 
-final class _Evidence extends Fake implements CapabilityEvidencePort {}
-
-final class _WitnessWindow extends WitnessWindowRepositoryMock {
-  @override
-  Future<void> invalidateFor({required String userId}) async =>
-      _log.add('invalidate:$userId');
-}
-
 void main() {
-  UserBlockCase build({_WitnessWindow? witnessWindow}) => UserBlockCase(
+  UserBlockCase build() => UserBlockCase(
     _UoW(),
     _Blocks(),
     _HelpOffers(),
@@ -133,19 +123,17 @@ void main() {
     _Beacons(),
     RecordingCommitmentRepository(),
     _Inbox(),
-    _Evidence(),
     FakeBeaconHierarchyRepository(),
     roomRepository: RecordingRoomAccessRepository(),
     trustLedger: _Ledger(),
-    witnessWindow: witnessWindow,
     env: Env(environment: Environment.test),
-    logger: Logger('UserBlockCaseWitnessWindowTest'),
+    logger: Logger('BlockTransactionTest'),
   );
 
   setUp(_log.clear);
 
-  test('block invalidates blocker then blocked, before projection', () async {
-    await build(witnessWindow: _WitnessWindow()).block(
+  test('block keeps projection in the transaction', () async {
+    await build().block(
       blockerId: _blocker,
       blockedId: _blocked,
       cascadeMode: 0,
@@ -155,15 +143,13 @@ void main() {
       'uow:begin',
       'block',
       'applyWithdrawal',
-      'invalidate:$_blocker',
-      'invalidate:$_blocked',
       'project',
       'uow:end',
     ]);
   });
 
-  test('unblock invalidates blocker then blocked, before projection', () async {
-    await build(witnessWindow: _WitnessWindow()).unblock(
+  test('unblock keeps projection in the transaction', () async {
+    await build().unblock(
       blockerId: _blocker,
       blockedId: _blocked,
     );
@@ -171,8 +157,6 @@ void main() {
     expect(_log, [
       'uow:begin',
       'unblock',
-      'invalidate:$_blocker',
-      'invalidate:$_blocked',
       'project',
       'uow:end',
     ]);

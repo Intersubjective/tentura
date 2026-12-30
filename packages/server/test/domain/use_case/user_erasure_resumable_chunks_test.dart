@@ -316,11 +316,7 @@ class _Erasure extends Fake implements UserErasurePort {
   }
 
   @override
-  Future<void> deleteUserScopedEvaluationAndCapabilityRows({
-    required String userId,
-  }) async {}
 
-  @override
   Future<void> deleteOrdinaryRoomMessagesAuthoredByUser({
     required String userId,
   }) async {}

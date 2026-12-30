@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
@@ -8,12 +9,13 @@ import 'package:tentura/features/constellation/ui/screen/field_dashboard_screen.
 
 import '../../../../support/field_journey.dart';
 import '../../../../support/field_search_wire.dart';
+import '../../../../support/statement_app_harness.dart';
 import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
 
 void main() {
   testWidgets(
-    'RU 375×667: the real Field renders request details, never offer counts',
+    'RU phone: the Requests section keeps card details and capped counts',
     (tester) async {
       final session = FieldViewerSession(
         tester,
@@ -32,7 +34,7 @@ void main() {
         Finder inNetwork(Finder match) =>
             find.descendant(of: section, matching: match);
         for (final label in [
-          'В моей сети',
+          'Запросы',
           'Все 1+',
           'Новых: 1+',
           'Need tools',
@@ -43,12 +45,72 @@ void main() {
         ]) {
           expect(inNetwork(find.text(label)), findsOneWidget);
         }
+        expect(inNetwork(find.text('В моей сети')), findsNothing);
         expect(inNetwork(find.textContaining('00:00')), findsOneWidget);
         expect(inNetwork(find.textContaining('731')), findsNothing);
         expect(tester.takeException(), isNull);
       }, compact: true);
     },
   );
+
+  for (final (language, title, oldTitle, chip, all, fresh) in [
+    ('ru', 'Запросы', 'В моей сети', 'Новое', 'Все 1+', 'Новых: 1+'),
+    ('en', 'Requests', 'In my network', 'New', 'All 1+', '1+ new'),
+  ]) {
+    fieldTest(
+      '$language Overview and All use the Requests heading without renaming the new chip',
+      (field) async {
+        await field.showOverview();
+        final tester = field.tester;
+        final network = find.byType(DashboardNetwork);
+        Finder inNetwork(Finder match) =>
+            find.descendant(of: network, matching: match);
+        final previewTitles = (
+          current: inNetwork(find.text(title)).evaluate().length,
+          old: inNetwork(find.text(oldTitle)).evaluate().length,
+        );
+        final newChip = find.descendant(
+          of: inNetwork(find.byType(TenturaStatusPill)),
+          matching: find.text(chip),
+        );
+        expect(newChip, findsOneWidget);
+        expect(inNetwork(find.text(fresh)), findsOneWidget);
+        final allAction = inNetwork(find.text(all));
+        await tester.ensureVisible(allAction);
+        await field.app.settle();
+        await tester.tap(allAction);
+        const path = '/home/constellation/overview/network';
+        await field.app.until(
+          'the Requests list opens',
+          () => field.app.address == path,
+        );
+        await field.app.settle();
+        final topBar = find.descendant(
+          of: find.byType(FieldDashboardScreen),
+          matching: find.byType(TenturaTopBar),
+        );
+        expect(
+          find.descendant(of: topBar, matching: find.text(title)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: topBar, matching: find.text(oldTitle)),
+          findsNothing,
+        );
+        expect(previewTitles, (current: 1, old: 0));
+      },
+      locale: Locale(language),
+      window: const Size(375, 667),
+      arrange: (server) {
+        server.parts =
+            dashboardWire(
+                  viewerId: accountA.id,
+                  authorId: 'ann',
+                )['constellationField']
+                as Map<String, dynamic>;
+      },
+    );
+  }
 
   fieldTest(
     'RU phone: the viewer’s admitted helpers reach the card, day and All',

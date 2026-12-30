@@ -1,13 +1,13 @@
-import 'package:tentura_server/domain/use_case/capability_case.dart';
+import 'package:tentura_server/domain/port/friend_context_repository_port.dart';
 
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
 
 final class QueryPersonFriendContext extends GqlNodeBase {
-  QueryPersonFriendContext({CapabilityCase? capabilityCase})
-    : _capabilityCase = capabilityCase ?? GetIt.I<CapabilityCase>();
+  QueryPersonFriendContext({FriendContextRepositoryPort? contexts})
+    : _contexts = contexts ?? GetIt.I<FriendContextRepositoryPort>();
 
-  final CapabilityCase _capabilityCase;
+  final FriendContextRepositoryPort _contexts;
 
   static final _subjectUserIds = GraphQLFieldInput(
     'subjectUserIds',
@@ -22,7 +22,7 @@ final class QueryPersonFriendContext extends GqlNodeBase {
           final jwt = getCredentials(args);
           final friendIds = (args['subjectUserIds'] as List<dynamic>)
               .cast<String>();
-          final rows = await _capabilityCase.fetchFriendContextsBatch(
+          final rows = await _contexts.fetchFriendContextsBatch(
             viewerId: jwt.sub,
             friendIds: friendIds,
           );

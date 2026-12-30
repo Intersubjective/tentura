@@ -119,7 +119,7 @@ String _check(Directory root, {String? violation}) {
   return report;
 }
 
-Directory _snapshot() {
+Directory _snapshot({Set<String> omitTests = const {}}) {
   artifact(_checker);
   final temp = Directory.systemTemp.createTempSync('statement-contract-');
   void copy(Directory dir, String relative) {
@@ -143,15 +143,17 @@ Directory _snapshot() {
         continue;
       }
       final path = '$relative/$name';
+      if (omitTests.contains(path.substring(1))) continue;
       if (entity is Directory) {
         copy(entity, path);
       } else if (entity is File &&
           RegExp(
             r'\.(dart|md|json|graphql|gql|sql|ya?ml|html|arb|sh|py|js|ts|txt|csv|toml)$',
           ).hasMatch(name) &&
-          !RegExp(
-            r'\.(g|freezed|gr|config|schema|gql)\.dart$',
-          ).hasMatch(name)) {
+          (path == '/$_server/app/di.config.dart' ||
+              !RegExp(
+                r'\.(g|freezed|gr|config|schema|gql)\.dart$',
+              ).hasMatch(name))) {
         final dest = File('${temp.path}$path');
         dest.parent.createSync(recursive: true);
         entity.copySync(dest.path);
@@ -161,6 +163,15 @@ Directory _snapshot() {
 
   try {
     copy(repo, '');
+    if (omitTests.isNotEmpty) {
+      final inventory = contract('inventory');
+      (inventory['rows']! as List).removeWhere(
+        (row) => omitTests.contains((row as Json)['path']),
+      );
+      File(
+        '${temp.path}/$contractDir/inventory.json',
+      ).writeAsStringSync(jsonEncode(inventory));
+    }
     _check(temp);
     return temp;
   } on Object {
@@ -171,8 +182,12 @@ Directory _snapshot() {
 
 // Keep one source snapshot; always restore bytes, including after a failure.
 Directory? _scratch;
-void _probe(Map<String, String> changes, {String? violation}) {
-  final root = _scratch ??= _snapshot();
+void _probe(
+  Map<String, String> changes, {
+  String? violation,
+  Directory? snapshot,
+}) {
+  final root = snapshot ?? (_scratch ??= _snapshot());
   final originals = <File, List<int>?>{};
   try {
     for (final entry in changes.entries) {
@@ -200,6 +215,71 @@ void _reject(String name, String issue, void Function(Json) edit) {
 }
 
 void main() {
+  group('Engine retirement inventory', () {
+    test(
+      'no pending engine removals or slug and help-type validation remain',
+      () {
+        final pending = <String>[];
+        for (final row in rows(contract('inventory'), 'rows')) {
+          if (row['owner'] != 'X06' || row['decision'] != 'remove') continue;
+          final source = File('${repo.path}/${row['path']}');
+          final symbol = row['symbol']! as String;
+          if (source.existsSync() &&
+              source.readAsStringSync().contains(symbol)) {
+            pending.add('${row['path']}: $symbol');
+          }
+        }
+        // A file can lose its inventory anchor but still export the validator.
+        final taxonomy = RegExp(
+          r'\b(kCapabilitySlugOrder|kAllowedCapabilitySlugs|validateCapabilitySlugPayload|isAllowedHelpType|kMaxHelpOfferHelpTypes)\b',
+        );
+        for (final path in ['lib', '$_server/domain']) {
+          for (final file in Directory(
+            '${repo.path}/$path',
+          ).listSync(recursive: true, followLinks: false).whereType<File>()) {
+            if (!file.path.endsWith('.dart')) continue;
+            for (final match in taxonomy.allMatches(file.readAsStringSync())) {
+              pending.add('${file.path}: ${match[0]}');
+            }
+          }
+        }
+        expect(pending.toSet(), isEmpty);
+        _check(repo);
+      },
+    );
+
+    test('both worker jobs and generated registrations are reported by file', () {
+      // Isolate production scan coverage from the review of the probes
+      // themselves. The preceding test checks the entire unmodified checkout.
+      const di = '$_server/app/di.config.dart';
+      const worker = '$_server/app/workers/expiry_worker.dart';
+      final snapshot = _snapshot(
+        omitTests: const {
+          'packages/server/test/statement_search/a01_inventory_test.dart',
+          'packages/server/test/statement_search/x06_engine_removal_pg_test.dart',
+          'packages/server/test/domain/use_case/task_worker_schedule_test.dart',
+        },
+      );
+      addTearDown(() => snapshot.deleteSync(recursive: true));
+      final generated = File('${snapshot.path}/$di').readAsStringSync();
+      _probe(
+        {
+          worker:
+              'Future<int> sweep(CapabilityCellExpirySweepCase job) => job.runDue();\n',
+        },
+        snapshot: snapshot,
+        violation: 'expiry_worker.dart',
+      );
+      _probe(
+        {
+          di: '$generated\nvoid register(dynamic gh, CapabilityTelemetryCase job) => gh.singleton<CapabilityTelemetryCase>(() => job);\n',
+        },
+        snapshot: snapshot,
+        violation: 'di.config.dart',
+      );
+    });
+  });
+
   test(
     'Tag-free V2 schema leaves no pending GraphQL removals in the inventory',
     () {

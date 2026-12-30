@@ -4,8 +4,6 @@ import 'package:postgres/postgres.dart' show Type, TypedValue;
 
 import 'package:tentura_server/domain/entity/user_block_entity.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
-import 'package:tentura_server/domain/policy/witness_window_invalidation.dart';
 import 'package:tentura_server/env.dart';
 
 import '../database/tentura_db.dart';
@@ -19,15 +17,10 @@ import 'statement_review_delivery_repository.dart';
 )
 class UserBlockRepository
     implements UserBlockRepositoryPort, UserBlockWriteLocks {
-  UserBlockRepository(
-    this._env,
-    this._db, {
-    WitnessWindowPort? witnessWindow,
-  }) : _witnessWindow = witnessWindow;
+  UserBlockRepository(this._env, this._db);
 
   final Env _env;
   final TenturaDb _db;
-  final WitnessWindowPort? _witnessWindow;
 
   int get _cascadeMaxDepth => _env.blockCascadeMaxDepth;
   int get _cascadeMaxRows => _env.blockCascadeMaxRows;
@@ -192,7 +185,6 @@ SELECT EXISTS (
       subject: blockerId,
       object: blockedId,
     );
-    await invalidateWitnessWindowsForPair(_witnessWindow, blockerId, blockedId);
   }
 
   @override
@@ -240,7 +232,6 @@ WHERE blocker_id = $1 AND blocked_id = $2
         subject: blockerId,
         object: pair,
       );
-      await invalidateWitnessWindowsForPair(_witnessWindow, blockerId, pair);
     }
     await _deliverReviews([blockerId, ...affectedPairs]);
   }, actorUserId: blockerId);
@@ -896,11 +887,6 @@ SELECT EXISTS (
         await _reprojectTrustPairForBlockChange(
           subject: blockerId,
           object: blockedId,
-        );
-        await invalidateWitnessWindowsForPair(
-          _witnessWindow,
-          blockerId,
-          blockedId,
         );
       }
 
