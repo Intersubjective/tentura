@@ -1,3 +1,4 @@
+import 'beacon_kind.dart';
 import 'forward_delivery_result.dart';
 
 enum PhantomPendingForwardState { pending, claimed, delivered, lapsed, offered }
@@ -41,8 +42,13 @@ sealed class PhantomForwardClaimTarget {
 }
 
 final class PhantomForwardDelivery extends PhantomForwardClaimTarget {
-  const PhantomForwardDelivery({required this.recipientId, required this.note});
+  const PhantomForwardDelivery({
+    required this.kind,
+    required this.recipientId,
+    required this.note,
+  });
 
+  final BeaconKind kind;
   final String recipientId;
   final String note;
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import '../entity/beacon_kind.dart';
 import '../entity/forward_delivery_result.dart';
 import '../entity/phantom_pending_forward.dart';
 import '../exception.dart';
@@ -193,6 +194,7 @@ final class PhantomForwardDeliveryCase {
           source: source,
         );
         if (target is PhantomForwardDelivery &&
+            target.kind == BeaconKind.request &&
             resolution is PhantomForwardLapsed) {
           await _pendingForwards.recordJoinerCard(scope, claim, target);
         }

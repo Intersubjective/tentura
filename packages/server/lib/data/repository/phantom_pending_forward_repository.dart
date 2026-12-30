@@ -496,10 +496,11 @@ FOR KEY SHARE
     final row = await _database
         .customSelect(
           r'''
-SELECT f.note,
+SELECT f.note, b.kind,
        CASE WHEN f.merge_id = p.current_merge_id AND f.recipient_id = p.merged_user_id
             THEN f.recipient_id END AS current_recipient_id
 FROM public.phantom_pending_forward f
+JOIN public.beacon b ON b.id = f.beacon_id
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
 WHERE f.id = $1 AND f.sender_id = $2 AND f.merge_id IS NOT DISTINCT FROM $3
   AND f.state = $6 AND f.beacon_id = $4
@@ -521,6 +522,7 @@ FOR UPDATE OF f
     return recipientId == null
         ? const PhantomForwardRecipientGone()
         : PhantomForwardDelivery(
+            kind: BeaconKind.fromValue(row.read<int>('kind')),
             recipientId: recipientId,
             note: row.read<String>('note'),
           );

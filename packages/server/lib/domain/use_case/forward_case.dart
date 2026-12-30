@@ -450,7 +450,7 @@ final class ForwardCase extends UseCaseBase {
     );
   }
 
-  /// Delivers a saved Request within the caller's locked transaction.
+  /// Delivers a saved forward within the caller's locked transaction.
   Future<PhantomForwardResolution> deliverPending({
     required AttentionTransaction transaction,
     required PhantomForwardClaim claim,
@@ -470,9 +470,21 @@ final class ForwardCase extends UseCaseBase {
         rejectBlocked: true,
         inferParentEdge: false,
       );
-      BeaconKindPolicy.requireRequest(checked.beacon);
+      if (source == PhantomForwardDeliverySource.manualOffer) {
+        BeaconKindPolicy.requireRequest(checked.beacon);
+      }
     } on ExceptionBase {
       if (source == PhantomForwardDeliverySource.manualOffer) rethrow;
+      return PhantomForwardLapsed.forwardNoLongerAllowed;
+    }
+
+    // _checkForward already checks expiry. Unlike an ordinary forward, a
+    // saved Post must come from its author after publication has committed.
+    final beacon = checked.beacon;
+    if (beacon.kind == BeaconKind.post &&
+        (claim.senderId != beacon.author.id ||
+            !beacon.isActive ||
+            beacon.postRootMessageId == null)) {
       return PhantomForwardLapsed.forwardNoLongerAllowed;
     }
 
@@ -495,9 +507,11 @@ final class ForwardCase extends UseCaseBase {
         batch.createdEdges.singleOrNull?.edgeId ??
         batch.alreadyForwardedEdgeIds[delivery.recipientId];
     if (edgeId != null) {
-      if (preapproved && claim.senderId == checked.beacon.author.id) {
+      if (preapproved &&
+          beacon.kind == BeaconKind.request &&
+          claim.senderId == beacon.author.id) {
         await _preapprovals!.approveBatch(
-          checked.beacon,
+          beacon,
           batch,
           null,
           transaction,
