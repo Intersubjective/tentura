@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -11,17 +11,7 @@ typedef _MyWorkNavBadgeView = ({
   bool showUnreadDot,
 });
 
-/// My Work tab icon: live-obligation count **and** unread dot.
-///
-/// R7 — this used to `return` as soon as it had a number to show, so a
-/// Request with both indicators lit only one of them on the tab above it.
-/// `docs/features/request-attention.md` §6 and design-plan D09 both say the
-/// two are independent and appear together; the same rule already holds one
-/// level down in `RequestAttentionIndicators`, and a tab that disagreed with
-/// the cards under it is the M1 failure in miniature.
-///
-/// Both are announced, but when the number is shown it is the only badge
-/// drawn; the dot takes the same top-end corner as on every other nav tab.
+/// Requests tab icon with independent obligation and unread markers.
 class MyWorkNavbarItem extends StatelessWidget {
   const MyWorkNavbarItem({super.key, this.selected = false});
 
@@ -45,25 +35,44 @@ class MyWorkNavbarItem extends StatelessWidget {
       ),
       builder: (context, view) {
         final count = view.obligationCount;
-        Widget badged = Icon(selected ? Icons.work : Icons.work_outline);
+        final icon = Icon(selected ? Icons.work : Icons.work_outline);
+        if (!view.showObligationBadge && !view.showUnreadDot) return icon;
 
-        // The count badge already signals attention, so the dot is drawn only
-        // when it stands alone; the Semantics label below still states both.
-        if (view.showUnreadDot && !view.showObligationBadge) {
-          badged = Badge(key: dotKey, child: badged);
-        }
+        final Widget badged;
         if (view.showObligationBadge) {
-          badged = BadgeTheme(
-            data: TenturaBadgeStyles.attention(context),
-            child: Badge(
-              key: countKey,
-              label: Text('$count'),
-              child: badged,
+          final tt = context.tt;
+          // Lay the markers out inside the navigation indicator slot. Material
+          // Badge's anchored count grows past the icon and can leave the tile.
+          badged = SizedBox.fromSize(
+            size: tt.navIndicatorSize,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                icon,
+                Positioned.fill(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    spacing: tt.tightGap,
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: BadgeTheme(
+                            data: TenturaBadgeStyles.attention(context),
+                            child: Badge(key: countKey, label: Text('$count')),
+                          ),
+                        ),
+                      ),
+                      if (view.showUnreadDot) const Badge(key: dotKey),
+                    ],
+                  ),
+                ),
+              ],
             ),
           );
-        }
-        if (!view.showUnreadDot && !view.showObligationBadge) {
-          return badged;
+        } else {
+          badged = Badge(key: dotKey, child: icon);
         }
 
         return Semantics(

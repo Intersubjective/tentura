@@ -16,9 +16,8 @@ double markerContrast(Color a, Color b) {
   return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
 }
 
-/// Read the rendered decoration, not a Badge property or an inherited style
-/// which another local override might replace. Exclude the badged icon/button.
-Color paintedMarkerFill(WidgetTester tester, Finder marker) {
+/// The painted marker surface, excluding the icon or button it is anchored to.
+Finder paintedMarkerDecoration(WidgetTester tester, Finder marker) {
   expect(marker, findsOneWidget);
   final child = tester.widget(marker);
   final anchor = child is Badge ? child.child : null;
@@ -32,25 +31,31 @@ Color paintedMarkerFill(WidgetTester tester, Finder marker) {
             )
             .evaluate()
             .toSet();
-  final decorations = find
-      .descendant(
-        of: marker,
-        matching: find.byType(DecoratedBox),
-        matchRoot: true,
-      )
-      .evaluate()
-      .where((element) => !anchorDecorations.contains(element));
-  final fills = decorations.map((element) {
-    final box = element.widget as DecoratedBox;
-    return switch (box.decoration) {
-      BoxDecoration(:final color) => color,
-      ShapeDecoration(:final color) => color,
-      _ => null,
-    };
-  }).nonNulls;
-  expect(fills, hasLength(1), reason: 'One painted fill under $marker');
-  return fills.single;
+  final decorations = find.descendant(
+    of: marker,
+    matching: find.byElementPredicate((element) {
+      final box = element.widget;
+      return box is DecoratedBox &&
+          _fill(box) != null &&
+          !anchorDecorations.contains(element);
+    }),
+    matchRoot: true,
+  );
+  expect(decorations, findsOneWidget, reason: 'One painted fill under $marker');
+  return decorations;
 }
+
+Color? _fill(DecoratedBox box) => switch (box.decoration) {
+  BoxDecoration(:final color) => color,
+  ShapeDecoration(:final color) => color,
+  _ => null,
+};
+
+/// Read the rendered decoration, not a Badge property or an inherited style
+/// which another local override might replace.
+Color paintedMarkerFill(WidgetTester tester, Finder marker) => _fill(
+  tester.widget<DecoratedBox>(paintedMarkerDecoration(tester, marker)),
+)!;
 
 Color? paintedMarkerLabel(WidgetTester tester, Finder marker, String label) {
   final text = find.descendant(of: marker, matching: find.text(label));

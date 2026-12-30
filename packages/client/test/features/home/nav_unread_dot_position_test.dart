@@ -1,11 +1,7 @@
-// The unread dot sits in one place on every nav tab (top-end, as on Posts and
-// Activity). My Work used to put it top-start to leave the trailing corner to
-// the obligation count; now that count badge stands alone when both apply, and
-// the Semantics label still states both.
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -32,6 +28,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
+import '../../support/home_navigation_test_support.dart';
 import '../../support/phone_surface.dart';
 import '../../support/posts_case_test_support.dart';
 import '../../support/remote_wire_harness.dart';
@@ -116,6 +113,7 @@ Future<HomeAttentionCubit> _bootHome(
   _Repository repository,
 ) async {
   final sync = buildTestRealtimeSync();
+  addTearDown(sync.port.dispose);
   final attention = buildAttentionCase(
     repository: repository,
     accounts: accounts,
@@ -124,6 +122,7 @@ Future<HomeAttentionCubit> _bootHome(
     feedSessions: FeedSessionRegistry(),
     logger: Logger('nav-unread-dot-position-test'),
   );
+  addTearDown(attention.dispose);
   final home = HomeAttentionCubit(
     attention,
     accounts,
@@ -463,45 +462,209 @@ void main() {
     });
   });
 
-  group('My Work with both unread and obligations', () {
-    testWidgets('draws only the count badge', (tester) async {
-      repository.surfaceSummaryValue = const AttentionSurfaceSummary(
-        myDeskCount: 3,
-        myDeskDot: true,
-      );
-      final home = await _bootHome(tester, accounts, repository);
-      await _pumpWithHome(tester, home, const MyWorkNavbarItem());
+  group('Requests navigation', () {
+    for (final (layout, size) in [
+      ('bottom bar', kPhoneSurface),
+      ('compact rail', const Size(760, 800)),
+      ('expanded rail', const Size(1280, 800)),
+    ]) {
+      final rail = size != kPhoneSurface;
+      Future<void> sizeWindow(WidgetTester tester) async {
+        if (rail) {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+        } else {
+          await usePhoneSurface(tester);
+        }
+      }
 
-      expect(find.byType(Badge), findsOneWidget);
-      expect(find.byKey(MyWorkNavbarItem.countKey), findsOneWidget);
-      expect(find.byKey(MyWorkNavbarItem.dotKey), findsNothing);
-      await tester.pumpWidget(const SizedBox.shrink());
-      unawaited(home.close());
-    });
+      for (final (locale, obligation, unread, anyObligationCount) in [
+        (
+          const Locale('en'),
+          '3 obligations',
+          'New activity',
+          RegExp(r'\d+ obligations?'),
+        ),
+        (
+          const Locale('ru'),
+          '3 обязательства',
+          'Новая активность',
+          RegExp(r'\d+ обязательств[ао]?'),
+        ),
+      ]) {
+        for (final selected in [true, false]) {
+          testWidgets(
+            '$layout announces each visible marker once in ${locale.languageCode} '
+            'when ${selected ? 'selected' : 'unselected'}',
+            (tester) async {
+              await sizeWindow(tester);
+              for (final (count, dot) in [
+                (0, false),
+                (3, false),
+                (0, true),
+                (3, true),
+              ]) {
+                final scenarioAccounts = _Accounts();
+                addTearDown(scenarioAccounts.close);
+                final scenarioRepository = _Repository()
+                  ..surfaceSummaryValue = AttentionSurfaceSummary(
+                    myDeskCount: count,
+                    myDeskDot: dot,
+                  );
+                final home = await _bootHome(
+                  tester,
+                  scenarioAccounts,
+                  scenarioRepository,
+                );
+                addTearDown(home.close);
+                await pumpHomeNavigation(
+                  tester,
+                  home,
+                  active: selected ? HomeTab.work : HomeTab.inbox,
+                  rail: rail,
+                  locale: locale,
+                );
+                final labels = tester.semantics
+                    .simulatedAccessibilityTraversal()
+                    .map((node) => node.label)
+                    .toList();
+                final mentions = labels.where(
+                  (label) =>
+                      anyObligationCount.hasMatch(label) ||
+                      label.contains(unread),
+                );
+                final expected = [if (count > 0) obligation, if (dot) unread];
+                if (expected.isEmpty) {
+                  expect(mentions, isEmpty);
+                } else {
+                  expect(mentions, hasLength(1));
+                  expect(mentions.single, contains(expected.join(', ')));
+                  expect(
+                    anyObligationCount.allMatches(mentions.single),
+                    hasLength(count > 0 ? 1 : 0),
+                  );
+                  expect(
+                    RegExp(RegExp.escape(unread)).allMatches(mentions.single),
+                    hasLength(dot ? 1 : 0),
+                  );
+                }
+                expect(
+                  requestsMarkers(tester),
+                  showsRequestsMarkers(count: count, unread: dot),
+                );
+                if (count == 0 && dot) {
+                  final marker = tester.getCenter(
+                    paintedMarkerDecoration(tester, requestsDot),
+                  );
+                  final glyph = tester.getCenter(
+                    find.byIcon(selected ? Icons.work : Icons.work_outline),
+                  );
+                  expect(marker.dx, greaterThan(glyph.dx));
+                  expect(marker.dy, lessThan(glyph.dy));
+                }
+                await tester.pumpWidget(const SizedBox.shrink());
+              }
+            },
+          );
+        }
+      }
 
-    testWidgets('semantics label states both the count and new activity', (
-      tester,
-    ) async {
-      repository.surfaceSummaryValue = const AttentionSurfaceSummary(
-        myDeskCount: 3,
-        myDeskDot: true,
-      );
-      final home = await _bootHome(tester, accounts, repository);
-      final handle = tester.ensureSemantics();
-      await _pumpWithHome(tester, home, const MyWorkNavbarItem());
+      for (final count in [2, 12, 128]) {
+        testWidgets(
+          '$layout paints $count and the dot separately without clipping in Russian',
+          (
+            tester,
+          ) async {
+            await sizeWindow(tester);
+            repository.surfaceSummaryValue = AttentionSurfaceSummary(
+              myDeskCount: count,
+              myDeskDot: true,
+            );
+            final home = await _bootHome(tester, accounts, repository);
+            addTearDown(home.close);
+            await pumpHomeNavigation(
+              tester,
+              home,
+              rail: rail,
+              locale: const Locale('ru'),
+              textScale: 1.3,
+            );
+            expect(tester.takeException(), isNull);
+            final destination = homeNavDestinationContaining(
+              find.byType(MyWorkNavbarItem),
+            );
+            final destinationBounds = tester.getRect(destination);
+            final number = find.descendant(
+              of: requestsCount,
+              matching: find.text('$count'),
+            );
+            expect(number, findsOneWidget);
+            final paragraph = tester.renderObject<RenderParagraph>(number);
+            expect(paragraph.didExceedMaxLines, isFalse);
+            expect(
+              paragraph.size.width + 0.01,
+              greaterThanOrEqualTo(
+                paragraph.getMaxIntrinsicWidth(double.infinity),
+              ),
+              reason: 'The full number fits on one line',
+            );
+            final pill = paintedMarkerDecoration(tester, requestsCount);
+            final pillBounds = tester.getRect(pill);
+            _expectInside(tester.getRect(number), pillBounds);
+            final title = find.descendant(
+              of: destination,
+              matching: find.text(lookupL10n(const Locale('ru')).myWork),
+            );
+            expect(title, findsOneWidget);
+            final titleRender = tester.renderObject<RenderParagraph>(title);
+            final titleTransform = titleRender.getTransformTo(null);
+            final titleBounds = titleRender
+                .getBoxesForSelection(
+                  TextSelection(
+                    baseOffset: 0,
+                    extentOffset: titleRender.text.toPlainText().length,
+                  ),
+                )
+                .map(
+                  (box) =>
+                      MatrixUtils.transformRect(titleTransform, box.toRect()),
+                )
+                .toList();
+            expect(titleBounds, isNotEmpty);
+            void expectMarkerFits(Finder marker, Rect bounds) {
+              _expectInside(bounds, destinationBounds);
+              _expectInsideAncestorClips(tester.renderObject(marker), bounds);
+              expect(titleBounds.any(bounds.overlaps), isFalse);
+            }
 
-      final l10n = lookupL10n(const Locale('en'));
-      final node = tester.getSemantics(
-        find.bySemanticsIdentifier('my-work-surface-unread-dot'),
-      );
-      expect(node.label, contains(l10n.myWorkNavBadgeObligations(3)));
-      expect(node.label, contains(l10n.activityNavBadgeNewActivity));
-      // Only the count badge is drawn, yet nothing is dropped from the label.
-      expect(find.byKey(MyWorkNavbarItem.dotKey), findsNothing);
+            expectMarkerFits(pill, pillBounds);
 
-      handle.dispose();
-      await tester.pumpWidget(const SizedBox.shrink());
-      unawaited(home.close());
-    });
+            final dot = paintedMarkerDecoration(tester, requestsDot);
+            final dotBounds = tester.getRect(dot);
+            expect(pillBounds.overlaps(dotBounds), isFalse);
+            expectMarkerFits(dot, dotBounds);
+          },
+        );
+      }
+    }
   });
+}
+
+void _expectInside(Rect inner, Rect outer) {
+  expect(inner.isEmpty, isFalse);
+  expect(outer.inflate(0.01).intersect(inner), inner);
+}
+
+void _expectInsideAncestorClips(RenderObject marker, Rect bounds) {
+  var child = marker;
+  for (var parent = child.parent; parent != null; parent = child.parent) {
+    final clip = parent.describeApproximatePaintClip(child);
+    if (clip != null) {
+      _expectInside(
+        bounds,
+        MatrixUtils.transformRect(parent.getTransformTo(null), clip),
+      );
+    }
+    child = parent;
+  }
 }

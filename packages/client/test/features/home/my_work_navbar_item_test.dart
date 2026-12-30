@@ -3,23 +3,29 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
-import 'package:tentura/app/router/home_tab_branches.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
+import 'package:tentura/features/home/ui/widget/conversations_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
+import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
+
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
-import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
-import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
-
+import '../../support/home_navigation_test_support.dart';
+import '../../support/posts_case_test_support.dart';
 import '../../support/test_realtime_sync.dart';
-import '../block/support/controllable_block_case.dart';
 import '../../support/unread_marker_expectations.dart';
+import '../block/support/controllable_block_case.dart';
 
 final class _Accounts implements AttentionAccountPort {
   final _changes = StreamController<String>.broadcast();
@@ -82,6 +88,7 @@ Future<HomeAttentionCubit> _bootHome({
   required WidgetTester tester,
 }) async {
   final sync = buildTestRealtimeSync();
+  addTearDown(sync.port.dispose);
   final attention = buildAttentionCase(
     repository: repository,
     accounts: accounts,
@@ -90,6 +97,7 @@ Future<HomeAttentionCubit> _bootHome({
     feedSessions: FeedSessionRegistry(),
     logger: Logger('my-work-navbar-item-test'),
   );
+  addTearDown(attention.dispose);
   final home = HomeAttentionCubit(
     attention,
     accounts,
@@ -105,6 +113,7 @@ Future<void> _pumpNavItem(
   HomeAttentionCubit home, {
   bool selected = false,
   ThemeData? theme,
+  bool includeSiblings = false,
 }) async {
   await tester.pumpWidget(
     BlocProvider<HomeAttentionCubit>.value(
@@ -115,7 +124,15 @@ Future<void> _pumpNavItem(
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: Scaffold(
-          body: Center(child: MyWorkNavbarItem(selected: selected)),
+          body: Row(
+            children: [
+              MyWorkNavbarItem(selected: selected),
+              if (includeSiblings) ...[
+                const InboxNavbarItem(),
+                const ConversationsNavbarItem(),
+              ],
+            ],
+          ),
         ),
       ),
     ),
@@ -147,11 +164,12 @@ void main() {
 
   for (final theme in unreadMarkerThemes) {
     testWidgets(
-      'Unread marker: Requests nav keeps attention colors for decisions in ${theme.brightness.name}',
+      'Requests navigation paints decisions and unread in their own colors in ${theme.brightness.name}',
       (tester) async {
         repository.surfaceSummaryValue = const AttentionSurfaceSummary(
           myDeskCount: 4,
           myDeskDot: true,
+          forYouDot: true,
         );
         final home = await _bootHome(
           accounts: accounts,
@@ -159,7 +177,16 @@ void main() {
           tester: tester,
         );
         addTearDown(home.close);
-        await _pumpNavItem(tester, home, theme: theme);
+        final sync = buildTestRealtimeSync();
+        addTearDown(sync.port.dispose);
+        final posts = buildTestPostsCase(
+          NavTestPosts()..unreadCount = 2,
+          sync.case_,
+        );
+        GetIt.I.registerSingleton<PostsCase>(posts);
+        addTearDown(() => GetIt.I.unregister<PostsCase>());
+        await posts.myPosts();
+        await _pumpNavItem(tester, home, theme: theme, includeSiblings: true);
         final count = find.byKey(MyWorkNavbarItem.countKey);
         final scheme = theme.colorScheme;
         expect(
@@ -169,7 +196,18 @@ void main() {
           ),
           (scheme.tertiary, scheme.onTertiary),
         );
-        expect(find.byKey(MyWorkNavbarItem.dotKey), findsNothing);
+        final activity = find.descendant(
+          of: find.byType(InboxNavbarItem),
+          matching: find.byType(Badge),
+        );
+        final post = find.descendant(
+          of: find.byType(ConversationsNavbarItem),
+          matching: find.byType(Badge),
+        );
+        final unreadFill = paintedMarkerFill(tester, activity);
+        expect(paintedMarkerFill(tester, post), unreadFill);
+        expect(unreadFill, isNot(scheme.tertiary));
+        expect(paintedMarkerFill(tester, requestsDot), unreadFill);
       },
     );
   }
@@ -214,41 +252,43 @@ void main() {
     unawaited(home.close());
   });
 
-  /// R7 — §6 and D09: "Dot and number are independent: a Request with both
-  /// shows both, and a tab shows its dot whether or not it also shows a
-  /// number." The navbar used to return as soon as it had a number.
-  testWidgets(
-    'draws only the count badge when the dot and the number both apply',
-    (tester) async {
-      // CHANGES IN U15R-d: §6 `my desk.dot` is its own field; the unread total
-      // beside it included obligations and never was the dot's rule.
-      // CHANGES IN U15R-e: and the number beside the dot is `my desk.count`.
-      // CHANGES IN U18c: that unread total is retired and gone from here.
-      repository.surfaceSummaryValue = const AttentionSurfaceSummary(
-        myDeskCount: 2,
-        myDeskDot: true,
-      );
-      final home = await _bootHome(
-        accounts: accounts,
-        repository: repository,
-        tester: tester,
-      );
-      home.setActiveHomeTab(HomeTab.work);
-      await _pumpNavItem(tester, home);
+  for (final selected in [true, false]) {
+    testWidgets(
+      'Requests navigation distinguishes all four marker states when '
+      '${selected ? 'selected' : 'unselected'}',
+      (tester) async {
+        for (final (count, unread) in [
+          (0, false),
+          (4, false),
+          (0, true),
+          (2, true),
+        ]) {
+          final scenarioAccounts = _Accounts();
+          addTearDown(scenarioAccounts.close);
+          final scenarioRepository = _Repository()
+            ..surfaceSummaryValue = AttentionSurfaceSummary(
+              myDeskCount: count,
+              myDeskDot: unread,
+            );
+          final home = await _bootHome(
+            accounts: scenarioAccounts,
+            repository: scenarioRepository,
+            tester: tester,
+          );
+          addTearDown(home.close);
+          home.setActiveHomeTab(selected ? HomeTab.work : HomeTab.inbox);
+          await _pumpNavItem(tester, home, selected: selected);
 
-      expect(find.byKey(MyWorkNavbarItem.countKey), findsOneWidget);
-      expect(_badgeLabelText(tester), '2');
-      // The count badge already signals attention, so the dot is not drawn
-      // beside it; the Semantics label (nav_unread_dot_position_test) keeps both.
-      expect(
-        find.byKey(MyWorkNavbarItem.dotKey),
-        findsNothing,
-        reason: 'the count badge stands alone when the dot would also show',
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-      unawaited(home.close());
-    },
-  );
+          expect(find.text('0'), findsNothing);
+          expect(
+            requestsMarkers(tester),
+            showsRequestsMarkers(count: count, unread: unread),
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+  }
 
   /// RETIRED IN U18c — 'the number is my desk.count, not the legacy
   /// needsYouTotal' stood here. It gave `myWorkUnreadTotal` / `needsYouTotal`

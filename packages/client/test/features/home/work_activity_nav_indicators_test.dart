@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -13,6 +14,12 @@ import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/attention/request_attention_predicate.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
+import 'package:tentura/features/home/ui/widget/constellation_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/friends_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
@@ -23,6 +30,8 @@ import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
+import '../../support/home_navigation_test_support.dart';
+import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 
@@ -39,6 +48,8 @@ final class _Accounts implements AttentionAccountPort {
 
 final class _SurfaceRepository extends AttentionRepositoryFake {
   AttentionSurfaceSummary surfaceSummaryValue = const AttentionSurfaceSummary();
+  List<AttentionReceipt> activityReceipts = const [];
+  Set<String> unreadRequests = const {};
 
   @override
   Future<AttentionSurfaceSummary> surfaceSummary() async => surfaceSummaryValue;
@@ -50,13 +61,16 @@ final class _SurfaceRepository extends AttentionRepositoryFake {
     String? search,
     int limit = 50,
     AttentionSurface? surface,
-  }) async => const AttentionFeed(
-    summary: AttentionSummary(),
-    page: AttentionFeedPage(),
+  }) async => AttentionFeed(
+    summary: const AttentionSummary(),
+    page: AttentionFeedPage(
+      items: surface == AttentionSurface.activity ? activityReceipts : const [],
+    ),
   );
 
   @override
-  Future<Set<String>> unreadForBeacons(Set<String> beaconIds) async => const {};
+  Future<Set<String>> unreadForBeacons(Set<String> beaconIds) async =>
+      unreadRequests.intersection(beaconIds);
 
   @override
   Future<Set<String>> liveObligationBeacons() async => const {};
@@ -189,6 +203,16 @@ final class _FakeAuthCubit extends Fake implements AuthCubit {
 
   @override
   Stream<AuthState> get stream => const Stream.empty();
+}
+
+final class _SignedInProfile extends Fake implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(
+    profile: Profile(id: 'U1', displayName: 'Owner'),
+  );
+
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
 }
 
 final class _FakeSettingsCubit extends Fake implements SettingsCubit {
@@ -567,6 +591,7 @@ void main() {
       boot.home.setActiveHomeTab(activeTab);
       await tester.pumpWidget(
         MaterialApp(
+          theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: BlocProvider<HomeAttentionCubit>.value(
@@ -586,35 +611,164 @@ void main() {
       return boot.home;
     }
 
-    // CHANGES IN U15R-c (was: "the count takes the slot while obligations
-    // are live", asserting the dot was suppressed). That came from the U14c
-    // brief's paraphrase, not from the contract: §6 and D09 both say the dot
-    // and the number are independent and appear together (R7).
     testWidgets(
-      'only the count badge is drawn when the dot and the number both apply',
-      (
-        tester,
-      ) async {
-        // CHANGES IN U15R-d: both dots are §6 fields now.
-        repository.surfaceSummaryValue = const AttentionSurfaceSummary(
-          myDeskCount: 3,
-          myDeskDot: true,
-          forYouDot: true,
+      'Requests navigation follows the summary instead of the owned list on every Home tab',
+      (tester) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        final boot = await _bootCubitWithSurface(
+          accounts: accounts,
+          repository: repository,
+          tester: tester,
         );
-        final home = await pumpNav(tester, activeTab: HomeTab.work);
+        addTearDown(() => _disposeBoot(boot));
+        final home = boot.home
+          ..reportInboxSnapshot(
+            accountId: 'U1',
+            beaconIds: const {},
+            loaded: true,
+          )
+          ..reportMyWorkSnapshot(
+            accountId: 'U1',
+            beaconIds: {'R1', 'R2', 'R3', 'R4', 'R5'},
+            loaded: true,
+          );
+        final activityDot = find.bySemanticsIdentifier(
+          'activity-surface-unread-dot',
+        );
+        for (final (count, unread, activityUnread) in [
+          (0, false, false),
+          (2, false, false),
+          (0, false, true),
+          (0, true, true),
+          (3, true, true),
+        ]) {
+          repository
+            ..unreadRequests = {if (unread) 'R1'}
+            ..activityReceipts = [
+              if (activityUnread)
+                _updateReceipt(surface: AttentionSurface.activity),
+            ]
+            ..surfaceSummaryValue = AttentionSurfaceSummary(
+              myDeskCount: count,
+              myDeskDot: unread,
+              forYouDot: activityUnread,
+            );
+          boot.sync.emitCatchUp(accountId: 'U1');
+          for (var i = 0; i < 32; i++) {
+            await tester.pump();
+          }
 
-        expect(find.text('3'), findsOneWidget);
-        expect(find.byKey(MyWorkNavbarItem.countKey), findsOneWidget);
-        expect(find.byKey(MyWorkNavbarItem.dotKey), findsNothing);
-        expect(
-          find.bySemanticsLabel(
-            RegExp(lookupL10n(const Locale('en')).myWorkNavBadgeObligations(3)),
-          ),
-          findsOneWidget,
-        );
-        expect(home.state.showRedesignMyWorkUnreadDot, isTrue);
+          for (final spec in HomeTabSpec.all) {
+            await pumpHomeNavigation(tester, home, active: spec.tab);
+            expect(find.text('0'), findsNothing);
+            expect(find.text('5'), findsNothing);
+            expect(activityDot, activityUnread ? findsOneWidget : findsNothing);
+            if (count == 3 && unread) {
+              expect(find.text('3'), findsOneWidget);
+              expect(
+                find.bySemanticsLabel(RegExp('3 obligations')),
+                findsOneWidget,
+              );
+              expect(home.state.showRedesignMyWorkUnreadDot, isTrue);
+            }
+            expect(
+              requestsMarkers(tester),
+              showsRequestsMarkers(count: count, unread: unread),
+              reason:
+                  'Active tab: ${spec.tab.name}; server summary: $count/$unread',
+            );
+          }
+        }
       },
     );
+
+    for (final rail in [false, true]) {
+      testWidgets(
+        'Requests navigation keeps Field and account destinations clear in the ${rail ? 'rail' : 'bottom bar'}',
+        (tester) async {
+          if (rail) {
+            await tester.binding.setSurfaceSize(const Size(1280, 800));
+            addTearDown(() => tester.binding.setSurfaceSize(null));
+          } else {
+            await usePhoneSurface(tester);
+          }
+          final profile = _SignedInProfile();
+          GetIt.I
+            ..registerSingleton<AuthCubit>(_FakeAuthCubit())
+            ..registerSingleton<ProfileCubit>(profile);
+          addTearDown(() async {
+            await GetIt.I.unregister<ProfileCubit>();
+            await GetIt.I.unregister<AuthCubit>();
+          });
+          repository.surfaceSummaryValue = const AttentionSurfaceSummary(
+            myDeskCount: 3,
+            myDeskDot: true,
+            forYouDot: true,
+          );
+          final boot = await _bootCubitWithSurface(
+            accounts: accounts,
+            repository: repository,
+            tester: tester,
+          );
+          addTearDown(() => _disposeBoot(boot));
+          final allMarkers = find.byWidgetPredicate(
+            (widget) =>
+                widget is Badge ||
+                widget is TenturaUnreadDot ||
+                widget is TenturaCountBadge,
+          );
+          final states = <RequestsMarkers>[];
+          for (final active in [
+            HomeTab.constellation,
+            HomeTab.network,
+            if (rail) HomeTab.me,
+          ]) {
+            await pumpHomeNavigation(
+              tester,
+              boot.home,
+              rail: rail,
+              active: active,
+              wrap: (child) => BlocProvider<ProfileCubit>.value(
+                value: profile,
+                child: child,
+              ),
+            );
+            final footer = find.byType(HomeRailAccountFooter);
+            if (rail) {
+              expect(
+                find.descendant(
+                  of: footer,
+                  matching: find.byType(AccountNavBarAvatar),
+                ),
+                findsOneWidget,
+              );
+            }
+            for (final destination in [
+              homeNavDestinationContaining(
+                find.byType(ConstellationNavbarItem),
+              ),
+              homeNavDestinationContaining(find.byType(FriendsNavbarItem)),
+              if (rail) footer,
+            ]) {
+              expect(destination, findsOneWidget);
+              expect(
+                find.descendant(of: destination, matching: allMarkers),
+                findsNothing,
+              );
+            }
+            expect(
+              find.bySemanticsIdentifier('activity-surface-unread-dot'),
+              findsOneWidget,
+            );
+            states.add(requestsMarkers(tester));
+          }
+          expect(
+            states,
+            everyElement(showsRequestsMarkers(count: 3, unread: true)),
+          );
+        },
+      );
+    }
 
     testWidgets('the dot returns when the count drops to zero', (tester) async {
       // CHANGES IN U15R-d: the dot is §6 `my desk.dot`, its own field.
@@ -649,17 +803,21 @@ void main() {
       expect(find.byType(Badge), findsOneWidget);
     });
 
-    testWidgets('the My Work number shows while My Work is the open tab', (
-      tester,
-    ) async {
-      // CHANGES IN U15R-d: the dot is §6 `my desk.dot`, its own field.
-      repository.surfaceSummaryValue = const AttentionSurfaceSummary(
-        myDeskCount: 5,
-        myDeskDot: true,
-      );
-      await pumpNav(tester, activeTab: HomeTab.work);
-      expect(find.text('5'), findsOneWidget);
-    });
+    testWidgets(
+      'Requests navigation keeps both markers with five obligations on the open tab',
+      (
+        tester,
+      ) async {
+        // CHANGES IN U15R-d: the dot is §6 `my desk.dot`, its own field.
+        repository.surfaceSummaryValue = const AttentionSurfaceSummary(
+          myDeskCount: 5,
+          myDeskDot: true,
+        );
+        await pumpNav(tester, activeTab: HomeTab.work);
+        expect(find.text('5'), findsOneWidget);
+        expect(requestsDot, findsOneWidget);
+      },
+    );
   });
 
   group('nav bar semantics copy under redesign gate', () {

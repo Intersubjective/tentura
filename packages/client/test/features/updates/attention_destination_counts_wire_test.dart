@@ -26,6 +26,7 @@ import 'package:tentura/ui/widget/tab_attention_scope.dart';
 import '../../support/activity_quiet_forwards_client.dart';
 import '../../support/activity_quiet_forwards_contract.dart';
 import '../../support/attention_case_factory.dart';
+import '../../support/home_navigation_test_support.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -45,6 +46,78 @@ const _activity = AttentionFeedDestinationId.activityStream;
 // document.title itself require the web integration runner.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Requests navigation follows independent count and dot changes from the server',
+    (tester) async {
+      await usePhoneSurface(tester);
+      final server = _Server()
+        ..myDeskCount = 2
+        ..myDeskDot = true;
+      final sent = <WireSent>[];
+      late _Harness h;
+      late HomeAttentionCubit home;
+      late Future<void> Function() closeRemote;
+
+      Future<void> waitForSummary(int count, bool dot) => _until(
+        () =>
+            home.state.surfaceSummaryLoaded &&
+            home.state.surfaceMyDeskCount == count &&
+            home.state.surfaceMyDeskDot == dot,
+        'the attention summary $count/$dot',
+      );
+      await tester.runAsync(
+        () => withRemoteWire(
+          {},
+          sent,
+          (remote) async {
+            h = _Harness(remote, sent);
+            home = HomeAttentionCubit(
+              h.attention,
+              h.accounts,
+              Logger('requests-nav-wire'),
+            );
+            addTearDown(() async {
+              await home.close();
+              await h.dispose();
+              await closeRemote();
+            });
+            h.accounts.signIn();
+            await waitForSummary(2, true);
+          },
+          responseFor: server.respond,
+          deferClose: (close) => closeRemote = close,
+        ),
+      );
+
+      await pumpHomeNavigation(tester, home);
+      final initial = requestsMarkers(tester);
+      for (final (count, dot) in [(2, false), (0, true), (0, false)]) {
+        final readsBefore = sent
+            .where((r) => r.operationName == 'AttentionSurfaceSummary')
+            .length;
+        await tester.runAsync(() async {
+          server
+            ..myDeskCount = count
+            ..myDeskDot = dot;
+          h.sync.port.emitCatchUp(accountId: 'Uviewer000001');
+          await waitForSummary(count, dot);
+        });
+        await tester.pumpAndSettle();
+        expect(
+          sent
+              .where((r) => r.operationName == 'AttentionSurfaceSummary')
+              .length,
+          greaterThan(readsBefore),
+        );
+        expect(
+          requestsMarkers(tester),
+          showsRequestsMarkers(count: count, unread: dot),
+        );
+      }
+      expect(initial, showsRequestsMarkers(count: 2, unread: true));
+    },
+  );
 
   test('sign-in without a mounted feed uses the account-wide count', () async {
     await _exercise(_Server(), (h) async {
@@ -760,6 +833,8 @@ final class _TitleRecorder extends TabAttentionIndicator {
 
 final class _Server {
   int accountWideCount = 33;
+  int myDeskCount = 0;
+  bool myDeskDot = true;
   final completedFeedSurfaces = <String?>[];
   int historyCount = 33;
   bool holdHeads = false;
@@ -791,8 +866,8 @@ final class _Server {
   // unscoped, search-free totals, independently of any destination's response.
   Map<String, dynamic> get accountSummary => {
     '__typename': 'v2_AttentionSurfaceSummary',
-    'myDeskDot': true,
-    'myDeskCount': 0,
+    'myDeskDot': myDeskDot,
+    'myDeskCount': myDeskCount,
     'forYouDot': true,
     'forYouSweepEligible': true,
     'forYouReceiptSweepEligible': true,
