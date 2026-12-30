@@ -5,7 +5,6 @@ import 'package:tentura/data/gql/_g/image_model_v2.data.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/gql/calendar_date_serializer.dart';
 import 'package:tentura/data/model/image_model_v2.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
@@ -18,11 +17,6 @@ import '../gql/_g/constellation_anchors_fetch.data.gql.dart';
 import '../gql/_g/constellation_field_fetch.data.gql.dart';
 import '../gql/_g/constellation_field_requests_fetch.data.gql.dart';
 
-CoverIcon? _coverIconFromWire(String? id) =>
-    id == null ? null : CoverIcon.values.asNameMap()[id];
-
-CoverColor? _coverColorFromWire(String? id) =>
-    id == null ? null : CoverColor.values.asNameMap()[id];
 
 List<ConstellationRequest> mapConstellationFieldRequestsFetch(
   Iterable<GConstellationFieldRequestsFetchData_constellationFieldRequests>
@@ -381,8 +375,8 @@ ConstellationRequest _mapRequestFields({
   coverSource: BeaconCoverSource.fromWireOrPhoto(coverSource),
   coverThumb: coverThumb?.asEntity,
   coverImage: coverImage == null ? null : ImageModelV2(coverImage).asEntity,
-  heroIcon: _coverIconFromWire(heroIconId),
-  heroColor: _coverColorFromWire(heroColorId),
+  heroIconId: heroIconId,
+  heroColorId: heroColorId,
   parentBeaconId: parentBeaconId,
   hasUnread: hasUnread,
 );

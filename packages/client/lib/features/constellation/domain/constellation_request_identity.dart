@@ -15,7 +15,7 @@ Beacon constellationRequestAsIdentityBeacon(ConstellationRequest request) {
     coverThumb: request.coverThumb,
     coverImageId: coverImage?.key,
     images: [?coverImage],
-    heroIcon: request.heroIcon,
-    heroColor: request.heroColor,
+    heroIcon: CoverIcon.values.asNameMap()[request.heroIconId],
+    heroColor: CoverColor.values.asNameMap()[request.heroColorId],
   );
 }

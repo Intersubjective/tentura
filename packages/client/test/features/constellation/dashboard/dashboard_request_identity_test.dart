@@ -176,8 +176,8 @@ void main() {
         heroColorId: 'green',
       ),
     );
-    expect(request.heroIcon, CoverIcon.heart);
-    expect(request.heroColor, CoverColor.green);
+    expect(request.heroIconId, 'heart');
+    expect(request.heroColorId, 'green');
     expect(
       constellationRequestAsIdentityBeacon(request).identity,
       const BeaconIdentityNeutral(icon: CoverIcon.heart, color: CoverColor.green),
@@ -195,8 +195,8 @@ void main() {
       status: 0,
       startAt: DateTime.parse(_loadedAt),
       coverSource: BeaconCoverSource.symbol,
-      heroIcon: CoverIcon.heart,
-      heroColor: CoverColor.green,
+      heroIconId: 'heart',
+      heroColorId: 'green',
     );
     final entry = DashboardEntry(request: request, author: null, isNew: false);
 
