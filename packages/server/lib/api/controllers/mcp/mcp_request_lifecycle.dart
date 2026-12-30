@@ -42,6 +42,16 @@ extension _LifecycleWrites on McpRequestWrites {
       negative: true,
       respond: _setMedia,
     ),
+    'tentura_request_media_append': _responseTool(
+      'Append only new staged Request photos, preserving existing photos and cover unless a new cover is chosen',
+      fields: const {'image_ids': _ids, 'cover_image_id': _string},
+      requiredFields: const ['image_ids'],
+      negative: true,
+      respond: (owner, id, args) => _setMedia(owner, id, {
+        ...args,
+        'cover_source': 'photo',
+      }, append: true),
+    ),
     'tentura_request_edit': _tool(
       'Edit my published Request; replace timing as a group',
       _editFields,
@@ -179,7 +189,12 @@ extension _LifecycleWrites on McpRequestWrites {
     }
   }
 
-  Future<void> _setMedia(String owner, String id, _Json args) async {
+  Future<void> _setMedia(
+    String owner,
+    String id,
+    _Json args, {
+    bool append = false,
+  }) async {
     final images = args['image_ids'];
     final cover = args['cover_image_id'];
     final source = BeaconCoverSource.values.firstWhereOrNull(
@@ -199,6 +214,7 @@ extension _LifecycleWrites on McpRequestWrites {
         imageIds: images.whereType<String>().toList(),
         coverImageId: cover,
         coverSource: source.wireValue,
+        append: append,
       );
     } on BeaconMediaInvalidException {
       throw invalid;
