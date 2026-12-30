@@ -20,7 +20,7 @@ class DashboardNewsRow extends StatefulWidget {
     super.key,
   });
 
-  final DashboardEntry entry;
+  final DashboardEvent entry;
   final bool fullPage;
   final bool hasNext;
   final VoidCallback open;
@@ -64,24 +64,41 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     final entry = widget.entry;
-    final request = entry.request;
-    final author = entry.author;
     final full = widget.fullPage;
-    final title = request.title;
+    final title = entry.title;
+    final typeLabel = switch (entry.type) {
+      DashboardEventType.created => l10n.dashboardNewRequest,
+      DashboardEventType.closure => l10n.dashboardRequestClosed,
+      DashboardEventType.enoughHelp => l10n.dashboardEnoughHelp,
+    };
+    final avatar = TenturaAvatar(
+      sizeBucket: TenturaAvatarSize.compact,
+      profile: Profile(
+        id: entry.authorId,
+        displayName: entry.authorName ?? '',
+        image: entry.authorImage,
+      ),
+    );
+    final badge = switch (entry.type) {
+      DashboardEventType.created => avatar,
+      DashboardEventType.closure => TenturaAvatarBadge.compact(
+        icon: Icons.check,
+        color: tt.good,
+        child: avatar,
+      ),
+      DashboardEventType.enoughHelp => TenturaAvatarBadge.compact(
+        icon: Icons.volunteer_activism_outlined,
+        color: tt.eventEnoughHelp,
+        child: avatar,
+      ),
+    };
     final row = TenturaListRow(
       inset: TenturaListRowInset.none,
       onTap: widget.open,
-      semanticsLabel: '${l10n.dashboardNewRequest} · $title',
+      semanticsLabel: '$typeLabel · $title',
       leading: Padding(
         padding: EdgeInsetsDirectional.only(start: tt.avatarTextGap),
-        child: TenturaAvatar(
-          sizeBucket: TenturaAvatarSize.compact,
-          profile: Profile(
-            id: request.authorId,
-            displayName: author?.displayName ?? '',
-            image: author?.image,
-          ),
-        ),
+        child: badge,
       ),
       title: Text(
         title,

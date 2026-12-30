@@ -1521,6 +1521,8 @@
   "dashboardEmpty": "В вашей сети пока нет открытых запросов",
   "dashboardNews": "События",
   "dashboardNewRequest": "Новый запрос",
+  "dashboardRequestClosed": "Запрос закрыт",
+  "dashboardEnoughHelp": "Достаточно помощи",
   "dashboardAll": "Все",
   "dashboardMarkRead": "Отметить прочитанным",
   "dashboardMarkAll": "Отметить всё прочитанным",

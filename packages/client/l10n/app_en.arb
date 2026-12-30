@@ -1753,6 +1753,8 @@
   "dashboardEmpty": "No open requests in your network yet",
   "dashboardNews": "Events",
   "dashboardNewRequest": "New request",
+  "dashboardRequestClosed": "Request closed",
+  "dashboardEnoughHelp": "Enough help",
   "dashboardAll": "All",
   "dashboardMarkRead": "Mark as read",
   "dashboardMarkAll": "Mark all as read",
