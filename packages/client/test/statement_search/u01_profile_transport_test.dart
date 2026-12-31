@@ -130,6 +130,31 @@ class _NewCubitStates extends BlocObserver {
 void main() {
   for (final locale in [_ru, _en]) {
     statementTest(
+      'A decision notification updates my open profile cards ($locale)',
+      (tester, app) async {
+        final row = ownRow('1', text: 'Bike repair');
+        app.peer.answers['statementOwnList'] = (_) => [row];
+        await _open(tester, app, [], locale: locale);
+        final edit = find.text(locale == _ru ? 'Изменить' : 'Edit');
+        expect(edit, findsOneWidget);
+        row['decision'] = 'approved';
+        app.realtime.emitChange(
+          const RealtimeEntityChange(
+            kind: RealtimeEntityKind.notification,
+            aggregateId: 'Ndecision0001',
+            operation: RealtimeOperation.insert,
+            source: RealtimeChangeSource.serverInvalidation,
+          ),
+        );
+        await app.settle();
+        expect(
+          find.text(locale == _ru ? 'Одобрено' : 'Approved'),
+          findsOneWidget,
+        );
+        expect(edit, findsNothing);
+      },
+    );
+    statementTest(
       'My cards on another profile: decisions and edits ($locale)',
       (tester, app) async {
         tester.view.physicalSize = const Size(375, 667);

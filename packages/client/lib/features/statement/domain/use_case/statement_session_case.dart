@@ -41,8 +41,7 @@ final class StatementSessionCase extends UseCaseBase {
                         changes,
                         if (realtime != null) ...[
                           realtime.changesFor(const {
-                            RealtimeEntityKind.inboxItem,
-                            RealtimeEntityKind.activityEvent,
+                            RealtimeEntityKind.notification,
                           }),
                           realtime.catchUps,
                         ],
