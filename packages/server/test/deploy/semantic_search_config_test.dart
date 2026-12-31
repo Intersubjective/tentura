@@ -25,12 +25,19 @@ void main() {
     expect(service, isNotNull, reason: 'tentura service not found');
 
     // A bare name forwards the deployment value and leaves an unset one unset,
-    // so the server keeps its own default.
+    // so the server keeps its own default. The encoder paths need a default:
+    // a bare passthrough of an unset variable erases the image's ENV.
     final passed = RegExp(
-      r'^      - ([A-Z0-9_]+)\s*$',
+      r'^      - ([A-Z0-9_]+)(?:=\$\{\1:-[^}]+\})?\s*$',
       multiLine: true,
     ).allMatches(service!).map((m) => m[1]).toSet();
 
     expect(passed, containsAll(_settings));
+    expect(
+      service,
+      contains(
+        r'TENTURA_ENCODER_LIBRARY=${TENTURA_ENCODER_LIBRARY:-/lib/libstatement_encoder.so}',
+      ),
+    );
   });
 }

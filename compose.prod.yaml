@@ -232,8 +232,9 @@ services:
       - SEMANTIC_SEARCH_TIMEOUT_MS
       - SEMANTIC_HEALTH_TOKEN
       - SEARCH_INDEX_RETRY_DELAY_MS
-      - TENTURA_ENCODER_LIBRARY
-      - TENTURA_ENCODER_DIR
+      # A bare passthrough of an unset variable erases the image ENV.
+      - TENTURA_ENCODER_LIBRARY=${TENTURA_ENCODER_LIBRARY:-/lib/libstatement_encoder.so}
+      - TENTURA_ENCODER_DIR=${TENTURA_ENCODER_DIR:-/models/encoder}
       # Optional override of baked default in packages/server/lib/env.dart (versioning.mdc).
       - MIN_CLIENT_VERSION
       - SERVER_SENTRY_DSN
