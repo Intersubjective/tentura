@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:meta/meta.dart';
+import 'package:rxdart/rxdart.dart' show BehaviorSubject;
 import 'package:ferry/ferry.dart' show OperationRequest, OperationResponse;
 import 'package:gql_exec/gql_exec.dart' show Context, HttpLinkHeaders;
 import 'package:http/http.dart' as http;
@@ -52,6 +54,34 @@ abstract base class RemoteApiClientBase
   /// so a slow server delays them instead of failing them on a short poll.
   Future<Credentials>? _tokenRefresh;
 
+  // Share the failed result too. Pollers, Ferry and realtime must not each
+  // start their own refresh loop when the server rejects the same session.
+  DateTime? _retryRefreshAt;
+  int _refreshFailures = 0;
+
+  /// HTTP refreshes and socket retries use the same capped schedule. The
+  /// socket adds jitter so clients don't all reconnect after a restart at once.
+  @protected
+  Duration retryDelay(int failures, {int jitterMilliseconds = 0}) {
+    final exponent = (failures - 1).clamp(0, 6);
+    return Duration(
+      milliseconds: ((250 << exponent) + jitterMilliseconds).clamp(250, 10000),
+    );
+  }
+
+  // A build rejection outlives the login and may precede the UI subscription.
+  final _upgrade = BehaviorSubject<void>();
+  Stream<void> get upgradeRequired => _upgrade.stream;
+
+  @protected
+  bool get requiresUpgrade => _upgrade.hasValue;
+
+  @protected
+  @mustCallSuper
+  void requireUpgrade() {
+    if (!requiresUpgrade && !_upgrade.isClosed) _upgrade.add(null);
+  }
+
   AuthBox? _authBox;
 
   bool _sessionAuth = false;
@@ -64,6 +94,9 @@ abstract base class RemoteApiClientBase
 
   void _bumpAuthGeneration() {
     _authGeneration++;
+    _tokenRefresh = null;
+    _retryRefreshAt = null;
+    _refreshFailures = 0;
     _authenticatedBytes.clear();
   }
 
@@ -119,6 +152,7 @@ abstract base class RemoteApiClientBase
   Future<void> close() async {
     await dropAuth();
     await _sessionAccountChanges.close();
+    await _upgrade.close();
   }
 
   ///
@@ -134,7 +168,6 @@ abstract base class RemoteApiClientBase
       throw const AuthenticationNoKeyException();
     }
     _bumpAuthGeneration();
-    _tokenRefresh = null;
     _sessionAuth = false;
     _sessionCredentials = null;
     _authBox = AuthBox.fromSeed(
@@ -150,7 +183,6 @@ abstract base class RemoteApiClientBase
   @mustCallSuper
   Future<void> setSessionAuth() async {
     _bumpAuthGeneration();
-    _tokenRefresh = null;
     _authBox = null;
     _sessionAuth = true;
     _sessionCredentials = null;
@@ -207,7 +239,6 @@ abstract base class RemoteApiClientBase
   Future<void> dropAuth() async {
     _bumpAuthGeneration();
     _authBox = null;
-    _tokenRefresh = null;
     _sessionAuth = false;
     _sessionCredentials = null;
   }
@@ -217,6 +248,7 @@ abstract base class RemoteApiClientBase
   //
   @mustCallSuper
   Future<Credentials> getAuthToken() async {
+    if (requiresUpgrade) throw SessionHttpException(426);
     if (_sessionAuth) {
       final credentials = _sessionCredentials;
       if (credentials != null && credentials.hasValidToken) {
@@ -232,34 +264,64 @@ abstract base class RemoteApiClientBase
       }
     }
     final inFlight = _tokenRefresh;
-    if (inFlight != null) {
+    final retryAt = _retryRefreshAt;
+    if (inFlight != null &&
+        (retryAt == null || clock.now().isBefore(retryAt))) {
       return inFlight;
     }
+    _retryRefreshAt = null;
     final refresh = _refreshToken(_authGeneration);
     _tokenRefresh = refresh;
     try {
-      return await refresh;
-    } finally {
+      final credentials = await refresh;
       if (identical(_tokenRefresh, refresh)) {
+        _refreshFailures = 0;
         _tokenRefresh = null;
       }
+      return credentials;
+    } on Object catch (error) {
+      if (identical(_tokenRefresh, refresh)) {
+        if (error is AuthSessionAccountChangedException) {
+          _tokenRefresh = null;
+        } else if (error is SessionHttpException && error.statusCode == 426) {
+          requireUpgrade();
+        } else {
+          _retryRefreshAt = clock.now().add(retryDelay(++_refreshFailures));
+        }
+      }
+      rethrow;
+    }
+  }
+
+  /// A server can reject a token before its local expiry. Don't invalidate a
+  /// newer bearer that another request has already refreshed in the meantime.
+  void invalidateAuthToken(String rejected) {
+    if (_sessionCredentials?.accessToken == rejected) {
+      _sessionCredentials = null;
+    }
+    if (_authBox?.credentials?.accessToken == rejected) {
+      _authBox = _authBox!.copyWith(credentials: null);
     }
   }
 
   Future<Credentials> _refreshToken(int generationAtStart) async {
-    if (_sessionAuth) {
-      final credentials = await _fetchSessionCredentials();
-      if (generationAtStart != _authGeneration) {
-        throw const AuthenticationNoKeyException();
-      }
-      _checkSessionAccount(credentials);
-      return _sessionCredentials = credentials;
-    }
-    final credentials = await _authBox!.fetchCredentials(request);
+    final credentials = _sessionAuth
+        ? await _fetchSessionCredentials()
+        : await _authBox!.fetchCredentials(request);
     if (generationAtStart != _authGeneration) {
       throw const AuthenticationNoKeyException();
     }
-    _authBox = _authBox!.copyWith(credentials: credentials);
+    if (_sessionAuth) _checkSessionAccount(credentials);
+    if (!credentials.hasValidToken || credentials.accessToken.isEmpty) {
+      throw const AuthenticationServerException(
+        'Received an expired or empty bearer',
+      );
+    }
+    if (_sessionAuth) {
+      _sessionCredentials = credentials;
+    } else {
+      _authBox = _authBox!.copyWith(credentials: credentials);
+    }
     return credentials;
   }
 

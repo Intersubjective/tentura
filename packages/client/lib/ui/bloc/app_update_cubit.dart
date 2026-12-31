@@ -51,6 +51,13 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
     required this._platformRepository,
   }) : _appUpdateRepository = appUpdateRepository,
        super(const AppUpdateState()) {
+    // A hard rejection needs no pong or successful version lookup. It also
+    // supersedes dismissal of an earlier optional update.
+    _upgradeSubscription = appUpdateRepository.upgradeRequired.listen((_) {
+      if (!isClosed) {
+        emit(state.copyWith(updateAvailable: true, dismissed: false));
+      }
+    });
     _minVersionSubscription = appUpdateRepository.minClientVersionStream.listen(
       _onMinClientVersion,
       cancelOnError: false,
@@ -60,6 +67,7 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
   final AppUpdateRepository _appUpdateRepository;
   final PlatformRepositoryPort _platformRepository;
 
+  late final StreamSubscription<void> _upgradeSubscription;
   late final StreamSubscription<String> _minVersionSubscription;
 
   Future<void> _onMinClientVersion(String min) async {
@@ -94,6 +102,7 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
 
   @disposeMethod
   Future<void> dispose() async {
+    await _upgradeSubscription.cancel();
     await _minVersionSubscription.cancel();
     return close();
   }

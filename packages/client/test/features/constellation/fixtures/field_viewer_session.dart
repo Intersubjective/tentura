@@ -220,7 +220,7 @@ class FieldViewerSession {
       return json({
         'subject': _session,
         'access_token': 'token-$_session',
-        'expires_in': 0,
+        'expires_in': 300,
       });
     }
     final viewer = switch (request.headers['authorization']) {
@@ -350,6 +350,7 @@ class FieldViewerSession {
   Future<void> switchBackToAlice() => _switchTo('a', 'Alice');
 
   Future<void> _switchTo(String id, String name) async {
+    remote.invalidateAuthToken('token-$_session');
     _session = id;
     // Expiring credentials exercise a new bearer without disposing A’s in-flight Ferry requests.
     fixture.account.add(id);

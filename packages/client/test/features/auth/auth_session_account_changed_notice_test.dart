@@ -307,6 +307,7 @@ final class _SignedInSession {
 
   void swapCookieAndReconnect() {
     _requestsBeforeSwap = requests.length;
+    transport.invalidateAuthToken(_tokenA);
     cookie
       ..subject = _accountB
       ..token = _tokenB;
