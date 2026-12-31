@@ -52,6 +52,26 @@ Finder _segment(ConstellationViewMode mode) => find.byKey(
 void main() {
   setUpAll(loadBundledBodyFont);
 
+  fieldTest(
+    '375 dp EN: both segments keep their bounds when Graph adds More',
+    (field) async {
+      final tester = field.tester;
+      List<Rect> bounds() => [
+        tester.getRect(_toggle),
+        for (final mode in _modes) tester.getRect(_in(_toggle, _segment(mode))),
+      ];
+      _expectView(field, ConstellationViewMode.overview);
+      final before = bounds();
+      await _show(field, ConstellationViewMode.map);
+      expect(bounds(), before);
+      await _show(field, ConstellationViewMode.overview);
+      expect(bounds(), before);
+    },
+    window: kPhoneSurface,
+    startInOverview: true,
+    arrange: (server) => server.contacts = {alex.id: alex.displayName},
+  );
+
   for (final (window, size, scale) in [
     ('phone with large text', kPhoneSurface, 1.3),
     ('desktop', const Size(1440, 900), 1.0),
@@ -140,11 +160,14 @@ void main() {
           expect(graph.rect.left, closeTo(overview.rect.left, 1));
           expect(graph.rect.center.dy, closeTo(overview.rect.center.dy, 1));
           expect(
-            [overview.rect.size, graph.rect.size, returned.rect.size]
-                .map((size) => size.width)
-                .toSet(),
+            [
+              overview.rect.size,
+              graph.rect.size,
+              returned.rect.size,
+            ].map((size) => size.width).toSet(),
             hasLength(1),
-            reason: 'Both mode icons stay visible so the toggle width is stable',
+            reason:
+                'Both mode icons stay visible so the toggle width is stable',
           );
           for (final bar in bars) {
             expect(

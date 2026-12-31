@@ -218,13 +218,26 @@ class _ConstellationAppBarRowState extends State<ConstellationAppBarRow> {
     final titleSlot = Expanded(
       child: Align(alignment: AlignmentDirectional.centerStart, child: toggle),
     );
-    if (!showLegend && !arranging) {
-      return Row(children: [titleSlot, launcher(), ?createButton]);
+    if (!arranging && (compact || !showLegend)) {
+      return Row(
+        children: [
+          titleSlot,
+          launcher(),
+          // Graph adds More. Budget its slot in both compact modes so the
+          // toggle chooses the same labels and keeps the same tap targets.
+          if (compact)
+            Visibility(
+              visible: showLegend,
+              maintainState: true,
+              maintainAnimation: true,
+              maintainSize: true,
+              child: more(),
+            ),
+          ?createButton,
+        ],
+      );
     }
     if (compact) {
-      if (!arranging) {
-        return Row(children: [titleSlot, launcher(), more(), ?createButton]);
-      }
       final textScaler = MediaQuery.textScalerOf(context);
       final titleStyle = theme.textTheme.titleLarge;
       final noAccounts = ConstellationNoContactsBanner.showsNoAccounts(
@@ -414,7 +427,8 @@ class _ConstellationViewModeToggle extends StatelessWidget {
         // does not jump when other actions take a different amount of space.
         final allowLabels =
             !compact || MediaQuery.textScalerOf(context).scale(1) <= 1.0;
-        final showLabels = allowLabels &&
+        final showLabels =
+            allowLabels &&
             labelWidth + tt.controlIconSize + TenturaSpacing.photoGap <=
                 available;
         // A separate ButtonSegment.icon forces 28 dp of horizontal padding
