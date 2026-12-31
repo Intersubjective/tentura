@@ -286,7 +286,7 @@
 	}
 
 	# Locale modules for the public assistant page, even when the app owns /.
-	@assistant_locale_modules path /onboarding.js /analytics.js
+	@assistant_locale_modules path /onboarding.js /analytics.js /ui.js
 	handle @assistant_locale_modules {
 		root * {$LOCAL_LANDING_ROOT:./packages/landing}
 		file_server

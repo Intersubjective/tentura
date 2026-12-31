@@ -204,6 +204,16 @@ describe('public assistant connection', () => {
     });
   }
 
+  test('local Caddy serves all assistant scripts even when Flutter owns the root', () => {
+    const source = caddy('Caddyfile.local');
+    const paths = [...source.matchAll(/^\s*@(?:landing_config|assistant_locale_modules) path (.+)$/gm)]
+      .flatMap(([, list]) => list.trim().split(/\s+/));
+    const scripts = scriptFiles(parsePage(readLandingFile(assistantPage)));
+    for (const file of scripts.keys()) {
+      if (!file.startsWith('<inline script ')) assert.ok(paths.includes(`/${file}`), `Missing route for ${file}`);
+    }
+  });
+
   test('the local Flutter catch-all leaves the public page and legal documents alone', () => {
     const matcher = block(caddy('Caddyfile.local'), '@use_flutter');
     const excluded = matcher.match(/^\s*not\s+path\s+(.+)$/m)?.[1].trim().split(/\s+/) ?? [];
