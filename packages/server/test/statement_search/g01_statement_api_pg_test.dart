@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:clock/clock.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
@@ -705,6 +706,30 @@ VALUES ('$request', '$d', '$person')
     }, _wrongId);
     await api.refused(a, 'statementWithdraw', {'statementId': bad}, _wrongId);
     expect(await own(), isEmpty);
+  });
+
+  test('oversized submission keys fail as input, not index errors', () async {
+    // Unlike a long repeated character this does not compress into one entry.
+    final random = Random(77);
+    final key = base64Encode(List.generate(4096, (_) => random.nextInt(256)));
+    await api.refused(a, 'statementSubmit', {
+      'subjectId': b,
+      'submissionKey': key,
+      'text': _words,
+    }, _wrongId);
+    expect(await own(), isEmpty);
+  });
+
+  test('submission keys are bounded by UTF-8 bytes, not code points', () async {
+    final key = '🙂' * 512;
+    final receipt = await submit(key: key);
+    expect(await submit(key: key), receipt);
+    await api.refused(a, 'statementSubmit', {
+      'subjectId': b,
+      'submissionKey': '${key}x',
+      'text': _words,
+    }, _wrongId);
+    expect(await own(), hasLength(1));
   });
 
   group('statement text length', () {

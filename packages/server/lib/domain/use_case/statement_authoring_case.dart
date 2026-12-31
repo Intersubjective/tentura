@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_root/consts.dart';
@@ -218,6 +220,11 @@ final class StatementAuthoringCase {
         if (previous != null) {
           if (!repeats(previous)) throw const IdWrongException();
           return previous;
+        }
+        // Retry keys are indexed with the author. Bound new entries in bytes,
+        // without breaking retries of longer keys accepted in the past.
+        if (utf8.encode(submissionKey).length > 2048) {
+          throw const IdWrongException();
         }
         final saved = await write();
         return _statements.readReceipt(saved.revisionId);
