@@ -256,6 +256,7 @@ void main() {
       await _open(t);
       expect(
         find.text(
+          'The author will be notified of approval or decline. '
           'People who can see you both may see this on your profile, in search and when forwarding Requests, including via connected apps.',
         ),
         findsOneWidget,

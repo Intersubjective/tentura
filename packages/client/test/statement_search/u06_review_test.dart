@@ -51,6 +51,7 @@ const _request = (id: 'Brequest00001', title: 'Catalogue migration');
 const _title = 'Publish this statement?';
 const _addNote = 'Add a note to Maria (optional)';
 const _audience =
+    'The author will be notified of approval or decline. '
     'People who can see you both may see this on your profile, in search and '
     'when forwarding Requests, including via connected apps.';
 const _hasChanged = 'This statement has changed. Check the current wording.';
@@ -60,7 +61,8 @@ const _reported = 'Thank you. Your report was sent.';
 final _titleCopy = RegExp(r'^Publish this statement\?$');
 final _addNoteCopy = RegExp(r'^Add a note to \{\w+\} \(optional\)$');
 final _audienceCopy = RegExp(
-  r'^People who can see you both .* including via connected apps\.$',
+  r'^The author will be notified of approval or decline\. '
+  r'People who can see you both .* including via connected apps\.$',
 );
 final _review = RegExp(r'^Review$');
 final _related = RegExp(r'^Related Requests$');

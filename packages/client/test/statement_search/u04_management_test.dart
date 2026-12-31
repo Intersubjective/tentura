@@ -65,10 +65,10 @@ final _unlink = RegExp(
 final _cancel = RegExp(r'^Cancel$');
 final _rowActions = [_edit, _withdraw, _remove, _report];
 
-/// Words that would tell an author what became of a submission.
+/// A pending card must not imply a delivery, read receipt or decision.
 final _deliveryWords = {
   _en: RegExp(
-    r'deliver|\bseen\b|\bread\b|pending|review|approv|declin|reject|block|'
+    r'deliver|\bseen\b|\bread\b|approv|declin|reject|block|'
     'visib|hidden|wait',
     caseSensitive: false,
   ),
@@ -920,7 +920,7 @@ void main() {
 
     for (final locale in [_en, _ru]) {
       _managementTest(
-        'neither shows nor speaks of what became of a statement, and reads '
+        'reports pending without revealing delivery or read state and reads '
         'alike when the person is out of sight, in ${locale.languageCode}',
         locale: locale,
         (tester, manager) async {
@@ -933,6 +933,10 @@ void main() {
             await manager.showWritten();
             expect(manager.words(_writtenText), findsOneWidget);
             final texts = textsOnTopRoute();
+            expect(
+              texts,
+              contains(locale == _en ? 'Pending review' : 'На рассмотрении'),
+            );
             for (final line in [...texts, ...spokenLines()]) {
               expect(line, isNot(matches(_deliveryWords[locale]!)));
             }
@@ -981,13 +985,10 @@ void main() {
             .split(RegExp(r'[.\n]'));
         expect(
           sentences,
-          contains(
-            allOf(
-              contains('search'),
-              matches('remov|leav|disappear|no longer|stop|unpublish|take'),
-            ),
+          isNot(
+            contains(allOf(contains('search'), matches('remov|unpublish'))),
           ),
-          reason: 'Sending takes the old text out of search',
+          reason: 'Unapproved text was never published',
         );
         expect(
           sentences,
