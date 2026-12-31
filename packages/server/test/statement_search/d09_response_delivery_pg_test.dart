@@ -460,13 +460,13 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
       );
     }
 
-    test('a decision without a note opens like an unknown ID', () async {
+    test('a decision without a note stays private to the author', () async {
       await f.trust(a, b);
       final r = await f.send();
       await notes.decide(r, note: null);
       expect(
-        await notes.refusal(a, r.revisionId),
-        await notes.refusal(a, unknownResponse),
+        await notes.refusal(c, r.revisionId),
+        await notes.refusal(c, unknownResponse),
       );
     });
   });

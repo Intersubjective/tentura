@@ -14,6 +14,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
@@ -466,8 +467,7 @@ ORDER BY 1
       stored('revision_id, kind, body', 'statement_report_copy');
   Future<List<List<Object?>>> complaints() => stored('user_id', 'complaint');
 
-  // The next submission about the same person is accepted from here on.
-  void passCooldown() => api.elapsed += const Duration(days: 7, minutes: 1);
+  void advanceWeek() => api.elapsed += const Duration(days: 7, minutes: 1);
 
   Future<_Json> submit({
     String author = a,
@@ -506,7 +506,7 @@ ORDER BY 1
   _Json only(_Json row) => {'revisionId': row['revisionId']};
 
   Future<_Json> edit(_Json base) async {
-    passCooldown();
+    advanceWeek();
     return api.one(a, 'statementEdit', revising(base));
   }
 
@@ -678,7 +678,7 @@ VALUES ('$request', '$d', '$person')
       expect(item['revisionId'], receipt['revisionId']);
       expect(item['text'], maximum);
 
-      passCooldown();
+      advanceWeek();
       await api.refused(a, 'statementSubmit', {
         'subjectId': b,
         'submissionKey': 'overlong-submission',
@@ -833,6 +833,52 @@ VALUES ('$request', '$d', '$person')
   });
 
   group('what an author learns', () {
+    test(
+      'new clients see both decisions; legacy silent declines stay private',
+      () async {
+        Future<Map<String, Object?>> answers() async {
+          final result = await api.query(
+            '{ statementOwnList { revisionId decision } }',
+            bearer: (await api.signIn(a)).jwt,
+          );
+          final data = result.body!['data']! as _Json;
+          return {
+            for (final row in (data['statementOwnList']! as List).cast<_Json>())
+              row['revisionId']! as String: row['decision'],
+          };
+        }
+
+        final silent = await submit();
+        final noted = await submit();
+        final accepted = await approved();
+        await decide(silent, 'declined');
+        await decide(noted, 'declined', 'Please correct the date.');
+        expect(await answers(), {
+          silent['revisionId']: 'declined',
+          noted['revisionId']: 'declined',
+          accepted['revisionId']: 'approved',
+        });
+        // Reconstruct the old schema and receipts, then run the real upgrade.
+        await f.pg.execute(
+          'DELETE FROM public.statement_response WHERE body IS NULL',
+        );
+        await f.pg.execute(
+          'ALTER TABLE public.statement_response ALTER COLUMN body SET NOT NULL',
+        );
+        await f.pg.execute(
+          'ALTER TABLE public.statement_decision DROP COLUMN shared_with_author',
+        );
+        for (final sql in m0443.statements) {
+          await f.pg.execute(sql);
+        }
+        expect(await answers(), {
+          silent['revisionId']: null,
+          noted['revisionId']: 'declined',
+          accepted['revisionId']: 'approved',
+        });
+      },
+    );
+
     test('the own list has the current statements, newest first, with status, '
         'times and the shared Request', () async {
       await sharedRequest();
@@ -1149,7 +1195,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
           expect(await profile(viewer), [shown(next, text: _edited)]);
           await withdraw(next);
           expect(await profile(viewer), isEmpty);
-          passCooldown();
+          advanceWeek();
           final declined = await submit();
           await decide(declined, 'declined');
           expect(await profile(viewer), isEmpty);
@@ -1204,7 +1250,6 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
         (
           'superseded',
           (row) async {
-            await decide(row, 'approved');
             await edit(row);
           },
         ),
@@ -1405,7 +1450,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
       expect(await snapshot(), before);
 
       // Each request was valid: with its own token the same input is served.
-      passCooldown();
+      advanceWeek();
       final reads = requests.entries.where(
         (entry) => !_operations[entry.key]!.mutation,
       );
@@ -1461,7 +1506,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
         final receipt = await submit();
         if (state == 'approved') await decide(receipt, state);
         final before = await snapshot();
-        passCooldown();
+        advanceWeek();
         for (final actor in [b, c, d]) {
           await api.denied(actor, 'statementEdit', revising(receipt));
           await api.denied(actor, 'statementPublish', revising(receipt));
@@ -1496,7 +1541,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
     test('a superseded revision can be neither edited nor decided', () async {
       final first = await submit();
       final second = await edit(first);
-      passCooldown();
+      advanceWeek();
       final before = await snapshot();
       await api.refused(a, 'statementEdit', revising(first), _stale);
       for (final outcome in ['approved', 'declined']) {
@@ -1605,7 +1650,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
       }
       expect(declared, {
         for (final MapEntry(:key, :value) in _operations.entries)
-          key: value.fields.toSet(),
+          key: {...value.fields, if (key == 'statementOwnList') 'decision'},
       });
     });
   });

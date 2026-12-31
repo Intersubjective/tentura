@@ -939,6 +939,12 @@ WHERE id = '$_phantom' RETURNING merged_user_id
       final later = _start.add(const Duration(hours: 1));
       log.add(seen.shown(await submit(subject, key: 'first', time: later)));
       await list(later);
+      if (kind == _Subject.declined) {
+        final row = (log.last! as List).single as Map<String, String>;
+        expect(row['decision'], 'declined');
+        // Only this explicit decision may distinguish the two histories.
+        row['decision'] = 'null';
+      }
       log.add(await allowance(later));
       await refused(() => submit(subject, time: _day(7), request: _shared.id));
 
@@ -963,7 +969,7 @@ WHERE id = '$_phantom' RETURNING merged_user_id
     }
 
     test(
-      'is identical whether the subject is pending, declined, blocked, invisible or unavailable',
+      'apart from the decision, reveals no blocks, visibility or availability',
       () async {
         await _unsharedRequest(f);
         final expected = await observe(_Subject.visible);
@@ -1033,10 +1039,13 @@ WHERE id = '$_phantom' RETURNING merged_user_id
         'decision|decided|review|approv|declin|note|response|deliver|visib|block',
         caseSensitive: false,
       );
+      expect(items.first.fields['decision'], isNull);
+      expect(items.last.fields['decision'], 'approved');
+      expect(toB.fields, isNot(contains('decision')));
       for (final shown in [...items, toB]) {
-        expect(shown.fields.keys, everyElement(isNot(matches(reviewed))));
-        // Nor under a neutral name: one of these is approved.
-        expect('${shown.fields.values}', isNot(contains('approved')));
+        final fields = {...shown.fields}..remove('decision');
+        expect(fields.keys, everyElement(isNot(matches(reviewed))));
+        expect('${fields.values}', isNot(contains('approved')));
       }
       expect(
         [for (final i in await listOwn(author: c)) i.revisionId],
@@ -1655,21 +1664,19 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         expect(await snapshot(), empty);
       }
       final first = await submit(b);
-      await decide(first, 'approved');
       final before = await snapshot();
       final error = await _outcome(
         () => edit(first, request: _unknownRequest),
       );
       expect(_Anonymizer(b).error(error), expected);
       expect(await snapshot(), before);
-      await expectDiscovered([first], [first]);
+      await expectDiscovered([first], []);
     });
 
     test('an enclosing transaction or a failed change record', () async {
       final changes = await changeTable();
       await everyoneSeesEachOther();
       final first = await submit(b);
-      await decide(first, 'approved');
       final before = await snapshot();
       final commands = <String, Future<Object?> Function()>{
         'submit': () => submit(c),
@@ -1705,7 +1712,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         });
         expect(await snapshot(), before, reason: name);
       }
-      await expectDiscovered([first], [first]);
+      await expectDiscovered([first], []);
       expect(await allowance(_start.add(const Duration(hours: 1))), 9);
     });
   });

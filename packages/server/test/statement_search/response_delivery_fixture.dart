@@ -331,10 +331,10 @@ WHERE account_id = '$account' AND status IN ('pending', 'leased')
         continue;
       }
       // A published statement refreshes its subject's profile, not Activity.
-      // The author gets no such hint: it would reveal the decision.
+      // This includes the author, who now sees the approval on that profile.
       if (event['entity'] == 'profile') {
         expect(event['id'], r.subjectId);
-        expect(event['user_ids'], isNot(contains(a)));
+        expect(event['user_ids'], contains(a));
         continue;
       }
       expect(event['entity'], 'notification');
