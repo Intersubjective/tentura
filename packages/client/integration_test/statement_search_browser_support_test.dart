@@ -10,6 +10,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart' show AuthCubit;
+import 'package:tentura/features/statement/data/gql/_g/statement_decide.req.gql.dart';
 import 'package:tentura/features/statement/domain/use_case/statement_session_case.dart';
 import 'package:tentura/main.dart' as app;
 
@@ -21,8 +22,8 @@ const _phone = Size(375, 667);
 const _byAuthor = 'They restored the backups with me.';
 const _byHelper = 'They explained the migration to me.';
 
-// Profile discovery excludes the writer and the subject. Both readers write
-// about the same third person and must see only each other's statement there.
+// Both authors can see the same published statements on the third person's
+// profile. Their private author lists must still be isolated on account switch.
 Future<({StatementActor author, StatementActor helper, String profileId})>
 _seed(StatementBrowserSupport support, String runId) async {
   final pair = await support.seed(runId: runId);
@@ -90,7 +91,7 @@ List<String> _ownTexts() => [
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a second actor gets nothing the first one had read', (
+  testWidgets('switching accounts isolates private lists', (
     tester,
   ) async {
     final support = await _start(tester);
@@ -102,52 +103,90 @@ void main() {
       expect(_ownTexts(), [_byAuthor]);
       await _openProfile(tester, seed.profileId, _byHelper);
       expect(find.text(_byHelper), findsOneWidget);
-      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
+      expect(find.text(_byAuthor, skipOffstage: false), findsOneWidget);
 
       await _leaveProfile(tester);
       await support.switchTo(seed.helper);
       expect(_ownTexts(), isEmpty);
+      await pumpSettleBounded(tester);
+      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
+      expect(find.text(_byHelper, skipOffstage: false), findsNothing);
       await GetIt.I<StatementSessionCase>().refreshOwnStatements();
       expect(_ownTexts(), [_byHelper]);
       await _openProfile(tester, seed.profileId, _byAuthor);
       expect(find.text(_byAuthor), findsOneWidget);
-      expect(find.text(_byHelper, skipOffstage: false), findsNothing);
+      expect(find.text(_byHelper, skipOffstage: false), findsOneWidget);
 
       await _leaveProfile(tester);
       await support.switchTo(seed.author);
       expect(_ownTexts(), isEmpty);
-      await _openProfile(tester, seed.profileId, _byHelper);
-      expect(find.text(_byHelper), findsOneWidget);
+      await pumpSettleBounded(tester);
       expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
-      await _leaveProfile(tester);
-    });
-  });
-
-  testWidgets('a profile is read, gone after logout, and read again', (
-    tester,
-  ) async {
-    final support = await _start(tester);
-    await support.withCleanup(() async {
-      final seed = await _seed(support, uniqueRunId('statement-round-trip'));
-
-      await support.switchTo(seed.author);
-      await GetIt.I<StatementSessionCase>().refreshOwnStatements();
-      await _openProfile(tester, seed.profileId, _byHelper);
-      expect(find.text(_byHelper), findsOneWidget);
-      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
-
-      await _leaveProfile(tester);
-      await support.signOut();
-      await tester.pump();
-      expect(GetIt.I<AuthCubit>().state.currentAccountId, isEmpty);
-      expect(_ownTexts(), isEmpty);
-      expect(GetIt.I<StatementSessionCase>().reviews, isEmpty);
       expect(find.text(_byHelper, skipOffstage: false), findsNothing);
-
-      await support.switchTo(seed.author);
       await _openProfile(tester, seed.profileId, _byHelper);
       expect(find.text(_byHelper), findsOneWidget);
+      expect(find.text(_byAuthor, skipOffstage: false), findsOneWidget);
       await _leaveProfile(tester);
     });
   });
+
+  testWidgets(
+    'approval reaches the open profile and survives logout and re-entry',
+    (tester) async {
+      final support = await _start(tester);
+      await support.withCleanup(() async {
+        final seed = await support.seed(
+          runId: uniqueRunId('statement-round-trip'),
+          statements: const [
+            SeedStatement(
+              by: StatementSeedRole.author,
+              about: StatementSeedRole.helper,
+              text: _byAuthor,
+              pending: true,
+            ),
+          ],
+        );
+
+        await support.switchTo(seed.author);
+        final session = GetIt.I<StatementSessionCase>();
+        await session.refreshOwnStatements();
+        final revision = session.ownStatements.single.revisionId;
+        await pumpSettleBounded(tester);
+        await goToPath(tester, '$kPathProfileView/${seed.helper.userId}');
+        final entry = find.textContaining('Write about', skipOffstage: false);
+        await pumpUntilVisible(tester, entry);
+        await tester.ensureVisible(entry);
+        await pumpSettleBounded(tester);
+        final words = find.text(_byAuthor, skipOffstage: false);
+        expect(words, findsNothing);
+        await support.actAs(
+          seed.helper,
+          GStatementDecideReq(
+            (b) => b.vars
+              ..revisionId = revision
+              ..decision = 'approved',
+          ),
+          restore: seed.author,
+        );
+        // The author has not left or refreshed the profile.
+        await pumpUntilVisible(tester, words);
+        await tester.ensureVisible(words);
+        await tester.pump();
+        expect(find.text(_byAuthor), findsOneWidget);
+
+        await _leaveProfile(tester);
+        await support.signOut();
+        await tester.pump();
+        expect(GetIt.I<AuthCubit>().state.currentAccountId, isEmpty);
+        expect(_ownTexts(), isEmpty);
+        expect(GetIt.I<StatementSessionCase>().reviews, isEmpty);
+        expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
+
+        await support.switchTo(seed.author);
+        await _openProfile(tester, seed.helper.userId, _byAuthor);
+        expect(find.text(_byAuthor), findsOneWidget);
+        await _leaveProfile(tester);
+      });
+    },
+  );
 }

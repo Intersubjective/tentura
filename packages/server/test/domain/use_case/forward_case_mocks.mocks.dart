@@ -2001,6 +2001,25 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i25.VisibleStatementRevision>>);
 
   @override
+  _i3.Future<List<_i25.VisibleStatementRevision>> readProfileStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readProfileStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i25.VisibleStatementRevision>>.value(
+              <_i25.VisibleStatementRevision>[],
+            ),
+          )
+          as _i3.Future<List<_i25.VisibleStatementRevision>>);
+
+  @override
   _i3.Future<
     List<
       ({

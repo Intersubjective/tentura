@@ -275,6 +275,13 @@ void main() {
         label: 'one approval closes the review',
       );
       await _decision(s, seed, revision, 'approved');
+      await goToPath(t, kPathProfile);
+      final mine = _inside(find.byType(ProfileStatementsSliver), _wording);
+      await pumpUntilVisible(t, mine);
+      await t.ensureVisible(mine);
+      await pumpSettleBounded(t);
+      expect(mine, findsOneWidget);
+      _forgotten(_note);
       await _login(s, reader);
       final profile = await s.actAs(
         reader,

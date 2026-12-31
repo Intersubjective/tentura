@@ -34,6 +34,13 @@ abstract class PersonVisibilityRepositoryPort {
     required List<StatementCandidate> candidates,
   });
 
+  /// Published revisions on a profile, including for the author and subject.
+  Future<List<VisibleStatementRevision>> readProfileStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
   /// One hit per discoverable revision matching any distinct query term.
   Future<List<StatementSearchHit>> searchStatements({
     required String viewerId,

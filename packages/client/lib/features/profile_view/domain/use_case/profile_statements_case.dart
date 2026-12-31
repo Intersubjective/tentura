@@ -66,8 +66,7 @@ final class ProfileStatementsCase {
   Future<List<AttributedStatement>> loadApproved() async =>
       _attribute(await _approved());
 
-  /// The server leaves the viewer out of every profile it lists, so what is
-  /// published about the account itself comes from the account's own lists.
+  /// The account has separate lists for its own words and approved reviews.
   Future<List<ProfileStatement>> _aboutAccount() async {
     final (own, approved) = await (_statements.ownList(), _approved()).wait;
     return [
