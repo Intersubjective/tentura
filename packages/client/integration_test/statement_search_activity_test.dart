@@ -167,7 +167,7 @@ Future<void> main() async {
           note: _note,
         );
         await openAuthorActivity(tester, support, seed);
-        final action = find.text('Read note');
+        final action = find.text('View response');
         await pumpUntilVisible(tester, action);
         expect(find.textContaining(_note), findsNothing);
         expect(_spoken(), isNot(contains(_note)));

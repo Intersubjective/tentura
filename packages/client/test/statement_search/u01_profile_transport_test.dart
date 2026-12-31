@@ -105,7 +105,7 @@ const _profileWithoutStatements = [
   '<card>',
   'Invite tree',
   '<divider>',
-  "Requests from this person",
+  'Requests from this person',
 ];
 
 /// Collects the states of the cubits that are created while it is installed.
@@ -128,6 +128,41 @@ class _NewCubitStates extends BlocObserver {
 }
 
 void main() {
+  for (final locale in [_ru, _en]) {
+    statementTest(
+      'My cards on another profile: decisions and edits ($locale)',
+      (tester, app) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        app.peer.answers['statementOwnList'] = (_) => [
+          ownRow('1', text: 'Pending text'),
+          ownRow('2', text: 'Declined text')..['decision'] = 'declined',
+          ownRow('3', text: 'Approved text')..['decision'] = 'approved',
+          ownRow('4', text: 'Other person', subject: maria),
+        ];
+        await _open(tester, app, [], locale: locale);
+        final ru = locale == _ru;
+        for (final label in [
+          'Pending text',
+          'Declined text',
+          'Approved text',
+          if (ru) 'На рассмотрении' else 'Pending review',
+          if (ru) 'Одобрено' else 'Approved',
+          if (ru) 'Отклонено' else 'Declined',
+        ]) {
+          expect(find.text(label, skipOffstage: false), findsOneWidget);
+        }
+        expect(
+          find.text(ru ? 'Изменить' : 'Edit', skipOffstage: false),
+          findsNWidgets(2),
+        );
+        expect(find.text('Other person', skipOffstage: false), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   group('Statements on another person’s profile', () {
     statementTest(
       'show the exact words in server order, each with who wrote them',

@@ -13,6 +13,7 @@ import 'package:tentura/ui/util/share_link.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/statement/domain/use_case/statement_session_case.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -790,11 +791,18 @@ class FriendsListBody extends StatelessWidget {
                               ),
                             )
                           else if (filteredFriends.isNotEmpty)
-                            PeopleOrderedList(
-                              friends: filteredFriends,
-                              friendContexts: state.friendContexts,
-                              listMeta: state.listMeta,
-                              optimisticListMeta: state.optimisticListMeta,
+                            StreamBuilder(
+                              stream:
+                                  GetIt.I.isRegistered<StatementSessionCase>()
+                                  ? GetIt.I<StatementSessionCase>().written
+                                  : null,
+                              builder: (context, snapshot) => PeopleOrderedList(
+                                written: snapshot.data ?? const [],
+                                friends: filteredFriends,
+                                friendContexts: state.friendContexts,
+                                listMeta: state.listMeta,
+                                optimisticListMeta: state.optimisticListMeta,
+                              ),
                             ),
                           if (onAdditionalPeopleReady == null)
                             ?additionalPeople,

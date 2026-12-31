@@ -78,7 +78,7 @@ enum _Kind {
     detail: 'statementResponseDetail',
     argument: 'responseId',
     labelPattern: 'Responded to your statement',
-    actionPattern: r'^Read note$',
+    actionPattern: r'^View response$',
   );
 
   const _Kind({

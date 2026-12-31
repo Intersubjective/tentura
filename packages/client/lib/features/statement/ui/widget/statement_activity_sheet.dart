@@ -75,7 +75,11 @@ class _StatementActivitySheet extends StatelessWidget {
     return TenturaSheetBody(
       header: TenturaSheetHeader(
         title: l10n.statementResponseTitle(statementPersonName(l10n, subject)),
-        subtitle: response.decision == StatementDecision.approved
+        subtitle: response.note.isEmpty
+            ? (response.decision == StatementDecision.approved
+                  ? l10n.statementsAccepted
+                  : l10n.statementsDeclined)
+            : response.decision == StatementDecision.approved
             ? l10n.statementResponseApproved
             : l10n.statementResponseDeclined,
       ),
@@ -88,17 +92,19 @@ class _StatementActivitySheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: tt.rowGap,
         children: [
-          Text(response.note, style: TenturaText.body(tt.text)),
+          if (response.note.isNotEmpty)
+            Text(response.note, style: TenturaText.body(tt.text)),
           Text(
             l10n.statementResponseWritten,
             style: TenturaText.titleSmall(tt.text),
           ),
           Text(response.text, style: TenturaText.body(tt.text)),
-          StatementReportAction(
-            label: l10n.statementResponseReport,
-            status: report,
-            onReport: context.read<StatementActivityCubit>().report,
-          ),
+          if (response.note.isNotEmpty)
+            StatementReportAction(
+              label: l10n.statementResponseReport,
+              status: report,
+              onReport: context.read<StatementActivityCubit>().report,
+            ),
         ],
       ),
     );

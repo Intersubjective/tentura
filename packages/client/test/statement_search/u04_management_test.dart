@@ -54,7 +54,7 @@ final _remove = RegExp(r'^Remove from profile$');
 final _report = RegExp(r'^Report statement$');
 final _edit = RegExp(r'^Edit$');
 final _withdraw = RegExp(r'^Withdraw$');
-final _submitted = RegExp(r'^Submitted$');
+final _submitted = RegExp(r'^Pending review$');
 final _editTitle = RegExp(r'^Edit your statement$');
 final _relatedRequests = RegExp(r'^Related Requests$');
 final _noLink = RegExp(r'^Continue without a link$');
@@ -911,7 +911,7 @@ void main() {
         expect(manager.words(alex.displayName), findsNWidgets(2));
         expect(manager.words(_requests[1].title), findsOneWidget);
         expect(manager.words(_requests[0].title), findsNothing);
-        expect(manager.words('Submitted'), findsNWidgets(rows.length));
+        expect(manager.words('Pending review'), findsNWidgets(rows.length));
         expect(manager.label(_edit), findsNWidgets(rows.length));
         expect(manager.label(_withdraw), findsNWidgets(rows.length));
         expect(manager.words(_selfText), findsNothing);
@@ -1064,7 +1064,7 @@ void main() {
         await manager.letMessagesPass();
         expect(manager.words(_reworded), findsOneWidget);
         expect(findWords(_writtenText), findsNothing);
-        expect(manager.words('Submitted'), findsOneWidget);
+        expect(manager.words('Pending review'), findsOneWidget);
         for (final request in _requests) {
           expect(
             manager.words(request.title),

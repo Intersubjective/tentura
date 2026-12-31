@@ -111,7 +111,7 @@ void main() {
         expect(await _decisionOnServer(), StatementDecision.approved);
 
         await openAuthorActivity(tester, support, seed);
-        await touch(tester, find.text('Read note'));
+        await touch(tester, find.text('View response'));
         await pumpUntilVisible(tester, find.text(_note));
       },
     ),

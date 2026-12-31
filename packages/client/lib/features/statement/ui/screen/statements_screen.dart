@@ -101,11 +101,12 @@ class _StatementsScreenState extends State<StatementsScreen> {
     final l10n = L10n.of(context)!;
     final cubit = context.read<StatementsCubit>();
     return [
-      (
-        label: l10n.statementsEdit,
-        onPressed: () =>
-            showStatementComposer(context, subject: subject, base: statement),
-      ),
+      if (subject == null)
+        (
+          label: l10n.statementsEdit,
+          onPressed: () =>
+              showStatementComposer(context, subject: subject, base: statement),
+        ),
       (
         label: l10n.statementsWithdraw,
         onPressed: () => _takeDown(
@@ -171,11 +172,10 @@ class _StatementsScreenState extends State<StatementsScreen> {
                   displayName: l10n.statementsUnnamedPerson,
                 )
             case final person)
-          ManagedStatementCard(
-            person: person.shownName,
-            text: statement.text,
-            requestTitle: statement.requestTitle,
-            status: l10n.statementsSubmitted,
+          ManagedStatementCard.written(
+            context,
+            statement: statement,
+            subject: person,
             enabled: enabled,
             actions: _ownActions(statement, subject: person),
           ),

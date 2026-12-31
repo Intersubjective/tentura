@@ -33,6 +33,16 @@ final class ProfileStatementsCase {
     _session.changes,
   ]);
 
+  Stream<List<OwnStatement>> writtenAbout(String subjectId) =>
+      _session.written.map(
+        (rows) => [
+          for (final row in rows)
+            if (row.subjectId == subjectId &&
+                row.status == OwnStatementStatus.submitted)
+              row,
+        ],
+      );
+
   Stream<String> get accountInvalidations => _session.accountInvalidations;
 
   /// One statement as [load] for [subjectId] would list it now.
