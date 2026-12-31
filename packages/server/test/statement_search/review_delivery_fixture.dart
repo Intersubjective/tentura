@@ -141,7 +141,7 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$a'
     devices
       ..recipients = const {b}
       ..offline = false;
-    submitted = DateTime.timestamp().subtract(statementCooldown);
+    submitted = DateTime.timestamp().subtract(const Duration(seconds: 1));
     await drain();
   }
 
@@ -160,7 +160,7 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$a'
     StatementReceipt original, {
     String? linkedRequest,
   }) => withClock(
-    Clock.fixed(submitted.add(statementCooldown)),
+    Clock.fixed(submitted.add(const Duration(seconds: 1))),
     () => author.edit(
       authorId: a,
       statementId: original.statementId,

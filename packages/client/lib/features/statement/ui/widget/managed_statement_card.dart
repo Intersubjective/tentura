@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../domain/entity/statement.dart';
+import 'statement_composer_sheet.dart';
+
 typedef ManagedStatementAction = ({
   String label,
   Future<void> Function() onPressed,
@@ -24,6 +29,44 @@ class ManagedStatementCard extends StatelessWidget {
     this.status,
     super.key,
   });
+
+  factory ManagedStatementCard.written(
+    BuildContext context, {
+    required OwnStatement statement,
+    required Profile subject,
+    required bool enabled,
+    bool onProfile = false,
+    List<ManagedStatementAction> actions = const [],
+  }) {
+    final l10n = L10n.of(context)!;
+    return ManagedStatementCard(
+      key: ValueKey(statement.statementId),
+      person: onProfile ? l10n.statementsMine : subject.shownName,
+      text: statement.text,
+      requestTitle: statement.requestTitle,
+      status: switch (statement.decision) {
+        StatementDecision.approved => l10n.statementsAccepted,
+        StatementDecision.declined => l10n.statementsDeclined,
+        _ =>
+          statement.awaitsReview(DateTime.now())
+              ? l10n.statementsSubmitted
+              : l10n.statementsExpired,
+      },
+      enabled: enabled,
+      actions: [
+        if (statement.canEdit)
+          (
+            label: l10n.statementsEdit,
+            onPressed: () => showStatementComposer(
+              context,
+              subject: subject,
+              base: statement,
+            ),
+          ),
+        ...actions,
+      ],
+    );
+  }
 
   /// Why the card is here, above everything else.
   final String? label;

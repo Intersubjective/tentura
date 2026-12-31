@@ -256,6 +256,7 @@ void main() {
       await _open(t);
       expect(
         find.text(
+          'The author will be notified of approval or decline. '
           'People who can see you both may see this on your profile, in search and when forwarding Requests, including via connected apps.',
         ),
         findsOneWidget,
@@ -295,7 +296,7 @@ void main() {
       _forgotten(_note);
       await _login(s, seed.author);
       await goToPath(t, kPathInbox);
-      await touch(t, find.text('Read note'));
+      await touch(t, find.text('View response'));
       await pumpUntilVisible(t, find.text(_note));
       expect(find.text('What you wrote'), findsOneWidget);
     },
@@ -407,7 +408,7 @@ void main() {
       await _login(s, seed.author);
       await goToPath(t, kPathInbox);
       await pumpSettleBounded(t);
-      expect(find.text('Read note'), findsNothing);
+      expect(find.text('View response'), findsNothing);
       _forgotten(_note);
     },
   );

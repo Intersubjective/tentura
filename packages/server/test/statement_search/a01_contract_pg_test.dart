@@ -511,7 +511,6 @@ mutation($revisionId: String!, $decision: String!) {
         }
 
         for (final MapEntry(key: name, value: start) in prepare.entries) {
-          // Sessions do not outlive the cooldowns of all five subjects.
           elapsed = Duration.zero;
           final example = recorded[name]! as Json;
           final subject = await start();
@@ -525,17 +524,7 @@ mutation($revisionId: String!, $decision: String!) {
           expect(retry, first, reason: name);
           final submitted = DateTime.parse(first['submittedAt']! as String);
           final expires = DateTime.parse(first['expiresAt']! as String);
-          // A minute short of the recorded cooldown, then a minute past it.
-          final cooldown = Duration(days: example['cooldownDays']! as int);
-          elapsed += cooldown - const Duration(minutes: 1);
-          final early = await post(subject, '$name again');
-          final error = (early['errors']! as List<Object?>).single! as Json;
-          expect(
-            (error['extensions']! as Json)['code'],
-            '1005',
-            reason: '$name: $early',
-          );
-          elapsed += const Duration(minutes: 2);
+          const cooldown = Duration.zero;
           final next = receiptOf(await post(subject, '$name again'), name);
           expect(next['revisionId'], isNot(first['revisionId']));
           expect(

@@ -7,6 +7,7 @@ import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
 import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
 import 'package:tentura/features/friends/domain/people_list_order.dart';
 import 'package:tentura/features/friends/ui/people_new_subtitle.dart';
+import 'package:tentura/features/statement/domain/entity/statement.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -17,10 +18,12 @@ class PeopleOrderedList extends StatelessWidget {
     required this.friends,
     required this.friendContexts,
     required this.listMeta,
+    this.written = const [],
     this.optimisticListMeta = const {},
     super.key,
   });
 
+  final List<OwnStatement> written;
   final Map<String, Profile> friends;
   final Map<String, FriendContext> friendContexts;
   final Map<String, PersonListMeta> listMeta;
@@ -44,6 +47,10 @@ class PeopleOrderedList extends StatelessWidget {
         final now = RelativeTimestampTicker.now();
         final l10n = L10n.of(context)!;
 
+        final pending = {
+          for (final row in written)
+            if (row.awaitsReview(now)) row.subjectId,
+        };
         Widget personTile(Profile profile, {required bool inNewSection}) {
           final meta = mergedMeta[profile.id];
           String? trustOverride;
@@ -67,6 +74,12 @@ class PeopleOrderedList extends StatelessWidget {
           return NetworkPersonCard(
             key: ValueKey('people:${profile.id}:$inNewSection'),
             profile: profile,
+            trailing: pending.contains(profile.id)
+                ? Tooltip(
+                    message: l10n.statementsWaitingHint,
+                    child: const Icon(Icons.pending_actions_outlined),
+                  )
+                : null,
             friendContext: friendContexts[profile.id] ?? FriendContext.empty,
             trustLineOverride: trustOverride,
             interactionTimeSuffix: interactionSuffix,

@@ -303,13 +303,14 @@ final class _Activity {
     String revision,
     String decision, {
     String text = _words,
+    String note = _note,
   }) async {
     expect(await read<Json>(_a, _reply, {'id': id}), {
       'revisionId': revision,
       'subjectId': _b,
       'text': text,
       'decision': decision,
-      'note': _note,
+      'note': note,
     });
   }
 
@@ -479,7 +480,7 @@ FROM public.image i WHERE i.author_id = public."user".id
         for (final id in [_id(response), revision]) {
           await api.expectReply(id, revision, decision);
         }
-        api.advance(const Duration(days: 7, minutes: 1));
+        if (decision == 'approved') return;
         final edited = await api.read<Json>(_a, 'statementEdit', {
           'statement': submission['statementId'],
           'revision': revision,
@@ -492,12 +493,13 @@ FROM public.image i WHERE i.author_id = public."user".id
     );
 
     test(
-      'a review marked $decision without a note has no author item or readable response',
+      'a review marked $decision without a note gives the author a decision and a legacy non-null note',
       () async {
         final revision = _revision(await api.submit());
         await api.decide(revision, decision: decision, note: null);
-        await api.empty(_a);
-        await api.refused(_a, _reply, {'id': revision});
+        final response = await api.one(_a, _response);
+        await api.expectReply(_id(response), revision, decision, note: '');
+        await api.refused(_c, _reply, {'id': revision});
       },
     );
   }

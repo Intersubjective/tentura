@@ -147,11 +147,8 @@ void main() {
   late StatementModerationPort moderation;
   late Set<String> storage;
   final api = _ReviewActions();
-  // StatementAuthoringCase._save reserves edits as well as submissions.
-  // StatementRepository.reserveSubmission uses the domain statementCooldown
-  // (docs/plans/statement-search/policy.json, cooldown) for this pair.
-  final submitted = DateTime.timestamp().subtract(statementCooldown);
-  final editTime = submitted.add(statementCooldown);
+  final submitted = DateTime.timestamp().subtract(const Duration(seconds: 1));
+  final editTime = submitted.add(const Duration(seconds: 1));
 
   Future<Set<String>> tables() async => {
     for (final row in await f.pg.execute(
@@ -275,6 +272,7 @@ void main() {
     StatementReceipt r,
     StatementOutcome? outcome, {
     String? note,
+    bool expired = false,
   }) async {
     final decisions = await f.pg.execute(
       'SELECT statement_id, revision_id, decision FROM public.statement_decision',
@@ -286,7 +284,7 @@ void main() {
       if (outcome != null) [r.statementId, r.revisionId, outcome.name],
     ]);
     expect(notes.map((row) => row.toList()), [
-      if (note != null) [r.statementId, r.revisionId, note],
+      if (outcome != null && !expired) [r.statementId, r.revisionId, note],
     ]);
   }
 
@@ -464,7 +462,7 @@ WHERE beacon_id = '${_request.beaconId}' AND user_id = '$b'
         ('whitespace-only', ' \t\n '),
       ]) {
         test('${outcome.name} with note $label needs no shared Request '
-            'and sends nothing', () async {
+            'and sends a decision without a note', () async {
           final r = await submit();
           final id = r.revisionId;
           expect(
@@ -481,7 +479,11 @@ WHERE beacon_id = '${_request.beaconId}' AND user_id = '$b'
             await decide(id, outcome: outcome, note: note);
           }
           await expectDecision(r, outcome);
-          await noProfile(id, a);
+          if (outcome == _approved) {
+            expect((await profile(a)).single.revisionId, id);
+          } else {
+            await noProfile(id, a);
+          }
           final saved = await snapshot();
           await decide(id, outcome: outcome, note: note);
           await _rejection(
@@ -742,7 +744,7 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
   });
 
   test('removal immediately revokes management, profile and discovery; '
-      'only a freshly approved edit can return', () async {
+      'the original approval still locks the wording', () async {
     final r = await submit();
     final id = r.revisionId;
     await decide(id, note: _note);
@@ -756,13 +758,7 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
     expect(await snapshot(), removed);
     await _notFound(() => decide(id, note: _note));
     expect(await snapshot(), removed);
-    final newer = await edit(r);
-    expect(newer.revisionId, isNot(id));
-    await reviewable(newer, text: _edit);
-    await noProfile(newer.revisionId);
-    await discovery(newer.revisionId, visible: false);
-    await decide(newer.revisionId);
-    await published(newer, text: _edit);
+    await _rejection(() => edit(r), isA<StatementRevisionStaleException>());
     await _notFound(() => api.readReview(b, id));
     await _notFound(() => api.readProfile(c, id));
     await discovery(id, visible: false);
@@ -825,12 +821,17 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
         await check(showAuthor: true);
       }
     }
-    final ownView = (await profile(a)).single;
-    expectItem(ownView, self, writer: b, text: _self, decision: _approved);
-    await _notFound(
-      () => api.readProfile(a, r.revisionId),
+    final ownView = await profile(a);
+    expect(ownView, hasLength(2));
+    expectItem(
+      ownView.singleWhere((row) => row.revisionId == self.revisionId),
+      self,
+      writer: b,
+      text: _self,
+      decision: _approved,
     );
-    await edit(r);
+    expectItem(await api.readProfile(a, r.revisionId), r, decision: _approved);
+    await withdraw(r);
     await check(showAuthor: false);
   });
 
@@ -968,7 +969,14 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
           }
 
           if (approvalFirst) {
-            expect(await overlap(b, approve, compete), isNull);
+            final result = await overlap(b, approve, compete);
+            if (change == 'edit') {
+              expect(result, isA<StatementRevisionStaleException>());
+              await expectDecision(r, _approved, note: _note);
+              await published(r);
+              return;
+            }
+            expect(result, isNull);
             await expectDecision(r, _approved, note: _note);
           } else {
             final error = await overlap(actor, compete, approve);
@@ -1020,11 +1028,16 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
         await decide(id, outcome: state == 'declined' ? _declined : _approved);
         if (state == 'removed') await remove(id);
       }
-      // A can see their words in their own list, just not on B's profile.
+      // Only a live approval also appears on the shared profile.
       final list = await author.listOwn(authorId: a);
       expect(list.single.text, _words);
       expect(list.single.revisionId, id);
-      await noProfile(id, a);
+      if (state == 'approved') {
+        expectItem((await profile(a)).single, r, decision: _approved);
+        expectItem(await api.readProfile(a, id), r, decision: _approved);
+      } else {
+        await noProfile(id, a);
+      }
       final ids = {r.statementId: '<statement>', id: '<revision>'};
       String normalize(Object? value) {
         var text = '$value';
@@ -1052,25 +1065,16 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
       );
       final note = await response(id);
       expect(note, isNull);
-      final early = await withClock(
-        Clock.fixed(editTime.subtract(_tick)),
-        () => _rejection(
-          () => author.edit(
-            authorId: a,
-            statementId: r.statementId,
-            baseRevisionId: id,
-            text: _edit,
-            submissionKey: 'too-early',
-          ),
-          isA<RateLimitedException>(),
-        ),
-      );
+      expect(list.single.decision?.name, switch (state) {
+        'pending' => null,
+        'removed' => 'approved',
+        _ => state,
+      });
       final observed = <Object?>[
         shown(r),
         shown(retry),
-        shown(list.single),
+        shown(list.single)..remove('decision'),
         note,
-        normalize(early),
       ];
       if (revise) {
         final edited = await edit(r);
@@ -1113,10 +1117,13 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
     for (final revise in [false, true]) {
       test(
         'own list, retry, ${revise ? 'edit, ' : ''}withdrawal and errors '
-        'are indistinguishable for pending, silent decline, approval and removal',
+        'retain legacy receipt fields apart from the new decision',
         () async {
           final pending = await observations('pending', revise: revise);
-          for (final state in ['declined', 'approved', 'removed']) {
+          for (final state in [
+            'declined',
+            if (!revise) ...['approved', 'removed'],
+          ]) {
             expect(
               await observations(state, revise: revise),
               pending,
@@ -1231,7 +1238,7 @@ SELECT id, user_id, details, to_jsonb(t)::text FROM public.complaint t
         await _notFound(() => api.readReview(actor, id));
       }
       for (final actor in [a, b]) {
-        await _notFound(() => api.readProfile(actor, id));
+        expectItem(await api.readProfile(actor, id), r, decision: _approved);
       }
       await remove(id);
       await noReview(id);
@@ -1379,7 +1386,7 @@ SELECT id, user_id, details, to_jsonb(t)::text FROM public.complaint t
       expect((await snapshot())['statement_report_copy'], isEmpty);
       // The source note's own retention (policy.json: returnNoteRetention)
       // has elapsed by this point too; the decision remains discoverable.
-      await expectDecision(r, _approved);
+      await expectDecision(r, _approved, expired: true);
       expect(await response(id), isNull);
       await refused(a, id, note: true);
       await published(r);

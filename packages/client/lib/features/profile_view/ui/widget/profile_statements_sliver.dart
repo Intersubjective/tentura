@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/statement/ui/widget/managed_statement_card.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
@@ -39,6 +41,26 @@ class ProfileStatementsSliver extends StatelessWidget {
           final l10n = L10n.of(context)!;
           final cubit = context.read<ProfileStatementsCubit>();
           final sections = <Widget>[];
+          final ownIds = state.written.map((s) => s.statementId).toSet();
+          final published = state.statements
+              .where((row) => !ownIds.contains(row.statement.statementId))
+              .toList();
+          if (state.written.isNotEmpty && viewerId != cubit.subjectId) {
+            final subject = context.select<ProfileViewCubit, Profile>(
+              (c) => c.state.profile,
+            );
+            for (final statement in state.written) {
+              sections.add(
+                ManagedStatementCard.written(
+                  context,
+                  statement: statement,
+                  subject: subject,
+                  enabled: true,
+                  onProfile: true,
+                ),
+              );
+            }
+          }
           if (state.hasError) {
             sections.add(
               TenturaNotice.card(
@@ -48,7 +70,7 @@ class ProfileStatementsSliver extends StatelessWidget {
                 onAction: cubit.fetch,
               ),
             );
-          } else if (state.statements.isEmpty) {
+          } else if (published.isEmpty) {
             if (state.isLoading) sections.add(const LinearPiActive());
           } else if (state.statements.first.statement.subjectId == viewerId) {
             for (final (title, self) in [
@@ -68,7 +90,7 @@ class ProfileStatementsSliver extends StatelessWidget {
             sections.add(
               _card(
                 l10n.profileStatementsTitle(subjectName),
-                state.statements,
+                published,
               ),
             );
           }

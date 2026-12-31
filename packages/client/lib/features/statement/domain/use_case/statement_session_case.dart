@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:injectable/injectable.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 
@@ -23,9 +26,50 @@ final class StatementSessionCase extends UseCaseBase {
     AuthCase authCase, {
     required super.env,
     required super.logger,
+    RealtimeSyncCase? realtime,
   }) {
+    // A single list for all visible rows and profiles. Switch away from old
+    // reads on a write or account change, never replay another user's cards.
+    _written = BehaviorSubject<List<OwnStatement>>.seeded(
+      const [],
+      onListen: () {
+        _writtenSub = accountInvalidations
+            .startWith('')
+            .switchMap(
+              (_) =>
+                  MergeStream<void>([
+                        changes,
+                        if (realtime != null) ...[
+                          realtime.changesFor(const {
+                            RealtimeEntityKind.inboxItem,
+                            RealtimeEntityKind.activityEvent,
+                          }),
+                          realtime.catchUps,
+                        ],
+                      ])
+                      .debounceTime(const Duration(milliseconds: 100))
+                      .startWith(null)
+                      .switchMap(
+                        (_) => Stream.fromFuture(
+                          _repository.ownList(),
+                        ).onErrorReturn(const <OwnStatement>[]),
+                      )
+                      .startWith(const <OwnStatement>[]),
+            )
+            .listen(_written.add);
+      },
+      onCancel: () {
+        unawaited(_writtenSub?.cancel());
+        _writtenSub = null;
+        if (!_written.isClosed) _written.add(const []);
+      },
+    );
     _accountSub = authCase.currentAccountChanges().listen(_onAccountChanged);
   }
+
+  late final BehaviorSubject<List<OwnStatement>> _written;
+  StreamSubscription<List<OwnStatement>>? _writtenSub;
+  Stream<List<OwnStatement>> get written => _written.stream;
 
   static const _uuid = Uuid();
 
@@ -62,6 +106,8 @@ final class StatementSessionCase extends UseCaseBase {
   @disposeMethod
   Future<void> dispose() async {
     await _accountSub.cancel();
+    await _writtenSub?.cancel();
+    await _written.close();
     await _changes.close();
     await _invalidations.close();
   }

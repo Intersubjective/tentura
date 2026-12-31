@@ -349,25 +349,13 @@ void main() {
     );
 
     test(
-      'the same author can reserve another subject during the first pair cooldown',
+      'three consecutive submissions per pair; the fourth waits for day thirty',
       () async {
         await _reserve(f, b, _start);
-        await _limited(f, b, _day(1));
-        await _reserve(f, c, _day(1));
-        expect(await _stored(f, _day(1)), 1);
-        await _limited(f, c, _day(1).add(_tick));
-      },
-    );
-
-    test(
-      'the pair cooldown is seven days and the fourth reservation waits for day thirty',
-      () async {
-        await _reserve(f, b, _start);
+        await _reserve(f, b, _start.add(_tick));
+        await _reserve(f, b, _start.add(_tick * 2));
+        await _limited(f, b, _start.add(_tick * 3));
         await _reserve(f, c, _start);
-        await _limited(f, b, _day(7).subtract(_tick));
-        await _reserve(f, b, _day(7));
-        await _limited(f, b, _day(14).subtract(_tick));
-        await _reserve(f, b, _day(14));
         await _limited(f, b, _day(21));
         await _limited(f, b, _day(30).subtract(_tick));
         await _reserve(f, b, _day(30));
@@ -444,15 +432,20 @@ void main() {
 
     for (final samePair in [false, true]) {
       test(
-        'independent transactions can consume only one ${samePair ? 'pair cooldown' : 'last author slot'}',
+        'independent transactions can consume only one ${samePair ? 'last pair slot' : 'last author slot'}',
         () async {
-          if (!samePair) await fill(9);
+          if (samePair) {
+            await _reserve(f, b, _start);
+            await _reserve(f, b, _start.add(_tick));
+          } else {
+            await fill(9);
+          }
           final time = _start.add(const Duration(hours: 1));
           final contenders = [b, if (samePair) b else c];
           final outcomes = await _race(f, contenders, time);
           expect(outcomes, unorderedEquals([true, false]));
           // Read the committed allowance outside both racing transactions.
-          expect(await _stored(f, time), samePair ? 1 : 10);
+          expect(await _stored(f, time), samePair ? 3 : 10);
           final winner = contenders[outcomes.indexOf(true)];
           if (!samePair) {
             final loser = contenders[outcomes.indexOf(false)];
@@ -463,13 +456,13 @@ void main() {
             expect(await _stored(f, _day(1)), 10);
           }
           // After the daily limit clears only the winning pair is relevant.
-          await _limited(f, winner, _day(2));
+          if (samePair) await _limited(f, winner, _day(2));
         },
       );
     }
 
     test(
-      'rolling back the enclosing transaction restores the last slot and the pair cooldown',
+      'rolling back the enclosing transaction restores the last slot and the last pair slot',
       () async {
         await fill(9);
         final time = _start.add(const Duration(hours: 1));
@@ -958,18 +951,18 @@ Future<List<Object>> _history(
     _ => null,
   });
   final during = _start.add(const Duration(hours: 1));
-  final cooldown = await _limited(f, b, during);
-  for (final subject in _targets.take(9)) {
+  await _reserve(f, b, during);
+  for (final subject in _targets.take(8)) {
     await _reserve(f, subject, during);
   }
   final breadth = await _limited(f, _targets[9], during);
-  final before = await _limited(f, b, _day(7).subtract(_tick));
+
   final next = await _reserve(f, b, _day(7));
   final nextExpiry = await _expiryBoundary(f, next, _day(37));
   final beforeNext = await _limited(f, b, _day(14).subtract(_tick));
-  await _reserve(f, b, _day(14));
+
   final pair = await _limited(f, b, _day(21));
-  return [firstExpiry, cooldown, breadth, before, nextExpiry, beforeNext, pair];
+  return [firstExpiry, breadth, nextExpiry, beforeNext, pair];
 }
 
 // Start the attempts together on independent PostgreSQL transactions.

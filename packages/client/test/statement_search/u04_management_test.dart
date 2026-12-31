@@ -54,7 +54,7 @@ final _remove = RegExp(r'^Remove from profile$');
 final _report = RegExp(r'^Report statement$');
 final _edit = RegExp(r'^Edit$');
 final _withdraw = RegExp(r'^Withdraw$');
-final _submitted = RegExp(r'^Submitted$');
+final _submitted = RegExp(r'^Pending review$');
 final _editTitle = RegExp(r'^Edit your statement$');
 final _relatedRequests = RegExp(r'^Related Requests$');
 final _noLink = RegExp(r'^Continue without a link$');
@@ -65,10 +65,10 @@ final _unlink = RegExp(
 final _cancel = RegExp(r'^Cancel$');
 final _rowActions = [_edit, _withdraw, _remove, _report];
 
-/// Words that would tell an author what became of a submission.
+/// A pending card must not imply a delivery, read receipt or decision.
 final _deliveryWords = {
   _en: RegExp(
-    r'deliver|\bseen\b|\bread\b|pending|review|approv|declin|reject|block|'
+    r'deliver|\bseen\b|\bread\b|approv|declin|reject|block|'
     'visib|hidden|wait',
     caseSensitive: false,
   ),
@@ -911,7 +911,7 @@ void main() {
         expect(manager.words(alex.displayName), findsNWidgets(2));
         expect(manager.words(_requests[1].title), findsOneWidget);
         expect(manager.words(_requests[0].title), findsNothing);
-        expect(manager.words('Submitted'), findsNWidgets(rows.length));
+        expect(manager.words('Pending review'), findsNWidgets(rows.length));
         expect(manager.label(_edit), findsNWidgets(rows.length));
         expect(manager.label(_withdraw), findsNWidgets(rows.length));
         expect(manager.words(_selfText), findsNothing);
@@ -920,7 +920,7 @@ void main() {
 
     for (final locale in [_en, _ru]) {
       _managementTest(
-        'neither shows nor speaks of what became of a statement, and reads '
+        'reports pending without revealing delivery or read state and reads '
         'alike when the person is out of sight, in ${locale.languageCode}',
         locale: locale,
         (tester, manager) async {
@@ -933,6 +933,10 @@ void main() {
             await manager.showWritten();
             expect(manager.words(_writtenText), findsOneWidget);
             final texts = textsOnTopRoute();
+            expect(
+              texts,
+              contains(locale == _en ? 'Pending review' : 'На рассмотрении'),
+            );
             for (final line in [...texts, ...spokenLines()]) {
               expect(line, isNot(matches(_deliveryWords[locale]!)));
             }
@@ -981,13 +985,10 @@ void main() {
             .split(RegExp(r'[.\n]'));
         expect(
           sentences,
-          contains(
-            allOf(
-              contains('search'),
-              matches('remov|leav|disappear|no longer|stop|unpublish|take'),
-            ),
+          isNot(
+            contains(allOf(contains('search'), matches('remov|unpublish'))),
           ),
-          reason: 'Sending takes the old text out of search',
+          reason: 'Unapproved text was never published',
         );
         expect(
           sentences,
@@ -1064,7 +1065,7 @@ void main() {
         await manager.letMessagesPass();
         expect(manager.words(_reworded), findsOneWidget);
         expect(findWords(_writtenText), findsNothing);
-        expect(manager.words('Submitted'), findsOneWidget);
+        expect(manager.words('Pending review'), findsOneWidget);
         for (final request in _requests) {
           expect(
             manager.words(request.title),

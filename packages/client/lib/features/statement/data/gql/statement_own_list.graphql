@@ -5,6 +5,7 @@ query StatementOwnList {
     subjectId
     text
     status
+    decision
     submittedAt
     expiresAt
     requestId

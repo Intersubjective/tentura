@@ -1025,20 +1025,18 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
 
   group('Changing a statement', () {
     test(
-      'an edit takes the approved wording off the profile until the subject approves the new one in the app',
+      'an edit updates pending wording but cannot replace approved text',
       () async {
-        final approved = await f.appApproved(_words);
-        expect((await f.appProfile()).map(revisionOf), [revisionOf(approved)]);
-        f.advance(submissionPause);
+        final pending = await f.appSubmit(_words);
         final receipt = await f.write(
           f.author,
           editTool,
           'edit',
-          id: statementOf(approved),
-          known: {'base_revision_id': revisionOf(approved), 'text': _edited},
+          id: statementOf(pending),
+          known: {'base_revision_id': revisionOf(pending), 'text': _edited},
         );
-        expect(receipt['statementId'], approved['statementId']);
-        expect(receipt['revisionId'], isNot(approved['revisionId']));
+        expect(receipt['statementId'], pending['statementId']);
+        expect(receipt['revisionId'], isNot(pending['revisionId']));
         expect(receipt['receipt'], 'submitted');
         expect(await f.appProfile(), isEmpty);
         final review = await f.appReview(receipt);
@@ -1051,16 +1049,14 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
           [_edited],
         );
 
-        // Past the pause again, so only the old revision can stop this edit.
-        f.advance(submissionPause);
         final before = await f.stored();
         expectCode(
           await f.attempt(
             f.author,
             editTool,
             'stale-edit',
-            id: statementOf(approved),
-            known: {'base_revision_id': revisionOf(approved), 'text': _self},
+            id: statementOf(pending),
+            known: {'base_revision_id': revisionOf(receipt), 'text': _self},
           ),
           'conflict',
         );
@@ -1210,18 +1206,17 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
           await f.trust(author, f.subject);
           await f.trust(author, f.viewer);
           rows[status] = await f.appSubmit('A $status text.', from: author);
-          if (status == 'pending') continue;
+          if (status == 'pending' || status == 'superseded') continue;
           await f.appDecide(
             rows[status]!,
             decision: status == 'declined' ? 'declined' : 'approved',
           );
         }
-        // Three of these were on the profile before they became ineligible.
+        // Two of these were on the profile before they became ineligible.
         expect(
           (await shown()).map((row) => plain(row['text'])),
           unorderedEquals([
             for (final status in [
-              'superseded',
               'removed',
               'withdrawn',
               'approved',
@@ -1359,16 +1354,16 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
             ),
             _note,
           );
-          // Before and after the edit: the note belongs to the old wording.
+          // Keep the approved wording intact and edit a pending submission.
           await readEverything();
-          f.advance(submissionPause);
+          final pending = await f.appSubmit(_words);
           await f.write(
             f.author,
             editTool,
             'edit',
-            id: statementOf(submitted),
+            id: statementOf(pending),
             known: {
-              'base_revision_id': revisionOf(submitted),
+              'base_revision_id': revisionOf(pending),
               'text': _edited,
             },
           );

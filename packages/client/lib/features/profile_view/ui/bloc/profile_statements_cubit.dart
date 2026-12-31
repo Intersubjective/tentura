@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/features/statement/domain/entity/statement.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
 import '../../domain/use_case/profile_statements_case.dart';
@@ -19,6 +20,7 @@ abstract class ProfileStatementsState extends StateBase
   const factory ProfileStatementsState({
     @Default(StateIsSuccess()) StateStatus status,
     @Default([]) List<AttributedStatement> statements,
+    @Default([]) List<OwnStatement> written,
     Object? loadError,
   }) = _ProfileStatementsState;
 
@@ -33,6 +35,9 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
     ProfileStatementsCase? profileStatementsCase,
   }) : _case = profileStatementsCase ?? GetIt.I<ProfileStatementsCase>(),
        super(const ProfileStatementsState()) {
+    _writtenSub = _case
+        .writtenAbout(subjectId)
+        .listen((rows) => emit(state.copyWith(written: rows)));
     _projectionSub = _case
         .projectionChanges(subjectId)
         .listen((_) => _scheduleSilentFetch(), cancelOnError: false);
@@ -43,6 +48,7 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
   final String subjectId;
   final ProfileStatementsCase _case;
 
+  late final StreamSubscription<List<OwnStatement>> _writtenSub;
   late final StreamSubscription<void> _projectionSub;
   late final StreamSubscription<String> _accountSub;
   Timer? _refreshTimer;
@@ -54,6 +60,7 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
   @override
   Future<void> close() async {
     _refreshTimer?.cancel();
+    await _writtenSub.cancel();
     await _projectionSub.cancel();
     await _accountSub.cancel();
     return super.close();
@@ -67,12 +74,14 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
     try {
       final statements = await _case.load(subjectId);
       if (isClosed || sequence != _fetchSequence) return;
-      emit(ProfileStatementsState(statements: statements));
+      emit(
+        ProfileStatementsState(written: state.written, statements: statements),
+      );
     } catch (e) {
       if (isClosed || sequence != _fetchSequence) return;
       // Earlier statements go too: a refresh runs because access may have
       // changed, so they can no longer be vouched for.
-      emit(ProfileStatementsState(loadError: e));
+      emit(ProfileStatementsState(written: state.written, loadError: e));
     }
   }
 

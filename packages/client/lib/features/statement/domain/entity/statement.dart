@@ -14,7 +14,7 @@ extension type const StatementDecision._(String name) {
   };
 }
 
-/// All an author learns about a submission; never whether it was seen.
+/// Stable submission receipt, separate from the current revision decision.
 enum OwnStatementStatus { submitted, published }
 
 /// A shared Request (internally: Beacon) that a statement can link to.
@@ -95,11 +95,19 @@ abstract class OwnStatement with _$OwnStatement {
     required String text,
     required OwnStatementStatus status,
     required DateTime submittedAt,
+    StatementDecision? decision,
     DateTime? expiresAt,
     StatementRequest? request,
   }) = _OwnStatement;
 
   const OwnStatement._();
+
+  bool get canEdit => decision != StatementDecision.approved;
+
+  bool awaitsReview(DateTime now) =>
+      status == OwnStatementStatus.submitted &&
+      decision == null &&
+      (expiresAt?.isAfter(now) ?? true);
 
   String? get requestId => request?.id;
   String? get requestTitle => request?.title;
