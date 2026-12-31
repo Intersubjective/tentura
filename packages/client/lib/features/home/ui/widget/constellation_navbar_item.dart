@@ -17,45 +17,36 @@ class ConstellationNavbarItem extends StatelessWidget {
       TenturaIcons.graph,
     ),
   );
-}
 
-/// Emphasis around the Field destination glyph, without its own tap target.
-///
-/// Selected: sky outline and info icon. Unselected: same gray as other tabs.
-class CommandNavDisk extends StatelessWidget {
-  const CommandNavDisk({
-    required this.child,
-    required this.selected,
-    this.inactiveColor,
-    super.key,
-  });
-
-  final Widget child;
-  final bool selected;
-  final Color? inactiveColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final inactive =
-        inactiveColor ?? Theme.of(context).colorScheme.onSurfaceVariant;
-    final accent = selected ? tt.info : inactive;
-    return SizedBox.square(
-      dimension: tt.navIndicatorSize.height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tt.surface,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? tt.skyBorder : inactive,
-            width: selected ? 2 : 1,
+  /// Highlight the Field glyph on either navigation surface without adding
+  /// a second tap target. Resolve the rail theme where the glyph is painted.
+  static Widget emphasize({
+    required Widget child,
+    required bool selected,
+    Color? inactiveColor,
+  }) => Builder(
+    builder: (context) {
+      final tt = context.tt;
+      final inactive =
+          inactiveColor ?? Theme.of(context).colorScheme.onSurfaceVariant;
+      final accent = selected ? tt.info : inactive;
+      return SizedBox.square(
+        dimension: tt.navIndicatorSize.height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tt.surface,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected ? tt.skyBorder : inactive,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: IconTheme(
+            data: IconThemeData(size: tt.iconSize, color: accent),
+            child: Center(child: child),
           ),
         ),
-        child: IconTheme(
-          data: IconThemeData(size: tt.iconSize, color: accent),
-          child: Center(child: child),
-        ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }

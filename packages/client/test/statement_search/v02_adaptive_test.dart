@@ -609,7 +609,9 @@ void _forward() {
       await wire.open(t, () async {
         await wire.prepareNotes(t);
         final send = find.byKey(TestIds.key(TestIds.forwardSendFormSubmit));
-        Focus.of(t.element(find.text('Forward (2)'))).requestFocus();
+        Focus.of(
+          t.element(find.descendant(of: send, matching: find.byType(Text))),
+        ).requestFocus();
         await t.pump();
         expect(ownsPrimaryFocus(send), isTrue);
         await checkResize(

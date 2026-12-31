@@ -66,6 +66,9 @@ ProfileStatementsCase noProfileStatements() {
 
 final class _NoStatementRows extends Fake implements StatementRepositoryPort {
   @override
+  Future<List<OwnStatement>> ownList() async => const [];
+
+  @override
   Future<List<ProfileStatement>> profileList({
     required String subjectId,
   }) async => const [];

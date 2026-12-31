@@ -162,7 +162,7 @@ class _HomeNavTile extends StatelessWidget {
     final semanticLabel = name.isEmpty ? position : '$name\n$position';
     final icon = selected ? destination.selectedIcon : destination.icon;
     final glyph = destination.commandChrome
-        ? CommandNavDisk(
+        ? ConstellationNavbarItem.emphasize(
             selected: selected,
             inactiveColor: unselectedIconTheme.color ?? scheme.onSurfaceVariant,
             child: icon,

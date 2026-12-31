@@ -13050,7 +13050,7 @@
   "@statementsLoadFailed": {"description": "Statements page: the lists could not be read; shown with a retry action"},
   "statementsMine": "My statement",
   "@statementsMine": {},
-  "statementsExpired": "Review period ended",
+  "statementsExpired": "Time to respond has passed",
   "@statementsExpired": {},
   "statementsAccepted": "Approved",
   "@statementsAccepted": {},

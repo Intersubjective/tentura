@@ -105,7 +105,7 @@ Widget _railIcon(HomeNavDestinationData destination, {required bool selected}) {
   return Semantics(
     button: true,
     child: destination.commandChrome
-        ? CommandNavDisk(selected: selected, child: icon)
+        ? ConstellationNavbarItem.emphasize(selected: selected, child: icon)
         : icon,
   );
 }

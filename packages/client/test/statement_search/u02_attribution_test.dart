@@ -765,11 +765,27 @@ void main() {
     ) async {
       final mine = profileRow('5', author: accountA, text: _mine);
       await _openPeer(tester, app, [mine]);
-      await _openDetail(tester, app, _mine);
-
-      expect(_onTop(findWords(_mine)), findsOneWidget);
+      expect(findWords(_mine), findsOneWidget);
+      expect(find.text('My statement'), findsOneWidget);
       expect(_report(), findsNothing);
     });
+
+    statementTest(
+      'is also absent if the published words load before the author card',
+      (
+        tester,
+        app,
+      ) async {
+        final mine = profileRow('5', author: accountA, text: _mine);
+        _serve(app, [mine]);
+        app.peer.answers['statementOwnList'] = (_) => [];
+        await _mount(tester, app, _peerScreen(), shown: alex);
+        await _openDetail(tester, app, _mine);
+
+        expect(_onTop(findWords(_mine)), findsOneWidget);
+        expect(_report(), findsNothing);
+      },
+    );
   });
 
   group('A statement the viewer loses access to', () {

@@ -339,10 +339,10 @@ void _scriptPerAccount(StatementPeer peer) {
     ),
   ];
   peer.answers['statementOwnList'] = (call) => [
-    ownRow(mark(call), text: 'own of ${mark(call)}'),
+    ownRow('own-${mark(call)}', text: 'own of ${mark(call)}'),
   ];
   peer.answers['statementReviewList'] = (call) => [
-    reviewRow(mark(call), text: 'review for ${mark(call)}'),
+    reviewRow('review-${mark(call)}', text: 'review for ${mark(call)}'),
   ];
 }
 
