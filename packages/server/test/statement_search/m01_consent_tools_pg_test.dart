@@ -857,9 +857,9 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
     );
 
     test(
-      'submissions from the app and the assistant share ten a day per author',
+      'submissions from the app and the assistant share thirty a day per author',
       () async {
-        for (var i = 0; i < 5; i++) {
+        for (var i = 0; i < 15; i++) {
           await f.appSubmit(_words, about: generateId('U'));
           await f.write(
             f.author,
@@ -868,14 +868,14 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
             known: {'subject_id': generateId('U'), 'text': _words},
           );
         }
-        expect(await f.appOwn(), hasLength(10));
+        expect(await f.appOwn(), hasLength(30));
         final before = await f.stored();
         final spent = await f.budget();
         expectCode(
           await f.attempt(
             f.author,
             submitTool,
-            'eleventh',
+            'thirty-first',
             known: {'subject_id': generateId('U'), 'text': _words},
           ),
           'rate_limited',

@@ -65,6 +65,7 @@ void main() {
   late TenturaDb db;
   late List<String> added;
   late _Rows legacy;
+  late _Rows beforeRetirement;
 
   setUpAll(() async {
     final migrations = migrationsForTesting;
@@ -88,7 +89,7 @@ void main() {
     final predecessor = first < 0 ? head : migrations[first - 1].version;
     final clean = await setUpDisposablePgWriter(
       target: fresh,
-      lastInclusiveVersion: head,
+      lastInclusiveVersion: migrations.last.version,
     );
     pg = clean.writer;
     final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
@@ -140,6 +141,10 @@ FROM public.beacon b ORDER BY 1
           fail('Invalid Request snapshot'),
     ];
     await migrateDbSchemaThrough(upgraded, head);
+    // Capture labels before 0440 retires them. Compare Drift only against
+    // the current schema, including columns added after retirement.
+    beforeRetirement = await _rows(upgraded, legacy.keys);
+    await migrateDbSchema(upgraded);
     added = (await publicTableNames(pg)).difference(previous).toList()..sort();
   });
 
@@ -182,7 +187,7 @@ WHERE table_schema = 'public' AND table_name = '$table'
       for (final rows in legacy.values) {
         expect(rows, isNotEmpty);
       }
-      expect(await _rows(upgraded, legacy.keys), legacy);
+      expect(beforeRetirement, legacy);
       expectStorage();
       final contents = await _rows(upgraded, added);
       expect(contents.values, everyElement(isEmpty));

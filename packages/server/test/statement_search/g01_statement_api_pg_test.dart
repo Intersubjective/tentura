@@ -719,10 +719,10 @@ VALUES ('$request', '$d', '$person')
   });
 
   test(
-    'the eleventh self-publication reports a rate limit over GraphQL',
+    'the thirty-first self-publication reports a rate limit over GraphQL',
     () async {
       var latest = await publish(author: a);
-      for (var i = 1; i < 10; i++) {
+      for (var i = 1; i < 30; i++) {
         latest = await publish(author: a, base: latest, text: 'Wording $i');
         expect(latest['receipt'], 'published');
       }

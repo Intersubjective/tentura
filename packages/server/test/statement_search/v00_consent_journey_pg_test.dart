@@ -47,9 +47,19 @@ void main() {
         consentCounts(own: 1, review: 1, unread: 1),
         consentCounts(own: 1),
         consentCounts(own: 1, review: 1, unread: 1),
-        consentCounts(own: 1, review: 1),
-        consentCounts(own: 1, review: 1, readers: {viewerId}),
-        consentCounts(),
+        consentCounts(
+          own: 1,
+          review: 1,
+          response: 1,
+          readers: {authorId, subjectId},
+        ),
+        consentCounts(
+          own: 1,
+          review: 1,
+          response: 1,
+          readers: {authorId, subjectId, viewerId},
+        ),
+        consentCounts(response: 1),
       ]);
     });
 
@@ -69,13 +79,21 @@ void main() {
           journey.pairRestored(left, right, hiddenFrom: const {}),
         ]);
         const viewers = {viewerId, secondViewerId};
-        final everyone = consentCounts(own: 1, review: 1, readers: viewers);
+        final everyone = consentCounts(
+          own: 1,
+          review: 1,
+          response: 1,
+          readers: {authorId, subjectId, ...viewers},
+        );
         expect(results.skip(4).map((step) => step.counts), [
           everyone,
           consentCounts(
             own: 1,
             review: losers.contains(subjectId) ? 0 : 1,
-            readers: viewers.difference(losers),
+            response: losers.contains(subjectId) ? 0 : 1,
+            readers: losers.contains(subjectId)
+                ? {}
+                : {authorId, subjectId, ...viewers.difference(losers)},
           ),
           everyone,
         ]);
@@ -89,7 +107,7 @@ void main() {
         ...untilRead(journey),
         journey.removedBySubject(),
       ]);
-      expect(results.last.counts, consentCounts(own: 1));
+      expect(results.last.counts, consentCounts(own: 1, response: 1));
     });
 
     for (final wasApproved in [false, true]) {
@@ -109,7 +127,10 @@ void main() {
           journey.withdrawn(),
           journey.restoredAfterWithdrawal(),
         ]);
-        expect(results.last.counts, consentCounts());
+        expect(
+          results.last.counts,
+          consentCounts(response: wasApproved ? 1 : 0),
+        );
       });
     }
 
@@ -437,7 +458,12 @@ void main() {
       final results = await again.runner.run(untilRead(again));
       expect(
         results.last.counts,
-        consentCounts(own: 1, review: 1, readers: {viewerId}),
+        consentCounts(
+          own: 1,
+          review: 1,
+          response: 1,
+          readers: {authorId, subjectId, viewerId},
+        ),
       );
     });
   });

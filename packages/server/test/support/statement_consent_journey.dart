@@ -139,7 +139,7 @@ final class ConsentJourney {
     await f.deliverDue(const Duration(minutes: 5));
     expect(f.channels.pushes, contains(subjectId));
     final rest = await runner.run(steps.skip(2).toList());
-    expect(rest.last.counts, consentCounts());
+    expect(rest.last.counts, consentCounts(response: 1));
     await f.deliverDue(const Duration(hours: 1));
     expect(f.channels.emails, isEmpty);
     f.expectNoSemanticSearch();
@@ -300,6 +300,13 @@ final class ConsentJourney {
     () async {
       await visibility.show(subjectId, authorId);
       for (final person in consentActors) {
+        if (person == authorId && _decision != null) {
+          // Withdrawal removes the statement, not the private decision receipt.
+          final page = (await f.feed(authorId))['page']! as Json;
+          final item = (page['items']! as List<Object?>).single! as Json;
+          expect(item['presentationKey'], 'statement_response');
+          continue;
+        }
         await f.expectNothing(person);
       }
     },
@@ -311,6 +318,7 @@ Map<String, Map<String, int>> consentCounts({
   int own = 0,
   int review = 0,
   int unread = 0,
+  int response = 0,
   Set<String> readers = const {},
 }) => {
   for (final person in consentActors)
@@ -318,7 +326,15 @@ Map<String, Map<String, int>> consentCounts({
       'statementOwnList': person == authorId ? own : 0,
       'statementReviewList': person == subjectId ? review : 0,
       'statementProfileList': readers.contains(person) ? 1 : 0,
-      'attentionFeed': person == subjectId ? unread : 0,
-      'attentionSurfaceSummary': person == subjectId ? unread : 0,
+      'attentionFeed': person == authorId
+          ? response
+          : person == subjectId
+          ? unread
+          : 0,
+      'attentionSurfaceSummary': person == authorId
+          ? response
+          : person == subjectId
+          ? unread
+          : 0,
     },
 };

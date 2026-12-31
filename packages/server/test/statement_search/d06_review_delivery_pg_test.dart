@@ -545,9 +545,14 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale,
               },
             );
           }
+          // A decision suppresses the review alert but independently notifies
+          // the author, even when the subject did not attach a note.
+          final decided =
+              state == _Change.approved || state == _Change.declined;
+          if (decided) f.devices.recipients = {a};
           await deliver(now);
-          final expected = state == null ? 1 : 0;
-          expect(f.devices.sent, hasLength(expected));
+          expect(f.devices.sentTo(b), hasLength(state == null ? 1 : 0));
+          expect(f.devices.sentTo(a), hasLength(decided ? 1 : 0));
           Future<ReviewJob?> stored() async =>
               (await f.jobs()).where((j) => j.id == job.id).singleOrNull;
           final after = await stored();
@@ -565,7 +570,8 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale,
             );
           }
           await deliver(now.add(const Duration(hours: 1)), worker: 'later');
-          expect(f.devices.sent, hasLength(expected));
+          expect(f.devices.sentTo(b), hasLength(state == null ? 1 : 0));
+          expect(f.devices.sentTo(a), hasLength(decided ? 1 : 0));
           expect(f.devices.emails, 0);
           // The job may be kept or deleted, but no worker takes it again.
           expect((await stored())?.attempts, after?.attempts);

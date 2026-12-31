@@ -118,12 +118,32 @@ void main() {
     expect(counts, [
       consentCounts(own: 1),
       consentCounts(own: 1, review: 1, unread: 1),
-      consentCounts(own: 1, review: 1),
-      consentCounts(own: 1, review: 1, readers: {viewerId}),
-      consentCounts(own: 1, review: 1, readers: viewers),
+      consentCounts(
+        own: 1,
+        review: 1,
+        response: 1,
+        readers: {authorId, subjectId},
+      ),
+      consentCounts(
+        own: 1,
+        review: 1,
+        response: 1,
+        readers: {authorId, subjectId, viewerId},
+      ),
+      consentCounts(
+        own: 1,
+        review: 1,
+        response: 1,
+        readers: {authorId, subjectId, ...viewers},
+      ),
       consentCounts(own: 1),
-      consentCounts(own: 1, review: 1, readers: viewers),
-      consentCounts(),
+      consentCounts(
+        own: 1,
+        review: 1,
+        response: 1,
+        readers: {authorId, subjectId, ...viewers},
+      ),
+      consentCounts(response: 1),
     ]);
   });
 

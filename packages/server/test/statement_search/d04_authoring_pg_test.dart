@@ -114,7 +114,7 @@ const _shared = (id: 'Bshared000001', title: 'Restore the archive');
 const _other = (id: 'Bshared000002', title: 'Confidential event');
 const _tick = Duration(microseconds: 1);
 final _start = DateTime.utc(2026, 1, 31, 16, 45);
-final _others = [for (var i = 10; i < 32; i++) 'Urecipient0$i'];
+final _others = [for (var i = 10; i < 72; i++) 'Urecipient0$i'];
 
 DateTime _day(int days) => _start.add(Duration(days: days));
 
@@ -589,9 +589,9 @@ void main() {
     }
   }
 
-  /// How many of eleven fresh subjects the author can still write about.
+  /// How many of thirty-one fresh subjects the author can still write about.
   Future<int> allowance(DateTime time, {int skip = 0}) async {
-    for (final (used, person) in _others.skip(skip).take(11).indexed) {
+    for (final (used, person) in _others.skip(skip).take(31).indexed) {
       try {
         // Distinct times keep the order of the own list deterministic.
         await submit(person, time: time.add(Duration(seconds: used + 1)));
@@ -599,7 +599,7 @@ void main() {
         return used;
       }
     }
-    return 11;
+    return 31;
   }
 
   Future<String> insertPhantom() async {
@@ -778,7 +778,7 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
         expect(await snapshot(), stored);
         await expectStored(statements: 1, revisions: 1, reservations: 1);
         expect((await listOwn()).single.text, _wording);
-        expect(await allowance(_start.add(const Duration(hours: 1))), 9);
+        expect(await allowance(_start.add(const Duration(hours: 1))), 29);
       },
     );
 
@@ -793,7 +793,7 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
         expect((second! as _Shown).fields, (first! as _Shown).fields);
         await expectStored(statements: 1, revisions: 1, reservations: 1);
         expect(await count(changes), 1);
-        expect(await allowance(_start.add(const Duration(hours: 1))), 9);
+        expect(await allowance(_start.add(const Duration(hours: 1))), 29);
       },
     );
 
@@ -950,11 +950,15 @@ WHERE id = '$_phantom' RETURNING merged_user_id
 
       final revised = await edit(first, key: 'edit', time: _day(7));
       final replayed = await edit(first, key: 'edit', time: _day(8));
-      final remaining = await allowance(_day(7), skip: 11);
+      final remaining = await allowance(_day(7), skip: 31);
       log.addAll([seen.shown(revised), seen.shown(replayed), remaining]);
       await list(_day(7));
       await refused(() => edit(first, time: _day(14)));
       log.add(seen.shown(await submit(subject, time: _day(14))));
+      // Exhaust the remaining pair allowance before testing refusal.
+      for (var i = 3; i < 15; i++) {
+        await submit(subject, time: _day(14).add(Duration(seconds: i)));
+      }
       await refused(() => submit(subject, time: _day(21)));
 
       for (final deadline in [_day(30), _day(37)]) {
@@ -981,7 +985,7 @@ WHERE id = '$_phantom' RETURNING merged_user_id
         expect(receipt['expiresAt'], '${_day(30)}');
         expect(
           expected.whereType<int>(),
-          [9, 9],
+          [29, 29],
           reason: 'Remaining daily slots after one submission and one edit',
         );
         for (final kind in _Subject.values.skip(1)) {
@@ -1188,10 +1192,10 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
 
     for (final asEdit in [true, false]) {
       test(
-        'the eleventh self-publication is refused as '
+        'the thirty-first self-publication is refused as '
         '${asEdit ? 'an edit' : 'a new description'} without changing storage',
         () async {
-          final latest = await publishSeries(10);
+          final latest = await publishSeries(30);
           final time = _start.add(const Duration(hours: 1));
           final before = await snapshot();
           await expectLater(
@@ -1201,16 +1205,16 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
           expect(await snapshot(), before);
           final current = (await listOwn(time: time)).single;
           expect(current.revisionId, latest.revisionId);
-          expect(current.text, 'Wording 10');
+          expect(current.text, 'Wording 30');
           await expectDiscovered([latest], [latest], subject: a);
-          // Only the author who used the ten slots is limited.
+          // Only the author who used the thirty slots is limited.
           expect((await publish(author: b, time: time)).status, 'published');
         },
       );
     }
 
     test('a self-publication slot reopens exactly 24 hours later', () async {
-      final latest = await publishSeries(10);
+      final latest = await publishSeries(30);
       await expectLater(
         publish(base: latest, time: _day(1).subtract(_tick)),
         throwsA(isA<RateLimitedException>()),
@@ -1242,7 +1246,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         final beforeRetry = await snapshot();
         expect((await publish(key: key)).fields, first.fields);
         expect(await snapshot(), beforeRetry);
-        await publishSeries(10, first: first);
+        await publishSeries(30, first: first);
         final atCap = _start.add(const Duration(hours: 1));
         final before = await snapshot();
         expect((await publish(key: key, time: atCap)).fields, first.fields);
@@ -1257,7 +1261,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     test(
       'withdrawing a self-description does not refund a publication slot',
       () async {
-        final latest = await publishSeries(10);
+        final latest = await publishSeries(30);
         final time = _start.add(const Duration(hours: 1));
         await withdraw(latest, time: time);
         expect(await listOwn(time: time), isEmpty);
@@ -1269,16 +1273,16 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
       },
     );
 
-    /// Submissions about ten different people, all of which must be accepted;
-    /// the eleventh shows that the daily allowance for others is used up.
+    /// Submissions about thirty different people, all of which must be accepted;
+    /// the thirty-first shows that the daily allowance for others is used up.
     Future<void> useUpSubmissions(DateTime time) async {
-      for (final person in _others.take(10)) {
+      for (final person in _others.take(30)) {
         final sent = await submit(person, time: time);
         expect(sent.status, 'submitted');
         expect(sent.subjectId, person);
       }
       await expectLater(
-        submit(_others[10], time: time),
+        submit(_others[30], time: time),
         throwsA(isA<RateLimitedException>()),
       );
     }
@@ -1302,11 +1306,11 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     );
 
     test(
-      'an author who used up the self-publications can still submit about ten '
+      'an author who used up the self-publications can still submit about thirty '
       'other people',
       () async {
         // All about the same author and subject: more than the pair limit.
-        await publishSeries(10);
+        await publishSeries(30);
         final time = _start.add(const Duration(hours: 1));
         await useUpSubmissions(time);
         await expectLater(
@@ -1370,7 +1374,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         await expectDiscovered([first], [first]);
         final time = _day(7);
         // Only one daily slot remains. An invalid edit must not take it.
-        for (final person in _others.take(9)) {
+        for (final person in _others.take(29)) {
           await submit(person, time: time);
         }
         final before = await snapshot();
@@ -1459,7 +1463,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     test('uses a daily slot like a new submission', () async {
       await edit(await submit(b));
       await expectStored(statements: 1, revisions: 2, reservations: 2);
-      expect(await allowance(_day(7)), 9);
+      expect(await allowance(_day(7)), 29);
     });
   });
 
@@ -1596,7 +1600,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     test(
       'an overlong submission leaves storage and its last slot untouched',
       () async {
-        for (final person in _others.take(9)) {
+        for (final person in _others.take(29)) {
           await submit(person);
         }
         final before = await snapshot();
@@ -1624,10 +1628,10 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         'an overlong ${asEdit ? 'self-edit' : 'first self-publication'} '
         'leaves storage and its last slot untouched',
         () async {
-          // Nine used: the valid publication below is the tenth.
-          final latest = await publishSeries(9);
+          // The valid publication below must get the last slot.
+          final latest = await publishSeries(29);
           final base = asEdit ? latest : null;
-          final time = _start.add(const Duration(minutes: 9));
+          final time = _start.add(const Duration(minutes: 29));
           final before = await snapshot();
           await expectLater(
             publish(base: base, time: time, text: overlong),
@@ -1713,7 +1717,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         expect(await snapshot(), before, reason: name);
       }
       await expectDiscovered([first], []);
-      expect(await allowance(_start.add(const Duration(hours: 1))), 9);
+      expect(await allowance(_start.add(const Duration(hours: 1))), 29);
     });
   });
 

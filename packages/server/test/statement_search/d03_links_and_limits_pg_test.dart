@@ -34,10 +34,10 @@ const _other = (beaconId: 'Bshared000002', title: 'Confidential event');
 const _unknown = 'Bmissing00001';
 const _tick = Duration(microseconds: 1);
 final _start = DateTime.utc(2026, 1, 31, 16, 45);
-final _targets = [for (var i = 10; i <= 21; i++) 'Urecipient0$i'];
+final _targets = [for (var i = 10; i <= 41; i++) 'Urecipient0$i'];
 
 // Fresh pairs only, so a probe measures the author window, not pair limits.
-final _probes = [for (var i = 30; i <= 40; i++) 'Urecipient0$i'];
+final _probes = [for (var i = 50; i <= 80; i++) 'Urecipient0$i'];
 
 DateTime _day(int days) => _start.add(Duration(days: days));
 
@@ -327,34 +327,34 @@ void main() {
     }
 
     test(
-      'the eleventh subject waits for the oldest slot, without charging another author',
+      'the thirty-first subject waits for the oldest slot, without charging another author',
       () async {
-        await fill(10);
-        final time = _start.add(const Duration(minutes: 10));
-        expect(await _stored(f, time), 10);
-        await _limited(f, _targets[10], time);
-        expect(await _stored(f, time), 10);
-        await _limited(f, _targets[10], _day(1).subtract(_tick));
-        expect(await _stored(f, _day(1).subtract(_tick)), 10);
-        await _reserve(f, _targets[10], _day(1).subtract(_tick), author: c);
-        await _reserve(f, _targets[10], _day(1));
+        await fill(30);
+        final time = _start.add(const Duration(minutes: 30));
+        expect(await _stored(f, time), 30);
+        await _limited(f, _targets[30], time);
+        expect(await _stored(f, time), 30);
+        await _limited(f, _targets[30], _day(1).subtract(_tick));
+        expect(await _stored(f, _day(1).subtract(_tick)), 30);
+        await _reserve(f, _targets[30], _day(1).subtract(_tick), author: c);
+        await _reserve(f, _targets[30], _day(1));
         // Only the first slot has rolled out, not an entire calendar day.
-        await _limited(f, _targets[11], _day(1));
+        await _limited(f, _targets[31], _day(1));
         await _reserve(
           f,
-          _targets[11],
+          _targets[31],
           _day(1).add(const Duration(minutes: 1)),
         );
       },
     );
 
     test(
-      'three consecutive submissions per pair; the fourth waits for day thirty',
+      'fifteen consecutive submissions per pair; the sixteenth waits for day thirty',
       () async {
-        await _reserve(f, b, _start);
-        await _reserve(f, b, _start.add(_tick));
-        await _reserve(f, b, _start.add(_tick * 2));
-        await _limited(f, b, _start.add(_tick * 3));
+        for (var i = 0; i < 15; i++) {
+          await _reserve(f, b, _start.add(_tick * i));
+        }
+        await _limited(f, b, _start.add(_tick * 15));
         await _reserve(f, c, _start);
         await _limited(f, b, _day(21));
         await _limited(f, b, _day(30).subtract(_tick));
@@ -435,17 +435,18 @@ void main() {
         'independent transactions can consume only one ${samePair ? 'last pair slot' : 'last author slot'}',
         () async {
           if (samePair) {
-            await _reserve(f, b, _start);
-            await _reserve(f, b, _start.add(_tick));
+            for (var i = 0; i < 14; i++) {
+              await _reserve(f, b, _start.add(_tick * i));
+            }
           } else {
-            await fill(9);
+            await fill(29);
           }
           final time = _start.add(const Duration(hours: 1));
           final contenders = [b, if (samePair) b else c];
           final outcomes = await _race(f, contenders, time);
           expect(outcomes, unorderedEquals([true, false]));
           // Read the committed allowance outside both racing transactions.
-          expect(await _stored(f, time), samePair ? 3 : 10);
+          expect(await _stored(f, time), samePair ? 15 : 30);
           final winner = contenders[outcomes.indexOf(true)];
           if (!samePair) {
             final loser = contenders[outcomes.indexOf(false)];
@@ -453,7 +454,7 @@ void main() {
             // can use it: its failed attempt did not start a cooldown.
             await _limited(f, loser, time);
             await _reserve(f, loser, _day(1));
-            expect(await _stored(f, _day(1)), 10);
+            expect(await _stored(f, _day(1)), 30);
           }
           // After the daily limit clears only the winning pair is relevant.
           if (samePair) await _limited(f, winner, _day(2));
@@ -464,9 +465,9 @@ void main() {
     test(
       'rolling back the enclosing transaction restores the last slot and the last pair slot',
       () async {
-        await fill(9);
+        await fill(29);
         final time = _start.add(const Duration(hours: 1));
-        expect(await _stored(f, time), 9);
+        expect(await _stored(f, time), 29);
         final abort = StateError('abort the enclosing write');
         await expectLater(
           f.db.withTransaction<void>(() async {
@@ -475,9 +476,9 @@ void main() {
           }),
           throwsA(same(abort)),
         );
-        expect(await _stored(f, time), 9);
+        expect(await _stored(f, time), 29);
         await _reserve(f, b, time);
-        expect(await _stored(f, time), 10);
+        expect(await _stored(f, time), 30);
         await _limited(f, c, time);
       },
     );
@@ -837,10 +838,12 @@ Future<int> _stored(StatementVisibilityFixture f, DateTime now) =>
         try {
           await _reserve(f, person, now);
         } on RateLimitedException {
-          return 10 - accepted;
+          return 30 - accepted;
         }
       }
-      fail('A single author reserved more than ten fresh subjects in 24 hours');
+      fail(
+        'A single author reserved more than thirty fresh subjects in 24 hours',
+      );
     });
 
 // Reserve and persist atomically; the raw storage primitive is also used
@@ -952,13 +955,16 @@ Future<List<Object>> _history(
   });
   final during = _start.add(const Duration(hours: 1));
   await _reserve(f, b, during);
-  for (final subject in _targets.take(8)) {
+  for (final subject in _targets.take(28)) {
     await _reserve(f, subject, during);
   }
-  final breadth = await _limited(f, _targets[9], during);
+  final breadth = await _limited(f, _targets[29], during);
 
   final next = await _reserve(f, b, _day(7));
   final nextExpiry = await _expiryBoundary(f, next, _day(37));
+  for (var i = 3; i < 15; i++) {
+    await _reserve(f, b, _day(7).add(_tick * i));
+  }
   final beforeNext = await _limited(f, b, _day(14).subtract(_tick));
 
   final pair = await _limited(f, b, _day(21));

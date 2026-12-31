@@ -400,7 +400,8 @@ Future<void> _journeys() async {
         expect(hidden, isNot(contains(revisionOf(pending))));
         expect(hits(await search.search('azurite'), peopleGroup), isEmpty);
         expect(await taxonomy(), before);
-        await f.appDecide(pending);
+        // This pre-retirement schema still requires text on a response.
+        await f.appDecide(pending, note: 'Thanks for the help.');
         expect(await taxonomy(), before);
         final visible = jsonEncode(await profile());
         expect(visible, contains(text));

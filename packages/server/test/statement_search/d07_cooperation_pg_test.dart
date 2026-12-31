@@ -164,6 +164,7 @@ const _otherReceipts = {
   'closure_finalized',
   'closure_cancelled',
   kStatementReviewPresentationKey,
+  kStatementResponsePresentationKey,
 };
 
 bool _isPrompt(AttentionReceipt item) =>
@@ -1489,6 +1490,15 @@ WHERE beacon_id = '$request' AND user_id = '$person'
               revisionId: revision.revisionId,
               outcome: outcome,
             );
+            // Read the independent decision notification before counting
+            // the remaining feedback prompt on both devices.
+            final feed = await phone.activity(a);
+            final response = feed.page.items.singleWhere(
+              (item) =>
+                  item.presentationKey == kStatementResponsePresentationKey,
+            );
+            final ack = getIt<AttentionAckPort>();
+            expect(await ack.markSeen(accountId: a, ids: [response.id]), 1);
           }
           await replay();
           await listed(id: id, submitted: {b});
