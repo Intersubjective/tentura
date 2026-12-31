@@ -33,11 +33,13 @@ void _checkFields(List<JsonObject> tools, List<String> failures) {
 void _artifacts() {
   const plans = '../../docs/plans';
   test(
-    'frozen schemas and recorded calls lose only the reviewed tools and fields',
+    'frozen schemas and recorded calls preserve all but the reviewed changes, including optional Request close success',
     () {
       final frozen = _json(audit.legacySchemaSnapshot);
       expect(frozen['revision'], legacyRevision);
-      final tools = frozen['tools']! as JsonObject;
+      final tools = {...frozen['tools']! as JsonObject};
+      const close = 'tentura_request_close';
+      tools[close] = beforeCloseConfirmation(tools[close]! as JsonObject);
       final payloads = _json('test/agent/mcp/legacy_payload_contract.json');
       // previous_tool_contract.json is the unmodified tools map from
       // docs/plans/mcp-legacy-schemas.json and the complete payload contract

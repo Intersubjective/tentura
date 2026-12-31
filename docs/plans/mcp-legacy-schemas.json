@@ -10008,6 +10008,9 @@
           },
           "request_id": {
             "type": "string"
+          },
+          "success_confirmed": {
+            "type": "boolean"
           }
         },
         "required": [

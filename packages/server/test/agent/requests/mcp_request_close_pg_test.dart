@@ -107,6 +107,130 @@ Future<void> main() => RequestPgFixture.register('request_close', (fixture) {
       );
     }
 
+    group('Success confirmation on MCP close', () {
+      for (final (helpers, status) in const [
+        (1, BeaconStatus.closed),
+        (3, BeaconStatus.reviewOpen),
+      ]) {
+        test(
+          'close with $helpers committers keeps the legacy result and confirms success only when requested',
+          () async {
+            final data = fixture();
+            for (final choice in [null, false, true]) {
+              final id = await data.seed(published: true);
+              await data.admitCommitters(id, count: helpers);
+              final response = await data.confirmClose(
+                id,
+                successConfirmed: choice,
+              );
+              expectReportedStatus(response, status);
+              final content = requireJsonMap(
+                expectApplied(response)['structuredContent'],
+              );
+              expect(content.keys, unorderedEquals(['request_id', 'status']));
+              expect(content['request_id'], id);
+              expect((await data.row(id))['status'], status.smallintValue);
+              expect(await data.confirmation(id), (
+                pending: choice == true && status == BeaconStatus.reviewOpen,
+                published: choice == true && status == BeaconStatus.closed,
+              ));
+            }
+          },
+        );
+      }
+
+      test(
+        'close rejects a non-Boolean success choice before changing the Request',
+        () async {
+          final data = fixture();
+          final id = await data.seed(published: true);
+          await data.admitCommitters(id, count: 1);
+          final before = await data.row(id);
+          final invalid = await data.call(closeTool, 'invalid-close', {
+            'request_id': id,
+            'success_confirmed': 'true',
+          }, confirm: true);
+          requireRpcError(invalid, -32602);
+          expect(await data.row(id), before);
+          expect(await data.epochs(id), isEmpty);
+          expect(await data.confirmation(id), (
+            pending: false,
+            published: false,
+          ));
+          // An unknown argument also gives -32602: prove the Boolean is accepted.
+          expectConfirmationRequired(
+            await data.call(closeTool, 'valid-close', {
+              'request_id': id,
+              'success_confirmed': true,
+            }),
+          );
+          expect(await data.row(id), before);
+        },
+      );
+
+      test(
+        'a pending operation ID cannot confirm a different success choice',
+        () async {
+          final data = fixture();
+          final id = await data.seed(published: true);
+          await data.admitCommitters(id, count: 1);
+          final before = await data.row(id);
+          for (final choice in [false, true]) {
+            final operation = 'keep-close-choice-$choice';
+            expect(
+              expectConfirmationRequired(
+                await data.call(closeTool, operation, {
+                  'request_id': id,
+                  'success_confirmed': choice,
+                }),
+              ),
+              operation,
+            );
+            final changed = await data.call(closeTool, operation, {
+              'request_id': id,
+              'success_confirmed': !choice,
+            }, confirm: true);
+            expect(
+              toolErrorDetails(requireResult(changed)),
+              containsPair('code', 'operation_id_reused'),
+            );
+            expect(await data.row(id), before);
+            expect(await data.epochs(id), isEmpty);
+            expect(await data.confirmation(id), (
+              pending: false,
+              published: false,
+            ));
+          }
+        },
+      );
+
+      test(
+        'confirming success cannot turn a close with no committers into a result',
+        () async {
+          final data = fixture();
+          final id = await data.seed(published: true);
+          final response = await data.confirmClose(id, successConfirmed: true);
+          expectReportedStatus(response, BeaconStatus.cancelled);
+          expect(
+            (await data.row(id))['status'],
+            BeaconStatus.cancelled.smallintValue,
+          );
+          expect(await data.epochs(id), isEmpty);
+          expect(await data.confirmation(id), (
+            pending: false,
+            published: false,
+          ));
+          final optIns = await data.mcp.oauth.query(
+            '''
+SELECT beacon_id FROM public.beacon_closure_success WHERE beacon_id = @id
+''',
+            {'id': id},
+          );
+          expect(optIns, isEmpty);
+        },
+      );
+    });
+
     for (final status in [
       BeaconStatus.open,
       BeaconStatus.cancelled,

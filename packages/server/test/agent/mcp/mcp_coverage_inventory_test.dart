@@ -80,6 +80,28 @@ Object? _historicalOutput(String name, InventoryJson tool) {
 }
 
 void main({bool auditLiveCoverage = false}) {
+  test(
+    'the frozen Request close schema adds an optional Boolean and keeps the legacy call and full parity',
+    () {
+      final snapshot =
+          jsonDecode(
+                File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+              )
+              as InventoryJson;
+      final tools = snapshot['tools']! as InventoryJson;
+      final close = tools['tentura_request_close']! as InventoryJson;
+      beforeCloseConfirmation(close);
+      expect(close['legacyCalls'], [
+        {'request_id': 'B0a1b2c3d4e5f'},
+      ]);
+      final row = inventoryRows(readInventory()).singleWhere(
+        (entry) => entry['id'] == 'gql.BeaconClose',
+      );
+      expect(row['status'], 'full');
+      expect(row['tools'], contains('tentura_request_close'));
+    },
+  );
+
   test('the report counts each exclusion category as the inventory does', () {
     final counted = <String, int>{};
     for (final row in inventoryRows(readInventory())) {

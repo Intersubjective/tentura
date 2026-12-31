@@ -5,12 +5,14 @@ import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/request_success_confirmation.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_tool_error_fixture.dart';
@@ -65,9 +67,21 @@ WHERE beacon_id = @id ORDER BY epoch
       requireJsonMap(jsonDecode(row.single! as String)),
   ];
 
-  Future<http.Response> confirmClose(String id, {bool forms = false}) async {
-    const operation = 'close-desk';
-    final args = {'request_id': id};
+  Future<SuccessConfirmation> confirmation(String id) => readConfirmation(
+    getIt<ClosureRepositoryPort>() as ClosureSuccessPort,
+    id,
+  );
+
+  Future<http.Response> confirmClose(
+    String id, {
+    bool forms = false,
+    bool? successConfirmed,
+  }) async {
+    final operation = 'close-$id';
+    final args = {
+      'request_id': id,
+      'success_confirmed': ?successConfirmed,
+    };
     final before = await row(id);
     final first = await privacy.call(
       grant,
@@ -80,6 +94,7 @@ WHERE beacon_id = @id ORDER BY epoch
     );
     expect(await row(id), before, reason: 'Close must wait for confirmation');
     expect(await epochs(id), isEmpty);
+    expect(await confirmation(id), (pending: false, published: false));
 
     final result = requireResult(first);
     if (result['resultType'] == 'input_required') {

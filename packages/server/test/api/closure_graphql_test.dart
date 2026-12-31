@@ -245,6 +245,32 @@ void main() {
       );
     });
 
+    test('only beaconClose accepts an optional Boolean success choice', () {
+      final mutations = MutationClosure(
+        closureCase: _closureCase(_Fixture()),
+      ).all;
+      for (final name in [
+        'beaconClose',
+        'beaconCloseNow',
+        'beaconExtendClosure',
+        'beaconReopen',
+      ]) {
+        final field = mutations.singleWhere((field) => field.name == name);
+        expect(field.type.toString(), 'Boolean!', reason: name);
+        expect(
+          {for (final input in field.inputs) input.name: input.type.toString()},
+          {
+            'beaconId': 'String!',
+            if (name == 'beaconClose')
+              'successConfirmed': 'Boolean'
+            else
+              'expectedEpoch': 'Int!',
+          },
+          reason: name,
+        );
+      }
+    });
+
     test('ClosureState and ClosureMember fields are exactly the allowlist', () {
       expect(
         _objectType('ClosureState').fields.map((f) => f.name).toSet(),

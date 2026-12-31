@@ -38,6 +38,12 @@ final class MutationClosure extends GqlNodeBase {
     graphQLString.nonNullable(),
   );
 
+  final _successConfirmed = GraphQLFieldInput(
+    'successConfirmed',
+    graphQLBoolean,
+    defaultsToNull: true,
+  );
+
   final _expectedEpoch = GraphQLFieldInput(
     'expectedEpoch',
     graphQLInt.nonNullable(),
@@ -103,9 +109,12 @@ final class MutationClosure extends GqlNodeBase {
 
   GraphQLObjectField<dynamic, dynamic> get beaconClose => _ok(
     'beaconClose',
-    [_beaconId],
-    (args, userId) =>
-        _closureCase.close(authorId: userId, beaconId: _beacon(args)),
+    [_beaconId, _successConfirmed],
+    (args, userId) => _closureCase.close(
+      authorId: userId,
+      beaconId: _beacon(args),
+      successConfirmed: args[_successConfirmed.name] == true,
+    ),
   );
 
   GraphQLObjectField<dynamic, dynamic> get beaconCloseNow => _ok(

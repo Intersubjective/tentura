@@ -241,6 +241,8 @@ void main() {
           (jsonDecode(original.stdout as String) as InventoryJson)['tools']!
               as InventoryJson;
       final after = beforeTaxonomyRetirement(_tools());
+      const close = 'tentura_request_close';
+      after[close] = beforeCloseConfirmation(after[close]! as InventoryJson);
       final block = after[blockPerson]! as InventoryJson;
       final input = block['inputSchema']! as InventoryJson;
       expect(

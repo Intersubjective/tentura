@@ -57,6 +57,8 @@ part 'mcp_request_growth.dart';
 part 'mcp_request_lifecycle.dart';
 part 'mcp_request_review.dart';
 
+const mcpRequestCloseName = 'tentura_request_close';
+const mcpRequestCloseSuccessField = 'success_confirmed';
 const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
 const _discard = 'tentura_request_discard';
@@ -243,13 +245,18 @@ final class McpRequestWrites {
       const ['request_id'],
       _update,
     ),
-    'tentura_request_close': _responseTool(
+    mcpRequestCloseName: _responseTool(
       'Close my Request or cancel it if nobody ever committed',
+      fields: const {mcpRequestCloseSuccessField: _boolean},
       negative: true,
       reportStatus: true,
-      respond: (owner, id, _) async {
+      respond: (owner, id, args) async {
         if (await _commitments.everHadCommitter(id)) {
-          await _closure.close(authorId: owner, beaconId: id);
+          await _closure.close(
+            authorId: owner,
+            beaconId: id,
+            successConfirmed: args[mcpRequestCloseSuccessField] == true,
+          );
         } else {
           await _beacons.beaconCancel(beaconId: id, userId: owner);
         }

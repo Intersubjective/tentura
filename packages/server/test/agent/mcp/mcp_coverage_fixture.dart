@@ -125,6 +125,24 @@ Map<String, InventoryJson> historicalSchemaPairs(
   return pairs;
 }
 
+/// Verify the sole reviewed addition to Request close, then return its
+/// former schema for comparisons against frozen historical contracts.
+InventoryJson beforeCloseConfirmation(InventoryJson tool) {
+  const field = 'success_confirmed';
+  final input = tool['inputSchema']! as InventoryJson;
+  expect(input['required'], isNot(contains(field)));
+  final properties = {...input['properties']! as InventoryJson};
+  expect(
+    properties.remove(field),
+    {'type': 'boolean'},
+    reason: field,
+  );
+  return {
+    ...tool,
+    'inputSchema': {...input, 'properties': properties},
+  };
+}
+
 // Seed tools whose slugs became optional after the Baton actions, with their
 // exact remaining required fields.
 const _optionalSlugsRequired = {
@@ -145,6 +163,7 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
     name,
     _beforeActivityTargets(name, beforeStatementSearch(name, tool)),
   );
+  if (name == 'tentura_request_close') return beforeCloseConfirmation(current);
   if (name != 'tentura_discussion_act') return current;
   if (current case {
     'inputSchema':

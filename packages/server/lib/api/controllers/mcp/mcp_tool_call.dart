@@ -243,6 +243,11 @@ final class McpToolCall {
     );
     late final operations = _openOperations();
     var business = agentBusinessArguments(arguments);
+    if (name == mcpRequestCloseName &&
+        business.containsKey(mcpRequestCloseSuccessField) &&
+        business[mcpRequestCloseSuccessField] is! bool) {
+      throw const FormatException('Expected a success_confirmed Boolean');
+    }
     invitation?.validate(business);
     forward?.validate(business);
     personal?.validate(business);
