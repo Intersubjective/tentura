@@ -54,6 +54,18 @@
 set -euo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+REPO_ROOT="$(cd "${SELF%/*}/.." && pwd -P)"
+
+# Flutter client tests expect packages/client as cwd (env/test.env, test/ paths).
+maybe_cd_packages_client_for_flutter_test() {
+  local -n _cmd=$1
+  ((${#_cmd[@]} >= 2)) || return 0
+  [[ "${_cmd[0]}" == flutter && "${_cmd[1]}" == test ]] || return 0
+  [[ "$(pwd -P)" == "$REPO_ROOT" ]] || return 0
+  [[ -f packages/client/pubspec.yaml && -f packages/client/env/test.env ]] || return 0
+  log "flutter test from repo root: using packages/client as cwd"
+  cd packages/client
+}
 # Analyzer plugins write generated packages into their state directory. The
 # default ~/.dartServer can be read-only in agent sandboxes; use the writable
 # cache already used by this launcher, while preserving explicit SDK overrides.
@@ -605,7 +617,7 @@ sweep_client_build_cache() {
   local build max_age used_pct entry
   # The build path is never resolved: a symlink anywhere on the way would
   # make its target the trusted root, so a symlinked build is not swept.
-  build="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/packages/client/build"
+  build="$REPO_ROOT/packages/client/build"
   if [[ -L "$build" ]]; then
     log "not sweeping $build: it is a symlink"
     return 0
@@ -1062,6 +1074,8 @@ main() {
   # Best-effort (tentura-ah4): a full or unwritable TMPDIR (e.g. tmpfs out of
   # inodes) must not stop the wrapped command from running.
   mkdir -p "$STATE_ROOT" 2>/dev/null || true
+
+  maybe_cd_packages_client_for_flutter_test cmd
 
   if [[ "$sweep_only" -eq 1 ]]; then
     sweep_run "sweep-only-$$"

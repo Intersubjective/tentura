@@ -2130,7 +2130,7 @@
       "symbol": "capability",
       "owner": "X01",
       "decision": "preserve",
-      "hits": 2
+      "hits": 3
     },
     {
       "category": "tests",
@@ -8573,6 +8573,14 @@
       "owner": "U10",
       "decision": "remove",
       "hits": 2
+    },
+    {
+      "category": "tests",
+      "path": "packages/client/test/features/constellation/constellation_person_shared_contexts_wire_test.dart",
+      "symbol": "capabilitySearchClear",
+      "owner": "U10",
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",

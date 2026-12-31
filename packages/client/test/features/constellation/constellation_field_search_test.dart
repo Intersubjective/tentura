@@ -2587,6 +2587,20 @@ double _expectSearchViewport(FieldJourney field, Size window) {
 }
 
 void _searchOfferLayouts() {
+  fieldTest(
+    'the Home shell at 1200×900 keeps Field search beside the map',
+    (field) async {
+      await field.search('alex');
+      _expectSearchBesideMap(field);
+      expect(mapNode(alex.id).hitTestable(), findsOneWidget);
+    },
+    window: _desktopSearch,
+    locale: const Locale('ru'),
+    arrange: (server) => server
+      ..contacts = {alex.id: alex.displayName}
+      ..answer('alex', _alexByName),
+  );
+
   for (final (label, window) in [
     ('phone with keyboard', kPhoneSurface),
     ('desktop', _desktopSearch),

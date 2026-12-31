@@ -101,6 +101,11 @@ abstract final class TenturaSpacing {
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
 
+  /// Minimum Field body width for search results beside the map (result pane
+  /// plus enough map for its default preview).
+  static const double fieldSearchBesideMapMinWidth =
+      supportingPaneWidth + supportingPrimaryMinWidth;
+
   /// From this body width an opened Request and an opened Post both show the
   /// chat and its details as two card panes, [row] apart; below it one column.
   static const double cardPanesMinWidth =
