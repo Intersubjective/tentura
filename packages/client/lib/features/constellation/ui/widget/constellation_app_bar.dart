@@ -136,6 +136,7 @@ class ConstellationAppBarRow extends StatelessWidget {
         windowClassForWidth(constraints.maxWidth) == WindowClass.compact;
     final toggle = _ConstellationViewModeToggle(
       viewMode: state.viewMode,
+      preferIcons: compact,
       onChanged: cubit.setViewMode,
     );
     final title = l10n.constellationArrangingTitle;
@@ -203,16 +204,12 @@ class ConstellationAppBarRow extends StatelessWidget {
     final titleSlot = Expanded(
       child: Align(alignment: AlignmentDirectional.centerStart, child: toggle),
     );
-    if (!showLegend && !arranging) {
+    if (!compact && !showLegend && !arranging) {
       return Row(children: [titleSlot, launcher()]);
     }
     if (compact) {
       final textScaler = MediaQuery.textScalerOf(context);
       final titleStyle = theme.textTheme.titleLarge;
-      final noAccounts = ConstellationNoContactsBanner.showsNoAccounts(
-        state,
-        cubit.viewerId,
-      );
       final narrow =
           constraints.maxWidth <
           (createButton == null ? 5 : 6) * kMinInteractiveDimension;
@@ -230,8 +227,7 @@ class ConstellationAppBarRow extends StatelessWidget {
           createButton != null &&
           (arranging ||
               constraints.maxWidth >= 5 * kMinInteractiveDimension &&
-                  (noAccounts ||
-                      narrow ||
+                  (narrow ||
                       cubit.phantomsEnabled &&
                           constraints.maxWidth >=
                               3 * kMinInteractiveDimension +
@@ -241,13 +237,20 @@ class ConstellationAppBarRow extends StatelessWidget {
           children: [
             titleSlot,
             launcher(),
-            more(showCreate: createButton != null && !showCreateInline),
-            if (showCreateInline) createButton,
+            // Reserve the Graph action slots in Overview too. The toggle
+            // makes one icon/label fit decision for either selected mode.
+            _graphActionSlot(
+              showLegend,
+              more(showCreate: createButton != null && !showCreateInline),
+            ),
+            if (showCreateInline) _graphActionSlot(showLegend, createButton),
           ],
         );
       }
       // Arranging retains its temporary title and action slots.
-      final singleSwitch = noAccounts || narrow;
+      final singleSwitch =
+          narrow ||
+          ConstellationNoContactsBanner.showsNoAccounts(state, cubit.viewerId);
       return Row(
         children: [
           // Keep the arranging title at the chosen large text size.
@@ -372,15 +375,25 @@ class ConstellationAppBarRow extends StatelessWidget {
   }
 }
 
+Widget _graphActionSlot(bool visible, Widget child) => Visibility(
+  visible: visible,
+  maintainSize: true,
+  maintainAnimation: true,
+  maintainState: true,
+  child: child,
+);
+
 class _ConstellationViewModeToggle extends StatelessWidget {
   const _ConstellationViewModeToggle({
     required this.viewMode,
     required this.onChanged,
     this.singleSwitch = false,
+    this.preferIcons = false,
   });
 
   final ConstellationViewMode viewMode;
   final bool singleSwitch;
+  final bool preferIcons;
   final ValueChanged<ConstellationViewMode> onChanged;
 
   @override
@@ -419,11 +432,11 @@ class _ConstellationViewModeToggle extends StatelessWidget {
         final tt = context.tt;
         final labelWidth = _labelWidth(context, mapLabel, overviewLabel);
         final available = constraints.maxWidth / 2 - 2 * tt.tightGap;
-        final showLabels = labelWidth <= available;
-        final showIcons =
-            !showLabels ||
+        final fitsBoth =
             labelWidth + tt.controlIconSize + TenturaSpacing.photoGap <=
-                available;
+            available;
+        final showLabels = fitsBoth || !preferIcons && labelWidth <= available;
+        final showIcons = fitsBoth || !showLabels;
         // A separate ButtonSegment.icon forces 28 dp of horizontal padding
         // per segment. Compose one label and keep the tooltip out of semantics.
         Widget label(String id, IconData icon, String name) =>

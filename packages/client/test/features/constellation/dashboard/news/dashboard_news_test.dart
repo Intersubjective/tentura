@@ -21,7 +21,14 @@ const _undo = 'Отменить';
 
 Finder _title(int i) =>
     find.textContaining('Собрать яблоки $i', findRichText: true);
-Finder _close(int i) => find.byTooltip('$_read: Собрать яблоки $i');
+void _dismiss(WidgetTester tester, int i) {
+  final title = 'Собрать яблоки $i';
+  activateEventDismiss(
+    tester,
+    eventRow(find.byType(DashboardNews), title),
+    title,
+  );
+}
 
 Future<FieldDashboardCubit> _pumpNews(
   WidgetTester tester, {
@@ -108,11 +115,10 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.tap(
-          find.descendant(
-            of: news,
-            matching: find.byTooltip('$_read: Need tools'),
-          ),
+        activateEventDismiss(
+          tester,
+          eventRow(news, 'Need tools'),
+          'Need tools',
         );
         await session.pump();
         expect(cubit.state.news, isEmpty);
@@ -144,7 +150,7 @@ void main() {
   for (final fullPage in [false, true]) {
     final surface = fullPage ? 'full event list' : 'Overview preview';
     testWidgets(
-      '$surface: dismiss by cross or either swipe and undo in place',
+      '$surface: dismiss by named action or either swipe and undo in place',
       (
         tester,
       ) async {
@@ -162,7 +168,7 @@ void main() {
         }
         for (final dx in [0.0, -130.0, 130.0]) {
           if (dx == 0) {
-            await tester.tap(_close(1).hitTestable());
+            _dismiss(tester, 1);
           } else {
             await tester.drag(_title(1).hitTestable(), Offset(dx, 0));
           }
@@ -330,7 +336,7 @@ void main() {
         await _pumpNews(tester, reduceMotion: reduced);
         final second = tester.getCenter(_title(1)).dy;
         final third = tester.getCenter(_title(2)).dy;
-        await tester.tap(_close(1));
+        _dismiss(tester, 1);
         await tester.pump();
         await tester.pump();
         expect(_title(1), findsNothing);
@@ -452,7 +458,7 @@ void main() {
     (tester) async {
       final store = DashboardMemoryStore()..fail = true;
       final cubit = await _pumpNews(tester, store: store, fullPage: true);
-      await tester.tap(_close(1));
+      _dismiss(tester, 1);
       await tester.pumpAndSettle();
       expect(cubit.state.news, hasLength(9));
       expect(find.text('Не удалось сохранить отметки'), findsOneWidget);

@@ -229,7 +229,9 @@ void _appearance(
       tester
           .widgetList<Icon>(inSurface(row, find.byType(Icon)))
           .map((w) => w.icon),
-      [Icons.close],
+      MediaQuery.sizeOf(tester.element(row)).width < 600
+          ? isEmpty
+          : [Icons.close],
     );
     return;
   }
@@ -366,7 +368,7 @@ void main() {
           expect(_titles(surface), _previewTitles);
           for (final (i, title) in _previewTitles.indexed) {
             final row = eventRow(surface, title);
-            await _reach(field, _close(row));
+            await _reach(field, russian ? row : _close(row));
             final rect = field.tester.getRect(_close(row));
             expect(rect.left, greaterThanOrEqualTo(0));
             expect(rect.right, lessThanOrEqualTo(russian ? 375 : 1440));
@@ -386,7 +388,10 @@ void main() {
               MediaQuery.textScalerOf(field.tester.element(surface)).scale(10),
               closeTo(13, .001),
             );
-            await _press(field, _close(eventRow(surface, _closed)));
+            final row = eventRow(surface, _closed);
+            await _reach(field, row);
+            activateEventDismiss(field.tester, row, _closed);
+            await field.app.settle(rounds: 7);
             expect(_titles(surface), ['Bring seeds', _help]);
             await _press(field, find.text(_undo));
             expect(_titles(surface), _previewTitles);

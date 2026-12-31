@@ -109,6 +109,7 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
       trailing: TenturaDismissButton(
         label: '${l10n.dashboardMarkRead}: $title',
         focusNode: _close,
+        keyboardOnly: context.windowClass == WindowClass.compact,
         onPressed: _dismiss,
       ),
     );

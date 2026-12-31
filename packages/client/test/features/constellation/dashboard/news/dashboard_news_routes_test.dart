@@ -167,13 +167,23 @@ void main() {
           await tester.ensureVisible(close);
           await field.app.settle();
           expect(tester.takeException(), isNull);
-          expect(close.hitTestable(), findsOneWidget);
+          expect(eventRow(news, title).hitTestable(), findsOneWidget);
+          expect(
+            inSurface(eventRow(news, title), find.byIcon(Icons.close)),
+            findsNothing,
+          );
+          expect(
+            inSurface(
+              eventRow(news, title),
+              find.bySemanticsLabel('Отметить прочитанным: $title'),
+            ),
+            findsOneWidget,
+          );
           final rect = tester.getRect(close);
           expect(rect.left, greaterThanOrEqualTo(0));
           expect(rect.right, lessThanOrEqualTo(375));
         }
-        final close = closeFor(_longTitle);
-        await tester.tap(close);
+        activateEventDismiss(tester, eventRow(news, _longTitle), _longTitle);
         await field.app.settle();
         expect(cubit.state.news.map((entry) => entry.id), ['req-without-peer']);
         await tester.tap(find.text('Отменить'));

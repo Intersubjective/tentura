@@ -49,6 +49,18 @@ Finder eventRow(Finder news, String title) => find.ancestor(
   matching: find.byType(DashboardNewsRow),
 );
 
+void activateEventDismiss(WidgetTester tester, Finder row, String title) {
+  final l10n = L10n.of(tester.element(row))!;
+  final button = inSurface(
+    row,
+    find.bySemanticsLabel('${l10n.dashboardMarkRead}: $title'),
+  );
+  expect(button, findsOneWidget);
+  final node = tester.getSemantics(button);
+  expect(node, isSemantics(isButton: true, hasTapAction: true));
+  node.owner!.performAction(node.id, SemanticsAction.tap);
+}
+
 void expectCompactEvents(
   WidgetTester tester,
   Finder news, {
@@ -127,7 +139,9 @@ void expectCompactEvents(
       tester
           .widgetList<Icon>(inSurface(row, find.byType(Icon)))
           .map((icon) => icon.icon),
-      [Icons.close],
+      MediaQuery.sizeOf(tester.element(row)).width < 600
+          ? isEmpty
+          : [Icons.close],
     );
     expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
     final close = inSurface(row, find.byType(TenturaDismissButton));
