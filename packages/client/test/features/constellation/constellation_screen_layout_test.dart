@@ -220,7 +220,7 @@ void main() {
           bar: bar,
           title: find.descendant(
             of: bar,
-            matching: find.text(lookupL10n(locale).constellationTitle),
+            matching: find.byKey(const Key('constellation.app_bar.view_mode')),
           ),
           viewer: viewer,
         );
