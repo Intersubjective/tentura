@@ -1,7 +1,6 @@
 import 'package:injectable/injectable.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/exception.dart';
-import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/constellation_field_events_port.dart';
 import 'package:tentura_server/domain/port/dashboard_read_storage_port.dart';
 
@@ -22,16 +21,17 @@ final class DashboardEventSnapshotCase extends UseCaseBase {
   Future<DashboardEventSnapshot> readSnapshot({
     List<String> displayedRequestIds = const [],
     String? continuation,
+    String? viewerId,
   }) async {
     if (displayedRequestIds.length > kConstellationRequestCap) {
-      throw ConstellationException(
-        constellationCode: ConstellationExceptionCode.invalidTarget,
+      throw const IdWrongException(
         description: 'Too many displayed Request ids',
       );
     }
     return _events.readDashboardSnapshot(
       displayedRequestIds: displayedRequestIds,
       continuation: continuation,
+      viewerId: viewerId,
     );
   }
 

@@ -10,27 +10,47 @@ final class DashboardReadCommandsCase {
   Future<DashboardReadResult> readEvent({
     required String eventKey,
     required String operationId,
-  }) => _events.applyDashboardRead(ReadDashboardEvent(eventKey), operationId);
+    String? viewerId,
+  }) => _events.applyDashboardRead(
+    ReadDashboardEvent(eventKey),
+    operationId,
+    viewerId: viewerId,
+  );
 
   Future<DashboardReadResult> openRequest({
     required String beaconId,
     required String selection,
     required String operationId,
+    String? viewerId,
   }) => _events.applyDashboardRead(
     ReadDashboardSelection(selection, beaconId: beaconId),
     operationId,
+    viewerId: viewerId,
   );
 
   Future<DashboardReadResult> markAll({
     required String selection,
     required String operationId,
+    String? viewerId,
   }) => _events.applyDashboardRead(
     ReadDashboardSelection(selection),
     operationId,
+    viewerId: viewerId,
   );
 
+  /// The wire contract enforces a receipt lifetime. Internal callers can
+  /// still undo a durable operation independently of its selection's expiry.
   Future<DashboardReadResult> undo({
     required String receipt,
     required String operationId,
-  }) => _events.applyDashboardRead(UndoDashboardRead(receipt), operationId);
+    String? viewerId,
+    bool requireUnexpiredReceipt = false,
+  }) => _events.applyDashboardRead(
+    UndoDashboardRead(
+      receipt,
+      requireUnexpiredReceipt: requireUnexpiredReceipt,
+    ),
+    operationId,
+    viewerId: viewerId,
+  );
 }

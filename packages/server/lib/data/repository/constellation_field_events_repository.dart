@@ -45,7 +45,7 @@ final class ConstellationFieldEventsRepository
   Future<List<ConstellationFieldEvent<ImagePublicRecord>>>
   fetchUnreadDashboardEvents() async {
     final viewer = _viewer;
-    final bound = await _storage.transitionLowerBound();
+    final bound = await _storage.transitionLowerBound(viewer);
     final rows = await _rows(viewer, dashboardBound: bound);
     final events = rows.map(_event).toList(growable: false);
     final marks = await _storage.readMarks(events.map((e) => e.identity));
@@ -221,11 +221,12 @@ ORDER BY t.position
   Future<DashboardEventSnapshot> readDashboardSnapshot({
     required List<String> displayedRequestIds,
     required String? continuation,
+    String? viewerId,
   }) async {
-    final viewer = _viewer;
-    final bound = await _storage.transitionLowerBound();
+    final viewer = viewerId ?? _viewer;
+    final bound = await _storage.transitionLowerBound(viewer);
     if (continuation == null) await cleanupExpiredSnapshots();
-    final viewerId = Variable.withString(viewer);
+    final actor = Variable.withString(viewer);
     final context = Variable.withString(kConstellationContext);
     final cutoff = Variable.withString(bound.toUtc().toIso8601String());
     final displayed = Variable.withString(jsonEncode(displayedRequestIds));
@@ -233,7 +234,7 @@ ORDER BY t.position
         ? _database.customSelect(
             '$_dashboardSource, $_capture, $_page',
             variables: [
-              viewerId,
+              actor,
               context,
               cutoff,
               displayed,
@@ -244,7 +245,7 @@ ORDER BY t.position
         : _database.customSelect(
             '$_dashboardSource, $_resume, $_page',
             variables: [
-              viewerId,
+              actor,
               context,
               cutoff,
               displayed,
@@ -363,16 +364,18 @@ snapshot AS (
   @override
   Future<DashboardReadResult> applyDashboardRead(
     DashboardReadCommand command,
-    String operationId,
-  ) async {
-    final viewer = _viewer;
-    if (operationId.trim().isEmpty || operationId.length > 1024) {
+    String operationId, {
+    String? viewerId,
+  }) async {
+    final viewer = viewerId ?? _viewer;
+    if (operationId.trim().isEmpty ||
+        operationId.length > kDashboardReadStringLimit) {
       throw const IdWrongException();
     }
     final actor = Variable.withString(viewer);
     final operation = Variable.withString(operationId);
     return _database.withMutatingUser(viewer, () async {
-      final bound = await _storage.transitionLowerBound();
+      final bound = await _storage.transitionLowerBound(viewer);
       // Same lock as reserve_dashboard_snapshot. Check the operation in a
       // fresh statement after any concurrent writer commits, before checking
       // expiry: even an expired selection can have a lost response.
@@ -416,10 +419,17 @@ WHERE viewer_id = $1 AND operation_id = $2
               Variable<String>(beaconId),
             ],
           ),
-        UndoDashboardRead(:final receipt) => _database.customSelect(
-          '$_dashboardSource, $_undo',
-          variables: [actor, context, cutoff, Variable.withString(receipt)],
-        ),
+        UndoDashboardRead(:final receipt, :final requireUnexpiredReceipt) =>
+          _database.customSelect(
+            '$_dashboardSource, $_undo',
+            variables: [
+              actor,
+              context,
+              cutoff,
+              Variable.withString(receipt),
+              Variable.withBool(requireUnexpiredReceipt),
+            ],
+          ),
       };
       final outcome = await query.getSingleOrNull();
       if (outcome == null) throw _invalidReference;
@@ -434,14 +444,27 @@ WHERE viewer_id = $1 RETURNING public.emit_realtime_entity_change(
           [viewer],
         );
       }
+      final sourceSelection = switch (command) {
+        ReadDashboardSelection(:final selection) => selection,
+        _ => null,
+      };
       final saved = await _database
           .customSelect(
             r'''
-INSERT INTO public.dashboard_read_operation (viewer_id, operation_id, revision)
-SELECT viewer_id, $2, revision FROM public.dashboard_activation WHERE viewer_id = $1
+INSERT INTO public.dashboard_read_operation
+  (viewer_id, operation_id, revision, source_selection, undo_expires_at)
+SELECT viewer_id, $2, revision, $3,
+       COALESCE($4::text::timestamptz, statement_timestamp() + make_interval(secs => $5))
+FROM public.dashboard_activation WHERE viewer_id = $1
 RETURNING receipt, revision
 ''',
-            variables: [actor, operation],
+            variables: [
+              actor,
+              operation,
+              Variable<String>(sourceSelection),
+              Variable<String>(outcome.readNullable<String>('undo_expires_at')),
+              Variable.withInt(dashboardSnapshotPolicy.lifetime.inSeconds),
+            ],
           )
           .getSingle();
       return _result(saved);
@@ -481,7 +504,7 @@ targets AS (
   static final _markSelection =
       '''
 snapshot AS (
-  SELECT selection FROM public.dashboard_event_snapshot
+  SELECT selection, expires_at FROM public.dashboard_event_snapshot
   WHERE viewer_id = \$1 AND selection = \$5 AND expires_at > statement_timestamp()
 ), targets AS (
   SELECT DISTINCT e.beacon_id, $_eventKey AS event_key
@@ -489,7 +512,7 @@ snapshot AS (
   JOIN events e ON $_sameEvent
   JOIN readable r ON r.id = e.beacon_id
   WHERE (\$6::text IS NULL OR e.beacon_id = \$6)
-), $_mark FROM snapshot
+), $_mark, expires_at::text AS undo_expires_at FROM snapshot
 ''';
 
   // Consume the receipt even for a partial undo: a later retry cannot revive
@@ -497,12 +520,17 @@ snapshot AS (
   static final _undo =
       '''
 original AS (
-  SELECT operation_id FROM public.dashboard_read_operation
-  WHERE viewer_id = \$1 AND receipt = \$4
+  SELECT o.operation_id
+  FROM public.dashboard_read_operation o
+  LEFT JOIN public.dashboard_event_snapshot s
+    ON s.selection = o.source_selection AND s.viewer_id = o.viewer_id
+  WHERE o.viewer_id = \$1 AND o.receipt = \$4
+    AND (NOT \$5 OR LEAST(o.undo_expires_at, s.expires_at) > statement_timestamp())
 ), consumed AS (
-  UPDATE public.dashboard_read_operation SET undone = true
-  WHERE viewer_id = \$1 AND receipt = \$4 AND NOT undone
-  RETURNING operation_id
+  UPDATE public.dashboard_read_operation o SET undone = true
+  FROM original r
+  WHERE o.viewer_id = \$1 AND o.operation_id = r.operation_id AND NOT o.undone
+  RETURNING o.operation_id
 ), restored AS (
   DELETE FROM public.dashboard_event_read m
   USING consumed c, events e JOIN readable r ON r.id = e.beacon_id

@@ -3,6 +3,8 @@ import 'package:tentura_server/domain/entity/gql_public/image_public_record.dart
 
 import 'dashboard_read_storage_port.dart';
 
+const kDashboardReadStringLimit = 1024;
+
 const dashboardSnapshotPolicy = (
   lifetime: Duration(minutes: 30),
   maxSnapshotsPerViewer: 8,
@@ -36,8 +38,9 @@ final class ReadDashboardSelection extends DashboardReadCommand {
 }
 
 final class UndoDashboardRead extends DashboardReadCommand {
-  const UndoDashboardRead(this.receipt);
+  const UndoDashboardRead(this.receipt, {this.requireUnexpiredReceipt = false});
   final String receipt;
+  final bool requireUnexpiredReceipt;
 }
 
 /// Public events on Requests still available to the viewer.
@@ -56,6 +59,7 @@ abstract interface class ConstellationFieldEventsPort {
   Future<DashboardEventSnapshot> readDashboardSnapshot({
     required List<String> displayedRequestIds,
     required String? continuation,
+    String? viewerId,
   });
 
   Future<List<DashboardEventIdentity>> resolveSelection(String reference);
@@ -64,6 +68,7 @@ abstract interface class ConstellationFieldEventsPort {
 
   Future<DashboardReadResult> applyDashboardRead(
     DashboardReadCommand command,
-    String operationId,
-  );
+    String operationId, {
+    String? viewerId,
+  });
 }

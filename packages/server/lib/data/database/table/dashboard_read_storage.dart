@@ -107,6 +107,10 @@ class DashboardReadOperations extends Table {
   )();
   late final revision = int64()();
   late final undone = boolean().withDefault(const Constant(false))();
+  late final sourceSelection = text().nullable()();
+  late final undoExpiresAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).withDefault(const CustomExpression("'-infinity'::timestamptz"))();
 
   @override
   Set<Column<Object>> get primaryKey => {viewerId, operationId};

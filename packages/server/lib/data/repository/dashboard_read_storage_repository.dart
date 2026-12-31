@@ -17,11 +17,11 @@ final class DashboardReadStorageRepository implements DashboardReadStoragePort {
       RequestContext.current?.actor ?? (throw const UnauthorizedException());
 
   @override
-  Future<DateTime> transitionLowerBound() async {
+  Future<DateTime> transitionLowerBound([String? viewerId]) async {
     final row = await _database
         .customSelect(
           r'SELECT public.ensure_dashboard_activation($1) AS activated_at',
-          variables: [Variable.withString(_viewer)],
+          variables: [Variable.withString(viewerId ?? _viewer)],
           readsFrom: {_database.dashboardActivations},
         )
         .getSingle();

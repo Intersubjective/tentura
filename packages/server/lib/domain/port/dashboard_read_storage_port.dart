@@ -23,7 +23,7 @@ typedef DashboardEventRead = ({String operationId, DateTime readAt});
 /// Server-only persistence scoped to the current authenticated viewer.
 abstract interface class DashboardReadStoragePort {
   /// Inclusive cutoff for closure and enough-help, not for new Requests.
-  Future<DateTime> transitionLowerBound();
+  Future<DateTime> transitionLowerBound([String? viewerId]);
 
   /// Repeats preserve the original operation and timestamp.
   Future<void> markRead(DashboardEventIdentity event, String operationId);

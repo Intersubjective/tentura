@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
 import 'package:tentura_server/domain/entity/gql_public/image_public_record.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
+import 'package:tentura_server/domain/port/constellation_field_events_port.dart';
 
 import 'gql_public_user_maps.dart';
 import 'gql_v2_dto_maps.dart' show beaconHierarchyOwnerSummaryToGqlMap;
@@ -349,20 +350,32 @@ Map<String, Object> constellationFieldEventsToGqlMap(
   ConstellationFieldEvents<ImagePublicRecord> page,
 ) => {
   'capped': page.capped,
-  'events': [
-    for (final event in page.events)
-      {
-        'key': event.key,
-        'type': event.type.name,
-        'beaconId': event.beaconId,
-        'title': event.title,
-        'occurredAt': event.occurredAt.toIso8601String(),
-        'authorId': event.authorId,
-        'authorName': event.authorName,
-        'authorImage': switch (event.authorImage) {
-          final image? => imagePublicToGqlMap(image),
-          null => null,
-        },
-      },
-  ],
+  'events': page.events.map(_fieldEventToGqlMap).toList(growable: false),
+};
+
+Map<String, Object?> dashboardEventSnapshotToGqlMap(
+  DashboardEventSnapshot page,
+) => {
+  'events': page.events.map(_fieldEventToGqlMap).toList(growable: false),
+  'totalUnread': page.totalUnread,
+  'openNew': page.openNew,
+  'unreadRequestIds': page.unreadRequestIds.toList(growable: false),
+  'selection': page.selection,
+  'continuation': page.continuation,
+};
+
+Map<String, Object?> _fieldEventToGqlMap(
+  ConstellationFieldEvent<ImagePublicRecord> event,
+) => {
+  'key': event.key,
+  'type': event.type.name,
+  'beaconId': event.beaconId,
+  'title': event.title,
+  'occurredAt': event.occurredAt.toUtc().toIso8601String(),
+  'authorId': event.authorId,
+  'authorName': event.authorName,
+  'authorImage': switch (event.authorImage) {
+    final image? => imagePublicToGqlMap(image),
+    null => null,
+  },
 };

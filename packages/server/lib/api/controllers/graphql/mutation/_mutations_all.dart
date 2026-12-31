@@ -2,6 +2,7 @@ import 'package:graphql_schema2/graphql_schema2.dart';
 
 import '../agent_activity_fields.dart';
 import '../agent_grant_fields.dart';
+import '../dashboard_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../feedback_prompt_fields.dart';
 import '../person_note_fields.dart';
@@ -56,6 +57,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   const AgentGrantFields().update,
   const AgentGrantFields().revoke,
   const AgentActivityFields().undo,
+  ...const DashboardFields().commands,
   ...MutationAttention().all,
   ...MutationAuth().all,
   ...MutationBeacon().all,

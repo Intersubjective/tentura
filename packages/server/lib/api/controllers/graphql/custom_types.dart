@@ -87,6 +87,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationActivityEvent,
   gqlTypeConstellationFieldEvent,
   gqlTypeConstellationFieldEvents,
+  gqlTypeDashboardEventSnapshot,
+  gqlTypeDashboardReadResult,
   gqlEnumConstellationMemberWebState,
   gqlTypeConstellationPost,
   gqlTypeConstellationMemberWeb,
@@ -1364,6 +1366,32 @@ final gqlTypeConstellationFieldEvents =
             gqlTypeConstellationFieldEvent.nonNullable(),
           ).nonNullable(),
         ),
+      ]);
+
+final gqlTypeDashboardEventSnapshot =
+    GraphQLObjectType('DashboardEventSnapshot', null)
+      ..fields.addAll([
+        field(
+          'events',
+          GraphQLListType(
+            gqlTypeConstellationFieldEvent.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('totalUnread', graphQLInt.nonNullable()),
+        field('openNew', graphQLInt.nonNullable()),
+        field(
+          'unreadRequestIds',
+          GraphQLListType(graphQLString.nonNullable()).nonNullable(),
+        ),
+        field('selection', graphQLString.nonNullable()),
+        field('continuation', graphQLString),
+      ]);
+
+final gqlTypeDashboardReadResult =
+    GraphQLObjectType('DashboardReadResult', null)
+      ..fields.addAll([
+        field('receipt', graphQLString.nonNullable()),
+        field('revision', graphQLInt.nonNullable()),
       ]);
 
 /// Who was active where, and the start of the time slot (ISO 8601 UTC).

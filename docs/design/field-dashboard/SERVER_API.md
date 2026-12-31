@@ -1,0 +1,67 @@
+# Dashboard events: V2 GraphQL
+
+Send operations to `POST /api/v2/graphql` with an access JWT in the bearer
+header. The authenticated account is the viewer; no field accepts a viewer or
+account ID. Read marks are shared across that account's sessions. There is no
+import of on-device marks.
+
+## Snapshot
+
+`dashboardEvents(displayedRequestIds: [String!], continuation: String)`
+accepts both arguments optionally. `displayedRequestIds` may contain at most
+150 Request IDs and only filters the returned badges, not event membership.
+Omit `continuation` to take a fresh snapshot; pass a returned continuation to
+read the next page of the same selection.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `events` | `[ConstellationFieldEvent!]!` | Up to 150 currently readable, still-unread members, in snapshot order. |
+| `totalUnread` | `Int!` | Unread members across the whole selection, not just this page. |
+| `openNew` | `Int!` | Unread `newRequest` members across the selection. |
+| `unreadRequestIds` | `[String!]!` | Displayed Request IDs with an unread `newRequest` in the selection. |
+| `selection` | `String!` | Opaque reference to the captured membership, unchanged across pages. |
+| `continuation` | `String` | Opaque next-page reference, or null on the last page. |
+
+Each event has `key`, `type`, `beaconId`, `title`, `occurredAt`, `authorId`,
+`authorName` and nullable `authorImage` (`id`, `author_id`, `hash`, `width`,
+`height`, `created_at`). `occurredAt` is the stored instant in ISO 8601 UTC
+(ending in `Z`). The wire types are exactly:
+
+- `newRequest`: time of publication. A readable open or needs-more-help
+  Request is new regardless of age while the viewer may offer help and has
+  not marked the event read. Their own Requests and ones they have already
+  offered to help with are not joinable.
+- `closure` and `enoughHelp`: time of the lifecycle transition. Only these
+  types use the seven-day lookback from the account's first Dashboard login.
+
+Selections and their continuations expire after 30 minutes. New arrivals
+never enter an existing selection. Revoked or no-longer-eligible events are
+omitted even when resuming a page or explicitly requesting their badges.
+The original `constellationFieldEvents` query is unchanged and ignores
+Dashboard read marks.
+
+## Read commands
+
+| Mutation and arguments | Effect |
+| --- | --- |
+| `dashboardEventRead(eventKey: String!, operationId: String!)` | Read one currently eligible event. An unknown or no-longer-accessible key is a successful no-op. |
+| `dashboardRequestOpen(beaconId: String!, selection: String!, operationId: String!)` | Read currently eligible events for that Request in the selection. |
+| `dashboardEventsReadAll(selection: String!, operationId: String!)` | Read all currently eligible members of the selection, including unloaded pages, but not arrivals since capture. |
+| `dashboardReadUndo(receipt: String!, operationId: String!)` | Undo still-eligible marks made by the operation, unless a subsequent explicit read protected them. |
+
+Each mutation returns `receipt: String!` and `revision: Int!`. A change to
+read membership advances the account's revision by one; a no-op leaves it
+unchanged. Retrying with the same account and `operationId` returns the
+original receipt and revision. Undo receipts are valid for 30 minutes, or
+until the originating selection's expiry for selection-based commands.
+
+The `continuation`, `selection`, `beaconId`, `eventKey`, `receipt` and
+`operationId` arguments must be nonblank and at most 1024 characters.
+Application errors are returned as GraphQL errors over HTTP 200, with no
+successful field data:
+
+| Code | Meaning |
+| --- | --- |
+| `1001` | An input exceeded a bound or a required value was blank. |
+| `1002` | The selection, continuation or undo receipt is unavailable (unknown, expired or belongs to a different account). The response does not distinguish these cases or expose Request IDs or event keys. |
+| `1102` | No valid access credentials. |
