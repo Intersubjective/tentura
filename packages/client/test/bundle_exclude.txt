@@ -22,3 +22,7 @@ test/features/beacon_threads/room_file_open_support_isolation_test.dart
 # dart:io WebSocket caches its HttpClient on first use. The loopback peer
 # must not inherit the 400-only HttpClient from a widget test in a bundle.
 test/data/service/realtime_socket_retry_test.dart
+
+# Passes alone, fails inside a bundle ("Profile unavailable" never appears):
+# it depends on process-wide state an earlier file leaves behind.
+test/statement_search/u08_invitation_test.dart
