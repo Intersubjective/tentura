@@ -760,6 +760,7 @@ void main() {
         expect(session.ownStatements, isEmpty);
         expect(session.reviews, isEmpty);
         expect(findWords(_marias), findsNothing);
+        expect(find.text(ownWords, skipOffstage: false), findsNothing);
         expect(findWords(maria.displayName), findsNothing);
         expect(findWords(_requestTitle), findsNothing);
 
@@ -797,6 +798,7 @@ void main() {
       expect(session.ownStatements, isEmpty);
       expect(session.reviews, isEmpty);
       expect(findWords(_marias), findsNothing);
+      expect(find.text(ownWords, skipOffstage: false), findsNothing);
       expect(findWords(maria.displayName), findsNothing);
       expect(findWords(_requestTitle), findsNothing);
     });
@@ -851,8 +853,8 @@ void main() {
   });
 
   statementTest(
-    'pending text, own text and notes stay out of the shared cache and of the '
-    'profile',
+    'only my outgoing card appears on the profile; all private text stays '
+    'out of the shared cache',
     (tester, app) async {
       const pending = 'Pending: Vera is patient.';
       const mine = 'Own: Alex is generous.';
@@ -925,7 +927,8 @@ void main() {
         ...profileStates.states,
         ...textsOnScreen(tester),
       ].join('\n');
-      for (final text in private) {
+      expect(seenByProfile, contains(mine));
+      for (final text in [pending, reviewed, received, sentNote]) {
         expect(seenByProfile, isNot(contains(text)));
       }
 
