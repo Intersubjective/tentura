@@ -10,11 +10,13 @@ import 'package:tentura_server/domain/entity/forward_edge_entity.dart';
 import 'package:tentura_server/domain/entity/forward_tree_edge.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/entity/help_path_node.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import 'closure_repository.dart';
 import 'forward_full_chain_sql.dart';
+import 'post_availability_sql.dart';
 import 'quiet_forward_sql.dart';
 
 @Injectable(
@@ -655,10 +657,15 @@ WHERE sender_id = $1
     String? batchId,
   }) async {
     final recipientIds = edgeIds.keys.toList();
+    if (recipientIds.isEmpty) return {};
+    // Use the insert statement's time, after the availability locks were
+    // granted. An unavailable Post is distinct from a paused recipient.
     final rows = await _database
         .customSelect(
           '''
-WITH inserted AS (
+WITH unavailable_post AS (
+  SELECT 1 FROM public.beacon b WHERE b.id = \$1 AND $postUnavailableSql
+), inserted AS (
 INSERT INTO public.beacon_forward_edge (
   id,
   beacon_id,
@@ -698,6 +705,7 @@ AND NOT EXISTS (
   WHERE ua.user_id = r.recipient_id
     AND ua.resume_on > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date
 )
+AND NOT EXISTS (SELECT 1 FROM unavailable_post)
 ORDER BY r.ord
 ON CONFLICT (beacon_id, sender_id, recipient_id) WHERE cancelled_at IS NULL
 DO NOTHING
@@ -707,6 +715,8 @@ RETURNING id, recipient_id
   SELECT id FROM inserted WHERE \$10
 )
 SELECT recipient_id FROM inserted
+UNION ALL
+SELECT NULL::text FROM unavailable_post
 ''',
           variables: [
             Variable.withString(beaconId),
@@ -732,7 +742,11 @@ SELECT recipient_id FROM inserted
           readsFrom: {_database.beaconForwardEdges},
         )
         .get();
-    return {for (final row in rows) row.read<String>('recipient_id')};
+    return {
+      for (final row in rows)
+        row.readNullable<String>('recipient_id') ??
+            (throw const PostNotOpenException()),
+    };
   }
 
   Future<Map<String, String>> _lockActiveEdgeIdsByRecipient({

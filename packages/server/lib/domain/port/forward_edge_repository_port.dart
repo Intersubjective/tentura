@@ -25,6 +25,7 @@ abstract class ForwardEdgeRepositoryPort {
   });
 
   /// Returns created edges and availability-skipped recipient ids for this batch.
+  /// Throws `PostNotOpenException` if a Post is unavailable at insertion.
   ///
   /// [authorInviteWarmFor] is given only by author invitations: it marks the
   /// new edges as such from their insert and says who is a warm invitee, whose

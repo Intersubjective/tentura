@@ -491,15 +491,21 @@ final class ForwardCase extends UseCaseBase {
     );
     final batchId = generateId('X');
     await lockStepHook?.pause(LockStepHook.deliveryBeforeForwardInsert);
-    final batch = await _writeForward(
-      transaction,
-      checked,
-      senderId: claim.senderId,
-      beaconId: claim.beaconId,
-      batchId: batchId,
-      noteForRecipient: (_) => note,
-      clientParentEdgeId: claim.parentForwardEdgeId,
-    );
+    final ForwardBatchCreateResult batch;
+    try {
+      batch = await _writeForward(
+        transaction,
+        checked,
+        senderId: claim.senderId,
+        beaconId: claim.beaconId,
+        batchId: batchId,
+        noteForRecipient: (_) => note,
+        clientParentEdgeId: claim.parentForwardEdgeId,
+      );
+    } on PostNotOpenException {
+      if (source == PhantomForwardDeliverySource.manualOffer) rethrow;
+      return PhantomForwardLapsed.forwardNoLongerAllowed;
+    }
     final edgeId =
         batch.createdEdges.singleOrNull?.edgeId ??
         batch.alreadyForwardedEdgeIds[delivery.recipientId];
