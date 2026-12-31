@@ -95,27 +95,24 @@ ORDER BY b.created_at DESC, b.id
         .customSelect(
           r'''
 SELECT count(*) FILTER (WHERE created_at > $3::timestamptz) AS daily,
-       count(*) FILTER (WHERE subject = $2) AS pair,
-       count(*) FILTER (WHERE subject = $2 AND created_at > $4::timestamptz) AS cooling
+       count(*) FILTER (WHERE subject = $2) AS pair
 FROM public.statement_reservation
 CROSS JOIN LATERAL (SELECT COALESCE(subject_id, unavailable_subject_id) AS subject) reference
-WHERE author_id = $1 AND created_at > $5::timestamptz
+WHERE author_id = $1 AND created_at > $4::timestamptz
   AND (subject = $1) = ($2 = $1)
 ''',
           variables: [
             Variable.withString(authorId),
             Variable.withString(subjectId),
             statementTime(now.subtract(const Duration(days: 1))),
-            statementTime(now.subtract(statementCooldown)),
             statementTime(now.subtract(statementPairWindow)),
           ],
         )
         .getSingle();
-    // The pair limit and cooldown protect other people.
+    // The pair limit protects other people.
     if (counts.read<int>('daily') >= statementAuthorLimit ||
         (subjectId != authorId &&
-            (counts.read<int>('pair') >= statementPairLimit ||
-                counts.read<int>('cooling') != 0))) {
+            counts.read<int>('pair') >= statementPairLimit)) {
       throw const RateLimitedException();
     }
     final subject = await _resolveSubject(subjectId);
@@ -182,7 +179,7 @@ WHERE r.author_id = \$1 AND r.submission_key = \$2
     final rows = await _db
         .customSelect(
           '''
-$visibleStatementSelect
+$ownStatementSelect
 WHERE s.author_id = \$1 AND r.id = s.current_revision_id AND s.withdrawn_at IS NULL
 ORDER BY r.created_at DESC, r.id
 ''',
@@ -194,6 +191,9 @@ ORDER BY r.created_at DESC, r.id
         OwnStatement(
           statementReceiptFromRow(row),
           text: row.read<String>('body'),
+          decision: row.read<bool>('shared')
+              ? StatementOutcome.values.byName(row.read<String>('decision'))
+              : null,
           request: statementRequestFromRow(row),
         ),
     ];
@@ -317,6 +317,26 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
         await DbSpanDatabase.suppressPrivateTextLogging(_db);
         return DbSpanDatabase.withoutStatementLogging(write);
       });
+
+  @override
+  Future<StatementRevisionView?> lockForEdit({
+    required String statementId,
+    required String authorId,
+  }) async {
+    // Reviewers lock the same row. Read their decision in a fresh snapshot
+    // after waiting so a concurrent approval cannot be replaced by an edit.
+    final locked = await _db
+        .customSelect(
+          r'SELECT id FROM public.attributed_statement WHERE id = $1 AND author_id = $2 FOR UPDATE',
+          variables: [
+            Variable.withString(statementId),
+            Variable.withString(authorId),
+          ],
+        )
+        .getSingleOrNull();
+    if (locked == null) return null;
+    return readCurrent(statementId);
+  }
 
   @override
   Future<StatementRevisionView?> readCurrent(String statementId) => _readOne(
@@ -461,7 +481,7 @@ WHERE statement_id = $1 AND id = $2 AND created_at > $4::timestamptz
   Future<void> respond({
     required String statementId,
     required String revisionId,
-    required String text,
+    required String? text,
   }) => _privateWrite(() async {
     await _db.customStatement(
       r'INSERT INTO public.statement_response (statement_id, revision_id, body) VALUES ($1, $2, $3)',
@@ -504,7 +524,7 @@ WHERE s.author_id = \$1 AND s.subject_id IS NOT NULL
       subjectId: row.read<String>('subject_id'),
       text: row.read<String>('body'),
       outcome: StatementOutcome.values.byName(row.read<String>('decision')),
-      note: row.read<String>('note'),
+      note: row.readNullable<String>('note') ?? '',
     );
   }
 
@@ -526,7 +546,7 @@ WHERE r.revision_id = $1 AND s.author_id = $2
           ],
         )
         .getSingleOrNull();
-    return row?.read<String>('body');
+    return row?.readNullable<String>('body');
   }
 
   @override

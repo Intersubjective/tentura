@@ -80,38 +80,38 @@
     "baseline": {
       "receipt": "submitted",
       "retry": "submitted",
-      "cooldownDays": 7,
+      "cooldownDays": 0,
       "expiryDays": 30
     },
     "cases": {
       "visible": {
         "receipt": "submitted",
         "retry": "submitted",
-        "cooldownDays": 7,
+        "cooldownDays": 0,
         "expiryDays": 30
       },
       "invisible": {
         "receipt": "submitted",
         "retry": "submitted",
-        "cooldownDays": 7,
+        "cooldownDays": 0,
         "expiryDays": 30
       },
       "blocked": {
         "receipt": "submitted",
         "retry": "submitted",
-        "cooldownDays": 7,
+        "cooldownDays": 0,
         "expiryDays": 30
       },
       "silentlyDeclined": {
         "receipt": "submitted",
         "retry": "submitted",
-        "cooldownDays": 7,
+        "cooldownDays": 0,
         "expiryDays": 30
       },
       "undecided": {
         "receipt": "submitted",
         "retry": "submitted",
-        "cooldownDays": 7,
+        "cooldownDays": 0,
         "expiryDays": 30
       }
     },

@@ -211,7 +211,9 @@ VALUES ('$_legacyRequest', '$a', 'Old request', '', now())
   Future<String> submit(String text, {String from = a, String about = b}) =>
       unlimited(
         () => withClock(
-          Clock.fixed(DateTime.timestamp().subtract(statementCooldown * 2)),
+          Clock.fixed(
+            DateTime.timestamp().subtract(const Duration(seconds: 2)),
+          ),
           () async => (await author.submit(
             authorId: from,
             subjectId: about,
@@ -242,11 +244,10 @@ VALUES ('$_legacyRequest', '$a', 'Old request', '', now())
   }
 
   Future<void> editStatement(String statement, [String text = _new]) async {
-    final base = await currentRevision(statement);
-    await author.edit(
+    // Keep coverage of legacy edits to approved statements at storage level.
+    await getIt<StatementRepositoryPort>().revise(
       authorId: a,
       statementId: statement,
-      baseRevisionId: base,
       text: text,
       submissionKey: key(),
     );

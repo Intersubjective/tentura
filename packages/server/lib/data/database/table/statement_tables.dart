@@ -80,6 +80,7 @@ mixin _RevisionKey on Table {
 }
 
 class StatementDecisions extends Table with _RevisionKey {
+  late final sharedWithAuthor = boolean().withDefault(const Constant(true))();
   late final removedAt = customType(PgTypes.timestampWithTimezone).nullable()();
   late final decision = text()();
   late final decidedAt = customType(
@@ -100,7 +101,7 @@ class StatementDocuments extends Table with _RevisionKey {
 }
 
 class StatementResponses extends Table with _RevisionKey, _CreatedAt {
-  late final body = text()();
+  late final body = text().nullable()();
 
   @override
   String get tableName => 'statement_response';

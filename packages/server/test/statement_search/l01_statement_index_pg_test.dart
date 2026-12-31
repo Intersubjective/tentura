@@ -337,7 +337,7 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
   }) async {
     final receipt = await withClock(
       Clock.fixed(
-        DateTime.timestamp().subtract(statementCooldown * 2),
+        DateTime.timestamp().subtract(const Duration(seconds: 2)),
       ),
       () => write(
         () => author.submit(
@@ -387,14 +387,19 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
     ),
   );
 
+  // Exercise invalidation of legacy published revisions at the storage layer.
+  // New author commands no longer allow replacing an approval.
   Future<StatementReceipt> edit(StatementReceipt base, String text) => write(
-    () => author.edit(
-      authorId: a,
-      statementId: base.statementId,
-      baseRevisionId: base.revisionId,
-      text: text,
-      submissionKey: key(),
-    ),
+    () async {
+      final store = getIt<StatementRepositoryPort>();
+      final ids = await store.revise(
+        authorId: a,
+        statementId: base.statementId,
+        text: text,
+        submissionKey: key(),
+      );
+      return store.readReceipt(ids.revisionId);
+    },
   );
 
   Future<void> withdraw(StatementReceipt receipt) => write(
@@ -1354,6 +1359,7 @@ FROM public.statement_decision WHERE decision = 'approved'
       getIt<ComplaintRepositoryPort>(),
     );
     final receipt = await submit(secret);
+    final pending = await submit(secret);
 
     final lines = <String>[];
     final level = Logger.root.level;
@@ -1377,8 +1383,8 @@ FROM public.statement_decision WHERE decision = 'approved'
           hits = await _search(db, query);
           await authoring.edit(
             authorId: a,
-            statementId: receipt.statementId,
-            baseRevisionId: receipt.revisionId,
+            statementId: pending.statementId,
+            baseRevisionId: pending.revisionId,
             text: replacement,
             submissionKey: 'replacement',
           );

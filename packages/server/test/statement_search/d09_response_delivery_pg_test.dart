@@ -120,33 +120,17 @@ SELECT revision_id || ' ' || decision FROM public.statement_decision
         ('whitespace-only', ' \n\t '),
       ]) {
         test(
-          '${outcome.name} with an $form note tells the author nothing',
+          '${outcome.name} with an $form note sends the decision exactly once',
           () async {
-            await notes.expectDeliveryWorks();
             await f.trust(a, b);
-            // A's Activity is not empty: a review by C is waiting there.
-            await f.trust(a, c);
-            await f.author.submit(
-              authorId: c,
-              subjectId: a,
-              text: wording,
-              submissionKey: 'about-author',
-            );
             final r = await f.send();
-            final before = await notes.activity();
-            expect(before.inbox, hasLength(1));
-            expect(before.summary.historySummary.unreadTotal, 1);
-            expect(before.alerts, hasLength(1));
-            final stored = await notes.stored();
             await f.drain();
             await notes.decide(r, outcome: outcome, note: blank);
-            await notes.expectInvalidation(r, {b});
-            expect(await notes.stored(), stored);
-            final after = await notes.activity();
-            expect(after.inbox, before.inbox);
-            expect(after.feed, before.feed);
-            expect(after.summary, before.summary);
-            expect(after.alerts, before.alerts);
+            await notes.expectInvalidation(r, {a, b});
+            await notes.decide(r, outcome: outcome, note: blank);
+            final receipt = await notes.item(r);
+            expect((await notes.alerts()).single.card, receipt);
+            await notes.expectOpens(r, [receipt], outcome: outcome, note: '');
           },
         );
       }
@@ -550,8 +534,8 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
               locale: locale,
               lockScreenSafe: safe,
             );
-            for (final outcome in StatementOutcome.values) {
-              final first = outcome == StatementOutcome.values.first;
+            for (final outcome in StatementOutcome.values.reversed) {
+              final first = outcome == StatementOutcome.declined;
               final r = first
                   ? await f.send(linkedRequest: requestId)
                   : await f.edit(

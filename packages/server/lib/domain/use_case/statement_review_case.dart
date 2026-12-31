@@ -142,13 +142,11 @@ final class StatementReviewCase {
         revisionId: revisionId,
         decision: outcome.name,
       );
-      if (text != null) {
-        await _statements.respond(
-          statementId: revision.statementId,
-          revisionId: revisionId,
-          text: text,
-        );
-      }
+      await _statements.respond(
+        statementId: revision.statementId,
+        revisionId: revisionId,
+        text: text,
+      );
     },
   );
 
@@ -178,7 +176,10 @@ final class StatementReviewCase {
   Future<String?> readResponse({
     required String viewerId,
     required String revisionId,
-  }) async => (await _response(viewerId, revisionId))?.note;
+  }) async {
+    final note = (await _response(viewerId, revisionId))?.note;
+    return note == '' ? null : note;
+  }
 
   /// Opens a return note from its Activity item or from the reviewed revision.
   /// Any ID that opens nothing for [viewerId] fails like an unknown one.
@@ -243,6 +244,7 @@ final class StatementReviewCase {
         viewerId: reporterId,
         responseId: revisionId,
       );
+      if (response.note.isEmpty) throw const IdNotFoundException();
       await _report(reporterId, response.revisionId, 'response');
     },
   );

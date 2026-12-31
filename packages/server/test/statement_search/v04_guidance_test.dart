@@ -634,13 +634,12 @@ Every change needs `people.write` and `operation_id`. To retry, pass `confirm: t
           '${(policy['pairLimit']! as Map<String, dynamic>)['unit']}',
           contains('per ${statementPairWindow.inDays} days'),
         );
-        expect(value('cooldown'), statementCooldown.inDays);
+        expect(value('cooldown'), 0);
         expect(value('pendingExpiry'), statementPendingExpiry.inDays);
         final problems = [...reportsByGuide];
         const a = statementAuthorLimit;
         const p = statementPairLimit;
         final w = statementPairWindow.inDays;
-        final c = statementCooldown.inDays;
         final e = statementPendingExpiry.inDays;
         for (final locale in _locales) {
           _clauses(
@@ -651,8 +650,6 @@ Every change needs `people.write` and `operation_id`. To retry, pass `confirm: t
                         '\\b$a\\b[^.!?]{0,100}(?:a day|per day|daily)',
                     'EN same person rolling cap':
                         '\\b$p\\b[^.!?]{0,85}\\b$w\\s+days[^.!?]{0,90}same person',
-                    'EN minimum spacing':
-                        '(?:at least|minimum|no less than)\\s+$c\\s+days',
                     'EN unanswered approval expiry':
                         '(?=[^.!?]*(?:pending|unanswered|waiting))(?=[^.!?]*\\b$e\\s+days)(?=[^.!?]*(?:can no longer|cannot|can.t|expires?))(?=[^.!?]*approv)[^.!?]+',
                   }
@@ -661,8 +658,6 @@ Every change needs `people.write` and `operation_id`. To retry, pass `confirm: t
                         '\\b$a\\b[^.!?]{0,100}(?:в день|за день|в сутки)',
                     'RU same person rolling cap':
                         '\\b$p\\b[^.!?]{0,85}\\b$w\\s+дней[^.!?]{0,90}(?:одном и том же|одном человеке)',
-                    'RU minimum spacing':
-                        '(?:не меньше|не менее|как минимум)\\s+$c\\s+дней',
                     'RU unanswered approval expiry':
                         '(?=[^.!?]*(?:жд[её]т|ожида|без ответа))(?=[^.!?]*\\b$e\\s+дней)(?=[^.!?]*(?:нельзя|невозможно|не получится))(?=[^.!?]*одобр)[^.!?]+',
                   },

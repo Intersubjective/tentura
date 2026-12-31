@@ -24,7 +24,7 @@
     "review": "owner review required before release"
   },
   "cooldown": {
-    "value": 7,
+    "value": 0,
     "unit": "days",
     "status": "proposed",
     "review": "owner review required before release"

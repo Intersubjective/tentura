@@ -122,7 +122,9 @@ A person holding a valid invitation link can see a limited preview before signin
 
 ### Statements about people
 
-A statement on someone’s profile shows the author’s name and the words they wrote. It appears only after the person described approves that exact text. To see the statement, you must be able to see both people under Tentura’s visibility and blocking rules. A return note is visible only to the statement’s author. A linked Request is shown only to people who can read it.
+The author sees their submitted text and its status on the person’s profile, can edit it until approval, and receives a private notification on approval or decline. Each edit starts a new review.
+
+For other viewers, a statement on someone’s profile shows the author’s name and the words they wrote. It appears only after the person described approves that exact text. To see the statement, you must be able to see both people under Tentura’s visibility and blocking rules. A return note is visible only to the statement’s author. A linked Request is shown only to people who can read it.
 
 Within the permissions you grant, a connected assistant can read the same statements you can see. With your permission, your assistant can submit, edit, withdraw, remove or report statements on your behalf. Your assistant cannot approve a statement for you.
 
@@ -130,7 +132,9 @@ Within the permissions you grant, a connected assistant can read the same statem
 
 **Записи о людях**
 
-В записи в профиле указаны имя автора и текст, который он написал. Запись появляется только после того, как человек, о котором она написана, одобрит именно этот текст. Чтобы увидеть запись, вы должны иметь доступ к профилям обоих людей с учётом правил видимости и блокировок Tentura. Ответная записка видна только автору записи. Связанный запрос виден только тем, кто может его прочитать.
+Автор видит свой текст и статус в профиле человека, может изменить текст до одобрения и получает личное уведомление об одобрении или отклонении. После изменения текст снова отправляется на рассмотрение.
+
+Для остальных людей в записи в профиле указаны имя автора и текст, который он написал. Запись появляется только после того, как человек, о котором она написана, одобрит именно этот текст. Чтобы увидеть запись, вы должны иметь доступ к профилям обоих людей с учётом правил видимости и блокировок Tentura. Ответная записка видна только автору записи. Связанный запрос виден только тем, кто может его прочитать.
 
 В пределах выданных разрешений подключённый помощник может читать те же записи, что и вы. С вашего разрешения помощник может отправлять, редактировать, отзывать и удалять записи или жаловаться на них от вашего имени. Помощник не может одобрить запись за вас.
 

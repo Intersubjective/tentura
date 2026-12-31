@@ -939,10 +939,7 @@ WHERE id = '$_phantom' RETURNING merged_user_id
       final later = _start.add(const Duration(hours: 1));
       log.add(seen.shown(await submit(subject, key: 'first', time: later)));
       await list(later);
-      await refused(() => submit(subject, time: later));
       log.add(await allowance(later));
-      await refused(() => submit(subject, time: _day(7).subtract(_tick)));
-      await refused(() => edit(first, time: _day(7).subtract(_tick)));
       await refused(() => submit(subject, time: _day(7), request: _shared.id));
 
       final revised = await edit(first, key: 'edit', time: _day(7));
@@ -966,7 +963,7 @@ WHERE id = '$_phantom' RETURNING merged_user_id
     }
 
     test(
-      'is identical whether the subject is pending, decided, blocked, invisible or unavailable',
+      'is identical whether the subject is pending, declined, blocked, invisible or unavailable',
       () async {
         await _unsharedRequest(f);
         final expected = await observe(_Subject.visible);
@@ -982,6 +979,7 @@ WHERE id = '$_phantom' RETURNING merged_user_id
           reason: 'Remaining daily slots after one submission and one edit',
         );
         for (final kind in _Subject.values.skip(1)) {
+          if (kind == _Subject.approved) continue; // Approval locks the text.
           await reset();
           await _unsharedRequest(f);
           expect(await observe(kind), expected, reason: kind.name);
@@ -1320,13 +1318,13 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
       ('only removing the Request', _shared, null, _wording),
     ]) {
       test(
-        'changing $change unpublishes the approved version and needs a new review',
+        'changing $change replaces a declined version and needs a new review',
         () async {
           await shareRequest(_shared);
           await shareRequest(_other);
           final first = await submit(b, request: from?.id);
-          await decide(first, 'approved');
-          await expectDiscovered([first], [first]);
+          await decide(first, 'declined');
+          await expectDiscovered([first], []);
 
           final second = await edit(first, text: text, request: to?.id);
 
@@ -1341,7 +1339,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
           expect(current.requestId, to?.id);
           expect(current.decision, isNull);
           final previous = (await f.store.readRevision(first.revisionId))!;
-          expect(previous.decision, 'approved');
+          expect(previous.decision, 'declined');
           expect(previous.text, _wording);
           expect(await count('statement_decision'), 1);
           final item = (await listOwn(time: _day(7))).single;
@@ -1356,7 +1354,7 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     }
 
     test(
-      'an overlong edit after cooldown preserves the approved wording',
+      'an overlong edit preserves the approved wording',
       () async {
         final first = await submit(b);
         await decide(first, 'approved');
@@ -1377,7 +1375,8 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         expect(current.text, _wording);
         expect(current.decision, 'approved');
         await expectDiscovered([first], [first]);
-        final valid = await edit(first, time: time);
+        await expectLater(edit(first, time: time), throwsA(_isStaleRevision));
+        final valid = await submit(b, time: time);
         expect(valid.status, 'submitted');
         expect(valid.revisionId, isNot(first.revisionId));
       },
@@ -1434,14 +1433,14 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     );
 
     test(
-      'during the waiting period is refused and keeps the approved version published',
+      'after approval is refused and keeps the approved version published',
       () async {
         final first = await submit(b);
         await decide(first, 'approved');
         final before = await snapshot();
         await expectLater(
-          edit(first, time: _day(7).subtract(_tick)),
-          throwsA(isA<RateLimitedException>()),
+          edit(first, time: _start),
+          throwsA(_isStaleRevision),
         );
         expect(await snapshot(), before);
         await expectDiscovered([first], [first]);
@@ -1525,8 +1524,8 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     setUp(() async {
       await everyoneSeesEachOther();
       first = await submit(b);
-      await decide(first, 'approved');
-      await expectDiscovered([first], [first]);
+      await decide(first, 'declined');
+      await expectDiscovered([first], []);
     });
 
     for (final editFirst in [true, false]) {

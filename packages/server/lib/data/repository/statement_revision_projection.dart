@@ -52,7 +52,16 @@ const statementRevisionSelect =
 /// the reader, bind 1, can read.
 const visibleStatementSelect =
     '''
-$_revisionColumns, b.id AS request_id, b.title AS request_title
+$_revisionColumns, $_visibleRequest
+''';
+
+const ownStatementSelect =
+    '''
+$_revisionColumns, COALESCE(d.shared_with_author, false) AS shared, $_visibleRequest
+''';
+
+const _visibleRequest =
+    '''b.id AS request_id, b.title AS request_title
 $_revisionTables
 LEFT JOIN public.beacon b ON b.id = r.request_id
   AND $sharedRequestPredicate

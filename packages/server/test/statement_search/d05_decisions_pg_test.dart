@@ -147,11 +147,8 @@ void main() {
   late StatementModerationPort moderation;
   late Set<String> storage;
   final api = _ReviewActions();
-  // StatementAuthoringCase._save reserves edits as well as submissions.
-  // StatementRepository.reserveSubmission uses the domain statementCooldown
-  // (docs/plans/statement-search/policy.json, cooldown) for this pair.
-  final submitted = DateTime.timestamp().subtract(statementCooldown);
-  final editTime = submitted.add(statementCooldown);
+  final submitted = DateTime.timestamp().subtract(const Duration(seconds: 1));
+  final editTime = submitted.add(const Duration(seconds: 1));
 
   Future<Set<String>> tables() async => {
     for (final row in await f.pg.execute(
@@ -286,7 +283,7 @@ void main() {
       if (outcome != null) [r.statementId, r.revisionId, outcome.name],
     ]);
     expect(notes.map((row) => row.toList()), [
-      if (note != null) [r.statementId, r.revisionId, note],
+      if (outcome != null) [r.statementId, r.revisionId, note],
     ]);
   }
 
@@ -464,7 +461,7 @@ WHERE beacon_id = '${_request.beaconId}' AND user_id = '$b'
         ('whitespace-only', ' \t\n '),
       ]) {
         test('${outcome.name} with note $label needs no shared Request '
-            'and sends nothing', () async {
+            'and sends a decision without a note', () async {
           final r = await submit();
           final id = r.revisionId;
           expect(
@@ -968,7 +965,14 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
           }
 
           if (approvalFirst) {
-            expect(await overlap(b, approve, compete), isNull);
+            final result = await overlap(b, approve, compete);
+            if (change == 'edit') {
+              expect(result, isA<StatementRevisionStaleException>());
+              await expectDecision(r, _approved, note: _note);
+              await published(r);
+              return;
+            }
+            expect(result, isNull);
             await expectDecision(r, _approved, note: _note);
           } else {
             final error = await overlap(actor, compete, approve);
@@ -1052,25 +1056,16 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
       );
       final note = await response(id);
       expect(note, isNull);
-      final early = await withClock(
-        Clock.fixed(editTime.subtract(_tick)),
-        () => _rejection(
-          () => author.edit(
-            authorId: a,
-            statementId: r.statementId,
-            baseRevisionId: id,
-            text: _edit,
-            submissionKey: 'too-early',
-          ),
-          isA<RateLimitedException>(),
-        ),
-      );
+      expect(list.single.decision?.name, switch (state) {
+        'pending' => null,
+        'removed' => 'approved',
+        _ => state,
+      });
       final observed = <Object?>[
         shown(r),
         shown(retry),
         shown(list.single),
         note,
-        normalize(early),
       ];
       if (revise) {
         final edited = await edit(r);
@@ -1113,10 +1108,13 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
     for (final revise in [false, true]) {
       test(
         'own list, retry, ${revise ? 'edit, ' : ''}withdrawal and errors '
-        'are indistinguishable for pending, silent decline, approval and removal',
+        'retain legacy receipt fields apart from the new decision',
         () async {
           final pending = await observations('pending', revise: revise);
-          for (final state in ['declined', 'approved', 'removed']) {
+          for (final state in [
+            'declined',
+            if (!revise) ...['approved', 'removed'],
+          ]) {
             expect(
               await observations(state, revise: revise),
               pending,

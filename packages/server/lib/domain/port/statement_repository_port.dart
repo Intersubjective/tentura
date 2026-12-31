@@ -13,7 +13,6 @@ typedef StatementRequest = ({String beaconId, String title});
 const statementAuthorLimit = 10;
 const statementPairLimit = 3;
 const statementPairWindow = Duration(days: 30);
-const statementCooldown = Duration(days: 7);
 const statementPendingExpiry = Duration(days: 30);
 
 enum StatementOutcome { approved, declined }
@@ -124,6 +123,7 @@ final class OwnStatement extends StatementReceipt {
     StatementReceipt receipt, {
     required this.text,
     required this.request,
+    this.decision,
   }) : super(
          statementId: receipt.statementId,
          revisionId: receipt.revisionId,
@@ -132,6 +132,7 @@ final class OwnStatement extends StatementReceipt {
          submittedAt: receipt.submittedAt,
        );
 
+  final StatementOutcome? decision;
   final String text;
 
   /// Absent when the pair no longer shares the linked Request.
@@ -157,8 +158,7 @@ abstract interface class StatementRepositoryPort {
 
   /// Reserve once per author/key, in the same transaction as the revision.
   /// Neither the decision nor the social graph affects this allowance.
-  /// Self-publications have their own daily count, without the pair limit or
-  /// cooldown that protect other people.
+  /// Self-publications have their own daily count, without the pair limit that protects other people.
   Future<void> reserveSubmission({
     required String authorId,
     required String subjectId,
@@ -194,6 +194,12 @@ abstract interface class StatementRepositoryPort {
   });
 
   Future<StatementRevisionView?> readCurrent(String statementId);
+
+  /// Serialize author edits against a review of the same text.
+  Future<StatementRevisionView?> lockForEdit({
+    required String statementId,
+    required String authorId,
+  });
   Future<StatementRevisionView?> readRevision(String revisionId);
 
   /// IDs only. The visibility reader must authorize and recheck the batch.
@@ -217,7 +223,7 @@ abstract interface class StatementRepositoryPort {
   Future<void> respond({
     required String statementId,
     required String revisionId,
-    required String text,
+    required String? text,
   });
 
   Future<String?> readResponse({
