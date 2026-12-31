@@ -668,6 +668,45 @@ VALUES ('$request', '$d', '$person')
     }
   }
 
+  test('malformed statement IDs never reach storage as a NUL byte', () async {
+    const bad = 'id\u0000suffix';
+    const revision = {'revisionId': bad};
+    await api.refused(b, 'statementDecide', {
+      ...revision,
+      'decision': 'approved',
+    }, _wrongId);
+    for (final name in [
+      'statementRemove',
+      'statementReport',
+      'statementResponseReport',
+      'statementReviewDetail',
+      'statementProfileDetail',
+    ]) {
+      await api.refused(b, name, revision, _wrongId);
+    }
+    await api.refused(a, _responseDetail, {'responseId': bad}, _wrongId);
+    for (final name in ['statementProfileList', 'statementSharedRequests']) {
+      await api.refused(a, name, {'subjectId': bad}, _wrongId);
+    }
+    const submission = {'text': _words, 'submissionKey': 'initial'};
+    await api.refused(a, 'statementSubmit', {
+      ...submission,
+      'subjectId': b,
+      'requestId': bad,
+    }, _wrongId);
+    await api.refused(a, 'statementPublish', {
+      ...submission,
+      'submissionKey': bad,
+    }, _wrongId);
+    await api.refused(a, 'statementEdit', {
+      ...submission,
+      'statementId': bad,
+      'baseRevisionId': 'original',
+    }, _wrongId);
+    await api.refused(a, 'statementWithdraw', {'statementId': bad}, _wrongId);
+    expect(await own(), isEmpty);
+  });
+
   group('statement text length', () {
     final maximum = '🙂' * 2048;
     final tooLong = '$maximum🙂';

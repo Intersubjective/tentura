@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/statement_moderation_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
+import 'package:tentura_server/domain/util/statement_input.dart';
 
 /// Reviews and profiles each apply their live list policy to deep links too.
 @lazySingleton
@@ -42,7 +43,9 @@ final class StatementReviewCase {
   }) async => _visibility.readProfileStatements(
     viewerId: viewerId,
     context: kConstellationContext,
-    candidates: await _statements.currentCandidates(subjectId),
+    candidates: await _statements.currentCandidates(
+      checkedStatementId(subjectId),
+    ),
   );
 
   Future<VisibleStatementRevision> readReview({
@@ -56,7 +59,7 @@ final class StatementReviewCase {
   }) async => _detail(viewerId, await _revision(revisionId), review: false);
 
   Future<StatementRevisionView> _revision(String revisionId) async =>
-      await _statements.readRevision(revisionId) ??
+      await _statements.readRevision(checkedStatementId(revisionId)) ??
       (throw const IdNotFoundException());
 
   Future<VisibleStatementRevision> _detail(
@@ -103,7 +106,7 @@ final class StatementReviewCase {
     action: () async {
       final target = await _statements.lockForReview(
         subjectId: subjectId,
-        revisionId: revisionId,
+        revisionId: checkedStatementId(revisionId),
       );
       final revision = target.current;
       if (!await _visibleToSubject(
@@ -158,7 +161,7 @@ final class StatementReviewCase {
     action: () async {
       final target = await _statements.lockForReview(
         subjectId: subjectId,
-        revisionId: revisionId,
+        revisionId: checkedStatementId(revisionId),
       );
       final revision = target.current;
       if (revision.revisionId != revisionId ||
@@ -196,7 +199,7 @@ final class StatementReviewCase {
   ) async {
     final response = await _statements.findResponse(
       authorId: viewerId,
-      responseId: responseId,
+      responseId: checkedStatementId(responseId),
     );
     if (response == null ||
         !await _visibleToSubject(

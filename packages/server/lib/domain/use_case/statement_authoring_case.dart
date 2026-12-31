@@ -4,6 +4,7 @@ import 'package:tentura_root/consts.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
+import 'package:tentura_server/domain/util/statement_input.dart';
 
 /// What an author does with their own statements. Nothing returned or thrown
 /// here depends on whether the subject exists, sees the author, has blocked
@@ -102,8 +103,10 @@ final class StatementAuthoringCase {
     required String statementId,
   }) => _unitOfWork.run(
     actorUserId: authorId,
-    action: () =>
-        _statements.withdraw(statementId: statementId, actorId: authorId),
+    action: () => _statements.withdraw(
+      statementId: checkedStatementId(statementId),
+      actorId: authorId,
+    ),
   );
 
   Future<List<OwnStatement>> listOwn({required String authorId}) =>
@@ -114,7 +117,10 @@ final class StatementAuthoringCase {
   Future<List<StatementRequest>> listSharedRequests({
     required String authorId,
     required String subjectId,
-  }) => _statements.sharedRequests(authorId: authorId, subjectId: subjectId);
+  }) async => _statements.sharedRequests(
+    authorId: authorId,
+    subjectId: checkedStatementId(subjectId),
+  );
 
   Future<StatementReceipt> _create({
     required String authorId,
@@ -157,7 +163,7 @@ final class StatementAuthoringCase {
     repeats: (previous) => previous.statementId == statementId,
     write: () async {
       final current = await _statements.lockForEdit(
-        statementId: statementId,
+        statementId: checkedStatementId(statementId),
         authorId: authorId,
       );
       if (current == null ||
@@ -196,7 +202,9 @@ final class StatementAuthoringCase {
     required bool Function(StatementReceipt previous) repeats,
     required Future<StatementIds> Function() write,
   }) async {
-    if (submissionKey.trim().isEmpty) throw const IdWrongException();
+    if (checkedStatementId(submissionKey).trim().isEmpty) {
+      throw const IdWrongException();
+    }
     if (!isValidText(text)) {
       throw const IdWrongException(description: 'Invalid statement text');
     }
@@ -227,7 +235,7 @@ final class StatementAuthoringCase {
     await _statements.validateRequest(
       authorId: authorId,
       subjectId: subjectId,
-      requestId: requestId,
+      requestId: requestId == null ? null : checkedStatementId(requestId),
     );
     await _statements.reserveSubmission(
       authorId: authorId,
