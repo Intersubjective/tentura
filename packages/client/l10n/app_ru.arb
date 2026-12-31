@@ -7517,7 +7517,7 @@
   "statementsActionFailed": "Не получилось. Попробуйте ещё раз.",
   "statementComposerEditTitle": "Изменить запись",
   "statementComposerEditNotice": "{name} получит новый текст на одобрение.",
-  "statementComposerStale": "Эту запись изменили в другом месте, поэтому ваш текст не отправлен. Он сохранён здесь. Закройте окно и снова нажмите «Изменить», чтобы увидеть текущую версию.",
+  "statementComposerStale": "Запись изменили или одобрили. Черновик не отправлен. Скопируйте его перед закрытием. Одобренную запись можно отозвать, но нельзя изменить.",
   "activityStatementReviewLabel": "О вас · Нужна ваша проверка",
   "activityStatementWroteAboutYou": "Пишет о вас",
   "activityStatementReview": "Проверить",

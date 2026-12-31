@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:clock/clock.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
@@ -667,6 +668,69 @@ VALUES ('$request', '$d', '$person')
       await participant(_shared.id, person);
     }
   }
+
+  test('malformed statement IDs never reach storage as a NUL byte', () async {
+    const bad = 'id\u0000suffix';
+    const revision = {'revisionId': bad};
+    await api.refused(b, 'statementDecide', {
+      ...revision,
+      'decision': 'approved',
+    }, _wrongId);
+    for (final name in [
+      'statementRemove',
+      'statementReport',
+      'statementResponseReport',
+      'statementReviewDetail',
+      'statementProfileDetail',
+    ]) {
+      await api.refused(b, name, revision, _wrongId);
+    }
+    await api.refused(a, _responseDetail, {'responseId': bad}, _wrongId);
+    for (final name in ['statementProfileList', 'statementSharedRequests']) {
+      await api.refused(a, name, {'subjectId': bad}, _wrongId);
+    }
+    const submission = {'text': _words, 'submissionKey': 'initial'};
+    await api.refused(a, 'statementSubmit', {
+      ...submission,
+      'subjectId': b,
+      'requestId': bad,
+    }, _wrongId);
+    await api.refused(a, 'statementPublish', {
+      ...submission,
+      'submissionKey': bad,
+    }, _wrongId);
+    await api.refused(a, 'statementEdit', {
+      ...submission,
+      'statementId': bad,
+      'baseRevisionId': 'original',
+    }, _wrongId);
+    await api.refused(a, 'statementWithdraw', {'statementId': bad}, _wrongId);
+    expect(await own(), isEmpty);
+  });
+
+  test('oversized submission keys fail as input, not index errors', () async {
+    // Unlike a long repeated character this does not compress into one entry.
+    final random = Random(77);
+    final key = base64Encode(List.generate(4096, (_) => random.nextInt(256)));
+    await api.refused(a, 'statementSubmit', {
+      'subjectId': b,
+      'submissionKey': key,
+      'text': _words,
+    }, _wrongId);
+    expect(await own(), isEmpty);
+  });
+
+  test('submission keys are bounded by UTF-8 bytes, not code points', () async {
+    final key = '🙂' * 512;
+    final receipt = await submit(key: key);
+    expect(await submit(key: key), receipt);
+    await api.refused(a, 'statementSubmit', {
+      'subjectId': b,
+      'submissionKey': '${key}x',
+      'text': _words,
+    }, _wrongId);
+    expect(await own(), hasLength(1));
+  });
 
   group('statement text length', () {
     final maximum = '🙂' * 2048;

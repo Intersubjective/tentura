@@ -13088,7 +13088,7 @@
   "@statementComposerEditTitle": {"description": "Title of the composer when it changes an existing statement"},
   "statementComposerEditNotice": "{name} will receive the new text for approval.",
   "@statementComposerEditNotice": {"description": "Statement composer: what changing a statement about another person does", "placeholders": {"name": {"type": "String"}}},
-  "statementComposerStale": "This statement was changed elsewhere, so your text was not sent. It is still here. Close and open Edit again to see the current wording.",
+  "statementComposerStale": "This statement has changed or been approved. Your draft was not sent. Copy it before closing. You can withdraw an approved statement, but not edit it.",
   "@statementComposerStale": {"description": "Statement composer: the wording being replaced is no longer the current one"},
   "activityStatementReviewLabel": "About you · Review requested",
   "@activityStatementReviewLabel": {"description": "Activity: label of the card that asks the person to review what someone wrote about them"},
