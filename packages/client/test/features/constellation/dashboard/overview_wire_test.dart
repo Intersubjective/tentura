@@ -217,13 +217,19 @@ void main() {
           id: ?graph.getPositionOrNullForId(id),
       };
       await app.until(
-        'placed map nodes',
-        () => positions().length >= 2 && !graph.isLayoutSettling,
+        // The graph can finish placing nodes behind Overview, before the
+        // mode selector has rebuilt for the first tap.
+        'the map is visible with placed nodes',
+        () =>
+            overview.evaluate().isEmpty &&
+            positions().length >= 2 &&
+            !graph.isLayoutSettling,
       );
       await tester.tap(
         find.byKey(const Key('constellation.app_bar.view_mode.overview')),
       );
       await app.settle();
+      expect(scroll, findsOneWidget);
       final selected = dashboardDay(dashboard.state.today, 1);
       dashboard
         ..selectDay(selected)
