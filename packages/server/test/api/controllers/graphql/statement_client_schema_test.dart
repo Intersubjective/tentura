@@ -294,6 +294,83 @@ void main() {
     },
   );
 
+  test(
+    'Post publication is the only schema surface for typed personal handover links',
+    () {
+      const result = 'v2_PostPublishResult';
+      const link = 'v2_PhantomHandoverLink';
+      const argument = 'phantomRecipientIds';
+      const handovers = 'phantomHandoverLinks';
+      final roots = [...queries.values, ...mutations.values];
+      final types = reachableTypes(roots);
+      final clientMutations = committedFields(sdl, 'mutation_root');
+      final servedMutation = servedField(mutations['postPublish']!);
+      final clientMutation = clientMutations['postPublish']!;
+      final v2Baseline = _baseline('v2_schema_baseline.txt');
+      final clientBaseline = _baseline('client_schema_baseline.txt');
+      for (final (surface, operation, field) in [
+        (
+          'served V2',
+          servedMutation,
+          (String type, String field) => types[type]?[field],
+        ),
+        (
+          'client SDL',
+          clientMutation,
+          (String type, String field) => committedFields(sdl, type)[field],
+        ),
+        (
+          'V2 baseline',
+          v2Baseline[('mutation_root', 'postPublish')]!,
+          (String type, String field) => v2Baseline[(type, field)],
+        ),
+        (
+          'client baseline',
+          clientBaseline[('mutation_root', 'postPublish')]!,
+          (String type, String field) => clientBaseline[(type, field)],
+        ),
+      ]) {
+        expect(operation.args[argument], '[String!]', reason: surface);
+        expect(operation.type, '$result!', reason: surface);
+        expect(field(result, handovers)?.type, '[$link!]!', reason: surface);
+        expect(field(result, handovers)?.args, isEmpty, reason: surface);
+        expect(field(link, 'phantomId')?.type, 'String!', reason: surface);
+        expect(field(link, 'inviteUrl')?.type, 'String!', reason: surface);
+      }
+
+      final liveFields = {
+        for (final root in roots) ('root', root.name): servedField(root),
+        for (final type in types.entries)
+          for (final field in type.value.entries)
+            (type.key, field.key): field.value,
+      };
+      final clientFields = {
+        for (final block in RegExp(
+          r'^(?:type|input) (\w+) \{$',
+          multiLine: true,
+        ).allMatches(sdl))
+          for (final field in committedFields(sdl, block[1]!).entries)
+            (block[1]!, field.key): field.value,
+      };
+      bool uses(String name, SchemaField f) => [f.type, ...f.args.values].any(
+        (type) => type.replaceAll(RegExp(r'[\[\]!]'), '') == name,
+      );
+      for (final (fields, mutationRoot) in [
+        (liveFields, 'root'),
+        (clientFields, 'mutation_root'),
+        (v2Baseline, 'mutation_root'),
+        (clientBaseline, 'mutation_root'),
+      ]) {
+        expect(fields.keys.where((key) => uses(link, fields[key]!)), [
+          (result, handovers),
+        ]);
+        expect(fields.keys.where((key) => uses(result, fields[key]!)), [
+          (mutationRoot, 'postPublish'),
+        ]);
+      }
+    },
+  );
+
   // Released clients still send documents written against these declarations.
   // Remove or change a line of the baseline only when dropping that support is
   // the point of the change.

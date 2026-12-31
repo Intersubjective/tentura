@@ -239,7 +239,7 @@ mutation_root.joinerReviewAcknowledge(ownerIds: [String!], proposalIds: [String!
 mutation_root.phantomLinkProposalRemoveMe(): Boolean!
 mutation_root.phantomTieCreate(fromId: String!, kind: String!, toId: String!): String!
 mutation_root.phantomTieDelete(id: String!): Boolean!
-mutation_root.postPublish(body: String!, forwardPolicy: Int, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, recipientIds: [String!]): v2_PostPublishResult!
+mutation_root.postPublish(body: String!, forwardPolicy: Int, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, phantomRecipientIds: [String!], recipientIds: [String!]): v2_PostPublishResult!
 mutation_root.postUpdateDraft(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int): v2_Beacon!
 mutation_root.postDraftAttachmentAdd(beaconId: String!, upload: v2_Upload): String!
 mutation_root.postDraftAttachmentRemove(attachmentId: String!, beaconId: String!): Boolean!
@@ -1338,6 +1338,9 @@ v2_PhantomImportContactInput.note(): String
 v2_PostPublishResult.beaconId(): String!
 v2_PostPublishResult.rootMessageId(): String!
 v2_PostPublishResult.expiresAt(): String
+v2_PostPublishResult.phantomHandoverLinks(): [v2_PhantomHandoverLink!]!
+v2_PhantomHandoverLink.phantomId(): String!
+v2_PhantomHandoverLink.inviteUrl(): String!
 v2_PostBudResult.outcome(): String!
 v2_PostBudResult.childBeaconId(): String
 v2_PostBudResult.invitees(): [v2_PostBudInviteeResult!]!

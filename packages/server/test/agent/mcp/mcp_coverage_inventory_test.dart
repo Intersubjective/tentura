@@ -252,6 +252,79 @@ void main({bool auditLiveCoverage = false}) {
     );
 
     test(
+      'Post coverage documents why agents neither address phantoms nor receive their personal links',
+      () {
+        final row = inventoryRows(
+          readInventory(),
+        ).singleWhere((row) => row['id'] == 'gql.PostPublish');
+        expect(row['status'], 'partial');
+        expect(names(row, 'tools'), unorderedEquals([publish]));
+        expect(
+          names(row, 'visibleUnder'),
+          unorderedEquals(['full', 'requests.write']),
+        );
+
+        final md = coverageArtifact('md');
+        final start = md.indexOf('### B06 ');
+        expect(start, isNonNegative);
+        final end = md.indexOf('\n### ', start + 1);
+        final section = md.substring(start, end < 0 ? null : end);
+        final denial = RegExp(
+          r"\b(?:cannot|can['’]t|do(?:es)? not|must not|not|never|no|exclud\w*|unsupported|unavailable|out of scope)\b",
+          caseSensitive: false,
+        );
+        for (final (source, text) in [
+          ('manifest gap', row['gap']! as String),
+          ('B06 section', section),
+        ]) {
+          final boundary = text
+              .split(RegExp(r'[.!?]\s+|\n\s*\n'))
+              .where(denial.hasMatch)
+              .join(' ');
+          expect(
+            boundary,
+            matches(RegExp(r'\bphantoms?\b', caseSensitive: false)),
+            reason: '$source denies phantom recipients',
+          );
+          expect(
+            boundary,
+            matches(
+              RegExp(
+                r'\b(?:invitation|invite|personal|handover)[ -]+(?:links?|URLs?)\b',
+                caseSensitive: false,
+              ),
+            ),
+            reason: '$source denies handing links back',
+          );
+        }
+
+        final snapshot =
+            jsonDecode(
+                  File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+                )
+                as InventoryJson;
+        final schema =
+            (snapshot['tools']! as InventoryJson)[publish]! as InventoryJson;
+        Object? canonical(Object? value) => switch (value) {
+          final InventoryJson map => {
+            for (final key in map.keys.toList()..sort())
+              key: canonical(map[key]),
+          },
+          final List<Object?> items => items.map(canonical).toList(),
+          _ => value,
+        };
+        final payload = jsonEncode(
+          canonical([schema['inputSchema'], schema['outputSchema']]),
+        );
+        expect(
+          sha256.convert(utf8.encode(payload)).toString(),
+          'd4d26aabcc99dc480327725ebd51d8ecc58c29f223c47e1fac0920faeacf8361',
+          reason: 'Existing Post publication tool schemas do not change',
+        );
+      },
+    );
+
+    test(
       'the frozen schemas add text-only Post tools without changing earlier contracts',
       () {
         final snapshot =

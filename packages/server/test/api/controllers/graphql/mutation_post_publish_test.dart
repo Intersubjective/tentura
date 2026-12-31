@@ -39,6 +39,7 @@ class _FakePostCase extends Fake implements PostCase {
       'mentionOffsets': mentionOffsets,
       'mentionLengths': mentionLengths,
       'recipientIds': recipientIds,
+      'phantomRecipientIds': phantomRecipientIds,
       'notes': notes,
       'forwardPolicy': forwardPolicy,
       'lifetimeHours': lifetimeHours,
@@ -228,6 +229,7 @@ void main() {
         expect(call['mentionOffsets'], [6]);
         expect(call['mentionLengths'], [4]);
         expect(call['recipientIds'], ['Ubob000000001', 'Ucarol000001']);
+        expect(call['phantomRecipientIds'], isEmpty);
         expect(call['notes'], {
           'Ubob000000001': 'for you',
           'Ucarol000001': '',
@@ -264,6 +266,58 @@ void main() {
         expect(call['bytes'], same(bytes));
         expect(call['filename'], 'photo.jpg');
         expect(call['mimeType'], 'image/jpeg');
+      },
+    );
+
+    test(
+      'passes only the explicit phantom audience and defaults omission, null and empty to no phantoms',
+      () async {
+        const account = 'Ubob000000001';
+        const phantom = 'PHsaved000001';
+        final explicit = _document
+            .replaceFirst(
+              r'$notes: String',
+              r'$notes: String $phantoms: [String!]',
+            )
+            .replaceFirst(
+              r'notes: $notes',
+              r'notes: $notes phantomRecipientIds: $phantoms',
+            );
+        for (final (label, document, value, expected)
+            in <(String, String, Object?, List<String>)>[
+              ('omitted', _document, null, []),
+              ('null', explicit, null, []),
+              ('empty', explicit, <String>[], []),
+              ('addressed', explicit, [phantom], [phantom]),
+            ]) {
+          final result =
+              await graphQL.parseAndExecute(
+                    document,
+                    variableValues: {
+                      'id': 'Bpost0000001',
+                      'body': 'Hello',
+                      'recipientIds': [account],
+                      'forwardPolicy': 0,
+                      if (document == explicit) 'phantoms': value,
+                    },
+                    globalVariables: {
+                      kGlobalInputQueryJwt: const JwtEntity(
+                        sub: 'Uauthor000001',
+                      ),
+                    },
+                  )
+                  as Map<String, dynamic>;
+          expect(
+            result['postPublish'],
+            containsPair('rootMessageId', 'Mroot00000001'),
+            reason: label,
+          );
+          final call = postCase.calls.removeLast();
+          expect(call['authorId'], 'Uauthor000001', reason: label);
+          expect(call['recipientIds'], [account], reason: label);
+          expect(call['phantomRecipientIds'], expected, reason: label);
+          expect(postCase.calls, isEmpty, reason: label);
+        }
       },
     );
 

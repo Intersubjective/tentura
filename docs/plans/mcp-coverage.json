@@ -11295,7 +11295,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "gap": "MCP publishes the text, attachments and notes, but cannot mention people in the Post. Follow-up: G04."
+      "gap": "MCP publishes the text, attachments and notes, but cannot mention people in the Post. Follow-up: G04. Agents intentionally cannot address phantom contacts or receive their personal invitation links through Post publication."
     },
     {
       "id": "gql.PostReturn",

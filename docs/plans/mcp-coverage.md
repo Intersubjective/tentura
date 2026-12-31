@@ -597,7 +597,7 @@ The other partial rows leave only app layout, device UI or an action that its ow
 `gql.PostUpdateDraft` full: `tentura_post_draft` edits the same text, forward policy and lifetime.
 
 - `gql.MyPosts` partial: `tentura_post_list` (`tentura.read`). MCP lists my Posts by ID and status, without the latest reply or the reply, unread, participant and not-opened counts. Follow-up: G02.
-- `gql.PostPublish` partial: `tentura_post_publish` (`requests.write`). MCP publishes the text, attachments and notes, but cannot mention people in the Post. Follow-up: G04.
+- `gql.PostPublish` partial: `tentura_post_publish` (`requests.write`). MCP publishes the text, attachments and notes, but cannot mention people in the Post. Follow-up: G04. Agents intentionally cannot address phantom contacts or receive their personal invitation links through Post publication.
 - `gql.PostSummary` partial: `tentura_post_get`, `tentura_post_recipients` (`tentura.read`). MCP omits the latest reply, participants, mute state and the reply, unread, not-opened and declined counts. Follow-up: G02.
 - `screen.PostCreateScreen` partial: `tentura_post_draft`, `tentura_post_recipients`, `tentura_post_publish` (`requests.write`, `tentura.read`). MCP cannot mention people in the Post it publishes. Follow-up: G04.
 

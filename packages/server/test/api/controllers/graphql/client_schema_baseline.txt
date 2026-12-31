@@ -203,7 +203,7 @@ mutation_root.phantomTieCreate(fromId: String!, kind: String!, toId: String!): S
 mutation_root.pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
 mutation_root.postClose(id: String!): Boolean!
 mutation_root.postLeave(id: String!): Boolean!
-mutation_root.postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, recipientIds: [String!]): v2_PostPublishResult!
+mutation_root.postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, phantomRecipientIds: [String!], recipientIds: [String!]): v2_PostPublishResult!
 mutation_root.postReturn(id: String!): Boolean!
 mutation_root.postShorten(expiresAt: String!, id: String!): Boolean!
 mutation_root.releaseCommitment(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
@@ -1464,6 +1464,9 @@ v2_v2_RoomReadWatermark.userTitle(): String!
 v2_PostPublishResult.beaconId(): String!
 v2_PostPublishResult.rootMessageId(): String!
 v2_PostPublishResult.expiresAt(): String
+v2_PostPublishResult.phantomHandoverLinks(): [v2_PhantomHandoverLink!]!
+v2_PhantomHandoverLink.phantomId(): String!
+v2_PhantomHandoverLink.inviteUrl(): String!
 v2_PostParticipantPreview.id(): String!
 v2_PostParticipantPreview.displayName(): String!
 v2_PostParticipantPreview.avatar(): String!

@@ -4232,7 +4232,7 @@ type mutation_root {
   pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
   postClose(id: String!): Boolean!
   postLeave(id: String!): Boolean!
-  postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, recipientIds: [String!]): v2_PostPublishResult!
+  postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, phantomRecipientIds: [String!], recipientIds: [String!]): v2_PostPublishResult!
   postReturn(id: String!): Boolean!
   postShorten(id: String!, expiresAt: String!): Boolean!
   silencedForwardsAcceptOffer(offerId: String!): v2_QuietOfferAcceptance!
@@ -9981,6 +9981,12 @@ type v2_PostPublishResult {
   beaconId: String!
   rootMessageId: String!
   expiresAt: String
+  phantomHandoverLinks: [v2_PhantomHandoverLink!]!
+}
+
+type v2_PhantomHandoverLink {
+  phantomId: String!
+  inviteUrl: String!
 }
 
 type v2_PostParticipantPreview {

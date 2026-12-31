@@ -127,6 +127,7 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeHelpOfferWithCoordinationRow,
   gqlTypeRoomMessageCreatePayload,
   gqlTypePostPublishResult,
+  _gqlTypePhantomHandoverLink,
   gqlTypePostSummary,
   gqlTypePostParticipantPreview,
   gqlTypeRoomMessageQuotedFact,
@@ -645,12 +646,23 @@ final gqlTypeRoomMessageCreatePayload =
         field('id', graphQLString.nonNullable()),
       ]);
 
+final _gqlTypePhantomHandoverLink =
+    GraphQLObjectType('PhantomHandoverLink', null)
+      ..fields.addAll([
+        field('phantomId', graphQLString.nonNullable()),
+        field('inviteUrl', graphQLString.nonNullable()),
+      ]);
+
 /// Result of `postPublish`.
 final gqlTypePostPublishResult = GraphQLObjectType('PostPublishResult', null)
   ..fields.addAll([
     field('beaconId', graphQLString.nonNullable()),
     field('rootMessageId', graphQLString.nonNullable()),
     field('expiresAt', graphQLString),
+    field(
+      'phantomHandoverLinks',
+      GraphQLListType(_gqlTypePhantomHandoverLink.nonNullable()).nonNullable(),
+    ),
   ]);
 
 /// Quoted fact revision snapshot on a room message (issue #181 plan §8.11).

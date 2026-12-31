@@ -1,6 +1,8 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -9,13 +11,14 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart'
-    show savePrivateNote, expectPrivacyRefusal, privateNoteReason;
+    show expectPrivacyRefusal, privateNoteReason, savePrivateNote;
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import '../requests/mcp_request_draft_pg_fixture.dart';
@@ -233,6 +236,71 @@ WHERE beacon_id = @id AND system_message_kind IS NULL
       }
       final audit = await data.privacy.operations(data.grant, publishTool);
       expect(audit.where((row) => row[0] == 'publish-story').single[1], 'done');
+    },
+  );
+
+  test(
+    'the Post tool refuses phantom input and never returns personal links on replay',
+    () async {
+      final phantom = await getIt<PhantomCase>().create(
+        ownerId: data.owner,
+        name: 'Saved contact',
+      );
+      final before = await postRow(data, id);
+      final beforeEffects = await effects(data, id);
+      final invalid = await data.call(publishTool, 'invalid-phantom-audience', {
+        'post_id': id,
+        'body': postBody,
+        'recipient_ids': <String>[],
+        'phantom_recipient_ids': [phantom],
+      });
+      final wire = jsonDecode(invalid.body) as JsonObject;
+      if (wire['error'] case final Map<Object?, Object?> error) {
+        expect(error['code'], -32602, reason: invalid.body);
+      } else {
+        denied(invalid);
+      }
+      await expectPrivateDraft(data, id);
+      expect(await postRow(data, id), before);
+      expect(await effects(data, id), beforeEffects);
+
+      Future<List<JsonObject>> handoverRows() async => [
+        for (final (table, filter) in [
+          ('invitation', 'phantom_id = @key'),
+          ('phantom_pending_forward', 'beacon_id = @key'),
+        ])
+          for (final row in await data.mcp.oauth.query(
+            'SELECT * FROM public.$table WHERE $filter ORDER BY id',
+            {'key': table == 'invitation' ? phantom : id},
+          ))
+            row.toColumnMap(),
+      ];
+      expect(await handoverRows(), isEmpty);
+      final published = requireJsonMap(
+        await app(data, data.owner, '''
+mutation { postPublish(id: "$id", body: ${jsonEncode(postBody)},
+  recipientIds: [], phantomRecipientIds: ["$phantom"]) {
+  beaconId rootMessageId phantomHandoverLinks { phantomId inviteUrl }
+} }
+''', 'postPublish'),
+      );
+      final queued = await handoverRows();
+      expect(queued, hasLength(2));
+      final code = queued.first['id']! as String;
+      expect(published['phantomHandoverLinks'], [
+        {'phantomId': phantom, 'inviteUrl': '/invite/$code'},
+      ]);
+      final publishedEffects = await effects(data, id);
+      final replay = await send([], operation: 'replay-app-publication');
+      final result = applied(replay);
+      expect(result['post_id'], id);
+      expect(result['root_message_id'], published['rootMessageId']);
+      final response = jsonEncode(jsonDecode(replay.body));
+      for (final secret in ['/invite/', code, phantom]) {
+        expect(response, isNot(contains(secret)));
+      }
+      expect(await handoverRows(), queued);
+      expect(await effects(data, id), publishedEffects);
     },
   );
 

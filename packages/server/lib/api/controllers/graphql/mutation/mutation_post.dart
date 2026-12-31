@@ -26,6 +26,11 @@ final class MutationPost extends GqlNodeBase {
 
   static final _mentionLengths = _optionalList('mentionLengths', graphQLInt);
 
+  static final _phantomRecipientIds = _optionalList(
+    'phantomRecipientIds',
+    graphQLString,
+  );
+
   static GraphQLFieldInput<List<T>?, List<T>?> _optionalList<T>(
     String name,
     GraphQLType<T, T> element,
@@ -137,6 +142,7 @@ final class MutationPost extends GqlNodeBase {
       _mentionOffsets,
       _mentionLengths,
       InputFieldRecipientIds.field,
+      _phantomRecipientIds,
       _notes,
       _forwardPolicy.fieldNullable,
       _lifetimeHours.fieldNullable,
@@ -151,6 +157,7 @@ final class MutationPost extends GqlNodeBase {
         mentionOffsets: _listFromArgs(_mentionOffsets, args),
         mentionLengths: _listFromArgs(_mentionLengths, args),
         recipientIds: InputFieldRecipientIds.fromArgs(args),
+        phantomRecipientIds: _listFromArgs(_phantomRecipientIds, args),
         notes: switch (args[_notes.name] as String?) {
           final String s when s.isNotEmpty => Map<String, String>.from(
             (json.decode(s) as Map).map(
@@ -168,6 +175,15 @@ final class MutationPost extends GqlNodeBase {
         'beaconId': result.beaconId,
         'rootMessageId': result.rootMessageId,
         'expiresAt': result.expiresAt?.toUtc().toIso8601String(),
+        'phantomHandoverLinks': [
+          for (final entry in result.phantomInviteCodes.entries)
+            {
+              'phantomId': entry.key,
+              'inviteUrl': Uri(
+                pathSegments: ['', 'invite', entry.value],
+              ).toString(),
+            },
+        ],
       };
     },
   );
