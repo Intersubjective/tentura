@@ -63,6 +63,6 @@ Every change needs `people.write`, a new `operation_id` and the user's agreement
 - `tentura_statement_remove` with `revision_id` takes an approved statement about the user off their profile.
 - `tentura_statement_report` sends a statement (`kind: "statement"`) or a return note (`kind: "response"`) to the moderators.
 
-A person can send up to 10 statements a day, counting the app, and up to 3 in 30 days about the same person. `rate_limited` without a number of seconds means one of these limits.
+A person can send up to 30 statements a day, counting the app, and up to 15 in 30 days about the same person. `rate_limited` without a number of seconds means one of these limits.
 
 After a Request is finished, Activity may show a “Give feedback” card. Take its `id` from `tentura_attention` as `card_id`. `tentura_feedback_prompt` lists the people the user may write about and whom they have already written about. `tentura_feedback_prompt_later` hides the card for three days, and `tentura_feedback_prompt_dismiss` puts it away for good. Each returns an `action_id`; pass it to `tentura_feedback_prompt_undo` within 10 seconds to bring the card back. `undone: false` means it was too late. These three need `tentura.read` and an `operation_id`, and nobody is notified.

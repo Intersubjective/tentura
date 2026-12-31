@@ -12,13 +12,13 @@
     "review": "owner review required before release"
   },
   "authorLimit": {
-    "value": 10,
+    "value": 30,
     "unit": "submissions per author per day",
     "status": "proposed",
     "review": "owner review required before release"
   },
   "pairLimit": {
-    "value": 3,
+    "value": 15,
     "unit": "submissions per author-subject pair per 30 days",
     "status": "proposed",
     "review": "owner review required before release"

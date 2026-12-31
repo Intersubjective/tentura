@@ -10,8 +10,8 @@ typedef StatementIds = ({String statementId, String revisionId});
 typedef StatementRequest = ({String beaconId, String title});
 
 // Rolling submission policy (docs/plans/statement-search/policy.json).
-const statementAuthorLimit = 10;
-const statementPairLimit = 3;
+const statementAuthorLimit = 30;
+const statementPairLimit = 15;
 const statementPairWindow = Duration(days: 30);
 const statementPendingExpiry = Duration(days: 30);
 
