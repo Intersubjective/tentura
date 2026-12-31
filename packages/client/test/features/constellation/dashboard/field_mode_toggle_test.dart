@@ -52,6 +52,26 @@ Finder _segment(ConstellationViewMode mode) => find.byKey(
 void main() {
   setUpAll(loadBundledBodyFont);
 
+  fieldTest(
+    '375 dp EN: both segments keep their bounds when Graph adds More',
+    (field) async {
+      final tester = field.tester;
+      List<Rect> bounds() => [
+        tester.getRect(_toggle),
+        for (final mode in _modes) tester.getRect(_in(_toggle, _segment(mode))),
+      ];
+      _expectView(field, ConstellationViewMode.overview);
+      final before = bounds();
+      await _show(field, ConstellationViewMode.map);
+      expect(bounds(), before);
+      await _show(field, ConstellationViewMode.overview);
+      expect(bounds(), before);
+    },
+    window: kPhoneSurface,
+    startInOverview: true,
+    arrange: (server) => server.contacts = {alex.id: alex.displayName},
+  );
+
   for (final (window, size, scale) in [
     ('phone with large text', kPhoneSurface, 1.3),
     ('desktop', const Size(1440, 900), 1.0),

@@ -11,7 +11,7 @@ import 'package:tentura_server/domain/port/person_visibility_repository_port.dar
 import 'package:tentura_server/domain/port/statement_moderation_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
-/// Review and discovery use the same live policy for a list and a deep link.
+/// Reviews and profiles each apply their live list policy to deep links too.
 @lazySingleton
 final class StatementReviewCase {
   const StatementReviewCase(
@@ -39,7 +39,7 @@ final class StatementReviewCase {
   Future<List<VisibleStatementRevision>> listProfile({
     required String viewerId,
     required String subjectId,
-  }) async => _visibility.discoverStatements(
+  }) async => _visibility.readProfileStatements(
     viewerId: viewerId,
     context: kConstellationContext,
     candidates: await _statements.currentCandidates(subjectId),
@@ -66,7 +66,7 @@ final class StatementReviewCase {
   }) async {
     final read = review
         ? _visibility.readStatementsForReview
-        : _visibility.discoverStatements;
+        : _visibility.readProfileStatements;
     final visible = await read(
       viewerId: viewerId,
       context: kConstellationContext,

@@ -6,6 +6,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -357,6 +358,7 @@ void _semantics(
     tester.getSemantics(eventRowDismissSemantics(row, open)),
     tester.getSemantics(eventRowDismissSemantics(row, closeLabel)),
   ]) {
+    expect(control.rect.isEmpty, isFalse);
     expect(control, isSemantics(isButton: true, hasTapAction: true));
   }
 }
@@ -462,6 +464,28 @@ void main() {
       theme: theme,
     );
   }
+
+  fieldTest(
+    'Phone: Delete marks only the focused event read without opening it',
+    (field) async {
+      await field.showOverview();
+      final tester = field.tester;
+      final row = eventRow(_preview, _closed);
+      final title = _title(row, _closed);
+      await _reach(field, title);
+      Focus.of(tester.element(title)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await field.app.settle();
+      expect(_titles(_preview), ['Bring seeds', _help]);
+      await _press(field, find.text(_undo));
+      expect(_titles(_preview), _previewTitles);
+    },
+    before: _EventWire([_closure, _enough]).install,
+    arrange: (server) => _arrange(server, requests: _requests.take(1)),
+    locale: _ru,
+    window: const Size(375, 667),
+  );
 
   fieldTest(
     'Field counts a Request once even with a Dashboard publication event',

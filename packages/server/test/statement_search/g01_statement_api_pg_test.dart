@@ -1134,6 +1134,40 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
   });
 
   group('the profile', () {
+    for (final viewer in [a, b]) {
+      test(
+        'Activity approval publishes only the current revision for $viewer',
+        () async {
+          final first = await submit();
+          expect(await profile(viewer), isEmpty);
+          await decide(first, 'approved');
+          await underReview(first, decision: 'approved');
+          expect(await own(b), isEmpty, reason: 'B did not write this');
+          expect(await profile(viewer), [shown(first)]);
+          expect(
+            await api.one(viewer, 'statementProfileDetail', only(first)),
+            shown(first),
+          );
+          final next = await edit(first);
+          expect(await profile(viewer), isEmpty);
+          await hidden(viewer, 'statementProfileDetail', first);
+          await decide(next, 'approved');
+          expect(await profile(viewer), [shown(next, text: _edited)]);
+          await f.block(b, a);
+          expect(await profile(viewer), isEmpty);
+          await f.unblock(b, a);
+          expect(await profile(viewer), [shown(next, text: _edited)]);
+          await withdraw(next);
+          expect(await profile(viewer), isEmpty);
+          passCooldown();
+          final declined = await submit();
+          await decide(declined, 'declined');
+          expect(await profile(viewer), isEmpty);
+          await hidden(viewer, 'statementProfileDetail', declined);
+        },
+      );
+    }
+
     test('shows attributed statements and the self-description only while '
         'every pair involved sees each other', () async {
       final written = await approved();
@@ -1163,12 +1197,8 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
           expect(await profile(), unorderedEquals(both), reason: reason);
         }
       }
-      // Neither party discovers the statement: both have their own lists.
       for (final party in [a, b]) {
-        expect(
-          (await profile(party)).map((row) => row['revisionId']),
-          isNot(contains(written['revisionId'])),
-        );
+        expect(await profile(party), unorderedEquals(both));
       }
       // An outsider sees nobody involved.
       expect(await profile(d), isEmpty);

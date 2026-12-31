@@ -79,12 +79,8 @@ void main() {
     isNotEmpty,
     everyElement(
       allOf(
-        // The subject's own sessions reload too. The author's lists never
-        // carry their statement, and a hint would reveal the decision.
-        containsPair(
-          'user_ids',
-          allOf(containsAll([b, c]), isNot(contains(a))),
-        ),
+        // A and B may both have B's profile open, just like C.
+        containsPair('user_ids', containsAll([a, b, c])),
         // A third viewer may not learn who caused the change.
         isNot(contains('actor_user_id')),
       ),

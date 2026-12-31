@@ -48,7 +48,7 @@ void main() {
       versions.take(history.length),
       history.map((f) => f.uri.pathSegments.last.substring(1, 5)),
     );
-    expect(versions.skip(history.length).take(2), ['0441', '0442']);
+    expect(versions.skip(history.length).take(3), ['0441', '0442', '0443']);
   });
 
   test('the registry starts at the squashed baseline', () {

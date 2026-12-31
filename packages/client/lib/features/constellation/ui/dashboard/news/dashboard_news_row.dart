@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -124,7 +125,17 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
           setState(() => _dx += details.delta.dx),
       onHorizontalDragCancel: _reset,
       onHorizontalDragEnd: _endDrag,
-      child: Transform.translate(offset: Offset(_dx, 0), child: row),
+      child: Transform.translate(
+        offset: Offset(_dx, 0),
+        child: compact
+            ? CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.delete): _dismiss,
+                },
+                child: row,
+              )
+            : row,
+      ),
     );
   }
 }

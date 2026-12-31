@@ -89,6 +89,14 @@ WHERE $mutualPeer
   );
 
   @override
+  Future<List<VisibleStatementRevision>> readProfileStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) =>
+      _readStatements(_StatementPolicy.profile, viewerId, context, candidates);
+
+  @override
   Future<List<StatementSearchHit>> searchStatements({
     required String viewerId,
     required String context,
@@ -473,14 +481,16 @@ ORDER BY v.object LIMIT 20
   }
 }
 
+const _published = "d.removed_at IS NULL AND d.decision = 'approved'";
 const _discoveryScope =
-    r"d.removed_at IS NULL AND d.decision = 'approved' AND $1 NOT IN (s.author_id, s.subject_id)";
+    '$_published AND \$1 NOT IN (s.author_id, s.subject_id)';
 const _discoveryPairs =
     r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)';
 
-/// Only discovery can admit a self-description alongside third-party rows.
-/// Its self pair is omitted, never the seeker's check of that publisher.
+/// Search excludes the parties; a profile does not. Both require visibility
+/// between every distinct pair (including subject and author).
 enum _StatementPolicy {
+  profile(_published, pairs: _discoveryPairs),
   discovery(_discoveryScope, pairs: _discoveryPairs),
   owner(r's.author_id = $1 AND s.subject_id <> $1'),
   self(r's.author_id = $1 AND s.subject_id = $1'),
