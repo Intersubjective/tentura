@@ -6214,6 +6214,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return emptyConstellationFieldSearchResult;
     }
     return searchCase.search(
+      viewerId: viewerId,
       query: trimmed,
       context: state.field?.context ?? '',
       cursor: cursor,

@@ -35,6 +35,8 @@ class PersonSearchQuote extends StatelessWidget {
         Text(
           isSelfDescription
               ? L10n.of(context)!.profileStatementSelfDescription(name)
+              : quote.isByViewer
+              ? L10n.of(context)!.statementByViewer
               : quote.authorName,
           style: TenturaText.meta(tt.textMuted),
         ),

@@ -7,22 +7,30 @@ import '../entity/constellation_field_search_result.dart';
 /// be named, keep the match but omit its quote.
 Future<List<ConstellationFieldSearchPersonHit>> attributeSearchQuotes(
   List<ConstellationFieldSearchPersonHit> people,
-  ProfileRepositoryPort profiles,
-) async {
+  ProfileRepositoryPort profiles, {
+  required String viewerId,
+}) async {
   final authorIds = {
     for (final hit in people)
       if (hit.quote case final quote? when !hit.isSelfDescription)
         quote.authorId,
   };
   if (authorIds.isEmpty) return people;
-  final names = await _namesOf(profiles, authorIds);
+  authorIds.remove(viewerId);
+  final names = authorIds.isEmpty
+      ? const <String, String>{}
+      : await _namesOf(profiles, authorIds);
   return [
     for (final hit in people)
       if (hit.quote case final quote? when !hit.isSelfDescription)
-        hit.withQuote(switch (names[quote.authorId]) {
-          final name? when name.isNotEmpty => quote.by(name),
-          _ => null,
-        })
+        hit.withQuote(
+          quote.authorId == viewerId
+              ? quote.by('', isByViewer: true)
+              : switch (names[quote.authorId]) {
+                  final name? when name.isNotEmpty => quote.by(name),
+                  _ => null,
+                },
+        )
       else
         hit,
   ];

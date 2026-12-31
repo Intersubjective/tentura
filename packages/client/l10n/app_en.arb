@@ -12969,6 +12969,8 @@
     "description": "Profile: heading of what people wrote about this person",
     "placeholders": {"name": {"type": "String"}}
   },
+  "statementByViewer": "Your statement",
+  "@statementByViewer": {"description": "Attribution for a quote the viewer wrote about someone else"},
   "profileStatementSelfDescription": "{name} · Self-description",
   "@profileStatementSelfDescription": {
     "description": "Profile: under a quote the person wrote about themselves",

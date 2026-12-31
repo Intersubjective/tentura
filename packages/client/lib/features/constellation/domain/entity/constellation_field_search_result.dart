@@ -31,25 +31,31 @@ final class ConstellationFieldSearchQuote {
     required this.authorId,
     required this.text,
     this.authorName = '',
+    this.isByViewer = false,
     this.highlights = const [],
   });
 
   final String authorId;
   final String text;
 
-  /// Empty until the search case has looked the author up.
+  final bool isByViewer;
+
+  /// Empty for the viewer's words, self-descriptions and unresolved authors.
   final String authorName;
 
   /// Ascending half-open UTF-16 ranges of [text] that do not overlap.
   final List<({int start, int end})> highlights;
 
-  ConstellationFieldSearchQuote by(String authorName) =>
-      ConstellationFieldSearchQuote(
-        authorId: authorId,
-        text: text,
-        authorName: authorName,
-        highlights: highlights,
-      );
+  ConstellationFieldSearchQuote by(
+    String authorName, {
+    bool isByViewer = false,
+  }) => ConstellationFieldSearchQuote(
+    authorId: authorId,
+    text: text,
+    authorName: authorName,
+    isByViewer: isByViewer,
+    highlights: highlights,
+  );
 }
 
 @immutable

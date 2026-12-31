@@ -780,7 +780,9 @@ void main() {
         _serve(app, [mine]);
         app.peer.answers['statementOwnList'] = (_) => [];
         await _mount(tester, app, _peerScreen(), shown: alex);
+        expect(find.text('Your statement'), findsOneWidget);
         await _openDetail(tester, app, _mine);
+        expect(_onTop(find.text('Your statement')), findsOneWidget);
 
         expect(_onTop(findWords(_mine)), findsOneWidget);
         expect(_report(), findsNothing);

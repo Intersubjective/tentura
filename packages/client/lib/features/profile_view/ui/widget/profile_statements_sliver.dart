@@ -174,9 +174,11 @@ class _StatementsCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (statement.isSelfDescription)
+            if (statement.isSelfDescription || author.id == viewerId)
               Text(
-                statementSelfLabel(L10n.of(context)!, author, viewerId),
+                statement.isSelfDescription
+                    ? statementSelfLabel(L10n.of(context)!, author, viewerId)
+                    : L10n.of(context)!.statementByViewer,
                 style: TenturaText.meta(tt.textMuted),
               )
             else

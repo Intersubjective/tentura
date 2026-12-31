@@ -308,6 +308,7 @@ class _Editor extends CopyEditorWire {
   final bool post;
   final wire = _Wire();
   String title = '';
+  String description = '';
 
   @override
   Future<Map<String, dynamic>> respond(WireSent call) async {
@@ -318,7 +319,8 @@ class _Editor extends CopyEditorWire {
       case 'BeaconCreate':
       case 'BeaconUpdateDraft':
         title = call.variables['title'] as String? ?? title;
-        wire.defaultQuery = title;
+        description = call.variables['description'] as String? ?? description;
+        wire.defaultQuery = '$title $description'.trim();
         wire.rank = (_) => [title == 'Bring a bicycle' ? _boris : _dina];
         return {
           call.operationName == 'BeaconCreate'
@@ -686,6 +688,41 @@ void main() {
     },
   );
 
+  for (final (locale, query, label) in const [
+    (Locale('ru'), 'ui', 'Ваш отзыв'),
+    (_en, 'тестировка', 'Your statement'),
+  ]) {
+    testWidgets('Can help attributes the viewer’s own quote for $query', (
+      t,
+    ) async {
+      const text = 'Тестировщик UI';
+      final w = _Wire()
+        ..quotes[_alex] = searchQuote(forwardViewer, text)
+        ..rank = (q) => q == query ? [_alex] : [];
+      await w.open(
+        t,
+        () async {
+          await t.enterText(_search, query);
+          await _pause(t);
+          _sections(t, [_help, _alex]);
+          await _tap(t, _avatar(_alex));
+          expect(_text(text), findsOneWidget);
+          expect(find.text(label), findsOneWidget);
+          expect(
+            find.descendant(
+              of: _sheet,
+              matching: _text(forwardViewer.displayName),
+            ),
+            findsNothing,
+          );
+          expect(t.takeException(), isNull);
+        },
+        size: _phone,
+        locale: locale,
+      );
+    });
+  }
+
   testWidgets(
     'a self-description is labelled and never reused for a match without a quote',
     (t) async {
@@ -915,6 +952,7 @@ void main() {
         );
         await settleEditor(t);
         await _recipients(t, suggested: _dina);
+        expect(wire.defaultQuery, '$_title To fix the roof on Saturday.');
         final first = await forwardListed(t);
         await _tap(t, forwardRow(_alex));
         await _tap(t, editorCloseControl(t));

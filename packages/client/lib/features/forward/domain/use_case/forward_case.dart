@@ -110,7 +110,11 @@ final class ForwardCase {
       context: context,
       query: query,
     );
-    return attributeSearchQuotes(people, _profileRepository);
+    return attributeSearchQuotes(
+      people,
+      _profileRepository,
+      viewerId: await getCurrentAccountId(),
+    );
   }
 
   Future<Iterable<Profile>> fetchForwardCandidates({
