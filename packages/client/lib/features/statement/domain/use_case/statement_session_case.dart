@@ -49,9 +49,19 @@ final class StatementSessionCase extends UseCaseBase {
                       .debounceTime(const Duration(milliseconds: 100))
                       .startWith(null)
                       .switchMap(
-                        (_) => Stream.fromFuture(
-                          _repository.ownList(),
-                        ).onErrorReturn(const <OwnStatement>[]),
+                        (_) =>
+                            Stream.fromFuture(
+                              _repository.ownList(),
+                            ).handleError((Object error, StackTrace stack) {
+                              // A failed refresh says nothing about which cards
+                              // remain. Only a successful read or account change
+                              // can replace the last list.
+                              logger.warning(
+                                'Statement cards refresh failed',
+                                error,
+                                stack,
+                              );
+                            }),
                       )
                       .startWith(const <OwnStatement>[]),
             )

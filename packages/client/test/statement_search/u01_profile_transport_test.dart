@@ -155,6 +155,31 @@ void main() {
       },
     );
     statementTest(
+      'Failed private refresh keeps my cards until a successful empty read ($locale)',
+      (tester, app) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        app.peer.answers['statementOwnList'] = (_) => [
+          ownRow('1', text: 'Bike repair'),
+        ];
+        await _open(tester, app, [], locale: locale);
+        final card = find.text('Bike repair', skipOffstage: false);
+        expect(card, findsOneWidget);
+        app.peer.answers['statementOwnList'] = (_) =>
+            throw const PeerRejection(1002);
+        app.realtime.emitCatchUp(accountId: accountA.id);
+        await app.settle();
+        expect(app.peer.callsTo('statementOwnList').length, greaterThan(1));
+        expect(card, findsOneWidget);
+        app.peer.answers['statementOwnList'] = (_) => [];
+        app.realtime.emitCatchUp(accountId: accountA.id);
+        await app.settle();
+        expect(card, findsNothing);
+      },
+    );
+    statementTest(
       'My cards on another profile: decisions and edits ($locale)',
       (tester, app) async {
         tester.view.physicalSize = const Size(375, 667);
