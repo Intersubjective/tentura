@@ -1028,11 +1028,16 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
         await decide(id, outcome: state == 'declined' ? _declined : _approved);
         if (state == 'removed') await remove(id);
       }
-      // A can see their words in their own list, just not on B's profile.
+      // Only a live approval also appears on the shared profile.
       final list = await author.listOwn(authorId: a);
       expect(list.single.text, _words);
       expect(list.single.revisionId, id);
-      await noProfile(id, a);
+      if (state == 'approved') {
+        expectItem((await profile(a)).single, r, decision: _approved);
+        expectItem(await api.readProfile(a, id), r, decision: _approved);
+      } else {
+        await noProfile(id, a);
+      }
       final ids = {r.statementId: '<statement>', id: '<revision>'};
       String normalize(Object? value) {
         var text = '$value';
