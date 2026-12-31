@@ -167,6 +167,7 @@ class _Server {
         return _data({
           'postPublish': {
             '__typename': 'v2_PostPublishResult',
+            'phantomHandoverLinks': <Object>[],
             'beaconId': _requestId,
             'rootMessageId': 'Mroot0000001',
             'expiresAt': null,

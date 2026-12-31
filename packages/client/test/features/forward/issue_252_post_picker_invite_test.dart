@@ -76,6 +76,7 @@ class _RecordingPostPublishPort implements PostPublishPort {
     required List<String> recipientIds,
     required Map<String, String> notes,
     required BeaconForwardPolicyValue forwardPolicy,
+    List<String> phantomRecipientIds = const [],
     Duration? lifetime,
   }) async {
     published.add(beaconId);

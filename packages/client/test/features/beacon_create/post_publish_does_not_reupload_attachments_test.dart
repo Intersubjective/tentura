@@ -103,6 +103,7 @@ void main() {
                   '__typename': 'mutation_root',
                   'postPublish': {
                     '__typename': 'v2_PostPublishResult',
+                    'phantomHandoverLinks': <Object>[],
                     'beaconId': 'server-beacon',
                     'rootMessageId': 'Mroot00000001',
                     'expiresAt': null,

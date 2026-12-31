@@ -105,6 +105,7 @@ class _AttachmentCopyWire extends CopyEditorWire {
         'PostPublish' => {
           'postPublish': {
             '__typename': 'v2_PostPublishResult',
+            'phantomHandoverLinks': <Object>[],
             'beaconId': call.variables['id'],
             'rootMessageId': 'Mnewroot0001',
             'expiresAt': null,
