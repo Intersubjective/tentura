@@ -173,28 +173,35 @@ void registerHybridSearchTests({
     group(operation.label, () {
       setUp(prepare);
 
-      test('leaves out what the seeker wrote, what is said about them and '
-          'how they describe themselves, however well it matches', () async {
-        final own = [
-          await forward.search.approved(wholePhrase, by: seekerId),
-          await forward.search.approved(
-            wholePhrase,
-            by: subjectId,
-            about: seekerId,
-          ),
-          await forward.search.selfDescription(seekerId, wholePhrase),
-        ];
-        for (final ids in own) {
-          await forward.search.embed(ids.statementId, 0.9);
-        }
-        final shown = await control();
-        final result = await run(operation);
-        expectAvailability(result, SemanticSearchState.ready);
-        expect(people(result), [shown()]);
-        for (final ids in own) {
-          expect(jsonEncode(result), isNot(contains(ids.revisionId)));
-        }
-      });
+      test(
+        'finds the seeker’s statement by meaning but never statements about the seeker',
+        () async {
+          final written = await indexed(_unrelated, 0.9, by: seekerId);
+          final excluded = [
+            await forward.search.approved(
+              wholePhrase,
+              by: subjectId,
+              about: seekerId,
+            ),
+            await forward.search.selfDescription(seekerId, wholePhrase),
+          ];
+          for (final ids in excluded) {
+            await forward.search.embed(ids.statementId, 0.9);
+          }
+          final result = await run(operation);
+          expectAvailability(result, SemanticSearchState.ready);
+          expect(people(result), [
+            isQuoted(
+              subjectId,
+              'semantic',
+              isQuote(written, by: seekerId, text: _unrelated),
+            ),
+          ]);
+          for (final ids in excluded) {
+            expect(jsonEncode(result), isNot(contains(ids.revisionId)));
+          }
+        },
+      );
 
       for (final (label, left, right) in [
         ('the seeker and the author', seekerId, authorId),

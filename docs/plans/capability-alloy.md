@@ -157,7 +157,7 @@ Add forward migrations, Drift schema and ports for identity, immutable revisions
 
 ### D02 · Centralize viewer and subject visibility
 
-Build the shared batched eligibility reader beside PersonVisibilityRepository. Use the existing mutual visibility predicate, context and block rules for B seeing A, C seeing A and C seeing B, within the same read snapshot. Evaluate B under B’s identity. Separate self, owner, review and discovery policies. No bond-only discovery, global score changes or per-row network queries. Start in packages/server/lib/data/repository/person_visibility_repository.dart. Reuse mutuallyVisiblePeerIds, not broader personVisiblePeerIds. Keep visibility memoization within the authorized read scope. Pin context within a read. Build reusable A/B/C/D PG fixtures for subsequent transport tests. Exclude seeker as author or subject from discovery. Measure number of SQL round trips and underlying per-ego work at A01 cap. No unbounded N+1.
+Build the shared batched eligibility reader beside PersonVisibilityRepository. Use the existing mutual visibility predicate, context and block rules for B seeing A, C seeing A and C seeing B, within the same read snapshot. Evaluate B under B’s identity. Separate self, owner, review and discovery policies. No bond-only discovery, global score changes or per-row network queries. Start in packages/server/lib/data/repository/person_visibility_repository.dart. Reuse mutuallyVisiblePeerIds, not broader personVisiblePeerIds. Keep visibility memoization within the authorized read scope. Pin context within a read. Build reusable A/B/C/D PG fixtures for subsequent transport tests. Exclude the seeker as subject only. Count approved statements they wrote about other visible people; self-pairs need no visibility check. Measure number of SQL round trips and underlying per-ego work at A01 cap. No unbounded N+1.
 
 **Acceptance** — PG and serial MR fixtures independently break each check, either block direction, deleted identities and context changes. Loss of B seeing A suspends all discovery, restored eligibility restores unchanged approval. Deny on failed policy lookup. Show bounded query count.
 
@@ -470,7 +470,7 @@ Additional evidence commands
 
 Connect the live optional encoder and N05 generations to Field and Forward. Infer outside the DB snapshot. Retrieve only authorized current vectors. Reuse L03 scores, explanations and pagination. Discard mismatched versions. Enforce A01 latency and memory budgets.
 
-**Acceptance** — PG and MR repeat keyword tests with both paths active, including seeker exclusion, races, deadlines and fallback. Test real mounted AOT separately in I03. Provide enabled and disabled scenarios to V01. Run the hidden-author case through Field and Forward in keyword-only, semantic-only and combined modes. Use a test-only selector.
+**Acceptance** — PG and MR repeat keyword tests with both paths active, including seeker-as-subject exclusion, races, deadlines and fallback. Test real mounted AOT separately in I03. Provide enabled and disabled scenarios to V01. Run the hidden-author case through Field and Forward in keyword-only, semantic-only and combined modes. Use a test-only selector.
 
 `scripts/run_tests.sh server-files test/statement_search/l06_live_hybrid_pg_test.dart`
 

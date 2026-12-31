@@ -1139,6 +1139,31 @@ void main() {
     );
   });
 
+  fieldTest(
+    'labels the viewer’s words about another person on the Field',
+    arrange: (server) {
+      _arrange(server);
+      server.answer(
+        _query,
+        () => searchAnswer(
+          people: [
+            searchPerson(alex, quote: searchQuote(accountA, _marias)),
+          ],
+        ),
+      );
+    },
+    window: smallPhone,
+    locale: _ru,
+    (field) async {
+      await field.search(_query);
+      final row = searchRow(FieldItem.person, alex.id);
+      await field.bring(row);
+      expect(_textOf(row), contains('Ваш отзыв'));
+      expect(_textOf(row), isNot(contains(accountA.displayName)));
+      expect(_textOf(row), contains(_marias));
+    },
+  );
+
   group('A result row', () {
     const dutch =
         'Alex hielp ons met het verhuizen van onze PostgreSQL-database naar '

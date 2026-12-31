@@ -466,6 +466,7 @@ void main() {
           );
           final dynamic result = await search.app.valueOf(
             () => GetIt.I<ConstellationFieldSearchCase>().search(
+              viewerId: accountA.id,
               query: 'is $state',
               context: FieldSearchServer.context,
             ),

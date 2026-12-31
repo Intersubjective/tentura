@@ -54,19 +54,21 @@ void main() {
         text: 'Changed wording',
         submissionKey: 'edited',
       );
-      await f.expectRead(
-        c,
-        [
-          ab,
-          db,
-          pending,
-          declined,
-          withdrawn,
-          old,
-          (authorId: a, subjectId: b, revisionId: edit.revisionId),
-        ],
-        [ab, db],
-      );
+      final removed = await f.submit(a, b);
+      await f.store.removeApproval(removed.revisionId);
+      final batch = [
+        ab,
+        db,
+        pending,
+        declined,
+        removed,
+        withdrawn,
+        old,
+        (authorId: a, subjectId: b, revisionId: edit.revisionId),
+      ];
+      for (final viewer in [a, c]) {
+        await f.expectRead(viewer, batch, [ab, db]);
+      }
     },
   );
 
@@ -163,18 +165,23 @@ SELECT to_jsonb(t)::text FROM public.statement_decision t ORDER BY revision_id
     },
   );
 
-  test('a seeker is excluded as author, subject and self-publisher', () async {
-    final ab = await f.submit(a, b);
-    final batch = [
-      ab,
-      await f.submit(c, b),
-      await f.submit(a, c),
-      await f.submit(c, c),
-    ];
-    await f.expectRead(c, batch, [ab]);
-    await f.expectRead(d, batch, batch);
-    await f.expectRead(c, batch, [ab]);
-  });
+  test(
+    'the seeker can discover their approved words about other visible people only',
+    () async {
+      final ab = await f.submit(a, b);
+      final cb = await f.submit(c, b);
+      final batch = [ab, cb, await f.submit(a, c), await f.submit(c, c)];
+      await f.expectRead(d, batch, batch);
+      await f.expectRead(c, batch, [ab, cb]);
+      for (final (from, to) in [(c, b), (b, c)]) {
+        await f.block(from, to);
+        await f.expectRead(c, batch, []);
+        await f.unblock(from, to);
+      }
+      await f.disconnect(c, b);
+      await f.expectRead(c, batch, []);
+    },
+  );
 
   for (final policy in [Access.owner, Access.self, Access.review]) {
     test(
@@ -314,14 +321,14 @@ DELETE FROM public.vote_user WHERE (subject, object) IN
               f.counter.afterFirstSelect = null;
             }
             await f.expectRead(c, batch, []);
-            await f.expectRead(d, batch, [self]);
+            await f.expectRead(d, batch, [db, self]);
             expect(await scoreState(f.pg), scoresAfterCommit);
             if (change == 'block') {
               await f.unblock(b, a);
             } else {
               await f.trust(b, a);
             }
-            await f.expectRead(d, batch, [ab, self]);
+            await f.expectRead(d, batch, batch);
             await f.expectRead(c, batch, []);
           });
         },

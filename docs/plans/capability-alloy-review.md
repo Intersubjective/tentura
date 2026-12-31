@@ -123,7 +123,7 @@ By my count the longest chain drops from 20 to 18 and native work leaves it. The
 - **Rollback generation.** The retained previous index still holds vectors for statements withdrawn since. N05's purge must cover every generation.
 - **Native crash output.** N06 injects aborts. Require no core dump and no fixture text in the child's stderr. Its interactive crash guard needs a keyed, short-lived fingerprint, because query text may not be persisted.
 - **Erasure and export.** D01 covers account removal only. Add author-side and subject-side erasure, return notes, and report copies that outlive the statement. X03 implies an export path exists, and nothing adds the new records to it.
-- **Phantoms and self.** No acceptance line tests that unclaimed contacts cannot be targets (D04) or that the seeker is excluded as author and subject (D02, L04).
+- **Phantoms and self.** No acceptance line tests that unclaimed contacts cannot be targets (D04) or that the seeker is excluded as subject but not as author (D02, L04).
 - **Background set.** The contract requires a reviewed NL/EN/RU background set separate from evaluation queries. The pre-A01 inputs omit it. Add it to H00 with provenance.
 - **Model distribution.** Approval is a release gate, after the native lane is built. Move it to H00.
 - **Pilot.** The contract wants consented real questions before cutover, but nothing deploys before cutover and there are zero statements. State that the pilot is offline on a purpose-collected corpus, and say where that corpus lives and when it is deleted.
@@ -158,7 +158,7 @@ Rename the mechanically truncated test files, such as `d02_centralize_viewer_and
 |---|---|---|
 | A01 | Amend | H00 gate; re-anchor at baseline; author state machine, MCP approval rule, bundle variable, scoring location; fixture amendment rule |
 | D01 | Amend | Erasure and export for both parties; shared no-grant assertion |
-| D02 | Amend | MR command; pinned context for the subject check; seeker exclusion; stated budget |
+| D02 | Amend | MR command; pinned context for the subject check; seeker-as-subject exclusion; stated budget |
 | D03 | Amend | Policy and counters only; uniform cooldown and expiry |
 | D04 | Amend | Limits at submit; phantom targets; identical responses across target states |
 | D05 | Amend | Cooldown enforcement; report-copy retention; *confirm* moderation destination |

@@ -166,7 +166,8 @@ WITH visibility_context AS (SELECT \$2::text AS context), seen AS MATERIALIZED (
 ), candidates AS MATERIALIZED (
 $visibleStatementSelect
 $_currentStatement AND $_discoveryScope
-  AND s.author_id IN (SELECT id FROM seen) AND s.subject_id IN (SELECT id FROM seen)
+  AND (s.author_id = \$1 OR s.author_id IN (SELECT id FROM seen))
+  AND s.subject_id IN (SELECT id FROM seen)
 )
 $_beforePairs$_discoveryPairs$_afterPairs
 )
@@ -483,12 +484,11 @@ ORDER BY v.object LIMIT 20
 }
 
 const _published = "d.removed_at IS NULL AND d.decision = 'approved'";
-const _discoveryScope =
-    '$_published AND \$1 NOT IN (s.author_id, s.subject_id)';
+const _discoveryScope = '$_published AND s.subject_id <> \$1';
 const _discoveryPairs =
     r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)';
 
-/// Search excludes the parties; a profile does not. Both require visibility
+/// Search excludes the viewer as subject; a profile does not. Both require visibility
 /// between every distinct pair (including subject and author).
 enum _StatementPolicy {
   profile(_published, pairs: _discoveryPairs),

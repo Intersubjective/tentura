@@ -54,7 +54,7 @@ Use [PersonVisibilityRepositoryPort](../../packages/server/lib/domain/port/perso
 
 | Surface | Scope |
 |---|---|
-| People search and discoverable profile statements | Use `mutuallyVisiblePeerIds` with the canonical mutual visibility predicate and block checks. Exclude the seeker from discovery in both roles. A shared active Request alone grants no discovery. |
+| People search and discoverable profile statements | Use `mutuallyVisiblePeerIds` with the canonical mutual visibility predicate and block checks. Exclude the seeker as subject from discovery. Count their approved statements about other visible people, skipping only the author–viewer self-pair. Label these quotes “Your statement” / «Ваш отзыв». A shared active Request alone grants no discovery. |
 | Forward | Check Request content access first. Intersect matches with eligible recipients from the existing Forward policy. Keep bond-only recipients selectable through ordinary Forward. A bond alone grants no statement discovery. Reauthorize at send time. |
 | Own statements and approvals | Dedicated owner/subject operations, scoped by identity. Permit self-management without a self-visibility test. Require current subject visibility of the author for review, even with a known statement ID. |
 | Field, pinned people, phantoms and invitations | Placement, saved contacts and invitation access never grant statement permissions. Unclaimed contacts cannot author or receive searchable statements. |

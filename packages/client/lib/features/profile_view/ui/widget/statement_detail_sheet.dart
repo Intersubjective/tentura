@@ -109,6 +109,8 @@ class _StatementDetail extends StatelessWidget {
         Text(
           selfDescription
               ? statementSelfLabel(l10n, author, viewerId)
+              : author.id == viewerId
+              ? l10n.statementByViewer
               : author.shownName,
           style: TenturaText.meta(tt.textMuted),
         ),

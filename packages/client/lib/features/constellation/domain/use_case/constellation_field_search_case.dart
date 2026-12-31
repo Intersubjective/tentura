@@ -39,6 +39,7 @@ final class ConstellationFieldSearchCase {
   /// The first page, or the one at [cursor]. Private notes are searched once,
   /// with the first page.
   Future<ConstellationFieldSearchResult> search({
+    required String viewerId,
     required String query,
     required String context,
     String? cursor,
@@ -49,7 +50,11 @@ final class ConstellationFieldSearchCase {
           final profiles = _profiles;
           if (profiles == null) return page;
           return page.copyWith(
-            people: await attributeSearchQuotes(page.people, profiles),
+            people: await attributeSearchQuotes(
+              page.people,
+              profiles,
+              viewerId: viewerId,
+            ),
           );
         });
     final notes = _notes;

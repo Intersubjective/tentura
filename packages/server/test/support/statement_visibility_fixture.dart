@@ -297,7 +297,7 @@ SELECT NOT EXISTS (SELECT 1 FROM public."user" WHERE id = '$deleted')
         await verifyStaleScores?.call(deleted);
         if (deleted == c) {
           await f.expectRead(c, batch, [], context: context);
-          await f.expectRead(d, batch, [ab], context: context);
+          await f.expectRead(d, batch, batch, context: context);
         } else {
           await f.expectRead(c, batch, [other], context: context);
           // Cascading deletion alone must not make this test pass: the

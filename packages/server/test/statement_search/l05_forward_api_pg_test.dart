@@ -557,6 +557,52 @@ void main() {
       encoder.ready();
     });
 
+    test(
+      'a draft matches the viewer’s approved UI statement by default, by word and by meaning',
+      () async {
+        final person = await api.acquaintance(1);
+        const text = 'Тестировщик UI';
+        final ids = await api.search.approved(
+          text,
+          by: seekerId,
+          about: person,
+        );
+        final draft = await api.request(
+          title: 'Нужна помощь',
+          description: 'Проверить UI',
+          draft: true,
+        );
+        encoder.unavailable(SemanticSearchState.disabled);
+        final automatic = await api.suggest(draft);
+        expect(automatic['query'], 'Нужна помощь Проверить UI');
+        expect(hitIds(automatic, peopleGroup), [person]);
+        Future<List<Json>> typed(String query) async =>
+            hits(await api.suggest(draft, {'query': query}), peopleGroup);
+        expect(await typed('ui'), [
+          isQuoted(
+            person,
+            'wholeQuery',
+            isQuote(ids, by: seekerId, text: text, highlights: isNotEmpty),
+          ),
+        ]);
+        // Russian stemming gives тестировк and тестировщик, not a shared stem.
+        expect(await typed('тестировка'), isEmpty);
+        // Simulate the pinned encoder's cosine and passage mean for this pair.
+        await api.search.embed(ids.statementId, 0.85907, mean: 0.60961);
+        encoder.ready();
+        expect(await typed('тестировка'), [
+          isQuoted(
+            person,
+            'semantic',
+            isQuote(ids, by: seekerId, text: text, highlights: isEmpty),
+          ),
+        ]);
+        await api.f.block(person, seekerId);
+        expect(await typed('тестировка'), isEmpty);
+        expect(await typed('ui'), isEmpty);
+      },
+    );
+
     registerHiddenAuthorSuggestionTests(() => api, encoder, () async {
       await api.f.disconnect(seekerId, authorId);
       await api.search.trustAll([
