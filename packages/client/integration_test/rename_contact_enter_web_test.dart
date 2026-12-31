@@ -62,7 +62,7 @@ void main() {
     final fixture = await bootstrapFixture(runId: uniqueRunId('rename-enter'));
     await logout(tester);
     await loginAs(tester, fixture.authorEmail);
-    await goToPath(tester, kPathNetwork);
+    await goToPath(tester, kPathPeople);
     await tapAndSettle(
       tester,
       find

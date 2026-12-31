@@ -21,7 +21,7 @@ void main() {
     await launchApp(app.main);
     final fixture = await bootstrapFixture(runId: uniqueRunId('people-row'));
     await loginAs(tester, fixture.authorEmail);
-    await goToPath(tester, kPathNetwork);
+    await goToPath(tester, kPathPeople);
 
     final card = find.byWidgetPredicate(
       (widget) =>
@@ -105,7 +105,7 @@ Future<IntegrationFixture> checkPersonMenuEdge(WidgetTester tester) async {
   await launchApp(app.main);
   final fixture = await bootstrapFixture(runId: uniqueRunId('people-edges'));
   await loginAs(tester, fixture.authorEmail);
-  await goToPath(tester, kPathNetwork);
+  await goToPath(tester, kPathPeople);
   final card = find.byWidgetPredicate(
     (w) => w is NetworkPersonCard && w.profile.id == fixture.helperUserId,
   );

@@ -90,7 +90,7 @@ void main() {
             label(ru ? 'На рассмотрении' : 'Pending review'),
             findsNWidgets(2),
           );
-          await goToPath(t, kPathNetwork);
+          await goToPath(t, kPathPeople);
           await pumpUntilVisible(
             t,
             find.byIcon(Icons.pending_actions_outlined),

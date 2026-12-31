@@ -25,7 +25,7 @@ void main() {
       );
       await logout(tester);
       await loginAs(tester, fixture.authorEmail);
-      await goToPath(tester, kPathNetwork);
+      await goToPath(tester, kPathPeople);
       final row = find.byWidgetPredicate(
         (widget) =>
             widget is NetworkPersonCard &&

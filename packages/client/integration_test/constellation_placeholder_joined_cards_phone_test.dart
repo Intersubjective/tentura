@@ -83,7 +83,7 @@ void main() {
     expect(dismissed, findsNothing);
     expect(remaining, findsOneWidget);
 
-    await goToPath(tester, kPathNetwork);
+    await goToPath(tester, kPathPeople);
     await openRussianPhoneField(tester);
     await reloadConstellation(tester);
     await pumpUntilVisible(tester, remaining);

@@ -402,7 +402,7 @@ Future<void> _checkFirstDraftInApp(
   _FirstCircleFixture fixture,
   String postId,
 ) async {
-  await goToPath(tester, kPathNetwork);
+  await goToPath(tester, kPathPeople);
   for (final name in fixture.selectedNames) {
     await _reveal(tester, _inPeopleList(name));
     expect(_inPeopleList(name), findsOneWidget, reason: name);
@@ -431,7 +431,7 @@ Future<void> _checkPersonSheet(
   String name,
   String note,
 ) async {
-  await goToPath(tester, kPathNetwork);
+  await goToPath(tester, kPathPeople);
   final row = _inPeopleList(name);
   await _reveal(tester, row);
   await tapAndSettle(tester, row);
@@ -488,7 +488,7 @@ Future<String> _addPersonByHand(
   String name,
 ) async {
   final l10n = _l10n(locale);
-  await goToPath(tester, kPathNetwork);
+  await goToPath(tester, kPathPeople);
   final add = find.byKey(TestIds.key(TestIds.friendsAddPerson));
   await pumpUntilVisible(tester, add, label: 'the People add-person icon');
   await tapAndSettle(tester, add);
@@ -530,7 +530,7 @@ Future<void> _tagAndNoteByHand(
   required bool tagExists,
 }) async {
   final l10n = _l10n(locale);
-  await goToPath(tester, kPathNetwork);
+  await goToPath(tester, kPathPeople);
   final row = _inPeopleList(name);
   await _reveal(tester, row);
   await tapAndSettle(tester, row);
