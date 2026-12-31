@@ -269,6 +269,7 @@ JOIN unnest(\$2::text[], \$3::text[], \$4::text[]) AS input(revision, author, su
 $_currentStatement AND ${policy.scope}
 )
 ${pairs == null ? 'SELECT * FROM candidates' : '$_beforePairs$pairs$_afterPairs'}
+ORDER BY created_at DESC, id
 ''',
           variables: [
             Variable.withString(viewerId),

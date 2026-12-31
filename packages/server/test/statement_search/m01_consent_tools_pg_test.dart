@@ -1157,6 +1157,11 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
             );
 
         await only([linked, other, self], 'everyone sees everyone');
+        // Newest first, whatever order the database finds them in.
+        expect(
+          (await shown()).map(revisionOf),
+          [self, other, linked].map(revisionOf),
+        );
         // The viewer takes no part in the linked Request.
         final raw = jsonEncode(await shown());
         expect(raw, contains(_words));
