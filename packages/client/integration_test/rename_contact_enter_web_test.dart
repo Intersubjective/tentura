@@ -7,9 +7,10 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
+import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/profile_app_bar_title.dart';
 
 import 'support/browser_graphql_transport_probe.dart';
 import 'support/e2e_test_helpers.dart';
@@ -75,24 +76,23 @@ void main() {
           .first,
     );
 
-    final profileTitle = find.byType(ProfileAppBarTitle);
-    await pumpUntilVisible(tester, profileTitle);
-    final copy = L10n.of(tester.element(profileTitle))!;
-    final profileBar = find.ancestor(
-      of: profileTitle,
+    // Before scrolling, the name is in the identity header, not the top bar.
+    final profile = find.byType(ProfileViewScreen);
+    final identity = find.descendant(
+      of: profile,
+      matching: find.byType(ProfileIdentityHeader),
+    );
+    await pumpUntilVisible(tester, identity);
+    final copy = L10n.of(tester.element(identity))!;
+    final profileBar = find.descendant(
+      of: profile,
       matching: find.byType(TenturaTopBar),
     );
     await tapAndSettle(
       tester,
-      find.descendant(
-        of: profileBar,
-        matching: find.byType(PopupMenuButton<void>),
-      ),
+      find.descendant(of: profileBar, matching: find.byIcon(Icons.more_vert)),
     );
-    await tapAndSettle(
-      tester,
-      find.widgetWithText(PopupMenuItem<void>, copy.renameContactMenuItem),
-    );
+    await tapAndSettle(tester, find.text(copy.renameContactMenuItem));
 
     final dialog = find.byType(AlertDialog);
     final field = find.descendant(of: dialog, matching: find.byType(TextField));
@@ -141,7 +141,7 @@ void main() {
     _pressEnter(_focusedElement()!);
     await pumpUntilVisible(
       tester,
-      find.descendant(of: profileTitle, matching: find.text(updatedName)),
+      find.descendant(of: identity, matching: find.text(updatedName)),
       label: 'the renamed contact on the profile after retrying with Enter',
     );
     await pumpUntil(

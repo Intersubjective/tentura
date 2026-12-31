@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -33,7 +34,10 @@ void main() {
     expect(dismissed, findsOneWidget);
     expect(remaining, findsOneWidget);
 
-    final card = find.ancestor(of: dismissed, matching: find.byType(Card));
+    final card = find.ancestor(
+      of: dismissed,
+      matching: find.byType(TenturaTechCard),
+    );
     expect(card, findsOneWidget);
     final link = find.descendant(
       of: card,
