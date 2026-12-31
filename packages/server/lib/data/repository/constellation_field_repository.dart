@@ -90,9 +90,9 @@ String _constellationRequestSelectColumns({bool includePosts = false}) =>
   $constellationLastActivitySql AS last_activity_at,
   ${fieldHasUnreadSql(includePosts: includePosts)} AS has_unread,
   $fieldViewerMutedSql AS viewer_muted,
-  b.needs,
-  b.primary_need_slug,
   b.cover_source,
+  b.hero_icon_id,
+  b.hero_color_id,
   b.start_at,
   b.end_at,
   b.deadline_date::timestamp AT TIME ZONE 'UTC' AS deadline_date,
@@ -461,18 +461,11 @@ ConstellationRequestRecord readConstellationRequestRow(
   bool? viewerParticipates,
   String? pinState,
 }) {
-  final needsRaw = row.read<String>('needs');
-  final needs = needsRaw.isEmpty
-      ? const <String>[]
-      : needsRaw.split(',').where((s) => s.isNotEmpty).toList();
-
   return ConstellationRequestRecord(
     id: row.read<String>('id'),
     authorId: row.read<String>('author_id'),
     title: row.read<String>('title'),
     status: row.read<int>('status'),
-    needs: needs,
-    primaryNeedSlug: row.readNullable<String>('primary_need_slug'),
     startAt: readCustomSelectTimestamptz(row.data['start_at']),
     endAt: readCustomSelectTimestamptz(row.data['end_at']),
     deadlineDate: readCustomSelectTimestamptz(row.data['deadline_date']),
@@ -501,6 +494,8 @@ ConstellationRequestRecord readConstellationRequestRow(
     coverSource: row.read<int>('cover_source'),
     coverThumb: readConstellationImage(row, 'cover_thumb'),
     coverImage: readConstellationImage(row, 'gallery_cover'),
+    heroIconId: row.readNullable<String>('hero_icon_id'),
+    heroColorId: row.readNullable<String>('hero_color_id'),
     viewerParticipates: viewerParticipates,
     pinState: pinState,
     parentBeaconId: row.readNullable<String>('parent_beacon_id'),

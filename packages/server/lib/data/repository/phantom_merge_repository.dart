@@ -21,7 +21,6 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'attention_dispatch_repository.dart';
-import 'capability_evidence_repository.dart';
 import 'constellation_viewer_tx.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
@@ -847,7 +846,6 @@ FOR UPDATE OF p, m
         .customSelect(
           r'''
 SELECT phantom_id, user_id, origin, undo->>'pin' AS pin,
-       ARRAY(SELECT value FROM jsonb_each_text(undo->'copiedLabels')) AS copied_ids,
        CASE WHEN undo #>> '{avatar,subjectUserId}' = user_id
             THEN undo #>> '{avatar,objectKey}' END AS copied_avatar_key,
        undo #>> '{contactName,before}' AS previous_name,
@@ -864,11 +862,6 @@ FROM public.phantom_merge WHERE owner_id = $1 AND id = $2
       ownerId: ownerId,
       phantomId: merge.read<String>('phantom_id'),
       userId: merge.read<String>('user_id'),
-    );
-    await CapabilityEvidenceRepository(_database).retireCopiedLabels(
-      observerId: ownerId,
-      subjectId: target.userId,
-      eventIds: merge.readWithType(PgTypes.textArray, 'copied_ids'),
     );
     final origin = PhantomMergeOrigin.fromCode(merge.read<int>('origin'));
     final pin = _decodePinUndo(merge.readNullable<String>('pin'));

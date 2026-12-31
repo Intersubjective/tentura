@@ -6,15 +6,10 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable, driftRuntimeOptions;
 import 'package:postgres/postgres.dart';
-import 'package:tentura_root/domain/capability/capability_slugs.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
-import 'package:tentura_server/data/repository/capability_cell_repository.dart';
-import 'package:tentura_server/domain/capability/capability_event_source.dart';
-import 'package:tentura_server/domain/capability/capability_event_visibility.dart';
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
@@ -58,7 +53,10 @@ Future<void> main() async {
       addTearDown(
         () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = warning,
       );
-      final session = await setUpDisposablePgWriter(target: target);
+      final session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       addTearDown(() => tearDownDisposablePgWriter(session: session));
       db = session.writer;
       await enforceOwnerScope(session);
@@ -146,8 +144,8 @@ INSERT INTO public.vote_user (subject, object, amount) VALUES ('$_owner', '$_use
     Future<List<_Label>> history() async {
       final rows = await db.execute('''
 SELECT id, tag_slug, deleted_at IS NOT NULL FROM public.person_capability_event
-WHERE $_pair AND source_type = ${CapabilityEventSource.privateLabel.dbValue}
-  AND visibility = ${CapabilityEventVisibility.private.dbValue} AND NOT is_negative
+WHERE $_pair AND source_type = 0
+  AND visibility = 0 AND NOT is_negative
 ''');
       return [
         for (final row in rows)
@@ -190,10 +188,14 @@ SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
         );
       }
       // Older writes also materialized the seed. A new claim must not do it.
-      final cells = CapabilityCellRepository(getIt<TenturaDb>());
-      for (final slug in {...active.keys, ...labels}) {
-        await cells.rebuildCell(
-          CellRef(observerUserId: _owner, subjectUserId: _user, tagSlug: slug),
+      await db.execute('DELETE FROM capability_evidence_edge WHERE $_pair');
+      for (final slug in labels) {
+        await db.execute(
+          Sql.named('''
+INSERT INTO capability_evidence_edge(observer_user_id,subject_user_id,tag_slug,s_seed)
+VALUES ('$_owner','$_user',@slug,1)
+'''),
+          parameters: {'slug': slug},
         );
       }
       expect(await seeds(), unorderedEquals(labels));
@@ -244,7 +246,13 @@ SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
         rows.single.single! as String,
         reviver: (key, value) {
           for (final item in [key, value]) {
-            if (item is String && kCapabilitySlugRank.containsKey(item)) {
+            if (item is String &&
+                const {
+                  'translation',
+                  'tools',
+                  'transport',
+                  'storage',
+                }.contains(item)) {
               slugs.add(item);
             }
           }
@@ -302,7 +310,7 @@ SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
     );
 
     test(
-      'unlinking retires the copied event but preserves earlier and later owner labels',
+      'unlinking preserves copied events and earlier and later owner labels',
       () async {
         await seedHistory(['transport']);
         final phantom = await create(['translation']);
@@ -315,12 +323,15 @@ SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
         );
         await seedHistory(['transport', 'translation', 'writing']);
         await unmerge(phantom, id);
-        await expectActive(['transport', 'writing']);
+        await expectActive(['transport', 'translation', 'writing']);
         expect(
           await history(),
-          contains((id: copied.id, slug: copied.slug, deleted: true)),
+          contains(copied),
         );
-        expect(await seeds(), unorderedEquals(['transport', 'writing']));
+        expect(
+          await seeds(),
+          unorderedEquals(['transport', 'translation', 'writing']),
+        );
       },
     );
 
@@ -538,7 +549,7 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
     );
 
     test(
-      'unlinking a completed copy waits for the real-user seed pair lock alone',
+      'unlinking a completed copy does not acquire the legacy seed lock',
       () async {
         final phantom = await create(['translation']);
         final id = await merge(phantom);
@@ -546,25 +557,19 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
         await oldCopy(id, ['translation']);
         await expectActive(['translation']);
 
-        // The worker may also hold the owner graph and merge row locks.
-        // Hold only the seed pair here to distinguish these blockers.
-        final holder = await db.execute(
-          'SELECT pg_backend_pid(), pg_advisory_lock($_seedKey)',
-        );
-        final unlink = unmerge(phantom, id)..ignore();
+        await db.execute('SELECT pg_advisory_lock($_seedKey)');
         try {
-          await _expectBlockedBy(db, holder.single.first! as int, unlink);
+          await unmerge(phantom, id).timeout(ownerGraphWriteLimit);
         } finally {
           await db.execute('SELECT pg_advisory_unlock($_seedKey)');
-          await unlink.timeout(ownerGraphWriteLimit);
         }
-        await expectActive([]);
-        expect(await seeds(), isEmpty);
+        await expectActive(['translation']);
+        expect(await seeds(), ['translation']);
       },
     );
 
     test(
-      'unlinking keeps a removed and re-added slug but removes the untouched copy',
+      'unlinking keeps a removed and re-added slug and the untouched copy',
       () async {
         final phantom = await create(['translation', 'tools']);
         final id = await merge(phantom);
@@ -578,9 +583,9 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
           (r) => !r.deleted && r.slug == 'translation',
         );
         await unmerge(phantom, id);
-        await expectActive(['translation']);
+        await expectActive(['translation', 'tools']);
         expect(await history(), contains(replacement));
-        expect(await seeds(), ['translation']);
+        expect(await seeds(), unorderedEquals(['translation', 'tools']));
       },
     );
   }, skip: skip);

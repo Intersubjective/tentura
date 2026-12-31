@@ -1,11 +1,12 @@
 part of '_migrations.dart';
 
-/// One private opt-in per Request, including direct closures without an epoch.
-/// Absence means unconfirmed; publication follows the Request's own status.
+/// Undo expires independently of the durable idempotency record. Retain the
+/// source selection as provenance, not as a foreign key: pruning selections
+/// must not delete receipts or shorten an already recorded undo window.
 final m0441 = Migration('0441', [
   '''
-CREATE TABLE public.beacon_closure_success (
-  beacon_id text PRIMARY KEY REFERENCES public.beacon(id) ON DELETE CASCADE
-)
+ALTER TABLE public.dashboard_read_operation
+  ADD COLUMN source_selection text,
+  ADD COLUMN undo_expires_at timestamptz NOT NULL DEFAULT '-infinity'
 ''',
 ]);

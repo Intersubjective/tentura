@@ -41,6 +41,9 @@ Removed tools are caught: a tool in the frozen snapshot that tools/list no longe
 
 Machine-only tools (MCP-only rows that are not excluded) count only when their row records `authorization` and a `visibleUnder` that matches tools/list, and when this report gives their provenance and access rules:
 
+- `tentura_request_cover` (row `mcp.tentura_request_cover`). Provenance comes from the current photo cover of the specified Request. Access requires `tentura.read` and visibility through Request state. The caller cannot supply an image key. Symbol covers and missing photos yield empty content.
+- `tentura_request_media_append` (row `mcp.tentura_request_media_append`). Provenance comes from photos privately staged on that Request. Access requires `requests.write`, authorship and the same confirmation, replay and budget checks as media replacement. The transaction preserves existing photos and appends the staged IDs in order.
+
 - `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. The optional `contacts` form echoes the caller's opaque `client_key` for each email; `emails` still returns unkeyed results. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
 - `tentura_onboarding_resume` (row `mcp.tentura_onboarding_resume`). Provenance: the owner's own people, personal links, tags, notes, Field anchors and Post drafts, reconciled against what the same owner-scoped run recorded (only digests of the run and item keys, link codes, note and Post text). External draft keys and outcomes the assistant reports are read for that call only and never stored or returned. Access rules: needs `people.write`, `field.write` and `requests.write` together (visible under `full`), follows the grant's confirmation mode, charges each new personal link to the grant's daily outward budget, and keeps the active private-person cap and the daily contact-check limit. Another owner's, a deleted or an unknown person reads the same as an unknown ID.
 
@@ -54,19 +57,19 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 312 |
+| full | 314 |
 | partial | 58 |
 | missing | 0 |
 | excluded | 156 |
 
-Total rows: 526.
+Total rows: 528.
 
 By surface:
 
 - GraphQL: full 279, partial 38, missing 0, excluded 42
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 20, missing 0, excluded 52
-- MCP-only: full 5, partial 0, missing 0, excluded 10
+- MCP-only: full 7, partial 0, missing 0, excluded 10
 
 ## Row contract
 

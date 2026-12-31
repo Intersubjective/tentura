@@ -98,4 +98,4 @@ VALUES (@id, @subject, @actor, @tag, 1, @request)
       },
     );
   });
-});
+}, lastInclusiveVersion: '0436');

@@ -261,7 +261,7 @@ Future<void> _journeys() async {
       },
     );
     _people(fixture);
-  }, admission: true);
+  }, admission: true, lastInclusiveVersion: '0436');
   await forwardTests('clean_forwards', (fixture) {
     test(
       'forward tree and inbound forwards retain the note but reveal no seeded capability reasons',
@@ -415,7 +415,7 @@ Future<void> _journeys() async {
         expect(tools.keys.where(_removed.contains), isEmpty);
       },
     );
-  });
+  }, lastInclusiveVersion: '0436');
 }
 
 Future<JsonObject> _apply(

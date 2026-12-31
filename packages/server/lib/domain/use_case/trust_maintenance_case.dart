@@ -3,7 +3,6 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_maintenance_port.dart';
 import 'package:tentura_server/domain/port/trust_maintenance_sweep_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/use_case/_use_case_base.dart';
 
 @Singleton(as: TrustMaintenancePort, order: 2)
@@ -16,10 +15,6 @@ base class TrustMaintenanceCase extends UseCaseBase
     // `trust_publish_queue`, drained by the A4/A5 publisher.
     // ignore: avoid_unused_constructor_parameters
     MeritrankRepositoryPort meritrank, {
-    // Same arity keep as above: the witness-window epoch bump left with the
-    // tombstone drain.
-    // ignore: avoid_unused_constructor_parameters
-    WitnessWindowPort? witnessWindow,
     required super.env,
     required super.logger,
   });

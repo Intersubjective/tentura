@@ -78,7 +78,6 @@ void main() {
   late MockForwardAttributionRepositoryPort forwardAttributionRepo;
   late MockHelpOfferRepositoryPort helpOfferRepo;
   late MockInboxRepositoryPort inboxRepo;
-  late MockCapabilityEvidencePort capabilityEvidence;
   late MockBeaconRepositoryPort beaconRepo;
   late MockPersonVisibilityRepositoryPort personVisibilityRepo;
   late _RecordingPostLock postLock;
@@ -150,7 +149,6 @@ void main() {
     when(
       inboxRepo.fetchRejectedUserIdsByBeacon(any),
     ).thenAnswer((_) async => const <String>[]);
-    capabilityEvidence = MockCapabilityEvidencePort();
     beaconRepo = MockBeaconRepositoryPort();
     // A live Post: these cases are about the forward policy, not expiry.
     when(beaconRepo.postExpiresAt(any)).thenAnswer((_) async => null);
@@ -170,7 +168,6 @@ void main() {
       forwardAttributionRepo,
       helpOfferRepo,
       inboxRepo,
-      capabilityEvidence,
       beaconRepo,
       FakeUserBlockRepository(),
       personVisibilityRepo,
@@ -416,16 +413,6 @@ void main() {
   // #501: a Post has no reasons and no explicit attribution (the picker
   // hides both), and an old draft may still carry them: they are ignored.
   group('ForwardCase on a Post ignores reasons and attribution parents', () {
-    setUp(() {
-      when(
-        capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: anyNamed('forwardEdgeId'),
-          observerId: anyNamed('observerId'),
-          subjectId: anyNamed('subjectId'),
-          slugs: anyNamed('slugs'),
-        ),
-      ).thenAnswer((_) async {});
-    });
 
     Future<ForwardDeliveryResult> forwardWithExtras() => case_.forward(
       senderId: _forwarderId,
@@ -446,7 +433,6 @@ void main() {
       final result = await forwardWithExtras();
 
       expect(result.deliveredRecipientIds, [_recipientId]);
-      verifyZeroInteractions(capabilityEvidence);
       verifyNever(
         forwardAttributionRepo.record(
           batchId: anyNamed('batchId'),
@@ -472,7 +458,6 @@ void main() {
       );
 
       expect(result.deliveredRecipientIds, [_recipientId]);
-      verifyZeroInteractions(capabilityEvidence);
     });
   });
 

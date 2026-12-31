@@ -245,8 +245,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   DateTime get fieldNowUtc => _case.nowUtc();
 
-  Future<void> refreshAfterPhantomWrite() =>
-      _case.requestRefresh(ConstellationRefreshReason.localWrite);
+  Future<void> refreshAfterPhantomWrite() => fieldSearch.refreshAfterFieldRead(
+    () => _case.requestRefresh(ConstellationRefreshReason.localWrite),
+  );
 
   /// Marks someone «new on your Field» until the viewer selects them (#1369).
   Future<void> markSessionNewOnField(String personId) async {

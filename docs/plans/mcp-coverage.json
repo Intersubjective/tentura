@@ -4260,6 +4260,38 @@
         "stale_fence",
         "not_found"
       ]
+    },
+    "tentura_request_cover": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_request_media_append": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found",
+        "invalid_request_media"
+      ]
     }
   },
   "rows": [
@@ -16430,6 +16462,52 @@
       "status": "full",
       "owner": "N04",
       "testPath": "packages/server/test/agent/parity/n04_pg_test.dart"
+    },
+    {
+      "id": "mcp.tentura_request_cover",
+      "action": "tentura request cover (MCP tool without a UI twin)",
+      "surface": "MCP-only",
+      "uiEntry": "none (assistant only)",
+      "transport": "MCP tools/call over POST /mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools",
+      "authorization": "MCP OAuth scope tentura.read",
+      "inputSchema": "tools/list inputSchema of tentura_request_cover",
+      "outputSchema": "tools/list outputSchema of tentura_request_cover",
+      "tools": [
+        "tentura_request_cover"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_request_cover_pg_test.dart"
+    },
+    {
+      "id": "mcp.tentura_request_media_append",
+      "action": "tentura request media append (MCP tool without a UI twin)",
+      "surface": "MCP-only",
+      "uiEntry": "none (assistant only)",
+      "transport": "MCP tools/call over POST /mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools",
+      "authorization": "MCP OAuth scope requests.write",
+      "inputSchema": "tools/list inputSchema of tentura_request_media_append",
+      "outputSchema": "tools/list outputSchema of tentura_request_media_append",
+      "tools": [
+        "tentura_request_media_append"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_request_media_append_pg_test.dart"
     }
   ],
   "removals": [

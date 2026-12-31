@@ -118,10 +118,6 @@ test('a closed Request invite tells existing members about the closure in Englis
 test('a closed Request invite shows existing members only the closure notice in Russian', async () => {
   const card = await renderRequestInvite('ru-RU', { lapsed: true, existingUser: true });
   assert.doesNotMatch(card.textContent, internalTerminology);
-  // Allow the Request preview, closure heading, and accept link around the notice.
-  const message = card.textContent.trim()
-    .replace(/^Vadim делится\s*Fix the roof\s*/, '')
-    .replace(/^Запрос закрыт\s*/, '')
-    .replace(/\s*Открыть Tentura и принять$/, '');
+  const message = card.querySelector('.heading').textContent.trim();
   assert.equal(message, 'Vadim пригласил вас в запрос «Fix the roof», но он уже закрыт.');
 });

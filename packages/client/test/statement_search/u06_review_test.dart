@@ -1426,3 +1426,6 @@ void main() {
     }
   }
 }
+
+/// The signed-in reader and their wire peer for cross-surface journeys.
+typedef ReviewReader = _Subject;

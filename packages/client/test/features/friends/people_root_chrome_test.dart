@@ -242,6 +242,54 @@ void main() {
       },
     );
   }
+
+  for (final (size, scale) in [
+    (kNarrowPhoneSurface, 1.0),
+    (kNarrowPhoneSurface, 2.0),
+    (const Size(667, 375), 1.0),
+  ]) {
+    for (final locale in [_en, _ru]) {
+      testWidgets(
+        'People section gutters stay aligned at ${size.width.toInt()}×'
+        '${size.height.toInt()} scale $scale in ${locale.languageCode}',
+        (tester) async {
+          final errors = <String>[];
+          await _withPeople(
+            tester,
+            size: size,
+            locale: locale,
+            scale: scale,
+            pending: 2,
+            (sent) async {
+              final pane = find.byType(PeopleListPane);
+              final header = _in(pane, find.byType(TenturaSectionHeader)).first;
+              final gutter = tester.element(header).tt.screenHPadding;
+              final bounds = tester.getRect(pane);
+              for (final item in [
+                header,
+                find.ancestor(
+                  of: find.text('Ada 0'),
+                  matching: find.byType(TenturaTechCard),
+                ),
+              ]) {
+                final rect = tester.getRect(item);
+                if ((rect.left - bounds.left - gutter).abs() > .01 ||
+                    (bounds.right - rect.right - gutter).abs() > .01) {
+                  errors.add(
+                    '${size.width}: $item gutters ${rect.left - bounds.left}/'
+                    '${bounds.right - rect.right} expected $gutter',
+                  );
+                }
+              }
+            },
+          );
+          expect(errors, isEmpty);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   group('People adapts from phone to desktop', () {
     for (final (size, locale, scale, dark) in [
       (const Size(390, 844), _en, 1.0, false),

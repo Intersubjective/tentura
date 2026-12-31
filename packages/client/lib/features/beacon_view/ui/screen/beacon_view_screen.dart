@@ -1264,6 +1264,8 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                           windowClass == WindowClass.expanded &&
                           bodyWidth >= _splitMinWidth;
                       final showcase = _isShowcase(state);
+                      final compactShowcase =
+                          showcase && windowClass == WindowClass.compact;
 
                       Widget frame(
                         BeaconLobbyAccess? questions, {
@@ -1368,6 +1370,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                 screenCubit: screenCubit,
                                 isPreview: _previewAsOutsider,
                                 titleInToolbar: wideViewport,
+                                lifecycleInAppBar: !wideViewport,
                               ),
                             );
                           } else if (isSplit) {
@@ -1518,12 +1521,15 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                         ),
                                         title:
                                             showBeaconContent &&
-                                                (wideTitle || !showcase)
+                                                (wideTitle ||
+                                                    !showcase ||
+                                                    compactShowcase)
                                             ? BeaconViewToolbarTitle(
                                                 beacon: state.beacon,
                                                 statusAfterTitle: wideTitle,
                                                 status:
                                                     wideTitle ||
+                                                        compactShowcase ||
                                                         _selectedSurface ==
                                                                 BeaconSurface
                                                                     .now &&

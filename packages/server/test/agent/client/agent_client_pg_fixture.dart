@@ -12,6 +12,7 @@ final agentClientTestOrigin = Uri.parse('https://tentura.test');
 
 Future<Connection> setUpAgentClientDatabase(
   DisposablePgTarget target, {
+  String? lastInclusiveVersion,
   Uri? serverUri,
   bool? agentApiEnabled = true,
   bool? isNeedInvite,
@@ -25,7 +26,10 @@ Future<Connection> setUpAgentClientDatabase(
   bool? oauthPreloadEnabled,
   String? contactMatchHmacKeys,
 }) async {
-  final session = await setUpDisposablePgWriter(target: target);
+  final session = await setUpDisposablePgWriter(
+    target: target,
+    lastInclusiveVersion: lastInclusiveVersion,
+  );
   final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   addTearDown(() async {

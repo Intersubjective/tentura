@@ -1119,35 +1119,6 @@ final class _Repo implements ClosureRepositoryPort {
   @override
   Future<void> lockRequest(String beaconId) async {}
 
-  final acknowledgements = <Map<String, Object?>>[];
-
-  @override
-  Future<Set<String>> otherAcknowledgementTags({
-    required String beaconId,
-    required int epoch,
-    required String subjectId,
-    required String evaluatorId,
-  }) async => const {};
-
-  @override
-  Future<void> replaceAcknowledgements({
-    required String beaconId,
-    required int epoch,
-    required String subjectId,
-    required String evaluatorId,
-    required Set<String> slugs,
-    Object? attribution,
-  }) async {
-    acknowledgements.add({
-      'beaconId': beaconId,
-      'epoch': epoch,
-      'subjectId': subjectId,
-      'evaluatorId': evaluatorId,
-      'slugs': slugs,
-      'attribution': attribution is Enum ? attribution.name : attribution,
-    });
-  }
-
   @override
   Future<List<ClosureMemberRow>> members({
     required String beaconId,
@@ -1295,12 +1266,6 @@ final class _Commitments implements CommitmentRepositoryPort {
 }
 
 final class _NoHelpOffers implements HelpOfferRepositoryPort {
-  @override
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  }) async => const [];
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

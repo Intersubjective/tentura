@@ -36,7 +36,6 @@ import 'package:tentura_server/domain/port/email_sender_port.dart';
 import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_maintenance_port.dart';
 import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
@@ -96,10 +95,6 @@ final class _UnusedTrustMaintenancePort
 final class _UnusedMeritrankRepositoryPort
     with _RejectCollaboratorCalls
     implements MeritrankRepositoryPort {}
-
-final class _UnusedWitnessWindowPort
-    with _RejectCollaboratorCalls
-    implements WitnessWindowPort {}
 
 final class _UnusedClosureRepositoryPort
     with _RejectCollaboratorCalls
@@ -266,7 +261,6 @@ void main() {
           ..registerSingleton<MeritrankRepositoryPort>(
             _UnusedMeritrankRepositoryPort(),
           )
-          ..registerSingleton<WitnessWindowPort>(_UnusedWitnessWindowPort())
           ..registerSingleton<ClosureRepositoryPort>(
             _UnusedClosureRepositoryPort(),
           )

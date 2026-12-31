@@ -3,7 +3,6 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 
 import '../database/tentura_db.dart';
 import 'statement_review_delivery_repository.dart';
@@ -19,9 +18,6 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     // Kept for DI signature stability; publication is queue-driven.
     // ignore: avoid_unused_constructor_parameters
     MeritrankRepositoryPort meritrank, {
-    // Kept for DI signature stability; unused.
-    // ignore: avoid_unused_constructor_parameters
-    WitnessWindowPort? witnessWindow,
     this._lockStepHook,
   });
 

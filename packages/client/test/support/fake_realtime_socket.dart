@@ -78,6 +78,9 @@ final class FakeRealtimeSocket implements RealtimeSocket {
   }
 
   @override
+  void nudgeReconnect() {}
+
+  @override
   Future<void> close() async {
     closed = true;
   }

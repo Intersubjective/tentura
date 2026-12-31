@@ -4,15 +4,17 @@ import 'package:web/web.dart' as web;
 
 import 'field_arranging_browser_back_sync.dart';
 
+// A profile can cover this same-URL entry. Flutter reads the history
+// state as a map when Back returns to it, including its entry number.
 final _sync = FieldArrangingBrowserBackSync(
   pushState: () => web.window.history.pushState(
-    ''.toJS,
+    web.window.history.state,
     '',
     web.window.location.href,
   ),
   back: () => web.window.history.back(),
   replaceState: () => web.window.history.replaceState(
-    ''.toJS,
+    web.window.history.state,
     '',
     web.window.location.href,
   ),

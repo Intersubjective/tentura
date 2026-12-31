@@ -12,6 +12,9 @@ import 'package:gql/ast.dart' as gql;
 import 'package:gql/language.dart' show printNode;
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/app/router/root_router.dart' show HomeRoute, RootRouter;
+import 'package:tentura/consts.dart' show kPathBeaconNew;
+import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
+import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/data/gql/_g/constellation_layout_snapshots.req.gql.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
@@ -53,7 +56,7 @@ import '../test/features/constellation/fixtures/field_arrangement_keys.dart';
 import '../test/features/constellation/fixtures/field_choose_caller.dart';
 import '../test/features/constellation/fixtures/selection_categories.dart';
 import 'support/browser_graphql_transport_probe.dart';
-import 'support/browser_history.dart' show browserRoute;
+import 'support/browser_history.dart' show browserBack, browserRoute;
 import 'support/e2e_test_helpers.dart';
 import 'support/field_history_probe.dart';
 import 'support/field_viewer_reload.dart';
@@ -459,6 +462,55 @@ Future<void> main() async {
   // This suite's other register* groups run from their own *_test.dart entry
   // points: together they overrun the runner's 15-minute limit.
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'browser Back from a new Request returns to the usable Field Overview',
+    (tester) async {
+      await launchApp(app.main);
+      final fixture = await bootstrapFixture(
+        runId: uniqueRunId('overview-create'),
+      );
+      await loginAs(tester, fixture.authorEmail);
+      await openConstellation(tester);
+      final field = readConstellationCubit(tester);
+      final overview = find.byType(FieldOverview);
+      await _tapFieldControl(
+        tester,
+        find.byKey(const Key('constellation.app_bar.view_mode.overview')),
+      );
+      await pumpUntilVisible(tester, overview);
+      final l10n = L10n.of(tester.element(overview))!;
+      final plus = find.byKey(const Key('constellation.app_bar.create_here'));
+      final request = find.descendant(
+        of: find.bySubtype<PopupMenuItem<dynamic>>(),
+        matching: find.text(l10n.newBeacon),
+      );
+      final overviewUrl = browserRoute();
+      await pumpUntilVisible(tester, plus.hitTestable());
+      await _tapFieldControl(tester, plus);
+      await pumpUntilVisible(tester, request);
+      await _tapFieldControl(tester, request);
+      final composer = find.byType(BeaconCreateScreen);
+      await pumpUntilVisible(tester, composer);
+      expect(browserRoute().path, kPathBeaconNew);
+      expect(field.state.isComposing, isFalse);
+
+      await browserBack(tester);
+      await pumpUntilVisible(tester, overview);
+      expect(browserRoute(), overviewUrl);
+      expect(composer, findsNothing);
+      expect(readConstellationCubit(tester), same(field));
+      expect(field.state.viewMode, ConstellationViewMode.overview);
+      await _tapFieldControl(tester, plus.hitTestable());
+      await pumpUntilVisible(tester, request);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await pumpUntil(
+        tester,
+        () => request.evaluate().isEmpty,
+        label: 'creation menu closed',
+      );
+    },
+  );
 
   testWidgets(
     'data arriving mid-drag moves nothing until release, Re-arrange keeps '

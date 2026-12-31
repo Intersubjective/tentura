@@ -223,4 +223,4 @@ Future<void> main() => lifecycleTests('review_replay', (fixture) {
       expect((await r.read(r.a))['mySupport'], [r.c.id]);
     },
   );
-});
+}, lastInclusiveVersion: '0436');

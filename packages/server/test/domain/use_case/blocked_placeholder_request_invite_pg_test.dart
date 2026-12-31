@@ -20,6 +20,7 @@ import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -713,17 +714,68 @@ WHERE phantom_id = @person AND user_id = @user AND state = 'done'
       ('the visitor blocks the owner', true),
       ('the owner blocks the visitor', false),
     ]) {
+      Future<void> blockVisitor(String visitor) => getIt<UserBlockCase>().block(
+        blockerId: visitorBlocksOwner ? visitor : _owner,
+        blockedId: visitorBlocksOwner ? _owner : visitor,
+        cascadeMode: 0,
+      );
+
+      test(
+        'a landing opening lapses only the opened Request when $direction',
+        () async {
+          final first = await shareRequest();
+          final second = await fixture.pending(person: first.person);
+          expect(second.invite, first.invite);
+          final visitor = await fixture.addUser();
+          await blockVisitor(visitor);
+          final before = await fixture.forwardRow(second);
+
+          // The landing authenticates by session cookie, not a bearer token.
+          final sessions = getIt<SessionCase>();
+          final token = await sessions.createSession(accountId: visitor);
+          final path = _previewPath(first.invite, first.request);
+          final response = await api(
+            Request(
+              'GET',
+              Uri.parse('http://127.0.0.1:2080$path'),
+              headers: {
+                'cookie': '${sessions.sessionCookieName()}=$token',
+                'sec-fetch-site': 'same-origin',
+                'X-Tentura-Invite-Opening': '1',
+              },
+            ),
+          );
+          final body = await response.readAsString();
+          expect(response.statusCode, 200, reason: body);
+          expect(jsonDecode(body), _blockedRequestPreview);
+          await _expectForwardStates(api, first.request, {first.id: 'lapsed'});
+          expect(await fixture.forwardRow(second), before);
+
+          expect(
+            await _inviteRequest(
+              api,
+              'POST',
+              _acceptPath(second.invite),
+              _joiner,
+            ),
+            containsPair('ok', true),
+          );
+          await fixture.runMergeWorker();
+          expect(
+            await fixture.forwardRow(second),
+            _hasFields({'state': 'delivered', 'recipient_id': _joiner}),
+          );
+          expect(await fixture.canRead(second.request, _joiner), isTrue);
+        },
+      );
+
       test(
         'a third-party invite preview preserves delivery when $direction',
         () async {
           final first = await shareRequest();
           final second = await fixture.pending(person: first.person);
           final visitor = await fixture.addUser();
-          await getIt<UserBlockCase>().block(
-            blockerId: visitorBlocksOwner ? visitor : _owner,
-            blockedId: visitorBlocksOwner ? _owner : visitor,
-            cascadeMode: 0,
-          );
+          await blockVisitor(visitor);
           final beforePreview = {
             for (final share in [first, second])
               share.request: await fixture.forwardRow(share),

@@ -66,7 +66,9 @@ class _LinkedPersonForwardCardState extends State<LinkedPersonForwardCard> {
           children: [
             Text(
               l10n.linkedPersonForwardQuestion(
-                widget.offer.requestTitle,
+                widget.offer.requestTitle.isEmpty
+                    ? l10n.postScreenTitle
+                    : widget.offer.requestTitle,
                 widget.offer.name,
               ),
               style: Theme.of(context).textTheme.titleSmall,

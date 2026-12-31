@@ -321,8 +321,8 @@ VALUES (@beacon, @user, @at)
     await writer.execute(
       Sql.named('''
 INSERT INTO public.beacon_help_offer
-  (beacon_id, user_id, help_type, role_label, status)
-VALUES (@beacon, @user, 'hands', @label, @status)
+  (beacon_id, user_id, role_label, status)
+VALUES (@beacon, @user, @label, @status)
 '''),
       parameters: {
         'beacon': _beacon(size),

@@ -6,6 +6,7 @@ import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_page.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
@@ -47,6 +48,7 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/field_search_repository_port.dart';
+import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -165,6 +167,7 @@ final class McpPeopleReads {
     required this._forwardContext,
     required this._candidateFamiliarity,
     required this._beacons,
+    required this._images,
     required this._hierarchy,
     required this._growth,
     required this._authorInvites,
@@ -242,6 +245,7 @@ final class McpPeopleReads {
   final ForwardCandidateContextCase _forwardContext;
   final CandidateFamiliarityCase _candidateFamiliarity;
   final AgentBeaconReadRepositoryPort _beacons;
+  final ImageRepositoryPort _images;
   final BeaconHierarchyRepositoryPort _hierarchy;
   final PostBudCase _growth;
   final AuthorInviteCase _authorInvites;
@@ -476,6 +480,20 @@ final class McpPeopleReads {
       },
       requiredFields: const ['request_id'],
       outputFields: const ['id', 'title', 'description'],
+    ),
+    'tentura_request_cover': _readTool(
+      'Read the visible Request photo cover as inline bytes',
+      _requestCover,
+      properties: const {
+        'request_id': {'type': 'string'},
+      },
+      requiredFields: const ['request_id'],
+      closed: true,
+      outputFields: const ['request_id', 'base64'],
+      outputProperties: const {
+        'request_id': {'type': 'string'},
+        'base64': {'type': 'string', 'contentEncoding': 'base64'},
+      },
     ),
     'tentura_request_state': _readTool(
       'Read actionable Request state with selected sections',
@@ -981,6 +999,24 @@ final class McpPeopleReads {
     }
   }
 
+  // The caller can only name a Request. Resolve both access and the
+  // selected photo from its current state, never from a supplied image ID.
+  Future<_Json> _requestCover(AuthenticatedAgent agent, _Json args) async {
+    if (args.length != 1) throw const FormatException('Expected request_id');
+    final state = await _beacons.readRequestState(
+      beaconId: _requestId(args),
+      viewerId: agent.user.id,
+    );
+    if (state == null) throw const FormatException('Request is unavailable');
+    final id = state.coverImageId;
+    return {
+      'request_id': state.id,
+      'base64': id == null || state.coverSource != BeaconCoverSource.photo
+          ? ''
+          : base64Encode(await _images.get(id: id)),
+    };
+  }
+
   Future<_Json> _requestState(
     AuthenticatedAgent agent,
     _Json arguments,
@@ -1040,6 +1076,9 @@ final class McpPeopleReads {
           ),
           _RequestStateSection.media => {
             ...await _requestMedia(beaconId, viewerId, media),
+            if (isAuthor &&
+                agent.principal.effectiveScopes.contains('requests.write'))
+              'canAppendPhotos': true,
             'heroIconId': state.heroIconId,
             'heroColorId': state.heroColorId,
             if (state.coverImageId case final cover?) ...{

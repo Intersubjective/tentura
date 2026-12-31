@@ -123,7 +123,9 @@ extension on KnowledgeViewer {
   }
 }
 
-Future<void> main() => McpPgFixture.register('tag free v2', (fixture) {
+Future<void> main() => McpPgFixture.register('tag free v2', (
+  fixture,
+) {
   late KnowledgeViewer author;
   late KnowledgeViewer peer;
   setUpAll(
@@ -389,7 +391,7 @@ Future<void> main() => McpPgFixture.register('tag free v2', (fixture) {
 
   _otherInputs(() => author, () => peer);
   _results(() => author, () => peer);
-});
+}, lastInclusiveVersion: '0436');
 
 typedef _Viewer = KnowledgeViewer Function();
 

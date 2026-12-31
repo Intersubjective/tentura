@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 0 400 284">
+  <style>
+    svg {
+      --mark: #187eb8; --blue: #197bb9; --sky: #63bdec;
+      --flight: #123d61; --breast: #85c9f1; --feet: #183951; --swallow: #244e73;
+      --tit: #273f53; --tit-wing: #54879e; --dots: #f3fbff;
+      --squirrel: #d66b25; --squirrel-tail: #ac4521; --squirrel-chest: #f1ac59;
+      --hare: #57748e; --hare-tail: #91a9bc; --hare-chest: #a4bfd0;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --mark: #80caff; --blue: #388ecd; --sky: #8ad5ff;
+        --flight: #285982; --breast: #c3deef; --feet: #a4c7df; --swallow: #5189b6;
+        --tit: #587d9e; --tit-wing: #89b5c8; --dots: #153950;
+        --squirrel: #ee9250; --squirrel-tail: #cb6337; --squirrel-chest: #fff1d7;
+        --hare: #8298ad; --hare-tail: #dae8eb; --hare-chest: #e5edf1;
+      }
+    }
+    .story, .story:target ~ #network { display: none }
+    .story:target { display: inline }
+  </style>
+  <defs>
+    <!-- Blue jay -->
+    <g id="head">
+      <path fill="var(--blue)" d="M-9 5Q-7-3-16-12L2-10Q13-9 13 1L4 8Z"/>
+      <path fill="#f3fbff" d="M-5 0Q2-4 12 0L6 8Q-1 7-5 0"/>
+      <path fill="var(--feet)" d="M11-3 24 3 10 2Z"/>
+      <circle cx="6" cy="-2" r="2.8" fill="#061e32"/>
+    </g>
+    <g id="body">
+      <path fill="var(--breast)" d="M-18-17Q-7-36 5-40L15-34C21-11 5-1-18-17"/>
+      <path fill="var(--blue)" d="M-20-15Q-10-37 4-40L10-34Q-3-13-20-15"/>
+    </g>
+    <g id="wing">
+      <path fill="var(--flight)" d="M4-27Q2-11-26-9L-11-28Q1-37 4-27"/>
+      <path fill="var(--sky)" d="M-20-17-13-26-7-20Q-12-17-20-17M-10-29Q-2-36 4-27L-3-22Z"/>
+    </g>
+    <path id="tail" fill="var(--flight)" d="M-9-24-40 10Q-21 7-7-15Z"/>
+    <path id="feet" d="M-5-13-2 0H2M5-13 8 0H12"
+          stroke="var(--feet)" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <g id="squirrel">
+      <path fill="var(--squirrel-tail)" d="M-5 0C-42 6-46-50-23-50C-8-50-7-31-22-29Q-22-11-5-9Z"/>
+      <path fill="var(--squirrel)" d="M-17 0Q-22-15-6-21L-4-39 4-32Q13-33 19-24L8-18 6-5Q17-5 16 0Z"/>
+      <path fill="var(--squirrel-chest)" d="M0-19 10-19 6-5 2-5Z"/>
+      <circle cx="8" cy="-26" r="2.6" fill="#16293a"/>
+    </g>
+
+    <g id="swallow">
+      <path fill="var(--swallow)" d="M-15 2-41-9-29 3-41 13-13 9Q9 16 17 2L26 0 16-3Q11-11 0-5Q-10-24-36-25L-16-9Z"/>
+      <path fill="#b9e3f5" d="M-21 7Q-5 8 6 1L14 5Q4 17-21 7"/>
+      <path fill="#ee8053" d="M5 1 17 0 13 7Z"/>
+      <circle cx="11" cy="-3" r="1.8" fill="white"/>
+    </g>
+
+    <g id="owl">
+      <path fill="#936249" d="M-21-26-10-20H10L21-26 19 6C17 32-17 32-19 6Z"/>
+      <ellipse cy="10" rx="13" ry="14" fill="#e1ae79"/>
+      <g fill="#fff1cd">
+        <circle cx="-8" cy="-5" r="10"/>
+        <circle cx="8" cy="-5" r="10"/>
+      </g>
+      <g fill="#263346">
+        <circle cx="-7" cy="-4" r="5"/>
+        <circle cx="7" cy="-4" r="5"/>
+        <path d="M-4 3H4L0 10Z"/>
+      </g>
+    </g>
+
+    <g id="fox">
+      <path fill="#ce5532" d="M3 0Q-30 6-39-29Q-19-29-6-15Z"/>
+      <path fill="#ffefd7" d="M-39-29Q-31-29-24-26L-32-13Z"/>
+      <path fill="#ef8241" d="M-15 0Q-19-18-6-28L-14-55 2-45 16-54 19-35 31-28 15-21 12 0Z"/>
+      <path fill="#fff1da" d="M-5-32 29-28 15-21 10-4Z"/>
+      <circle cx="12" cy="-35" r="2.6" fill="#202c39"/>
+      <circle cx="29" cy="-28" r="3" fill="#202c39"/>
+    </g>
+
+    <g id="tit">
+      <use href="#feet"/>
+      <path fill="var(--tit)" d="M-9-21-39 0-32 3-4-12Z"/>
+      <path fill="#efbb39" d="M-18-16Q-8-39 10-33C25-11 4 2-18-16"/>
+      <path fill="var(--tit)" d="M-5-30C-5-47 15-48 18-36L28-34 17-31 13-25 9-9 5-24Z"/>
+      <path fill="#fff8e4" d="M0-32 15-34Q12-21 0-32"/>
+      <path fill="var(--tit-wing)" d="M-27-10Q-9-39 1-24Q0-12-27-10"/>
+      <circle cx="11" cy="-37" r="2" fill="white"/>
+    </g>
+
+    <g id="hedgehog">
+      <path fill="#915b47" d="M-20-4-18-25-10-34-9-29 2-39 4-33 17-36 16-30 29-29 26-23 36-18 32-14 40-6 28 0H-13Z"/>
+      <path fill="#f3c996" d="M-33-10Q-24-11-18-23Q-6-25-3-10L17 0H-15Z"/>
+      <circle cx="-17" cy="-14" r="2.6" fill="#202c39"/>
+      <circle cx="-32" cy="-10" r="3" fill="#202c39"/>
+    </g>
+
+    <g id="hare">
+      <circle cx="25" cy="-10" r="8" fill="var(--hare-tail)"/>
+      <path fill="var(--hare)" d="M-17 0Q-20-5-10-6L-12-21Q-35-24-17-40Q-11-44-5-42Q-3-71 7-68L2-41Q21-63 25-55L5-32C32-27 28-1 16 0Z"/>
+      <path fill="var(--hare-chest)" d="M-14-24Q-2-22-5-33Q3-22-4-6H-10Z"/>
+      <circle cx="-14" cy="-34" r="2.7" fill="#142d42"/>
+    </g>
+
+    <g id="jay">
+      <use href="#feet"/>
+      <use href="#tail" transform="rotate(12 -10 -18)"/>
+      <use href="#body"/>
+      <use href="#wing"/>
+      <use href="#head" transform="translate(7 -36) rotate(-23)"/>
+    </g>
+
+    <g id="flying">
+      <path fill="var(--blue)" d="M-5 1Q-9-24 13-38L11-4Z"/>
+      <path fill="var(--flight)" d="M-7-5-51-1-42 4-49 10-7 6Z"/>
+      <path fill="var(--breast)" d="M-28 1Q-3-7 15-12L26-5Q21 19-28 1"/>
+      <path fill="var(--flight)" d="M8 0Q-16 3-37-35L-25-30-31-40Q-1-35 8 0"/>
+      <path fill="var(--sky)" d="M-21-15-10-25-5-19-15-10ZM-11-7-2-15 5-4Z"/>
+      <use href="#head" transform="translate(18 -10) rotate(4)"/>
+    </g>
+    <g id="looking">
+      <use href="#feet"/>
+      <use href="#tail"/>
+      <use href="#body"/>
+      <use href="#wing"/>
+      <use href="#head" transform="translate(7 -36) rotate(19)"/>
+    </g>
+    <path id="leaf" fill="#42977b" d="M0 0Q-1-33 42-32Q36 1 0 0"/>
+    <g id="apple">
+      <use href="#leaf" transform="translate(0 -14) scale(.53)"/>
+      <path fill="#dc5145" d="M0-14C-34-29-28 26 0 20C28 26 34-29 0-14"/>
+    </g>
+    <g id="letter">
+      <rect x="-42" y="-29" width="84" height="58" rx="6" fill="#f3ac43"/>
+      <path fill="#ffdb88" d="M-41-26H41L0 9Z"/>
+      <circle cy="5" r="9" fill="#cb4b36"/>
+    </g>
+    <g id="crate">
+      <path fill="#a45730" d="M-60-52H60V0H-60Z"/>
+      <path fill="#e69a4a" d="M-65-57H65V-32H-65ZM-65-26H65V0H-65Z"/>
+      <path stroke="#884325" stroke-width="8" stroke-linecap="round" d="M-14-45H14"/>
+    </g>
+    <g id="branch">
+      <path d="M0 2Q134-5 337 1M280 0 321-36" fill="none" stroke="var(--mark)" stroke-width="9" stroke-linecap="round"/>
+      <use href="#leaf" transform="translate(309 -26) rotate(-17)"/>
+      <use href="#leaf" transform="translate(318 -32) rotate(49) scale(.8)"/>
+    </g>
+    <path id="ground" d="M0 0H330" stroke="var(--mark)" stroke-linecap="round" stroke-width="8"/>
+    <path id="glint" fill="#efa334" d="M0-20Q2-2 16 0Q2 2 0 20Q-2 2-16 0Q-2-2 0-20"/>
+  </defs>
+
+  <!-- Fragment identifiers select a scene even when opened from disk. -->
+  <g class="story" id="invite">
+    <use href="#ground" x="17" y="221"/>
+    <use href="#flying" transform="translate(97 120) scale(2.08)"/>
+    <use href="#letter" transform="translate(199 128) rotate(-13) scale(.8)"/>
+    <use href="#fox" transform="translate(276 219) scale(-1.82 1.82)"/>
+  </g>
+
+  <g class="story" id="mail">
+    <use href="#flying" transform="translate(140 152) rotate(-9) scale(2.95)"/>
+    <use href="#letter" transform="translate(282 153) rotate(-15) scale(1.14)"/>
+    <use href="#glint" x="321" y="68"/>
+    <use href="#glint" transform="translate(63 224) scale(.65)"/>
+  </g>
+
+  <g class="story" id="profile">
+    <use href="#branch" y="225"/>
+    <use href="#jay" transform="translate(93 222) scale(2.37)"/>
+    <path fill="var(--mark)" d="M195 39H325Q350 39 350 64V110Q350 135 325 135H234L193 160 201 135Q170 135 170 110V64Q170 39 195 39"/>
+    <g fill="var(--dots)">
+      <circle cx="221" cy="87" r="10"/><circle cx="260" cy="87" r="10"/><circle cx="299" cy="87" r="10"/>
+    </g>
+  </g>
+
+  <g class="story" id="pick">
+    <use href="#ground" x="9" y="242"/>
+    <path d="M27 241H51L43 72 97 37H40Z" fill="#975737"/>
+    <path fill="#48977c" d="M-8 96Q-36 24 48 26Q91-17 153 22Q225 8 230 70L189 75Q170 126 80 96Z"/>
+    <use href="#apple" x="51" y="84"/>
+    <use href="#apple" x="149" y="62"/>
+    <use href="#flying" transform="translate(283 114) scale(-1.76 1.76)"/>
+    <use href="#squirrel" transform="translate(124 240) scale(1.65)"/>
+    <use href="#crate" transform="translate(243 240) scale(1.12)"/>
+  </g>
+
+  <g class="story" id="harvest">
+    <use href="#ground" x="7" y="233"/>
+    <use href="#hedgehog" transform="translate(50 230) scale(-1.46 1.46)"/>
+    <use href="#hare" transform="translate(306 230) scale(1.85)"/>
+    <use href="#jay" transform="translate(103 166) scale(1.85)"/>
+    <use href="#apple" x="174" y="116"/>
+    <use href="#apple" x="151" y="155"/>
+    <use href="#apple" x="206" y="155"/>
+    <use href="#crate" transform="translate(179 231) scale(1.13)"/>
+    <use href="#glint" x="217" y="56"/>
+  </g>
+
+  <g class="story" id="help">
+    <use href="#ground" x="8" y="231"/>
+    <use href="#fox" transform="translate(69 228) scale(1.85)"/>
+    <use href="#crate" transform="translate(218 228) scale(1.35)"/>
+    <use href="#looking" transform="translate(299 150) scale(-1.85 1.85)"/>
+    <use href="#apple" transform="translate(200 118) rotate(-18) scale(1.48)"/>
+    <use href="#glint" x="161" y="57"/>
+  </g>
+
+  <g class="story" id="relay">
+    <path d="M47 147Q65 95 92 92M243 73Q317 72 318 147" stroke="var(--mark)" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round" fill="none"/>
+    <use href="#jay" transform="translate(64 248) scale(1.75)"/>
+    <use href="#swallow" transform="translate(164 79) scale(1.86)"/>
+    <use href="#letter" transform="translate(218 114) rotate(-9) scale(.75)"/>
+    <use href="#hare" transform="translate(289 249) scale(1.54)"/>
+  </g>
+
+  <g class="story" id="friends">
+    <use href="#branch" y="217"/>
+    <use href="#squirrel" transform="translate(49 216) scale(1.66)"/>
+    <use href="#jay" transform="translate(154 214) scale(1.96)"/>
+    <use href="#owl" transform="translate(257 173) scale(1.74) rotate(8)"/>
+    <use href="#glint" x="227" y="61"/>
+    <use href="#glint" transform="translate(97 91) scale(.7)"/>
+  </g>
+
+  <g class="story" id="pause">
+    <path fill="none" stroke="var(--mark)" stroke-width="10" stroke-linecap="round" d="M-3 213H135L153 195M219 218 237 201H353"/>
+    <use href="#looking" transform="translate(75 209) scale(2.05)"/>
+    <use href="#owl" transform="translate(290 151) scale(1.96) rotate(-12)"/>
+    <use href="#leaf" transform="translate(175 217) rotate(100) scale(.72)"/>
+    <path d="M163 159 154 146M183 150V129M204 159 218 143" stroke="#dc8741" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <g class="story" id="depart">
+    <use href="#flying" transform="translate(141 151) rotate(-16) scale(2.7)"/>
+    <use href="#swallow" transform="translate(310 64) rotate(-16) scale(1.24)"/>
+    <use href="#swallow" transform="translate(125 234) rotate(-16) scale(1.38)"/>
+    <use href="#leaf" transform="translate(289 219) rotate(18) scale(.8)"/>
+  </g>
+
+  <g id="network">
+    <!-- Seven links of the Tentura mark, trimmed clear of the animals. -->
+    <path d="M51 147 80 143M99 92 106 101M154 70 146 95
+             M154 155 197 189M260 196 265 182M244 96 254 109M296 99 305 73"
+          fill="none" stroke="var(--mark)" stroke-width="8" stroke-linecap="round"/>
+
+    <use href="#squirrel" transform="translate(22 166)"/>
+    <use href="#swallow" transform="translate(80 65) rotate(23)"/>
+    <use href="#owl" transform="translate(163 35)"/>
+    <use href="#fox" transform="translate(128 164)"/>
+    <use href="#tit" transform="translate(228 83)"/>
+    <use href="#hedgehog" transform="translate(318 61)"/>
+    <use href="#hare" transform="translate(276 170)"/>
+    <use href="#jay" transform="translate(243 263) scale(-1.32 1.32)"/>
+  </g>
+</svg>

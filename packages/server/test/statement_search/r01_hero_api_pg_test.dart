@@ -81,7 +81,7 @@ Future<Connection> _upgrade(DisposablePgTarget target) async {
   await pg.execute('''INSERT INTO beacon
     (id,user_id,title,description,kind,forward_policy,is_discoverable,published_at)
     VALUES ('$_post','$_oldOwner','','',1,1,false,now())''');
-  await migrateDbSchema(pg);
+  await migrateDbSchemaThrough(pg, '0436');
   // BeaconCase captures image storage at construction, before the first call.
   getIt
     ..skipDoubleRegistration = true

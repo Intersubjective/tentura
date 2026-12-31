@@ -8,6 +8,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_body.dart
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../test/support/popup_menu_geometry.dart';
 import 'support/add_person_sheet_controls.dart';
 import 'support/e2e_test_helpers.dart';
 
@@ -65,7 +66,7 @@ void main() {
 
     final locale = Localizations.localeOf(context).languageCode;
     final stepOneControls = <({int add, int invite})>[];
-    Future<void> openSheet() async {
+    Future<void> openCanvasSheet() async {
       await pumpUntilVisible(
         tester,
         menuEntry,
@@ -78,6 +79,11 @@ void main() {
       expect(
         find.byKey(const Key('constellation.canvas.create_menu.post')),
         kPostsEnabled ? findsOneWidget : findsNothing,
+      );
+      expectPopupAtAnchor(
+        popupMenuRect(tester, menuEntry),
+        Rect.fromLTWH(point.dx, point.dy, 0, 0),
+        Offset.zero & MediaQuery.sizeOf(context),
       );
       await tapAndSettle(tester, menuEntry);
       await pumpUntilVisible(tester, name);
@@ -96,7 +102,7 @@ void main() {
 
     await runE2eStep('touch long-press opens the add-person sheet', () async {
       await tester.longPressAt(point);
-      await openSheet();
+      await openCanvasSheet();
       Navigator.of(tester.element(name)).pop();
       await pumpUntil(
         tester,
@@ -120,10 +126,33 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         await mouse.up();
         await mouse.removePointer();
-        await openSheet();
+        await openCanvasSheet();
       },
     );
     expect(stepOneControls, [(add: 1, invite: 0), (add: 1, invite: 0)]);
+    Navigator.of(tester.element(name)).pop();
+    final plus = find.byKey(const Key('constellation.app_bar.create_here'));
+    await pumpUntilVisible(tester, plus.hitTestable());
+    await tapAndSettle(tester, plus);
+    final topBarEntry = find.descendant(
+      of: find.bySubtype<PopupMenuItem<dynamic>>(),
+      matching: find.text(l10n.personCreateEntry),
+    );
+    await pumpUntilVisible(tester, topBarEntry.hitTestable());
+    expect(
+      menuEntry,
+      findsNothing,
+      reason: 'Only the pointer menu uses canvas copy',
+    );
+    await tapAndSettle(tester, topBarEntry);
+    await pumpUntilVisible(tester, name);
+    expect(name, findsOneWidget);
+    Navigator.of(tester.element(name)).pop();
+    await pumpUntil(
+      tester,
+      () => hitsViewport(point),
+      label: 'Graph accepts input after toolbar sheet closes',
+    );
   });
 }
 

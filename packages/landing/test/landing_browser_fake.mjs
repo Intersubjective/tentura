@@ -62,7 +62,7 @@ export class FakeNode {
         : sel.startsWith('.')
           ? classes.includes(sel.slice(1))
           : n.tagName === sel.toUpperCase();
-      if (matches) out.push(n);
+      if (sel === '*' || matches) out.push(n);
     });
     return out;
   }

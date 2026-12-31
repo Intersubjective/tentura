@@ -1,9 +1,11 @@
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_request_status_marker.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
 
@@ -43,6 +45,49 @@ String? constellationCoverageSnippet(L10n l10n, ConstellationRequest request) {
       '${l10n.coordinationEnoughHelp} · ${l10n.constellationCoverageBackupsWelcome}',
     _ => null,
   };
+}
+
+/// Text list card (#352): title as the primary line, then timing · coverage.
+({String title, String? meta}) constellationRequestCardText(
+  L10n l10n,
+  ConstellationRequest request, {
+  DateTime? now,
+}) {
+  final meta = <String>[
+    ?constellationTimingSnippet(l10n, request, now: now),
+    ?constellationCoverageSnippet(l10n, request),
+  ];
+  return (
+    title: constellationTitleText(l10n, request),
+    meta: meta.isEmpty ? null : meta.join(' · '),
+  );
+}
+
+/// One semantics announcement for a Field list Request card; status marker
+/// labels that already appear in the card metadata are not repeated (#9gc4g).
+String constellationRequestFieldListSemanticsLabel(
+  L10n l10n,
+  TenturaTokens tt,
+  ConstellationRequest request, {
+  required bool isPinned,
+  DateTime? now,
+}) {
+  final card = constellationRequestCardText(l10n, request, now: now);
+  final markerSemantics = constellationRequestMarkerSemantics(
+    l10n: l10n,
+    tt: tt,
+    rawStatus: request.status,
+    isPinned: isPinned,
+  );
+  final dedupedMarkers = [
+    for (final marker in markerSemantics)
+      if (card.meta == null || !card.meta!.contains(marker)) marker,
+  ];
+  return [
+    card.title,
+    if (card.meta != null) card.meta,
+    ...dedupedMarkers,
+  ].join('. ');
 }
 
 /// UX1 satellite label: title · timing · coverage (unknown parts omitted).

@@ -258,6 +258,8 @@ Ask before each change. Use a fresh `operation_id` and reuse it only for the sam
 ## Request photos and lifecycle (`requests.write`)
 
 - As author, use `tentura_request_media_stage` with `request_id` and an inline `file` (`name`, `mime_type`, `base64`), not a URL. Up to ten attached and staged images combined, 10 MiB each. Staging is private. Read `tentura_request_state` with `expand: [media]` before replacing photos.
+- Read the current photo cover with `tentura_request_cover` and `request_id`. An empty `base64` means there is no photo cover.
+- To add photos, confirm `tentura_request_media_append` with only the newly staged `image_ids` in order. Set `cover_image_id` to a new photo only when requested. Otherwise the existing cover stays in place, or the first new photo becomes the cover when none exists.
 - Confirm `tentura_request_media_set` with the **complete ordered** `image_ids`, a `cover_image_id` in that list and `cover_source` (`photo` or `symbol`). Omitted attached images are deleted. To clear, send an empty list without a cover ID.
 - `tentura_request_update` corrects the `title` or `description` of your published Request, or sets `status` to `enough_help` or `open`. Send `status` alone, without text. Example: `{"operation_id": "title-1", "request_id": "B0a1b2c3d4e5f", "title": "Plant the school garden"}`. For any other field, use `tentura_request_edit`.
 - `tentura_request_edit` changes only supplied fields on an open Request or during Final check. Send timing as a complete group. A deadline change notifies current helpers. `tentura_request_status_set` selects `open`, `needs_more_help` or `enough_help` on your open Request; it cannot reopen one.

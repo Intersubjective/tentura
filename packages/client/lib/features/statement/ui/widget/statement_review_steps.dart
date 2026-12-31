@@ -97,24 +97,25 @@ class _StatementReviewStepsState extends State<StatementReviewSteps> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final state = context.watch<StatementActivityCubit>().state;
+    final header = TenturaSheetHeader(
+      title: _step == _Step.review
+          ? l10n.statementReviewTitle
+          : l10n.statementReviewNoteTitle(widget.author),
+      titleFocusNode: _title,
+      // The other steps lead back to the review.
+      showClose: _step == _Step.review,
+      closeEnabled: !state.isDeciding,
+    );
     final content = TenturaSheetBody(
       // Each step starts at its top.
       key: ValueKey(_step),
-      header: TenturaSheetHeader(
-        title: _step == _Step.review
-            ? l10n.statementReviewTitle
-            : l10n.statementReviewNoteTitle(widget.author),
-        titleFocusNode: _title,
-        // The other steps lead back to the review.
-        showClose: _step == _Step.review,
-        closeEnabled: !state.isDeciding,
-      ),
+      header: _step == _Step.note ? null : header,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: context.tt.rowGap,
         children: switch (_step) {
           _Step.review => _reviewStep(l10n, state),
-          _Step.note => _noteStep(l10n),
+          _Step.note => [header, ..._noteStep(l10n)],
           _Step.approve => _confirmStep(
             l10n,
             state,

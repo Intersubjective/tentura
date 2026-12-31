@@ -205,6 +205,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   final _internalFrameHolder = ConstellationPresentationFrameHolder();
   final _graphStackKey = GlobalKey();
   final _mapFocus = FocusNode(debugLabel: 'ConstellationMap');
+  final _searchPreviewKey = GlobalKey();
   final _fieldTopChromeKey = GlobalKey();
   final _bottomChromeColumnKey = GlobalKey();
   double _fieldTopChromeHeight = 0;
@@ -1431,9 +1432,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
           : null,
       child: cubit.fieldSearch.isPreviewing
           ? Column(
+              key: _searchPreviewKey,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 FilledButton.tonalIcon(
+                  autofocus: true,
                   key: const Key('constellation.field_search.back_to_results'),
                   onPressed: cubit.fieldSearch.back,
                   icon: const Icon(Icons.undo),
@@ -1601,8 +1604,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (fieldTieSection(context, cubit, personId) case final ties?)
-                ties,
+              ?fieldTieSection(context, cubit, personId),
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
@@ -1637,6 +1639,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         cubit,
         ConstellationPostPreviewSheet(
           post: post,
+          stackSecondaryActions: context.windowClass != WindowClass.compact,
           authorDisplayName:
               cubit.profileForPersonId(post.authorId)?.shownName ?? '',
           onOpen: () => _openBeacon(context, post.id),
@@ -4300,6 +4303,9 @@ class _ConstellationPhantomMarkerState
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(
           key: const Key('constellation.phantom.ghost_badge'),
+          // This is a status symbol, not unread activity.
+          backgroundColor: tt.neutralCounter,
+          textColor: tt.onNeutralCounter,
           // The marker's accessible label also includes its localized status.
           label: const Text('👻'),
           child: DecoratedBox(

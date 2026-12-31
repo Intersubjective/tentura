@@ -416,6 +416,41 @@ void main() {
       );
     }
   }
+  testWidgets(
+    'Tab reaches the second personal note after opening review with Enter',
+    (t) async {
+      await usePhoneSurface(t);
+      await _Recipients().open(t, () async {
+        await _pick(t, [_alex, _dina]);
+
+        Future<void> activate(Finder target) async {
+          for (var i = 0; i < 30 && !ownsPrimaryFocus(target); i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.tab);
+            await t.pumpAndSettle();
+          }
+          expect(
+            ownsPrimaryFocus(target),
+            isTrue,
+            reason: 'Tab must reach $target',
+          );
+          await t.sendKeyEvent(LogicalKeyboardKey.enter);
+          await t.pumpAndSettle();
+        }
+
+        await activate(_footer);
+        final note = find.byKey(ForwardSendForm.noteButtonKey(_dina));
+        expect(
+          FocusScope.of(t.element(note)).hasFocus,
+          isTrue,
+          reason: 'The modal must retain keyboard focus before the next Tab',
+        );
+        await activate(note);
+        expect(_editor(_dina), findsOneWidget);
+        expect(_editor(_alex), findsNothing);
+        expect(t.takeException(), isNull);
+      }, locale: _ru);
+    },
+  );
   setUpAll(loadBundledBodyFont);
   for (final wide in [false, true]) {
     for (final tag in [false, true]) {
@@ -1566,5 +1601,42 @@ void _people() {
         }),
       );
     },
+  );
+}
+
+/// The same Forward wire peer for cross-surface journeys.
+typedef RecipientWire = _Recipients;
+
+extension ForwardJourney on RecipientWire {
+  Future<void> prepareNotes(WidgetTester t) async {
+    await _pick(t, _both);
+    await _tap(t, _footer);
+    _review(_both);
+    await _edit(t, _alex, _forAlex);
+    await _finish(t, _alex);
+    await _edit(t, _dina, _forDina);
+    await _finish(t, _dina);
+  }
+
+  Future<void> sendRemaining(WidgetTester t) async {
+    people.removeWhere((p) => p['id'] == _dina);
+    refresh();
+    await _settle(t);
+    unsent({_alex});
+    if (_form.evaluate().isEmpty) await _tap(t, _footer);
+    _review({_alex});
+    expect(_in(_row(_alex), find.text(_forAlex)), findsOneWidget);
+    await _tap(t, _send);
+  }
+
+  void expectSingleForward({
+    required String requestId,
+    required String recipientId,
+    required String personalNote,
+  }) => _exactSend(
+    sentNamed('ForwardBeacon'),
+    requestId,
+    recipientId,
+    personalNote,
   );
 }

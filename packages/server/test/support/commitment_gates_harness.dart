@@ -13,20 +13,17 @@ import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
-import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -151,22 +148,6 @@ final class InMemoryHelpOfferRepository implements HelpOfferRepositoryPort {
   }) async => _offers[_key(beaconId, userId)]?.isActive ?? false;
 
   @override
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  }) async {
-    final offer = _offers[_key(beaconId, userId)];
-    if (offer == null || !offer.isActive) {
-      return const [];
-    }
-    final raw = offer.helpType;
-    if (raw == null || raw.isEmpty) {
-      return const [];
-    }
-    return [raw];
-  }
-
-  @override
   Future<void> setRoleLabel({
     required String beaconId,
     required String offerUserId,
@@ -279,17 +260,6 @@ final class NoOpInboxRepository extends Fake implements InboxRepositoryPort {
   Future<void> ensureRowForHelper({
     required String userId,
     required String beaconId,
-  }) async {}
-}
-
-final class NoOpPersonCapabilityEventRepository extends Fake
-    implements PersonCapabilityEventRepositoryPort {
-  @override
-  Future<void> insertCommitRole({
-    required String observerId,
-    required String subjectId,
-    required String beaconId,
-    required String slug,
   }) async {}
 }
 
@@ -408,7 +378,6 @@ final class CommitmentGatesHarness {
   late MockHelpOfferAdmissionRepositoryPort _admissionRepo;
   late MockForwardEdgeRepositoryPort _forwardEdgeRepo;
   late MockInboxRepositoryPort _inboxRepo;
-  late MockPersonCapabilityEventRepositoryPort _capabilityRepo;
 
   void reset({
     BeaconStatus initialStatus = BeaconStatus.open,
@@ -441,22 +410,14 @@ final class CommitmentGatesHarness {
     _admissionRepo = MockHelpOfferAdmissionRepositoryPort();
     _forwardEdgeRepo = MockForwardEdgeRepositoryPort();
     _inboxRepo = MockInboxRepositoryPort();
-    _capabilityRepo = MockPersonCapabilityEventRepositoryPort();
 
     _stubCoordinationDefaults();
-
-    final capabilityCase = CapabilityCase(
-      _capabilityRepo,
-      env: Env(environment: Environment.test),
-      logger: Logger(_logName),
-    );
 
     helpOfferCase = HelpOfferCase(
       helpOfferRepo,
       beaconRepo,
       commitmentRepo,
       _inboxRepo,
-      capabilityCase,
       FakeBeaconAccessGuard(),
       roomRepository: _roomRepo,
       attentionIntents: attention.intents,
@@ -508,7 +469,6 @@ final class CommitmentGatesHarness {
       beaconRepo,
       commitmentRepo,
       _inboxRepo,
-      _NoopCapabilityEvidence(),
       FakeBeaconHierarchyRepository(),
       roomRepository: RecordingRoomAccessRepository(),
       trustLedger: TrustLedgerRepositoryMock(),
@@ -722,16 +682,6 @@ class _FakeImageRepository extends Fake implements ImageRepositoryPort {}
 class _FakeImageObjectGc extends Fake implements ImageObjectGcPort {}
 
 class _FakeTaskRepository extends Fake implements TaskRepositoryPort {}
-
-class _NoopCapabilityEvidence extends Fake implements CapabilityEvidencePort {
-  @override
-  Future<void> reconcileForwardReasons({
-    required String forwardEdgeId,
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) async {}
-}
 
 class _FakeForwardEdgeRepository extends Fake
     implements ForwardEdgeRepositoryPort {

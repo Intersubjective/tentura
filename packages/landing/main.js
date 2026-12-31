@@ -22,10 +22,13 @@ import {
   urlWithoutAuthError,
   inviterDisplayName,
   initLocale,
+  getLocale,
+  SUPPORTED_LOCALES,
   t,
   withPreservedLocale,
   withAppLocaleHandoff,
 } from './onboarding.js';
+import { changingText, el, localize, refreshLocale, screen, sceneUrl } from './ui.js';
 import { needsExpand, beaconBodyText } from './beacon_overlay.js';
 
 const LANDING_CONFIG = window.TENTURA || {};
@@ -42,33 +45,54 @@ const requestId = new URLSearchParams(location.search).get('r');
 
 // #663: pick the reader's language (and set <html lang>) before any render.
 initLocale();
+languagePicker();
 
 const app = document.getElementById('app');
 const card = document.getElementById('card');
 const env = detectEnvironment();
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null) continue;
-    if (k === 'class') node.className = v;
-    else if (k.startsWith('on') && typeof v === 'function')
-      node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
+function languagePicker() {
+  const menu = document.querySelector('.lang');
+  if (!menu) return;
+  const close = () => {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  };
+  const names = { en: 'English', ru: 'Русский' };
+  const home = document.querySelector('#home');
+  localize(home, () => { home.href = withPreservedLocale('/'); });
+  for (const lang of SUPPORTED_LOCALES) {
+    const button = el('button', {
+      type: 'button', lang,
+      'aria-pressed': () => String(getLocale() === lang),
+      onclick: () => {
+        const url = new URL(location.href);
+        url.searchParams.set('lang', lang);
+        history.replaceState(history.state, '', url);
+        initLocale();
+        refreshLocale(document);
+        close();
+      },
+    }, names[lang]);
+    menu.querySelector('.languages').append(button);
   }
-  for (const c of children) {
-    if (c == null) continue;
-    node.append(c.nodeType ? c : document.createTextNode(c));
-  }
-  return node;
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.open) close();
+  });
+  document.addEventListener('click', (event) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
 }
 
 const setState = (name) => {
   app.className = `state-${name}`;
 };
 
+let pageTitle;
+localize(card, () => { if (pageTitle) document.title = pageTitle(); });
 function setPageTitle(title) {
-  document.title = title;
+  pageTitle = title;
+  document.title = title();
 }
 
 const inviterName = (p) => inviterDisplayName(p.inviter?.displayName);
@@ -91,11 +115,11 @@ function beaconOverlay(p) {
   );
 
   const children = [
-    el('div', { class: 'beacon-label' }, t('{name} shared', { name: inviterName(p) })),
+    el('div', { class: 'beacon-label' }, () => t('{name} shared', { name: inviterName(p) })),
     el(
       'div',
       { class: 'beacon-title' },
-      p.beacon.title || (p.beacon.kind === 'post' ? t('a post') : t('a request')),
+      () => p.beacon.title || (p.beacon.kind === 'post' ? t('a post') : t('a request')),
     ),
   ];
   if (initialBody) children.push(body);
@@ -110,14 +134,14 @@ function beaconOverlay(p) {
         'aria-expanded': 'false',
         'aria-controls': bodyId,
       },
-      t('Show more'),
+      () => expanded ? t('Show less') : t('Show more'),
     );
     toggle.addEventListener('click', () => {
       expanded = !expanded;
       body.textContent = beaconBodyText(p.beacon, expanded);
       body.classList.toggle('is-expanded', expanded);
       toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-      toggle.textContent = expanded ? t('Show less') : t('Show more');
+      refreshLocale(toggle);
       track('beacon_snippet_toggled');
     });
     children.push(toggle);
@@ -170,29 +194,29 @@ function ctaRecoverSeed(inviteCode) {
       href: appRecoverUrl(inviteCode),
       onclick: () => track('seed_recovery_clicked'),
     },
-    t(RECOVER_SEED_LINK_LABEL),
+    () => t(RECOVER_SEED_LINK_LABEL),
   );
 }
 
-function ctaOpenApp(label = t('Continue to Tentura')) {
+function ctaOpenApp(label = () => t('Continue to Tentura')) {
   return el(
     'a',
     {
       class: 'btn btn-primary',
-      href: openProductUrl(),
+      href: openProductUrl,
       onclick: () => track('cta_open_app'),
     },
     label,
   );
 }
 
-function ctaOpenAcceptInvite(label = t('Open Tentura to accept')) {
+function ctaOpenAcceptInvite(label = () => t('Open Tentura to accept')) {
   const code = parseInviteCode();
   return el(
     'a',
     {
       class: 'btn btn-primary',
-      href: openAcceptInviteUrl(code),
+      href: () => openAcceptInviteUrl(code),
       onclick: () => track('cta_open_accept_invite'),
     },
     label,
@@ -207,10 +231,10 @@ function ctaOpenInBrowser() {
       'a',
       {
         class: 'btn btn-primary',
-        href: androidIntentUrl(location.href),
+        href: () => androidIntentUrl(location.href),
         onclick: () => track('cta_open_browser'),
       },
-      t('Open in your browser'),
+      () => t('Open in your browser'),
     );
   }
   return el(
@@ -228,7 +252,7 @@ function ctaOpenInBrowser() {
         alert(t('Link copied. Open Safari and paste to continue.'));
       },
     },
-    t('Copy link & open in Safari'),
+    () => t('Copy link & open in Safari'),
   );
 }
 
@@ -240,139 +264,71 @@ function ctaProviderSignIn(slug, label, inviteCode) {
   const attemptId = newAttemptId(slug);
   const url = new URL(`/api/auth/${slug}/start`, origin);
   url.searchParams.set('auth_attempt_id', attemptId);
-  if (inviteCode) {
-    url.searchParams.set('invite', inviteCode);
-    const returnUrl = new URL(withPreservedLocale(
-      `${origin}/invite/${encodeURIComponent(inviteCode)}${requestContextQuery(requestId)}`,
-    ));
-    returnUrl.searchParams.set('auth_attempt_id', attemptId);
-    url.searchParams.set('returnTo', returnUrl.toString());
-  }
+  const href = () => {
+    if (inviteCode) {
+      url.searchParams.set('invite', inviteCode);
+      const returnUrl = new URL(withPreservedLocale(
+        `${origin}/invite/${encodeURIComponent(inviteCode)}${requestContextQuery(requestId)}`,
+      ));
+      returnUrl.searchParams.set('auth_attempt_id', attemptId);
+      url.searchParams.set('returnTo', returnUrl.toString());
+    }
+    return url.toString();
+  };
   return el(
     'a',
     {
-      class: 'btn btn-secondary',
-      href: url.toString(),
+      class: slug === 'google' || !GOOGLE_ENABLED ? 'btn btn-primary' : 'btn',
+      href,
       onclick: () => track(`${slug}_start_clicked`),
     },
+    el('img', { alt: '', src: `/invite/images/${slug}.svg` }),
     label,
   );
 }
 
-// Provider buttons in display order; none inside an in-app browser.
-function providerSignInButtons(inviteCode) {
-  if (env.inApp) return [];
-  return [
-    GOOGLE_ENABLED && ctaProviderSignIn('google', t('Continue with Google'), inviteCode),
-    TELEGRAM_ENABLED && ctaProviderSignIn('telegram', t('Continue with Telegram'), inviteCode),
-  ].filter(Boolean);
-}
-
-function buildSignInOptionItems(inviteCode) {
-  const items = [
-    el('p', { class: 'section-label' }, t('Sign in')),
-    renderEmailMagicLinkForm(),
-  ];
-  if (QA_TEST_LOGIN) {
-    items.push(renderQaTestLoginForm(inviteCode));
-  }
-  if (env.inApp) {
-    items.push(ctaOpenInBrowser());
-  } else {
-    items.push(...providerSignInButtons(inviteCode));
-    items.push(ctaRecoverSeed(inviteCode));
-  }
-  return items;
-}
-
-function createSignInReveal(inviteCode, {
-  blockId = 'signin-options',
-  hideOnReveal = [],
-  expandedByDefault = false,
-  onSignInModeChange = null,
-} = {}) {
-  const signInBlock = el('div', {
-    class: 'signin-options',
-    id: blockId,
-    role: 'region',
-    'aria-label': t('Sign in'),
-    hidden: expandedByDefault ? null : 'hidden',
-  });
-
-  const inviteModeUndo = el(
-    'button',
-    {
-      class: 'hint hint-link',
-      type: 'button',
-      hidden: 'hidden',
+// Keep one set of controls (including QA) across invite/sign-in mode changes.
+// Seed recovery is created only on request, never inside an in-app browser.
+function createSignInReveal(inviteCode) {
+  let existing = false;
+  const recovery = el('div', { class: 'secondary' });
+  const toggle = el('button', {
+    class: 'hint-link', type: 'button',
+    'aria-controls': 'signin-options',
+    'aria-expanded': () => String(existing),
+    onclick: () => {
+      existing = !existing;
+      track(existing ? 'cta_existing' : 'cta_invite_mode');
+      recovery.replaceChildren();
+      if (existing && !env.inApp) recovery.append(ctaRecoverSeed(inviteCode));
+      refreshLocale(options);
+      options.querySelector('a, button, input')?.focus();
     },
-    t('Have an invite link?'),
+  }, () => existing ? t('Have an invite link?') : t('I already have an account'));
+  const options = el('div', { class: 'options', id: 'signin-options' },
+    el('h2', {}, () => existing ? t('Sign in') : t('Get started')),
+    ...renderInviteAuthOptions(inviteCode),
+    recovery,
+    toggle,
   );
-
-  inviteModeUndo.addEventListener('click', () => {
-    track('cta_invite_mode');
-    signInBlock.hidden = true;
-    inviteModeUndo.hidden = true;
-    existingToggle.hidden = false;
-    existingToggle.setAttribute('aria-expanded', 'false');
-    for (const node of hideOnReveal) node.hidden = false;
-    onSignInModeChange?.(false);
-  });
-
-  const existingToggle = el(
-    'button',
-    {
-      class: 'btn btn-secondary',
-      type: 'button',
-      'aria-expanded': 'false',
-      'aria-controls': blockId,
-    },
-    t('I already have an account'),
-  );
-
-  existingToggle.addEventListener('click', () => {
-    track('cta_existing');
-    if (!signInBlock.querySelector('.email-auth')) {
-      signInBlock.replaceChildren(...buildSignInOptionItems(inviteCode), inviteModeUndo);
-    }
-    signInBlock.hidden = false;
-    inviteModeUndo.hidden = false;
-    existingToggle.setAttribute('aria-expanded', 'true');
-    existingToggle.hidden = true;
-    for (const node of hideOnReveal) node.hidden = true;
-    signInBlock.querySelector('input')?.focus();
-    onSignInModeChange?.(true);
-  });
-
-  if (expandedByDefault) {
-    signInBlock.replaceChildren(...buildSignInOptionItems(inviteCode));
-    existingToggle.hidden = true;
-    existingToggle.setAttribute('aria-expanded', 'true');
-    onSignInModeChange?.(true);
-  }
-
-  return { existingToggle, signInBlock };
+  return options;
 }
 
-// Email and provider sign-in for invite pages; the seed link sits behind the
-// existing-account toggle (createSignInReveal).
 function renderInviteAuthOptions(inviteCode) {
-  const items = [
-    el('p', { class: 'section-label' }, t('Get started')),
-    renderEmailMagicLinkForm(),
-  ];
-  if (QA_TEST_LOGIN) {
-    items.push(renderQaTestLoginForm(inviteCode));
-  }
+  const items = [];
   if (env.inApp) {
     items.push(ctaOpenInBrowser());
   } else {
-    items.push(...providerSignInButtons(inviteCode));
+    if (GOOGLE_ENABLED) items.push(ctaProviderSignIn('google', () => t('Continue with Google'), inviteCode));
+    if (TELEGRAM_ENABLED) items.push(ctaProviderSignIn('telegram', () => t('Continue with Telegram'), inviteCode));
   }
+  items.push(renderEmailMagicLinkForm(items.length === 0));
+  if (!inviteCode) items.push(renderInviteEntryForm());
+  if (QA_TEST_LOGIN) items.push(renderQaTestLoginForm(inviteCode));
   return items;
 }
 
-function renderEmailMagicLinkForm() {
+function renderEmailMagicLinkForm(primary) {
   const emailInput = el('input', {
     class: 'input',
     type: 'email',
@@ -385,6 +341,7 @@ function renderEmailMagicLinkForm() {
     inputmode: 'email',
   });
   const errorEl = el('p', { class: 'error', role: 'alert', id: 'email-signin-error' });
+  const setError = changingText(errorEl);
   const successEl = el('div', {
     class: 'email-success',
     role: 'status',
@@ -392,20 +349,22 @@ function renderEmailMagicLinkForm() {
   });
   const submit = el(
     'button',
-    { class: 'btn btn-secondary', type: 'submit' },
-    t('Email me a sign-in link'),
+    { class: primary ? 'btn btn-primary' : 'btn tonal', type: 'submit' },
   );
+  localize(submit, () => {
+    submit.textContent = !successEl.hidden ? t('Link sent — check your email')
+      : submit.disabled ? t('Sending…') : t('Email me a sign-in link');
+  });
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    errorEl.textContent = '';
+    setError();
     emailInput.removeAttribute('aria-invalid');
     emailInput.removeAttribute('aria-describedby');
     successEl.replaceChildren();
     successEl.hidden = true;
-    const label = submit.textContent;
     submit.disabled = true;
-    submit.textContent = t('Sending…');
+    refreshLocale(submit);
     track('email_start_clicked');
     try {
       await startEmailMagicLink({
@@ -414,30 +373,31 @@ function renderEmailMagicLinkForm() {
       });
       track('email_start_accepted');
       successEl.replaceChildren(
-        el('p', { class: 'email-success-title' }, t('Check your email')),
+        el('p', { class: 'email-success-title' }, () => t('Check your email')),
         el(
           'p',
           { class: 'email-success-body' },
-          t(
+          () => t(
             'If that address can sign in, we sent a link. Open the message and tap the link to continue.',
           ),
         ),
         el(
           'button',
-          { class: 'btn btn-secondary', type: 'button', onclick: useDifferentAddress },
-          t('Use a different address'),
+          { class: 'btn', type: 'button', onclick: useDifferentAddress },
+          () => t('Use a different address'),
         ),
       );
       successEl.hidden = false;
       emailInput.disabled = true;
       submit.disabled = true;
-      submit.textContent = t('Link sent — check your email');
+      refreshLocale(submit);
+      card.querySelector('.scene').src = sceneUrl('mail');
       successEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch (err) {
       trackError('email_start_error', err);
-      errorEl.textContent = err.message || t('Could not send link. Try again.');
+      setError(err.label ?? (() => err.message || t('Could not send link. Try again.')));
       submit.disabled = false;
-      submit.textContent = label;
+      refreshLocale(submit);
       if (err?.userInput) {
         emailInput.setAttribute('aria-invalid', 'true');
         emailInput.setAttribute('aria-describedby', errorEl.id);
@@ -453,7 +413,8 @@ function renderEmailMagicLinkForm() {
     successEl.hidden = true;
     emailInput.disabled = false;
     submit.disabled = false;
-    submit.textContent = t('Email me a sign-in link');
+    refreshLocale(submit);
+    card.querySelector('.scene').src = sceneUrl(currentScene);
     emailInput.focus();
     emailInput.select();
   };
@@ -467,16 +428,16 @@ function renderEmailMagicLinkForm() {
       novalidate: '',
       'data-lpignore': 'true',
     },
-    el('label', { class: 'field-label', for: 'email-signin' }, t('Email')),
-    el(
-      'p',
-      { class: 'field-hint' },
-      t('We never confirm whether an account exists for this address.'),
-    ),
+    el('label', { class: 'divider', for: 'email-signin' }, () => t('Email')),
     emailInput,
     submit,
     errorEl,
     successEl,
+    el(
+      'p',
+      { class: 'field-hint' },
+      () => t('We never confirm whether an account exists for this address.'),
+    ),
   );
 }
 
@@ -491,18 +452,20 @@ function renderQaTestLoginForm(inviteCode) {
     inputmode: 'email',
   });
   const errorEl = el('p', { class: 'error', role: 'alert' });
+  const setError = changingText(errorEl);
   const submit = el(
     'button',
-    { class: 'btn btn-secondary', type: 'submit' },
-    t('Test login'),
+    { class: 'btn', type: 'submit' },
   );
+  localize(submit, () => {
+    submit.textContent = submit.disabled ? t('Signing in…') : 'Test login';
+  });
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    errorEl.textContent = '';
-    const label = submit.textContent;
+    setError();
     submit.disabled = true;
-    submit.textContent = t('Signing in…');
+    refreshLocale(submit);
     track('qa_test_login_clicked');
     try {
       const { redirectUrl } = await startTestLogin({
@@ -517,9 +480,9 @@ function renderQaTestLoginForm(inviteCode) {
       throw new Error('missing redirect');
     } catch (err) {
       trackError('qa_test_login_error', err);
-      errorEl.textContent = err.message || t('Test login failed. Try again.');
+      setError(err.label ?? (() => err.message || t('Test login failed. Try again.')));
       submit.disabled = false;
-      submit.textContent = label;
+      refreshLocale(submit);
     }
   };
 
@@ -532,8 +495,8 @@ function renderQaTestLoginForm(inviteCode) {
       novalidate: '',
       'data-lpignore': 'true',
     },
-    el('p', { class: 'hint' }, t('QA only — immediate sign-in for test email domains.')),
-    el('label', { class: 'field-label', for: 'email-qa-test-login' }, t('Test email')),
+    el('p', { class: 'hint' }, () => t('QA only — immediate sign-in for test email domains.')),
+    el('label', { class: 'field-label', for: 'email-qa-test-login' }, () => t('Test email')),
     emailInput,
     submit,
     errorEl,
@@ -542,12 +505,13 @@ function renderQaTestLoginForm(inviteCode) {
 
 function renderInviteEntryForm(prefill) {
   const errorEl = el('p', { class: 'error', role: 'alert' });
+  const setError = changingText(errorEl);
   const input = el('input', {
     class: 'input',
     type: 'text',
     id: 'invite-entry',
     name: 'invite-code',
-    placeholder: t('Iabc123 or https://…/invite/Iabc123'),
+    placeholder: () => t('Iabc123 or https://…/invite/Iabc123'),
     autocomplete: 'section-invite off',
     autocapitalize: 'none',
     spellcheck: 'false',
@@ -559,10 +523,10 @@ function renderInviteEntryForm(prefill) {
 
   const onSubmit = (e) => {
     e.preventDefault();
-    errorEl.textContent = '';
+    setError();
     const result = parseInviteEntryInput(input.value);
     if (!result.ok) {
-      errorEl.textContent = result.error;
+      setError(() => result.error);
       input.focus();
       return;
     }
@@ -578,17 +542,12 @@ function renderInviteEntryForm(prefill) {
       autocomplete: 'off',
       'data-lpignore': 'true',
     },
-    el('label', { class: 'field-label', for: 'invite-entry' }, t('Invite link or code')),
-    el(
-      'p',
-      { class: 'field-hint' },
-      t('New here? Paste the invite link a friend sent you.'),
-    ),
+    el('label', { class: 'field-label', for: 'invite-entry' }, () => t('Invite link or code')),
     input,
     el(
       'button',
-      { type: 'submit', class: 'btn btn-primary' },
-      t('Continue with invite'),
+      { type: 'submit', class: prefill ? 'btn btn-primary' : 'btn' },
+      () => t('Continue with invite'),
     ),
     errorEl,
   );
@@ -615,18 +574,16 @@ function signedInFlash() {
   return el(
     'p',
     { class: 'hint' },
-    t('You are signed in. Open Tentura below to continue.'),
+    () => t('You are signed in. Open Tentura below to continue.'),
   );
 }
 
 // --- State renderers -------------------------------------------------------
 function renderInvalid(p) {
   setState('invalid');
-  const name = p.inviter && inviterName(p);
-  const closed = name && lapsedRequestNotice(p, name);
-  if (closed) {
-    setPageTitle(t('{name} invited you — Tentura', { name }));
-    return el('div', { class: 'content' }, beaconOverlay(p), el('h1', {}, closed));
+  if (p.inviter && p.beacon?.lapsed) {
+    setPageTitle(() => t('{name} invited you — Tentura', { name: inviterName(p) }));
+    return inviteScreen(p, 'pause', [el('h1', {}, () => lapsedRequestNotice(p))]);
   }
   let title = 'Invite unavailable — Tentura';
   let heading = "This invite can't be opened";
@@ -645,184 +602,150 @@ function renderInvalid(p) {
         : 'This invite has expired.';
       break;
   }
-  setPageTitle(t(title));
+  setPageTitle(() => t(title));
   const rawCode = parseInviteCodeRaw();
   const showDashHint =
     inviteCodeHadTrailingDash(rawCode) ||
     (rawCode && !INVITE_CODE_PATTERN.test(rawCode) && rawCode.endsWith('-'));
-  return el(
-    'div',
-    { class: 'content' },
-    el('h1', {}, t(heading)),
-    el('p', {}, t(message)),
-    showDashHint
-      ? el(
-          'p',
-          { class: 'hint hint-emphasis' },
-          t('This link ends with a hyphen. Remove any trailing "-" and try again.'),
-        )
-      : null,
-    el('p', { class: 'section-label' }, t('Try another invite')),
+  return inviteScreen(p, 'pause', [
+    el('h1', {}, () => t(heading)),
+    el('p', {}, () => t(message)),
+  ], [
+    showDashHint ? el('p', { class: 'notice' },
+      () => t('This link ends with a hyphen. Remove any trailing "-" and try again.')) : null,
+    el('h2', {}, () => t('Try another invite')),
     renderInviteEntryForm(rawCode),
-    el(
-      'a',
-      {
-        class: 'btn btn-secondary',
-        href: '/invite/',
-        onclick: () => track('cta_invalid_back_to_entry'),
-      },
-      t('Back to invite entry'),
-    ),
-  );
+    el('a', {
+      class: 'hint-link',
+      href: () => withPreservedLocale('/invite/'),
+      onclick: () => track('cta_invalid_back_to_entry'),
+    }, () => t('Back to invite entry')),
+  ]);
 }
 
 function renderIsInviter(p) {
   setState('is-inviter');
-  setPageTitle(t('Your invite — Tentura'));
-  return el(
-    'div',
-    { class: 'content' },
-    beaconOverlay(p),
-    el('h1', {}, t('This is your own invite')),
-    el('p', {}, t('Share this link with someone you want to connect with.')),
+  setPageTitle(() => t('Your invite — Tentura'));
+  let copied = false;
+  return inviteScreen(p, 'mail', [
+    el('h1', {}, () => t('This is your own invite')),
+    el('p', {}, () => t('Share this link with someone you want to connect with.')),
+  ], [
     el(
       'button',
       {
-        class: 'btn btn-secondary',
+        class: 'btn',
         type: 'button',
         onclick: async (e) => {
           track('cta_copy_own_invite');
           try {
             await navigator.clipboard.writeText(location.href);
-            e.target.textContent = t('Link copied');
+            copied = true;
+            refreshLocale(e.target);
           } catch (_) {
             /* clipboard blocked in some webviews */
           }
         },
       },
-      t('Copy invite link'),
+      () => copied ? t('Link copied') : t('Copy invite link'),
     ),
     ctaOpenApp(),
-  );
+  ]);
 }
 
 function renderAlreadyFriends(p) {
   setState('already-friends');
-  const name = inviterName(p);
-  if (isSignedInReturn()) {
-    setPageTitle(t('You’re all set — Tentura'));
-    return el(
-      'div',
-      { class: 'content' },
-      beaconOverlay(p),
-      el('h1', {}, t('You’re all set')),
-      el(
-        'p',
-        {},
-        t(
-          'Your account is ready, and {name} is connected with you. Open Tentura to continue.',
-          { name },
-        ),
-      ),
-      ctaOpenApp(),
-    );
-  }
-  setPageTitle(t('Connected with {name} — Tentura', { name }));
-  return el(
-    'div',
-    { class: 'content' },
-    beaconOverlay(p),
-    el('h1', {}, t('You’re connected with {name}', { name })),
-    el('p', {}, t('Open Tentura to continue.')),
-    ctaOpenApp(),
-  );
+  const signed = isSignedInReturn();
+  setPageTitle(() => signed ? t('You’re all set — Tentura')
+    : t('Connected with {name} — Tentura', { name: inviterName(p) }));
+  return inviteScreen(p, 'friends', [
+    el('h1', {}, () => signed ? t('You’re all set')
+      : t('You’re connected with {name}', { name: inviterName(p) })),
+    el('p', {}, () => signed ? t(
+      'Your account is ready, and {name} is connected with you. Open Tentura to continue.',
+      { name: inviterName(p) },
+    ) : t('Open Tentura to continue.')),
+  ], [ctaOpenApp()]);
 }
 
-function lapsedRequestNotice(p, name) {
-  if (p.beacon?.lapsed !== true) return null;
+function lapsedRequestNotice(p) {
   return t('{name} invited you to «{requestTitle}», but it has already closed.', {
-    name,
+    name: inviterName(p),
     requestTitle: p.beacon.title,
   });
 }
 
 function renderExistingUser(p) {
   setState('existing-user');
-  const name = inviterName(p);
-  setPageTitle(t('{name} invited you — Tentura', { name }));
-  let heading = lapsedRequestNotice(p, name);
-  let body = null;
-  if (heading === null) {
-    switch (p.beacon?.kind) {
-      case 'request':
-        heading = t('{name} shared a request with you', { name });
-        body = t('Accepting the invite in the app only gives you access to this request.');
-        break;
-      case 'post':
-        heading = t('{name} shared a post with you', { name });
-        body = t('Accept the invite in the app to open the post.');
-        break;
-      default:
-        if (p.phantomInvite === true) {
-          heading = t("Accept the invitation and you'll be on {name}'s map.", { name });
-        } else {
-          heading = t('{name} wants to connect', { name });
-          body = t('Accept the invite in the app to become friends.');
-        }
-    }
+  setPageTitle(() => t('{name} invited you — Tentura', { name: inviterName(p) }));
+  let heading;
+  let body;
+  if (p.beacon?.lapsed === true) {
+    heading = () => lapsedRequestNotice(p);
+  } else if (p.beacon?.kind === 'request') {
+    heading = () => t('{name} shared a request with you', { name: inviterName(p) });
+    body = () => t('Accepting the invite in the app only gives you access to this request.');
+  } else if (p.beacon?.kind === 'post') {
+    heading = () => t('{name} shared a post with you', { name: inviterName(p) });
+    body = () => t('Accept the invite in the app to open the post.');
+  } else if (p.phantomInvite === true) {
+    heading = () => t("Accept the invitation and you'll be on {name}'s map.", { name: inviterName(p) });
+  } else {
+    heading = () => t('{name} wants to connect', { name: inviterName(p) });
+    body = () => t('Accept the invite in the app to become friends.');
   }
-  return el(
-    'div',
-    { class: 'content' },
-    beaconOverlay(p),
+  return inviteScreen(p, 'invite', [
     el('h1', {}, heading),
-    body === null ? null : el('p', {}, body),
-    ctaOpenAcceptInvite(),
-  );
+    body ? el('p', {}, body) : null,
+  ], [ctaOpenAcceptInvite()]);
 }
 
 function renderAnonymous(p) {
   setState('anonymous');
-  const name = inviterName(p);
-  setPageTitle(t('{name} invited you — Tentura', { name }));
-  const code = parseInviteCode();
-  // U084: say what Tentura is and why the friend sent the link before
-  // asking for an email address.
-  const copy = inviteLandingCopy({
-    inviterName: name,
+  setPageTitle(() => t('{name} invited you — Tentura', { name: inviterName(p) }));
+  const copy = () => inviteLandingCopy({
+    inviterName: inviterName(p),
     hasRequest: Boolean(p.beacon),
     isPost: p.beacon?.kind === 'post',
     inApp: env.inApp,
   });
-  const lapsedNotice = lapsedRequestNotice(p, name);
-  const signedInReturn = isSignedInReturn();
-  let why = copy.why;
-  if (lapsedNotice) {
-    why = signedInReturn
-      ? t("You're still welcome on Tentura, and you're now connected with {name}.", { name })
+  const closed = p.beacon?.lapsed === true;
+  const signed = isSignedInReturn();
+  const why = () => {
+    if (!closed) return copy().why;
+    return signed
+      ? t("You're still welcome on Tentura, and you're now connected with {name}.", { name: inviterName(p) })
       : t("You're still welcome on Tentura.");
-  }
-  // #601: a failed provider sign-in started here comes back to this invite
-  // page with `?auth_error=`.
-  const authError = signedInReturn ? null : authErrorMessage(location.search);
-  const authOptions = renderInviteAuthOptions(code);
-  const { existingToggle, signInBlock } = createSignInReveal(code, {
-    hideOnReveal: authOptions,
-  });
-  return el(
-    'div',
-    { class: 'content' },
-    beaconOverlay(p),
+  };
+  // Retain the reason for translation after clearAuthErrorFromUrl (#601).
+  const search = location.search;
+  const authError = signed ? null : authErrorMessage(location.search);
+  return inviteScreen(p, 'invite', [
+    el('h1', {}, () => closed ? lapsedRequestNotice(p)
+      : t('{name} invited you to Tentura', { name: inviterName(p) })),
+    el('p', { class: 'invite-about' }, () => copy().about),
+  ], [
     signedInFlash(),
-    el('h1', {}, lapsedNotice ?? t('{name} invited you to Tentura', { name })),
-    authError ? el('p', { class: 'error', role: 'alert' }, authError) : null,
-    el('p', { class: 'invite-about' }, copy.about),
-    el('p', {}, why),
-    copy.signUp ? el('p', {}, copy.signUp) : null,
-    ...authOptions,
-    existingToggle,
-    signInBlock,
-  );
+    authError ? el('p', { class: 'error', role: 'alert' }, () => authErrorMessage(search)) : null,
+    createSignInReveal(parseInviteCode()),
+  ], [
+    el('p', { class: 'why' }, why),
+    copy().signUp ? el('p', { class: 'signup' }, () => copy().signUp) : null,
+  ]);
+}
+
+let currentScene;
+
+function inviteScreen(p, scene, heading, actions, details) {
+  if (p.beacon) scene = p.beacon.lapsed || p.beacon.kind === 'post' ? 'harvest' : 'pick';
+  currentScene = scene;
+  if (env.inApp && p.codeStatus === 'available' && p.suggestedAction !== 'accept-as-new') {
+    actions?.push(ctaOpenInBrowser());
+  }
+  return screen({
+    scene, preview: beaconOverlay(p), heading: [header(p), ...heading],
+    actions, details, footer: footerLinks(),
+  });
 }
 
 const POST_JOIN_BEACON_KEY = 'tentura_post_join_beacon';
@@ -872,7 +795,6 @@ function render(p) {
   }
   persistPostJoinBeacon(p);
   card.replaceChildren();
-  card.append(header(p));
   let content;
   switch (p.suggestedAction) {
     case 'self':
@@ -895,87 +817,74 @@ function render(p) {
       break;
   }
   card.append(content);
-  // Tier 2 webviews: always surface the browser escape under the primary CTA.
-  if (env.inApp && p.codeStatus === 'available') {
-    card.append(ctaOpenInBrowser());
-  }
 }
 
 function renderError() {
   setState('invalid');
-  setPageTitle(t('Something went wrong — Tentura'));
+  setPageTitle(() => t('Something went wrong — Tentura'));
   const rawCode = parseInviteCodeRaw();
-  const children = [
-    el('h1', {}, t('Something went wrong')),
-    el('p', {}, t('Please try opening this link again.')),
-  ];
-  if (rawCode) {
-    children.push(
-      el('p', { class: 'section-label' }, t('Try another invite')),
+  card.replaceChildren(screen({
+    scene: 'pause',
+    heading: [
+      el('h1', {}, () => t('Something went wrong')),
+      el('p', {}, () => t('Please try opening this link again.')),
+    ],
+    actions: rawCode ? [
+      el('h2', {}, () => t('Try another invite')),
       renderInviteEntryForm(rawCode),
-    );
-  }
-  card.replaceChildren(el('div', { class: 'content' }, ...children));
+    ] : [],
+    footer: footerLinks(),
+  }));
 }
 
-// Landing visited with no `/invite/:code` — e.g. the WASM app bounced a
-// logged-out / unauthenticated web user here (the app has no login UI). Tentura
-// is invite-only, so there is no public signup; show a neutral message rather
-// than the link-specific "Something went wrong" error.
 function renderNoInvite() {
   setState('no-invite');
-
-  const inviteIntro = el('p', {}, t('Join with a personal invite from someone you know.'));
-  const inviteForm = renderInviteEntryForm();
-  const heading = el('h1', {}, t('Tentura is invite-only'));
-  const applyLandingMode = (signInMode) => {
-    setPageTitle(signInMode ? t('Sign in — Tentura') : t('Tentura — invite-only'));
-    heading.textContent = signInMode ? t('Sign in to Tentura') : t('Tentura is invite-only');
-  };
-  const { existingToggle, signInBlock } = createSignInReveal('', {
-    expandedByDefault: true,
-    onSignInModeChange: applyLandingMode,
-  });
-  applyLandingMode(true);
-  // #418: a cancelled/failed provider sign-in comes back with `?auth_error=`.
-  const authError = isSignedInReturn() ? null : authErrorMessage(location.search);
-
-  const children = [
-    el('p', { class: 'eyebrow' }, t('Private coordination network')),
-    heading,
-    inviteIntro,
+  setPageTitle(() => t('Sign in — Tentura'));
+  const signed = isSignedInReturn();
+  currentScene = signed ? 'depart' : null;
+  const search = location.search;
+  const authError = signed ? null : authErrorMessage(location.search);
+  const actions = [
     signedInFlash(),
-    authError ? el('p', { class: 'error', role: 'alert' }, authError) : null,
-    inviteForm,
-    signInBlock,
+    authError ? el('p', { class: 'error', role: 'alert' }, () => authErrorMessage(search)) : null,
+    signed ? ctaOpenApp() : null,
+    ...renderInviteAuthOptions(''),
   ];
-  if (isSignedInReturn()) {
-    children.push(ctaOpenApp());
-  }
+  if (!env.inApp) actions.push(ctaRecoverSeed(''));
+  card.replaceChildren(screen({
+    scene: currentScene,
+    heading: [
+      el('p', { class: 'eyebrow' }, () => t('Private coordination network')),
+      el('h1', {}, () => t('Sign in to Tentura')),
+      el('p', {}, () => t('Join with a personal invite from someone you know.')),
+    ],
+    actions, footer: footerLinks(),
+  }));
+}
 
+function footerLinks() {
   const privacyContact = el(
     'p',
     {},
-    t('For privacy requests, email'),
+    () => t('For privacy requests, email'),
     ' ',
     el('a', { href: `mailto:${PRIVACY_EMAIL}` }, PRIVACY_EMAIL),
     '.',
   );
-  const footer = el(
+  return el(
     'footer',
     {},
     el(
       'p',
       {},
-      el('a', { href: '/privacy' }, t('Privacy policy')),
+      el('a', { href: '/privacy' }, () => t('Privacy policy')),
       ' · ',
-      el('a', { href: '/terms/ai-assistants' }, t('AI assistant terms')),
+      el('a', { href: '/terms/ai-assistants' }, () => t('AI assistant terms')),
       ' · ',
-      el('a', { href: '/connect-ai-assistant' }, t('Connect an AI assistant')),
+      el('a', { href: '/connect-ai-assistant' }, () => t('Connect an AI assistant')),
     ),
     privacyContact,
   );
-  card.replaceChildren(el('div', { class: 'content' }, ...children, footer));
 }
 
 /** Legacy app hash routes on `/` → canonical `/invite/:code` (keeps query + locale). */
@@ -997,6 +906,39 @@ function redirectAppHashInviteToPath() {
   );
   location.replace(next);
   return true;
+}
+
+// A long name, translated copy or Request preview can consume the whole
+// viewport. Move the panel up only when necessary; keep every word accessible
+// in the page scroll, even when the full preview is expanded.
+let stopFitting;
+function keepGoogleInView() {
+  stopFitting?.();
+  const google = card.querySelector('a[href*="/google/start"]');
+  if (!google) return;
+  const content = card.querySelector('.content');
+  const intro = card.querySelector('.intro');
+  const panel = card.querySelector('.panel');
+  const fit = () => {
+    const style = getComputedStyle(content);
+    const top = content.offsetTop + parseFloat(style.paddingTop);
+    const before = style.display === 'flex'
+      ? intro.offsetHeight + parseFloat(style.rowGap)
+      : Math.max(0, (intro.offsetHeight - panel.offsetHeight) / 2);
+    const buttonBottom = google.getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
+    content.classList.toggle('panel-first', top + before + buttonBottom > innerHeight);
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(content);
+  observer.observe(intro);
+  observer.observe(panel);
+  window.addEventListener('resize', fit);
+  stopFitting = () => {
+    observer.disconnect();
+    window.removeEventListener('resize', fit);
+    stopFitting = null;
+  };
+  fit();
 }
 
 async function main() {
@@ -1082,6 +1024,8 @@ async function main() {
     if (Sentry) Sentry.captureException(e);
     trackError('landing_boot_error', e);
     renderError();
+  } finally {
+    keepGoogleInView();
   }
 }
 

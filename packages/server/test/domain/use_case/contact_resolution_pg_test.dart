@@ -18,19 +18,16 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/attention_dispatch_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -82,7 +79,10 @@ Future<void> main() async {
 
     if (reachable) {
       setUpAll(() async {
-        session = await setUpDisposablePgWriter(target: target);
+        session = await setUpDisposablePgWriter(
+          target: target,
+          lastInclusiveVersion: '0436',
+        );
         writer = session.writer;
         database = openDisposablePgDatabase(target);
         forwardEdges = ForwardEdgeRepository(database);
@@ -103,7 +103,6 @@ Future<void> main() async {
           _NoopForwardAttribution(),
           helpOffers,
           inbox,
-          CapabilityEvidenceRepository(database),
           beacons,
           FakeUserBlockRepository(),
           _AllVisiblePeers(),
@@ -117,11 +116,6 @@ Future<void> main() async {
           beacons,
           CommitmentRepository(database),
           inbox,
-          CapabilityCase(
-            PersonCapabilityEventRepository(database),
-            env: env,
-            logger: logger,
-          ),
           FakeBeaconAccessGuard(),
           roomRepository: BeaconRoomRepository(database),
           attention: attention,

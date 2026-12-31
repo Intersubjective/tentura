@@ -9,38 +9,34 @@ import 'package:mockito/mockito.dart' as _i1;
 import 'package:mockito/src/dummies.dart' as _i12;
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart' as _i9;
 import 'package:tentura_root/domain/entity/beacon_status.dart' as _i10;
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart'
-    as _i14;
 import 'package:tentura_server/domain/entity/beacon_entity.dart' as _i2;
 import 'package:tentura_server/domain/entity/beacon_hero_patch.dart' as _i8;
 import 'package:tentura_server/domain/entity/beacon_kind.dart' as _i11;
 import 'package:tentura_server/domain/entity/beacon_media_state.dart' as _i4;
 import 'package:tentura_server/domain/entity/forward_attribution_entity.dart'
-    as _i17;
+    as _i15;
 import 'package:tentura_server/domain/entity/forward_attribution_method.dart'
-    as _i16;
+    as _i14;
 import 'package:tentura_server/domain/entity/forward_batch_create_result.dart'
     as _i5;
-import 'package:tentura_server/domain/entity/forward_edge_entity.dart' as _i19;
-import 'package:tentura_server/domain/entity/forward_tree_edge.dart' as _i20;
-import 'package:tentura_server/domain/entity/help_offer_entity.dart' as _i23;
-import 'package:tentura_server/domain/entity/help_path_node.dart' as _i21;
-import 'package:tentura_server/domain/entity/inbox_item_entity.dart' as _i25;
+import 'package:tentura_server/domain/entity/forward_edge_entity.dart' as _i17;
+import 'package:tentura_server/domain/entity/forward_tree_edge.dart' as _i18;
+import 'package:tentura_server/domain/entity/help_offer_entity.dart' as _i21;
+import 'package:tentura_server/domain/entity/help_path_node.dart' as _i19;
+import 'package:tentura_server/domain/entity/inbox_item_entity.dart' as _i23;
 import 'package:tentura_server/domain/entity/post_summary.dart' as _i7;
 import 'package:tentura_server/domain/port/beacon_repository_port.dart' as _i6;
-import 'package:tentura_server/domain/port/capability_evidence_port.dart'
-    as _i13;
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart'
-    as _i15;
+    as _i13;
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart'
-    as _i18;
+    as _i16;
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart'
-    as _i22;
-import 'package:tentura_server/domain/port/inbox_repository_port.dart' as _i24;
+    as _i20;
+import 'package:tentura_server/domain/port/inbox_repository_port.dart' as _i22;
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart'
-    as _i26;
+    as _i24;
 import 'package:tentura_server/domain/port/statement_repository_port.dart'
-    as _i27;
+    as _i25;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -880,6 +876,22 @@ class MockBeaconRepositoryPort extends _i1.Mock
           as _i3.Future<void>);
 
   @override
+  _i3.Future<Map<String, String>> postPendingInviteCodes({
+    required String? postId,
+    required String? authorId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#postPendingInviteCodes, [], {
+              #postId: postId,
+              #authorId: authorId,
+            }),
+            returnValue: _i3.Future<Map<String, String>>.value(
+              <String, String>{},
+            ),
+          )
+          as _i3.Future<Map<String, String>>);
+
+  @override
   _i3.Future<DateTime?> postExpiresAt(String? postId) =>
       (super.noSuchMethod(
             Invocation.method(#postExpiresAt, [postId]),
@@ -1200,74 +1212,11 @@ class MockBeaconRepositoryPort extends _i1.Mock
           as _i3.Future<void>);
 }
 
-/// A class which mocks [CapabilityEvidencePort].
-///
-/// See the documentation for Mockito's code generation for more information.
-class MockCapabilityEvidencePort extends _i1.Mock
-    implements _i13.CapabilityEvidencePort {
-  MockCapabilityEvidencePort() {
-    _i1.throwOnMissingStub(this);
-  }
-
-  @override
-  _i3.Future<void> reconcileForwardReasons({
-    required String? forwardEdgeId,
-    required String? observerId,
-    required String? subjectId,
-    required List<String>? slugs,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#reconcileForwardReasons, [], {
-              #forwardEdgeId: forwardEdgeId,
-              #observerId: observerId,
-              #subjectId: subjectId,
-              #slugs: slugs,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
-
-  @override
-  _i3.Future<void> emitOutcomeEvidenceBatch({
-    required String? beaconId,
-    required List<_i14.OutcomeEmission>? emissions,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#emitOutcomeEvidenceBatch, [], {
-              #beaconId: beaconId,
-              #emissions: emissions,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
-
-  @override
-  _i3.Future<void> revokeOutcomeEvidence({
-    required String? beaconId,
-    required String? observerId,
-    required String? subjectId,
-    required String? slug,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#revokeOutcomeEvidence, [], {
-              #beaconId: beaconId,
-              #observerId: observerId,
-              #subjectId: subjectId,
-              #slug: slug,
-            }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
-          )
-          as _i3.Future<void>);
-}
-
 /// A class which mocks [ForwardAttributionRepositoryPort].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockForwardAttributionRepositoryPort extends _i1.Mock
-    implements _i15.ForwardAttributionRepositoryPort {
+    implements _i13.ForwardAttributionRepositoryPort {
   MockForwardAttributionRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }
@@ -1276,7 +1225,7 @@ class MockForwardAttributionRepositoryPort extends _i1.Mock
   _i3.Future<void> record({
     required String? batchId,
     required Map<String, double>? weightByParentEdgeId,
-    required _i16.ForwardAttributionMethod? method,
+    required _i14.ForwardAttributionMethod? method,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#record, [], {
@@ -1290,34 +1239,34 @@ class MockForwardAttributionRepositoryPort extends _i1.Mock
           as _i3.Future<void>);
 
   @override
-  _i3.Future<List<_i17.ForwardAttributionEntity>> fetchByBatchIds(
+  _i3.Future<List<_i15.ForwardAttributionEntity>> fetchByBatchIds(
     List<String>? batchIds,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#fetchByBatchIds, [batchIds]),
-            returnValue: _i3.Future<List<_i17.ForwardAttributionEntity>>.value(
-              <_i17.ForwardAttributionEntity>[],
+            returnValue: _i3.Future<List<_i15.ForwardAttributionEntity>>.value(
+              <_i15.ForwardAttributionEntity>[],
             ),
           )
-          as _i3.Future<List<_i17.ForwardAttributionEntity>>);
+          as _i3.Future<List<_i15.ForwardAttributionEntity>>);
 }
 
 /// A class which mocks [ForwardEdgeRepositoryPort].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockForwardEdgeRepositoryPort extends _i1.Mock
-    implements _i18.ForwardEdgeRepositoryPort {
+    implements _i16.ForwardEdgeRepositoryPort {
   MockForwardEdgeRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<_i19.ForwardEdgeEntity?> fetchById(String? edgeId) =>
+  _i3.Future<_i17.ForwardEdgeEntity?> fetchById(String? edgeId) =>
       (super.noSuchMethod(
             Invocation.method(#fetchById, [edgeId]),
-            returnValue: _i3.Future<_i19.ForwardEdgeEntity?>.value(),
+            returnValue: _i3.Future<_i17.ForwardEdgeEntity?>.value(),
           )
-          as _i3.Future<_i19.ForwardEdgeEntity?>);
+          as _i3.Future<_i17.ForwardEdgeEntity?>);
 
   @override
   _i3.Future<bool> existsWithParent(String? parentEdgeId) =>
@@ -1423,17 +1372,17 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<_i5.ForwardBatchCreateResult>);
 
   @override
-  _i3.Future<List<_i19.ForwardEdgeEntity>> fetchByBeaconId(String? beaconId) =>
+  _i3.Future<List<_i17.ForwardEdgeEntity>> fetchByBeaconId(String? beaconId) =>
       (super.noSuchMethod(
             Invocation.method(#fetchByBeaconId, [beaconId]),
-            returnValue: _i3.Future<List<_i19.ForwardEdgeEntity>>.value(
-              <_i19.ForwardEdgeEntity>[],
+            returnValue: _i3.Future<List<_i17.ForwardEdgeEntity>>.value(
+              <_i17.ForwardEdgeEntity>[],
             ),
           )
-          as _i3.Future<List<_i19.ForwardEdgeEntity>>);
+          as _i3.Future<List<_i17.ForwardEdgeEntity>>);
 
   @override
-  _i3.Future<List<_i20.ForwardTreeEdge>> fetchForwardTree({
+  _i3.Future<List<_i18.ForwardTreeEdge>> fetchForwardTree({
     required String? beaconId,
     required String? viewerId,
   }) =>
@@ -1442,11 +1391,11 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #beaconId: beaconId,
               #viewerId: viewerId,
             }),
-            returnValue: _i3.Future<List<_i20.ForwardTreeEdge>>.value(
-              <_i20.ForwardTreeEdge>[],
+            returnValue: _i3.Future<List<_i18.ForwardTreeEdge>>.value(
+              <_i18.ForwardTreeEdge>[],
             ),
           )
-          as _i3.Future<List<_i20.ForwardTreeEdge>>);
+          as _i3.Future<List<_i18.ForwardTreeEdge>>);
 
   @override
   _i3.Future<Set<String>> fetchFullChainBeaconIds({
@@ -1463,7 +1412,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<Set<String>>);
 
   @override
-  _i3.Future<List<_i19.ForwardEdgeEntity>> fetchHelpOffererPathChain({
+  _i3.Future<List<_i17.ForwardEdgeEntity>> fetchHelpOffererPathChain({
     required String? beaconId,
     required String? helpOffererId,
     required String? viewerId,
@@ -1474,14 +1423,14 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #helpOffererId: helpOffererId,
               #viewerId: viewerId,
             }),
-            returnValue: _i3.Future<List<_i19.ForwardEdgeEntity>>.value(
-              <_i19.ForwardEdgeEntity>[],
+            returnValue: _i3.Future<List<_i17.ForwardEdgeEntity>>.value(
+              <_i17.ForwardEdgeEntity>[],
             ),
           )
-          as _i3.Future<List<_i19.ForwardEdgeEntity>>);
+          as _i3.Future<List<_i17.ForwardEdgeEntity>>);
 
   @override
-  _i3.Future<List<_i21.HelpPathNode>> fetchHelpPath({
+  _i3.Future<List<_i19.HelpPathNode>> fetchHelpPath({
     required String? beaconId,
     required String? helperId,
     required String? authorId,
@@ -1496,14 +1445,14 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #offerCreatedAt: offerCreatedAt,
               #viewerId: viewerId,
             }),
-            returnValue: _i3.Future<List<_i21.HelpPathNode>>.value(
-              <_i21.HelpPathNode>[],
+            returnValue: _i3.Future<List<_i19.HelpPathNode>>.value(
+              <_i19.HelpPathNode>[],
             ),
           )
-          as _i3.Future<List<_i21.HelpPathNode>>);
+          as _i3.Future<List<_i19.HelpPathNode>>);
 
   @override
-  _i3.Future<List<_i19.ForwardEdgeEntity>> fetchByRecipientId(
+  _i3.Future<List<_i17.ForwardEdgeEntity>> fetchByRecipientId(
     String? recipientId, {
     String? context,
   }) =>
@@ -1513,11 +1462,11 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               [recipientId],
               {#context: context},
             ),
-            returnValue: _i3.Future<List<_i19.ForwardEdgeEntity>>.value(
-              <_i19.ForwardEdgeEntity>[],
+            returnValue: _i3.Future<List<_i17.ForwardEdgeEntity>>.value(
+              <_i17.ForwardEdgeEntity>[],
             ),
           )
-          as _i3.Future<List<_i19.ForwardEdgeEntity>>);
+          as _i3.Future<List<_i17.ForwardEdgeEntity>>);
 
   @override
   _i3.Future<List<String>> fetchDistinctSenderIdsByBeaconId(String? beaconId) =>
@@ -1544,7 +1493,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<bool>);
 
   @override
-  _i3.Future<List<_i19.ForwardEdgeEntity>> fetchActiveInboundEdges({
+  _i3.Future<List<_i17.ForwardEdgeEntity>> fetchActiveInboundEdges({
     required String? beaconId,
     required String? recipientId,
   }) =>
@@ -1553,11 +1502,11 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #beaconId: beaconId,
               #recipientId: recipientId,
             }),
-            returnValue: _i3.Future<List<_i19.ForwardEdgeEntity>>.value(
-              <_i19.ForwardEdgeEntity>[],
+            returnValue: _i3.Future<List<_i17.ForwardEdgeEntity>>.value(
+              <_i17.ForwardEdgeEntity>[],
             ),
           )
-          as _i3.Future<List<_i19.ForwardEdgeEntity>>);
+          as _i3.Future<List<_i17.ForwardEdgeEntity>>);
 
   @override
   _i3.Future<bool> hasOrdinaryActiveInboundEdge({
@@ -1574,7 +1523,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<bool>);
 
   @override
-  _i3.Future<List<_i19.ForwardEdgeEntity>> lockActiveInboundEdges({
+  _i3.Future<List<_i17.ForwardEdgeEntity>> lockActiveInboundEdges({
     required String? beaconId,
     required String? recipientId,
   }) =>
@@ -1583,23 +1532,23 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #beaconId: beaconId,
               #recipientId: recipientId,
             }),
-            returnValue: _i3.Future<List<_i19.ForwardEdgeEntity>>.value(
-              <_i19.ForwardEdgeEntity>[],
+            returnValue: _i3.Future<List<_i17.ForwardEdgeEntity>>.value(
+              <_i17.ForwardEdgeEntity>[],
             ),
           )
-          as _i3.Future<List<_i19.ForwardEdgeEntity>>);
+          as _i3.Future<List<_i17.ForwardEdgeEntity>>);
 
   @override
-  _i3.Future<List<_i19.ForwardEdgeEntity>> fetchAllByBeaconId(
+  _i3.Future<List<_i17.ForwardEdgeEntity>> fetchAllByBeaconId(
     String? beaconId,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#fetchAllByBeaconId, [beaconId]),
-            returnValue: _i3.Future<List<_i19.ForwardEdgeEntity>>.value(
-              <_i19.ForwardEdgeEntity>[],
+            returnValue: _i3.Future<List<_i17.ForwardEdgeEntity>>.value(
+              <_i17.ForwardEdgeEntity>[],
             ),
           )
-          as _i3.Future<List<_i19.ForwardEdgeEntity>>);
+          as _i3.Future<List<_i17.ForwardEdgeEntity>>);
 
   @override
   _i3.Future<int> countPriorOutgoingBatches({
@@ -1618,7 +1567,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<int>);
 
   @override
-  _i3.Future<_i19.ForwardEdgeEntity?> findActiveEdge({
+  _i3.Future<_i17.ForwardEdgeEntity?> findActiveEdge({
     required String? beaconId,
     required String? senderId,
     required String? recipientId,
@@ -1629,9 +1578,9 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #senderId: senderId,
               #recipientId: recipientId,
             }),
-            returnValue: _i3.Future<_i19.ForwardEdgeEntity?>.value(),
+            returnValue: _i3.Future<_i17.ForwardEdgeEntity?>.value(),
           )
-          as _i3.Future<_i19.ForwardEdgeEntity?>);
+          as _i3.Future<_i17.ForwardEdgeEntity?>);
 
   @override
   _i3.Future<void> createForInviteAccept({
@@ -1694,7 +1643,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockHelpOfferRepositoryPort extends _i1.Mock
-    implements _i22.HelpOfferRepositoryPort {
+    implements _i20.HelpOfferRepositoryPort {
   MockHelpOfferRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }
@@ -1774,47 +1723,47 @@ class MockHelpOfferRepositoryPort extends _i1.Mock
           as _i3.Future<void>);
 
   @override
-  _i3.Future<List<_i23.HelpOfferEntity>> fetchByBeaconId(String? beaconId) =>
+  _i3.Future<List<_i21.HelpOfferEntity>> fetchByBeaconId(String? beaconId) =>
       (super.noSuchMethod(
             Invocation.method(#fetchByBeaconId, [beaconId]),
-            returnValue: _i3.Future<List<_i23.HelpOfferEntity>>.value(
-              <_i23.HelpOfferEntity>[],
+            returnValue: _i3.Future<List<_i21.HelpOfferEntity>>.value(
+              <_i21.HelpOfferEntity>[],
             ),
           )
-          as _i3.Future<List<_i23.HelpOfferEntity>>);
+          as _i3.Future<List<_i21.HelpOfferEntity>>);
 
   @override
-  _i3.Future<Map<String, List<_i23.HelpOfferEntity>>> fetchByBeaconIds(
+  _i3.Future<Map<String, List<_i21.HelpOfferEntity>>> fetchByBeaconIds(
     Iterable<String>? beaconIds,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#fetchByBeaconIds, [beaconIds]),
             returnValue:
-                _i3.Future<Map<String, List<_i23.HelpOfferEntity>>>.value(
-                  <String, List<_i23.HelpOfferEntity>>{},
+                _i3.Future<Map<String, List<_i21.HelpOfferEntity>>>.value(
+                  <String, List<_i21.HelpOfferEntity>>{},
                 ),
           )
-          as _i3.Future<Map<String, List<_i23.HelpOfferEntity>>>);
+          as _i3.Future<Map<String, List<_i21.HelpOfferEntity>>>);
 
   @override
-  _i3.Future<List<_i23.HelpOfferEntity>> fetchAllByBeaconId(String? beaconId) =>
+  _i3.Future<List<_i21.HelpOfferEntity>> fetchAllByBeaconId(String? beaconId) =>
       (super.noSuchMethod(
             Invocation.method(#fetchAllByBeaconId, [beaconId]),
-            returnValue: _i3.Future<List<_i23.HelpOfferEntity>>.value(
-              <_i23.HelpOfferEntity>[],
+            returnValue: _i3.Future<List<_i21.HelpOfferEntity>>.value(
+              <_i21.HelpOfferEntity>[],
             ),
           )
-          as _i3.Future<List<_i23.HelpOfferEntity>>);
+          as _i3.Future<List<_i21.HelpOfferEntity>>);
 
   @override
-  _i3.Future<List<_i23.HelpOfferEntity>> fetchByUserId(String? userId) =>
+  _i3.Future<List<_i21.HelpOfferEntity>> fetchByUserId(String? userId) =>
       (super.noSuchMethod(
             Invocation.method(#fetchByUserId, [userId]),
-            returnValue: _i3.Future<List<_i23.HelpOfferEntity>>.value(
-              <_i23.HelpOfferEntity>[],
+            returnValue: _i3.Future<List<_i21.HelpOfferEntity>>.value(
+              <_i21.HelpOfferEntity>[],
             ),
           )
-          as _i3.Future<List<_i23.HelpOfferEntity>>);
+          as _i3.Future<List<_i21.HelpOfferEntity>>);
 
   @override
   _i3.Future<bool> hasActiveHelpOffer({
@@ -1829,20 +1778,6 @@ class MockHelpOfferRepositoryPort extends _i1.Mock
             returnValue: _i3.Future<bool>.value(false),
           )
           as _i3.Future<bool>);
-
-  @override
-  _i3.Future<List<String>> fetchActiveHelpTypes({
-    required String? beaconId,
-    required String? userId,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#fetchActiveHelpTypes, [], {
-              #beaconId: beaconId,
-              #userId: userId,
-            }),
-            returnValue: _i3.Future<List<String>>.value(<String>[]),
-          )
-          as _i3.Future<List<String>>);
 
   @override
   _i3.Future<void> setRoleLabel({
@@ -1868,13 +1803,13 @@ class MockHelpOfferRepositoryPort extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockInboxRepositoryPort extends _i1.Mock
-    implements _i24.InboxRepositoryPort {
+    implements _i22.InboxRepositoryPort {
   MockInboxRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<List<_i25.InboxItemEntity>> fetchByUserId(
+  _i3.Future<List<_i23.InboxItemEntity>> fetchByUserId(
     String? userId, {
     String? context,
     int? limit = 50,
@@ -1886,11 +1821,11 @@ class MockInboxRepositoryPort extends _i1.Mock
               [userId],
               {#context: context, #limit: limit, #offset: offset},
             ),
-            returnValue: _i3.Future<List<_i25.InboxItemEntity>>.value(
-              <_i25.InboxItemEntity>[],
+            returnValue: _i3.Future<List<_i23.InboxItemEntity>>.value(
+              <_i23.InboxItemEntity>[],
             ),
           )
-          as _i3.Future<List<_i25.InboxItemEntity>>);
+          as _i3.Future<List<_i23.InboxItemEntity>>);
 
   @override
   _i3.Future<List<String>> fetchRejectedUserIdsByBeacon(String? beaconId) =>
@@ -2025,7 +1960,7 @@ class MockInboxRepositoryPort extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockPersonVisibilityRepositoryPort extends _i1.Mock
-    implements _i26.PersonVisibilityRepositoryPort {
+    implements _i24.PersonVisibilityRepositoryPort {
   MockPersonVisibilityRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }
@@ -2047,7 +1982,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
           as _i3.Future<Set<String>>);
 
   @override
-  _i3.Future<List<_i27.VisibleStatementRevision>> discoverStatements({
+  _i3.Future<List<_i25.VisibleStatementRevision>> discoverStatements({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -2059,11 +1994,11 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i3.Future<List<_i27.VisibleStatementRevision>>.value(
-              <_i27.VisibleStatementRevision>[],
+            returnValue: _i3.Future<List<_i25.VisibleStatementRevision>>.value(
+              <_i25.VisibleStatementRevision>[],
             ),
           )
-          as _i3.Future<List<_i27.VisibleStatementRevision>>);
+          as _i3.Future<List<_i25.VisibleStatementRevision>>);
 
   @override
   _i3.Future<
@@ -2072,7 +2007,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
         bool exactPhrase,
         List<({int end, String kind, int start})> highlights,
         int matchedTerms,
-        _i27.VisibleStatementRevision statement,
+        _i25.VisibleStatementRevision statement,
         int totalTerms,
       })
     >
@@ -2095,7 +2030,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                       bool exactPhrase,
                       List<({int end, String kind, int start})> highlights,
                       int matchedTerms,
-                      _i27.VisibleStatementRevision statement,
+                      _i25.VisibleStatementRevision statement,
                       int totalTerms,
                     })
                   >
@@ -2105,7 +2040,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                       bool exactPhrase,
                       List<({int end, String kind, int start})> highlights,
                       int matchedTerms,
-                      _i27.VisibleStatementRevision statement,
+                      _i25.VisibleStatementRevision statement,
                       int totalTerms,
                     })
                   >[],
@@ -2117,14 +2052,14 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                 bool exactPhrase,
                 List<({int end, String kind, int start})> highlights,
                 int matchedTerms,
-                _i27.VisibleStatementRevision statement,
+                _i25.VisibleStatementRevision statement,
                 int totalTerms,
               })
             >
           >);
 
   @override
-  _i3.Future<List<_i27.VisibleStatementRevision>> readOwnedStatements({
+  _i3.Future<List<_i25.VisibleStatementRevision>> readOwnedStatements({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -2136,14 +2071,14 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i3.Future<List<_i27.VisibleStatementRevision>>.value(
-              <_i27.VisibleStatementRevision>[],
+            returnValue: _i3.Future<List<_i25.VisibleStatementRevision>>.value(
+              <_i25.VisibleStatementRevision>[],
             ),
           )
-          as _i3.Future<List<_i27.VisibleStatementRevision>>);
+          as _i3.Future<List<_i25.VisibleStatementRevision>>);
 
   @override
-  _i3.Future<List<_i27.VisibleStatementRevision>> readSelfDescriptions({
+  _i3.Future<List<_i25.VisibleStatementRevision>> readSelfDescriptions({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -2155,14 +2090,14 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i3.Future<List<_i27.VisibleStatementRevision>>.value(
-              <_i27.VisibleStatementRevision>[],
+            returnValue: _i3.Future<List<_i25.VisibleStatementRevision>>.value(
+              <_i25.VisibleStatementRevision>[],
             ),
           )
-          as _i3.Future<List<_i27.VisibleStatementRevision>>);
+          as _i3.Future<List<_i25.VisibleStatementRevision>>);
 
   @override
-  _i3.Future<List<_i27.VisibleStatementRevision>> readStatementsForReview({
+  _i3.Future<List<_i25.VisibleStatementRevision>> readStatementsForReview({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -2174,11 +2109,11 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i3.Future<List<_i27.VisibleStatementRevision>>.value(
-              <_i27.VisibleStatementRevision>[],
+            returnValue: _i3.Future<List<_i25.VisibleStatementRevision>>.value(
+              <_i25.VisibleStatementRevision>[],
             ),
           )
-          as _i3.Future<List<_i27.VisibleStatementRevision>>);
+          as _i3.Future<List<_i25.VisibleStatementRevision>>);
 
   @override
   _i3.Future<Set<String>> bondPeerIds({required String? viewerId}) =>

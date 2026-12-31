@@ -14,6 +14,7 @@ abstract interface class RealtimeSocket {
   Stream<Object?> get messages;
 
   void send(Object message);
+  void nudgeReconnect();
   Future<void> close();
 }
 
@@ -38,7 +39,8 @@ final class _WebSocketClientRealtimeSocket implements RealtimeSocket {
         uri,
         // Bound both the time spent in a stalled dial and the gap between
         // retries without cutting short the socket's reconnect budget.
-        connectTimeout: const Duration(seconds: 8),
+        connectTimeout: const Duration(seconds: 3),
+        reconnectDelayCap: const Duration(seconds: 1),
         backoff: web_socket.BinaryExponentialBackoff(
           initial: const Duration(milliseconds: 250),
           maximumStep: 4,
@@ -66,6 +68,9 @@ final class _WebSocketClientRealtimeSocket implements RealtimeSocket {
 
   @override
   void send(Object message) => _socket.send(message);
+
+  @override
+  void nudgeReconnect() => _socket.nudgeReconnect();
 
   @override
   Future<void> close() async => _socket.close();

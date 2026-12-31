@@ -170,6 +170,13 @@ VALUES ('$_legacyRequest', '$a', 'Old request', '', now())
     await migrateDbSchemaThrough(legacy.pg, upgrade.through);
     added = (await publicTableNames(legacy.pg)).difference(before).toList()
       ..sort();
+    // Prove the label survived index installation before retirement at head.
+    expect(
+      (await legacy.pg.execute(
+        "SELECT * FROM public.$legacyLabelTable WHERE subject_user_id = '$b'",
+      )).single,
+      contains('plumbing'),
+    );
     await migrateDbSchema(legacy.pg);
   });
 
@@ -1494,10 +1501,8 @@ VALUES ('$asked','$a','$marker question','Q$asked')
 
     test('an account with only legacy labels gets no statement job', () async {
       expect(
-        (await legacy.pg.execute(
-          "SELECT * FROM public.$legacyLabelTable WHERE subject_user_id = '$b'",
-        )).single,
-        contains('plumbing'),
+        await publicTableNames(legacy.pg),
+        isNot(contains(legacyLabelTable)),
       );
       final upgraded = SearchIndexMaintenance(legacy.pg);
       await upgraded.stage(first);

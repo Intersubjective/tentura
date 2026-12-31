@@ -400,7 +400,6 @@ VALUES ('$ownRequest', '$bystander', ${BeaconParticipantRoleBits.helper}, 0, 3)
           expect(placeholder.isPlaceholder, isTrue);
           expect(placeholder.title, isEmpty);
           expect(placeholder.authorId, isEmpty);
-          expect(placeholder.needs, isEmpty);
           expect(placeholder.addressLabel, isNull);
           expect(placeholder.coverThumb, isNull);
           expect(placeholder.isMine, isFalse);

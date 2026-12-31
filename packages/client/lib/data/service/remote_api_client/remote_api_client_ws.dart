@@ -160,14 +160,30 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   /// be live must answer a ping within [realtimePongTimeout] from now, any
   /// other is replaced with the retry backoff starting again.
   void checkRealtimeNow() {
+    if (_boundAccountId == null) return;
     final socket = _webSocket;
-    // Signed out, or a replacement is already on its way.
-    if (socket == null) return;
-    if (_transportStatus.phase == RealtimeTransportPhase.authenticated) {
+    if (socket == null) {
+      if (!_disposed && !_reconstructing) {
+        unawaited(_reconstructSocket(RealtimeReconnectCause.network));
+      }
+      return;
+    }
+    final phase = _transportStatus.phase;
+    if (phase == RealtimeTransportPhase.authenticated) {
       _lastPongAt = DateTime.timestamp();
       socket.send(_pingFrame);
       return;
     }
+    socket.nudgeReconnect();
+    if (phase == RealtimeTransportPhase.connecting ||
+        phase == RealtimeTransportPhase.authenticating) {
+      // Reachability can flip online while a dial or auth is already in flight;
+      // replacing the socket here would discard it (resume harness, catch-up).
+      return;
+    }
+    if (_reconstructing) return;
+    _socketReplacementTimer?.cancel();
+    _socketReplacementTimer = null;
     _authFailures = 0;
     _supervisorFailures = 0;
     unawaited(_reconstructSocket(RealtimeReconnectCause.network));

@@ -240,6 +240,13 @@ jobs:
               cd build/web && tar -czf /app/web-prod-\${SERVER_VERSION}.tar.gz . && cd ../..
             "
 
+      # Before packaging: the tests check the committed config.js defaults,
+      # which the packaging step rewrites from the environment variables.
+      - name: Test static landing
+        run: |
+          python3 -m unittest scripts.test_render_legal
+          node --test packages/landing/test/*.mjs
+
       # Static landing at /invite/* on same origin — plain files, no build/npm.
       - name: Package static landing
         env:
@@ -261,12 +268,7 @@ jobs:
           fi
           tar -czf landing-prod-${{ steps.versions.outputs.server_version }}.tar.gz \
             -C packages/landing \
-            index.html privacy.html terms-ai.html connect-ai-assistant.html config.js config.local.js main.js app_preload.js bfcache.js browser_compatibility.js invite_entry.js preview.js webview.js analytics.js auth.js onboarding.js beacon_overlay.js styles.css fonts
-
-      - name: Test static landing
-        run: |
-          python3 -m unittest scripts.test_render_legal
-          node --test packages/landing/test/*.mjs
+            index.html privacy.html terms-ai.html connect-ai-assistant.html config.js config.local.js main.js app_preload.js bfcache.js browser_compatibility.js invite_entry.js preview.js webview.js analytics.js auth.js onboarding.js beacon_overlay.js ui.js styles.css fonts images
 
       - name: Upload web archive artifacts
         uses: actions/upload-artifact@v6

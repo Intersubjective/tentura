@@ -47,6 +47,7 @@ import '../block/support/controllable_block_case.dart';
 import 'my_work_offer_wire_support.dart';
 import 'my_work_test_support.dart';
 import 'requests_title_test_support.dart';
+import '../../support/unread_marker_expectations.dart';
 
 const _receiptId = 'receipt-closure-finalized';
 const _active = 'Активные';
@@ -235,8 +236,9 @@ int _reads(List<WireSent> sent, String operation) =>
 Future<void> _withClosureDesk(
   WidgetTester tester,
   _ClosureDeskServer server,
-  Future<void> Function(_Desk app) check,
-) async {
+  Future<void> Function(_Desk app) check, {
+  ThemeData? theme,
+}) async {
   await usePhoneSurface(tester);
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = kPhoneSurface;
@@ -297,7 +299,9 @@ Future<void> _withClosureDesk(
           ),
         );
         try {
-          await tester.pumpWidget(_app(desk, home, activation, tab));
+          await tester.pumpWidget(
+            _app(desk, home, activation, tab, theme: theme),
+          );
           await waitForOfferDesk(
             tester,
             () => desk.state.firstLoadDone && _card.evaluate().isNotEmpty,
@@ -347,9 +351,10 @@ Widget _app(
   MyWorkCubit desk,
   HomeAttentionCubit home,
   HomeActivationCubit activation,
-  ValueNotifier<int> tab,
-) => MaterialApp(
-  theme: TenturaTheme.light(),
+  ValueNotifier<int> tab, {
+  ThemeData? theme,
+}) => MaterialApp(
+  theme: theme ?? TenturaTheme.light(),
   locale: const Locale('ru'),
   localizationsDelegates: L10n.localizationsDelegates,
   supportedLocales: L10n.supportedLocales,
@@ -506,6 +511,27 @@ Future<void> _scrollAndSwitchTabs(WidgetTester tester, _Desk app) async {
   // Give any clear that looking might have started time to reach the server.
   await Future<void>.delayed(const Duration(milliseconds: 500));
   await tester.pumpAndSettle();
+}
+
+void registerRequestsCardContrast() {
+  setUpRequestsTitleTests();
+
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: an unseen Request closure uses accent dots on the card and in navigation in ${theme.brightness.name}',
+      (tester) async {
+        await _withClosureDesk(tester, _ClosureDeskServer(), (app) async {
+          final tokens = tester.element(_card).tt;
+          expectUnreadMarker(tester, _dot, surfaces: [tokens.card]);
+          expectUnreadMarker(
+            tester,
+            _navDot,
+            surfaces: [tokens.navSurface, theme.colorScheme.secondaryContainer],
+          );
+        }, theme: theme);
+      },
+    );
+  }
 }
 
 void main() {

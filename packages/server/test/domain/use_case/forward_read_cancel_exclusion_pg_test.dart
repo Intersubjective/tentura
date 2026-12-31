@@ -10,7 +10,6 @@ import 'package:test/test.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
@@ -60,7 +59,6 @@ Future<void> main() async {
           _UnusedAttribution(),
           HelpOfferRepository(db),
           InboxRepository(db),
-          CapabilityEvidenceRepository(db),
           BeaconRepository(db),
           FakeUserBlockRepository(),
           _UnusedVisibility(),

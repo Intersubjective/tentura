@@ -177,6 +177,10 @@ class BeaconSurfaceTabs extends StatelessWidget {
     onChanged: (i) => _onTabTap(visible, i),
     badges: badges,
     attentionBadgeTabs: attentionBadgeTabs,
+    unreadBadgeTabs: {
+      for (final (index, surface) in visible.indexed)
+        if (surface == BeaconSurface.room) index,
+    },
     secondaryBadges: secondaryBadges,
     dots: dots,
     dotSemanticsLabel: l10n.planTabPendingSemantics,

@@ -69,6 +69,8 @@ class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
 }
 
 class _ProfileViewScreenState extends State<ProfileViewScreen> {
+  // The rail appears around the page at regular widths. Keep the mounted scroll view.
+  final _pageKey = GlobalKey();
   final _identityKey = GlobalKey();
 
   /// Keeps a note draft when a resize moves the card between the columns.
@@ -81,6 +83,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
     // Material 3 list-detail: opened from My people, a wide window keeps
     // the people list beside the profile; the profile keeps its own URL.
     child: LayoutBuilder(
+      key: _pageKey,
       builder: (context, constraints) {
         final showPeople =
             widget.entry == kProfileEntryPeople &&

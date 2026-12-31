@@ -147,7 +147,31 @@
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
 
-	@agent_api path /mcp /oauth/* /.well-known/oauth-*
+	# Telegram assistant sharing this host (docs/assistant-deploy.md): only its
+	# two OAuth paths. Tentura's session cookies are not passed to it.
+	@assistant path /oauth/client.json /oauth/callback
+	handle @assistant {
+		# These pages are on Tentura's origin: the sandbox keeps anything the bot
+		# returns out of it (no scripts, no storage, no cookies).
+		header {
+			Cache-Control "no-store"
+			Referrer-Policy "no-referrer"
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox"
+			X-Content-Type-Options "nosniff"
+			-Set-Cookie
+			-Service-Worker-Allowed
+			-Clear-Site-Data
+			defer
+		}
+		reverse_proxy assistant:8081 {
+			header_up -Cookie
+		}
+	}
+
+	@agent_api {
+		path /mcp /oauth/* /.well-known/oauth-*
+		not path /oauth/client.json /oauth/callback
+	}
 	handle @agent_api {
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
@@ -322,5 +346,23 @@ http://127.0.0.1:8082 {
 		header Access-Control-Allow-Credentials "false"
 		header Access-Control-Allow-Methods "GET, POST, OPTIONS"
 		header Access-Control-Allow-Origin "{$CORS:*}"
+	}
+}
+
+# When unset this is an unused snippet, not a listening site. No access
+# log here. Handle upstream failures locally too: Caddy's default error
+# logger includes the request URI (OAuth code and state).
+{$ASSISTANT_HOST:(assistant_disabled)} {
+	import {$TENTURA_CADDY_TLS:tentura_tls}
+
+	header /oauth/* {
+		Cache-Control "no-store"
+		defer
+		Referrer-Policy "no-referrer"
+	}
+	reverse_proxy assistant:8081
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "Assistant unavailable" 502
 	}
 }

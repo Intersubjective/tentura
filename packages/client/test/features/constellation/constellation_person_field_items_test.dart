@@ -27,6 +27,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/search_field_expectations.dart';
 import 'fixtures/constellation_case_builders.dart';
 import '../../support/typography_expectations.dart';
 import 'fixtures/constellation_reference_fixture.dart';
@@ -295,6 +296,91 @@ ConstellationField _nearbyField() => _field().copyWith(
 );
 
 void main() {
+  group('Field person items search control', () {
+    final field = find.byKey(
+      TestIds.key(TestIds.constellationPersonItemsSearch),
+    );
+    for (final (language, hint) in const [
+      ('en', 'Search their items'),
+      ('ru', 'Поиск по их материалам'),
+    ]) {
+      testWidgets('$language uses shared search with the localized label', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final cubit = await _workCubit(_SharedWork([]));
+          await _showWork(tester, cubit, locale: Locale(language));
+
+          expectSharedSearch(field);
+          expect(find.byType(SearchBar), findsNothing);
+          expectSearchLabel(tester, field, hint);
+        } finally {
+          semantics.dispose();
+        }
+      });
+    }
+
+    testWidgets(
+      'composition keeps the input focused and the Clear control mounted',
+      (
+        tester,
+      ) async {
+        final cubit = await _workCubit(_SharedWork([]));
+        await _showWork(tester, cubit);
+        final clear = SearchClearJourney(tester, field);
+        final glyph = find.descendant(
+          of: field,
+          matching: find.byIcon(Icons.clear),
+        );
+        final button = find.ancestor(
+          of: glyph,
+          matching: find.byType(IconButton),
+        );
+        final initial = button.evaluate().toList();
+        expect(glyph.hitTestable(), findsNothing);
+        expect(
+          initial.map((e) => (e.widget as IconButton).onPressed),
+          everyElement(isNull),
+        );
+
+        await tester.showKeyboard(field);
+        await tester.pump();
+        EditableText editable() =>
+            tester.widget<EditableText>(searchEditable(field));
+        final controller = editable().controller;
+        expect(controller.text, isEmpty);
+        final focus = editable().focusNode;
+        expect(focus.hasFocus, isTrue);
+        final buttonsDuringTyping = <Element>[];
+        for (final (text, composing) in const [
+          ('へ', TextRange(start: 0, end: 1)),
+          ('へる', TextRange(start: 0, end: 2)),
+          ('ヘルパー', TextRange.empty),
+        ]) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(
+              text: text,
+              composing: composing,
+              selection: TextSelection.collapsed(offset: text.length),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(editable().controller, same(controller));
+          expect(editable().focusNode, same(focus));
+          expect(focus.hasFocus, isTrue);
+          expect(glyph.hitTestable(), findsOneWidget);
+          expect(tester.widget<IconButton>(button).onPressed, isNotNull);
+          buttonsDuringTyping.add(tester.element(button));
+        }
+
+        await clear.tap();
+        expect(glyph.hitTestable(), findsNothing);
+        clear.expectReset();
+        expect(buttonsDuringTyping, everyElement(same(initial.single)));
+      },
+    );
+  });
   group('Shared work in the Field person panel', () {
     setUpAll(loadBundledBodyFont);
     testWidgets(

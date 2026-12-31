@@ -418,14 +418,12 @@ class ConstellationRequestRecord {
     required this.authorId,
     required this.title,
     required this.status,
-    required this.needs,
     required this.hasCoordinates,
     required this.isMine,
     required this.viewerHasActiveHelpOffer,
     required this.viewerIsRoomParticipant,
     required this.viewerHasForwardEdge,
     required this.helpOfferCount,
-    this.primaryNeedSlug,
     this.startAt,
     this.endAt,
     this.deadlineDate,
@@ -436,6 +434,8 @@ class ConstellationRequestRecord {
     this.coverSource = 0,
     this.coverThumb,
     this.coverImage,
+    this.heroIconId,
+    this.heroColorId,
     this.viewerParticipates,
     this.pinState,
     this.parentBeaconId,
@@ -455,8 +455,6 @@ class ConstellationRequestRecord {
   }) : authorId = '',
        title = '',
        status = 0,
-       needs = const [],
-       primaryNeedSlug = null,
        startAt = null,
        endAt = null,
        deadlineDate = null,
@@ -473,6 +471,8 @@ class ConstellationRequestRecord {
        coverSource = 0,
        coverThumb = null,
        coverImage = null,
+       heroIconId = null,
+       heroColorId = null,
        viewerParticipates = null,
        parentBeaconId = null,
        hasUnread = false,
@@ -483,8 +483,6 @@ class ConstellationRequestRecord {
   final String authorId;
   final String title;
   final int status;
-  final List<String> needs;
-  final String? primaryNeedSlug;
   final DateTime? startAt;
   final DateTime? endAt;
   final DateTime? deadlineDate;
@@ -512,6 +510,12 @@ class ConstellationRequestRecord {
 
   /// The selected gallery image, independent of any cropped thumb.
   final ImagePublicRecord? coverImage;
+
+  /// Author-selected symbol cover (`beacon.hero_icon_id`).
+  final String? heroIconId;
+
+  /// Author-selected symbol swatch (`beacon.hero_color_id`).
+  final String? heroColorId;
 
   /// When set (pinned batch load), full C2 participation predicate; otherwise null.
   final bool? viewerParticipates;
@@ -544,8 +548,6 @@ class ConstellationRequestRecord {
           other.authorId == authorId &&
           other.title == title &&
           other.status == status &&
-          _stringListEquals(other.needs, needs) &&
-          other.primaryNeedSlug == primaryNeedSlug &&
           other.startAt == startAt &&
           other.endAt == endAt &&
           other.deadlineDate == deadlineDate &&
@@ -565,6 +567,8 @@ class ConstellationRequestRecord {
           other.coverSource == coverSource &&
           other.coverThumb == coverThumb &&
           other.coverImage == coverImage &&
+          other.heroIconId == heroIconId &&
+          other.heroColorId == heroColorId &&
           other.viewerParticipates == viewerParticipates &&
           other.pinState == pinState &&
           other.parentBeaconId == parentBeaconId &&
@@ -578,8 +582,6 @@ class ConstellationRequestRecord {
     authorId,
     title,
     status,
-    Object.hashAll(needs),
-    primaryNeedSlug,
     startAt,
     endAt,
     deadlineDate,
@@ -596,6 +598,8 @@ class ConstellationRequestRecord {
     coverSource,
     coverThumb,
     coverImage,
+    heroIconId,
+    heroColorId,
     viewerParticipates,
     pinState,
     parentBeaconId,

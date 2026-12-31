@@ -12,9 +12,18 @@ class TenturaAvatarBadge extends StatelessWidget {
     required this.color,
     required this.child,
     super.key,
-  });
+  }) : _compact = false;
+
+  const TenturaAvatarBadge.compact({
+    required this.icon,
+    required this.color,
+    required this.child,
+    super.key,
+  }) : _compact = true;
 
   static const double size = 18;
+  static const double compactSize = 16;
+  final bool _compact;
 
   final IconData icon;
   final Color color;
@@ -28,7 +37,11 @@ class TenturaAvatarBadge extends StatelessWidget {
       PositionedDirectional(
         end: -4,
         bottom: -4,
-        child: TenturaBadgeDisc(icon: icon, color: color),
+        child: TenturaBadgeDisc(
+          icon: icon,
+          color: color,
+          size: _compact ? compactSize : size,
+        ),
       ),
     ],
   );
@@ -36,24 +49,30 @@ class TenturaAvatarBadge extends StatelessWidget {
 
 /// The disc of [TenturaAvatarBadge] on its own, as the key to what it means.
 class TenturaBadgeDisc extends StatelessWidget {
-  const TenturaBadgeDisc({required this.icon, required this.color, super.key});
+  const TenturaBadgeDisc({
+    required this.icon,
+    required this.color,
+    this.size = TenturaAvatarBadge.size,
+    super.key,
+  });
 
   final IconData icon;
   final Color color;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final surface = context.tt.surface;
     return ExcludeSemantics(
       child: Container(
-        width: TenturaAvatarBadge.size,
-        height: TenturaAvatarBadge.size,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
           border: Border.all(color: surface, width: 2),
         ),
-        child: Icon(icon, size: 11, color: surface),
+        child: Icon(icon, size: size - 7, color: surface),
       ),
     );
   }

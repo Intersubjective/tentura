@@ -25,7 +25,6 @@ void main() {
   late MockForwardAttributionRepositoryPort forwardAttributionRepo;
   late MockHelpOfferRepositoryPort helpOfferRepo;
   late MockInboxRepositoryPort inboxRepo;
-  late MockCapabilityEvidencePort capabilityEvidence;
   late MockBeaconRepositoryPort beaconRepo;
   late MockPersonVisibilityRepositoryPort personVisibilityRepo;
   late FakeBeaconAccessGuard guard;
@@ -43,7 +42,6 @@ void main() {
     when(
       inboxRepo.fetchRejectedUserIdsByBeacon(any),
     ).thenAnswer((_) async => const <String>[]);
-    capabilityEvidence = MockCapabilityEvidencePort();
     beaconRepo = MockBeaconRepositoryPort();
     personVisibilityRepo = MockPersonVisibilityRepositoryPort();
     guard = FakeBeaconAccessGuard();
@@ -55,7 +53,6 @@ void main() {
       forwardAttributionRepo,
       helpOfferRepo,
       inboxRepo,
-      capabilityEvidence,
       beaconRepo,
       userBlocks,
       personVisibilityRepo,
@@ -382,7 +379,6 @@ void main() {
         ),
       );
       verifyZeroInteractions(forwardAttributionRepo);
-      verifyZeroInteractions(capabilityEvidence);
       expect(attention.recorded, isEmpty);
     });
 

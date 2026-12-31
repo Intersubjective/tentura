@@ -34,7 +34,6 @@ import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_child_create_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_display_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -331,7 +330,6 @@ void main() {
   late _FixedBeaconRepo beaconRepo;
   late MockHelpOfferRepositoryPort helpOfferRepo;
   late MockInboxRepositoryPort inboxRepo;
-  late MockPersonCapabilityEventRepositoryPort capabilityRepo;
   late MockBeaconRoomRepositoryPort roomRepo;
   late MockCoordinationRepositoryPort coordinationRepo;
   late RecordingCommitmentRepository commitmentRepo;
@@ -341,7 +339,6 @@ void main() {
     beaconRepo = _FixedBeaconRepo(_beacon(kind: BeaconKind.post));
     helpOfferRepo = MockHelpOfferRepositoryPort();
     inboxRepo = MockInboxRepositoryPort();
-    capabilityRepo = MockPersonCapabilityEventRepositoryPort();
     roomRepo = MockBeaconRoomRepositoryPort();
     coordinationRepo = MockCoordinationRepositoryPort();
     commitmentRepo = RecordingCommitmentRepository();
@@ -357,11 +354,6 @@ void main() {
         beaconRepo,
         commitmentRepo,
         inboxRepo,
-        CapabilityCase(
-          capabilityRepo,
-          env: env,
-          logger: Logger('RequestOnlyGuardsTest'),
-        ),
         FakeBeaconAccessGuard(),
         roomRepository: roomRepo,
         attentionIntents: attention.intents,

@@ -295,10 +295,8 @@ type beacon {
   A computed field, executes function "beacon_get_my_vote"
   """
   my_vote: Int
-  needs: String!
   hero_color_id: String
   hero_icon_id: String
-  primary_need_slug: String
 
   """
   A computed field, executes function "beacon_get_scores"
@@ -699,10 +697,8 @@ input beacon_bool_exp {
   lineage_root_beacon_id: String_comparison_exp
   long: float8_comparison_exp
   my_vote: Int_comparison_exp
-  needs: String_comparison_exp
   hero_color_id: String_comparison_exp
   hero_icon_id: String_comparison_exp
-  primary_need_slug: String_comparison_exp
   scores: mutual_score_bool_exp
   start_at: timestamptz_comparison_exp
   status: smallint_comparison_exp
@@ -925,8 +921,6 @@ type beacon_help_offer {
   coordination: beacon_help_offer_coordination
   created_at: timestamptz!
 
-  """Optional help-type tag key (money, time, skill, ...)"""
-  help_type: String
   message: String!
 
   """
@@ -1052,7 +1046,6 @@ input beacon_help_offer_bool_exp {
   beacon_id: String_comparison_exp
   coordination: beacon_help_offer_coordination_bool_exp
   created_at: timestamptz_comparison_exp
-  help_type: String_comparison_exp
   message: String_comparison_exp
   offer_kind: smallint_comparison_exp
   stake_state: smallint_comparison_exp
@@ -1186,8 +1179,6 @@ type beacon_help_offer_max_fields {
   beacon_id: String
   created_at: timestamptz
 
-  """Optional help-type tag key (money, time, skill, ...)"""
-  help_type: String
   message: String
 
   """
@@ -1217,8 +1208,6 @@ input beacon_help_offer_max_order_by {
   beacon_id: order_by
   created_at: order_by
 
-  """Optional help-type tag key (money, time, skill, ...)"""
-  help_type: order_by
   message: order_by
 
   """
@@ -1246,8 +1235,6 @@ type beacon_help_offer_min_fields {
   beacon_id: String
   created_at: timestamptz
 
-  """Optional help-type tag key (money, time, skill, ...)"""
-  help_type: String
   message: String
 
   """
@@ -1277,8 +1264,6 @@ input beacon_help_offer_min_order_by {
   beacon_id: order_by
   created_at: order_by
 
-  """Optional help-type tag key (money, time, skill, ...)"""
-  help_type: order_by
   message: order_by
 
   """
@@ -1327,7 +1312,6 @@ input beacon_help_offer_order_by {
   beacon_id: order_by
   coordination: beacon_help_offer_coordination_order_by
   created_at: order_by
-  help_type: order_by
   message: order_by
   offer_kind: order_by
   stake_state: order_by
@@ -1354,8 +1338,6 @@ enum beacon_help_offer_select_column {
   """column name"""
   created_at
 
-  """column name"""
-  help_type
 
   """column name"""
   message
@@ -1511,8 +1493,6 @@ input beacon_help_offer_stream_cursor_value_input {
   beacon_id: String
   created_at: timestamptz
 
-  """Optional help-type tag key (money, time, skill, ...)"""
-  help_type: String
   message: String
 
   """
@@ -1878,10 +1858,8 @@ input beacon_max_order_by {
   lineage_parent_beacon_id: order_by
   lineage_root_beacon_id: order_by
   long: order_by
-  needs: order_by
   hero_color_id: order_by
   hero_icon_id: order_by
-  primary_need_slug: order_by
   start_at: order_by
 
   """
@@ -1912,10 +1890,8 @@ input beacon_min_order_by {
   lineage_parent_beacon_id: order_by
   lineage_root_beacon_id: order_by
   long: order_by
-  needs: order_by
   hero_color_id: order_by
   hero_icon_id: order_by
-  primary_need_slug: order_by
   start_at: order_by
 
   """
@@ -1970,10 +1946,8 @@ input beacon_order_by {
   lineage_root_beacon_id: order_by
   long: order_by
   my_vote: order_by
-  needs: order_by
   hero_color_id: order_by
   hero_icon_id: order_by
-  primary_need_slug: order_by
   scores_aggregate: mutual_score_aggregate_order_by
   start_at: order_by
   status: order_by
@@ -2675,13 +2649,10 @@ enum beacon_select_column {
   """column name"""
   long
 
-  """column name"""
-  needs
 
   """column name"""
   hero_color_id
   hero_icon_id
-  primary_need_slug
 
   """column name"""
   start_at
@@ -2862,10 +2833,8 @@ input beacon_stream_cursor_value_input {
   lineage_parent_beacon_id: String
   lineage_root_beacon_id: String
   long: float8
-  needs: String
   hero_color_id: String
   hero_icon_id: String
-  primary_need_slug: String
   start_at: timestamptz
 
   """
@@ -8764,6 +8733,8 @@ type v2_ConstellationRequest {
   coverSource: Int!
   coverThumb: v2_image
   coverImage: v2_image
+  heroIconId: String
+  heroColorId: String
   deadlineDate: String
   endAt: String
   forwardedById: String

@@ -4,8 +4,6 @@ import 'package:tentura_server/domain/enum.dart';
 import 'package:tentura_server/domain/port/trust_maintenance_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
-import 'package:tentura_server/domain/policy/witness_window_invalidation.dart';
 import 'package:tentura_server/domain/policy/mr_privilege_policy.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
@@ -21,19 +19,16 @@ final class UserTrustEdgeCase extends UseCaseBase {
     this._trustMaintenance, {
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
-    WitnessWindowPort? witnessWindow,
     required super.env,
     required super.logger,
   }) : _attentionIntents = attentionIntents,
-       _attention = attention,
-       _witnessWindow = witnessWindow;
+       _attention = attention;
 
   final UserRepositoryPort _userRepository;
   final UserTrustEdgeRepositoryPort _trustEdgeRepository;
   final TrustMaintenancePort _trustMaintenance;
   final AttentionIntentCase? _attentionIntents;
   final TransactionalAttentionCase? _attention;
-  final WitnessWindowPort? _witnessWindow;
 
   Future<void> setUserVote({
     required String subjectUserId,
@@ -49,11 +44,6 @@ final class UserTrustEdgeCase extends UseCaseBase {
               objectUserId: objectUserId,
               newAmount: amount,
             );
-        await invalidateWitnessWindowsForPair(
-          _witnessWindow,
-          subjectUserId,
-          objectUserId,
-        );
         if (!formed) return;
         await transaction.record(
           await _attentionIntents!.mutualConnectionFormed(

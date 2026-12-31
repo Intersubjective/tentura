@@ -95,6 +95,9 @@ final class FakeRealtimeSocket implements RealtimeSocket {
   void send(Object message) => sent.add(message);
 
   @override
+  void nudgeReconnect() {}
+
+  @override
   Future<void> close() async {
     await _connections.close();
     await _messages.close();
@@ -120,6 +123,9 @@ final class NoopRealtimeSocket implements RealtimeSocket {
 
   @override
   void send(Object message) {}
+
+  @override
+  void nudgeReconnect() {}
 
   @override
   Future<void> close() async {

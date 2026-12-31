@@ -1,5 +1,9 @@
 # Tentura Production Deploy — Step by Step
 
+For the Telegram assistant on a blue/green host, including first-time setup,
+use [the assistant runbook](assistant-deploy.md). Do not start a second public
+proxy or a polling container in each slot.
+
 ## Prerequisites (on the DO droplet)
 
 ```bash

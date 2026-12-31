@@ -91,9 +91,11 @@ VALUES (@id, @author, @title, @description, 0, @status,
   Future<JsonObject> row(String id) async {
     final rows = await mcp.oauth.query(
       '''
-SELECT id, user_id, kind, title, description, needs, primary_need_slug,
-       status, published_at
-FROM public.beacon WHERE id = @id
+SELECT id, user_id, kind, title, description,
+       status, published_at, start_at, end_at, deadline_date::text AS deadline_date,
+       to_jsonb(b) ? 'needs' AS has_needs,
+       to_jsonb(b) ? 'primary_need_slug' AS has_primary_need_slug
+FROM public.beacon b WHERE id = @id
 ''',
       {'id': id},
     );

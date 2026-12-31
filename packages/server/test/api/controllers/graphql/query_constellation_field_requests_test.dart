@@ -36,7 +36,6 @@ final class _Port implements ConstellationFieldRequestsPort {
           authorId: 'Uauthor',
           title: 't',
           status: 0,
-          needs: const [],
           hasCoordinates: false,
           isMine: false,
           viewerHasActiveHelpOffer: false,

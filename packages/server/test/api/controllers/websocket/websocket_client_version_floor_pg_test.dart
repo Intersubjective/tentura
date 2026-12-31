@@ -22,16 +22,19 @@ import 'package:tentura_server/env.dart';
 import '../../../support/disposable_pg_target.dart';
 import 'websocket_realtime_protocol_test.mocks.dart';
 
-const _previousRelease = '7.87.1';
+const _previousRelease = '7.92.0';
 const _previousReleases = [
   '7.77.0',
   '7.77.9',
   '7.78.3',
   '7.81.0',
   '7.82.2',
+  '7.87.1',
+  '7.87.2',
+  '7.91.3',
   _previousRelease,
 ];
-const _currentRelease = '7.87.2';
+const _currentRelease = '7.93.0';
 const _frameTimeout = Duration(seconds: 5);
 
 enum _WireRegression { missingAnnouncement, missingClose, wrongCloseCode }

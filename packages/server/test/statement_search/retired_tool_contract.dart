@@ -41,9 +41,9 @@ void _artifacts() {
       const close = 'tentura_request_close';
       tools[close] = beforeCloseConfirmation(tools[close]! as JsonObject);
       final payloads = _json('test/agent/mcp/legacy_payload_contract.json');
-      // previous_tool_contract.json is the unmodified tools map from
-      // docs/plans/mcp-legacy-schemas.json and the complete payload contract
-      // at 3da6956e6064698bc6d3b05d2426966177f2abf7 (one line per tool).
+      // The tools map and payload contract at 3da6956e6 (one line per tool),
+      // plus the two independent schema additions from assistant-dev
+      // (314777d6e): request_cover and request_media_append.
       final before = _json('test/statement_search/previous_tool_contract.json');
       final schemas = before['schemas']! as JsonObject;
       final calls = before['payloads']! as JsonObject;

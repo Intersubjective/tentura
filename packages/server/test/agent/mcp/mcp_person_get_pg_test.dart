@@ -9,10 +9,7 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
-import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
@@ -191,17 +188,18 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
         }),
       );
 
-      Future<List<TagProjection>> profile() =>
-          getIt<CapabilityProjectionCase>().subjectiveTags(
-            actorId: owner,
-            targetId: peer,
-          );
+      const historicalTags = ['transport', 'tools', 'pets', 'storage'];
+      void expectPrivate(JsonObject person) {
+        _expectNoTaxonomy(person);
+        for (final slug in [...historicalTags, witness]) {
+          expect(jsonEncode(person), isNot(contains(slug)));
+        }
+      }
 
       test('for a map contact outside mutual visibility', () async {
         final person = await dossier();
         expect(person['id'], peer);
-        expect(await profile(), isEmpty);
-        _expectNoTaxonomy(person);
+        expectPrivate(person);
       });
 
       group('with mutual visibility', () {
@@ -210,31 +208,15 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
         test(
           'all four legacy profile tiers and observer IDs remain private',
           () async {
-            final projected = await profile();
-            expect(
-              projected.map((tag) => tag.tier.name),
-              orderedEquals([
-                'ownOutcome',
-                'networkOutcome',
-                'ownRouting',
-                'networkSeed',
-              ]),
-            );
             final person = await dossier();
             expect(person['id'], peer);
-            _expectNoTaxonomy(person);
-            for (final tag in projected) {
-              expect(jsonEncode(person), isNot(contains(tag.tagSlug)));
-            }
-            expect(jsonEncode(person), isNot(contains(witness)));
+            expectPrivate(person);
           },
         );
 
         test('before and after the viewer blocks the person', () async {
-          final before = await profile();
           final visible = await dossier();
           expect(visible['id'], peer);
-          expect(before, hasLength(4));
           await harness.oauth.query(
             'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
             'VALUES (@owner, @peer, @owner)',
@@ -252,22 +234,19 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
           final result = body['result'] as JsonObject?;
           if (body['error'] != null || result?['isError'] == true) {
             expect(response.body, contains('Person is unavailable'));
-            for (final tag in before) {
-              expect(response.body, isNot(contains(tag.tagSlug)));
+            for (final slug in historicalTags) {
+              expect(response.body, isNot(contains(slug)));
             }
           } else {
-            _expectNoTaxonomy(readToolOutput(response));
+            expectPrivate(readToolOutput(response));
           }
-          _expectNoTaxonomy(visible);
+          expectPrivate(visible);
         });
 
         test(
           'omit a tag removed by the viewer despite network evidence',
           () async {
-            expect(
-              (await profile()).map((tag) => tag.tagSlug),
-              contains('pets'),
-            );
+            expectPrivate(await dossier());
             await harness.oauth.query(
               '''
 INSERT INTO public.person_capability_event
@@ -276,41 +255,23 @@ VALUES (@id, @owner, @peer, 'pets', 0, true)
 ''',
               {'id': generateId('CE'), 'owner': owner, 'peer': peer},
             );
-            final tags = await profile();
-            _expectNoTaxonomy(await dossier());
-            expect(tags.map((tag) => tag.tagSlug), [
-              'transport',
-              'tools',
-              'storage',
-            ]);
+            expectPrivate(await dossier());
           },
         );
 
-        for (final (muted, tier, remaining) in [
-          ('pets', 'networkOutcome', 'storage'),
-          ('storage', 'networkSeed', 'pets'),
-        ]) {
-          test('a subject mute hides only the muted $tier tag', () async {
-            expect(
-              (await profile()).map((tag) => (tag.tagSlug, tag.tier.name)),
-              contains((muted, tier)),
-            );
-            await harness.oauth.query(
-              'INSERT INTO public.capability_routing_mute (user_id, tag_slug) '
-              'VALUES (@peer, @slug)',
-              {'peer': peer, 'slug': muted},
-            );
-            final tags = await profile();
-            _expectNoTaxonomy(await dossier());
-            expect(
-              tags.map((tag) => tag.tagSlug),
-              unorderedEquals([
-                'transport',
-                'tools',
-                remaining,
-              ]),
-            );
-          });
+        for (final muted in ['pets', 'storage']) {
+          test(
+            'a historical mute for $muted cannot reveal other tags',
+            () async {
+              expectPrivate(await dossier());
+              await harness.oauth.query(
+                'INSERT INTO public.capability_routing_mute (user_id, tag_slug) '
+                'VALUES (@peer, @slug)',
+                {'peer': peer, 'slug': muted},
+              );
+              expectPrivate(await dossier());
+            },
+          );
         }
       });
     });
@@ -360,7 +321,7 @@ VALUES (@id, @owner, @peer, 'pets', 0, true)
       },
     );
   });
-});
+}, lastInclusiveVersion: '0436');
 
 Future<void> _cacheVisibility(
   McpPgFixture harness,
@@ -404,11 +365,13 @@ VALUES (@outcome, @viewer, @peer, 'transport', 3),
     },
   );
   // One admitted witness, with both channels for pets and only a seed for
-  // storage. Muting pets must not let it fall back to the seed tier.
-  await getIt<WitnessWindowPort>().storeWindow(
-    egoId: viewer,
-    normalizedContext: '',
-    weights: [WitnessWeight(witnessUserId: witness, m: 1, admitted: true)],
+  // storage. Neither channel should reach the dossier.
+  await harness.oauth.query(
+    '''
+INSERT INTO ego_witness_window(ego_user_id,context,witness_user_id,m,admitted,computed_at,mr_epoch)
+VALUES (@viewer,'',@witness,1,true,now(),0)
+''',
+    {'viewer': viewer, 'witness': witness},
   );
   await harness.oauth.query(
     '''

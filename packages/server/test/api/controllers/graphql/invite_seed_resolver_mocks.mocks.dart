@@ -3,18 +3,21 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'dart:async' as _i3;
+import 'dart:async' as _i4;
 
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i8;
+import 'package:mockito/src/dummies.dart' as _i10;
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart'
-    as _i5;
-import 'package:tentura_server/domain/entity/invite_genealogy_graph_entity.dart'
-    as _i2;
-import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart'
     as _i6;
-import 'package:tentura_server/domain/port/invite_seed_prompt_port.dart' as _i4;
+import 'package:tentura_server/domain/entity/invite_genealogy_graph_entity.dart'
+    as _i3;
+import 'package:tentura_server/domain/entity/user_block_entity.dart' as _i2;
+import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart'
+    as _i8;
+import 'package:tentura_server/domain/port/invite_seed_prompt_port.dart' as _i5;
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart'
+    as _i9;
+import 'package:tentura_server/domain/port/user_block_repository_port.dart'
     as _i7;
 
 // ignore_for_file: type=lint
@@ -33,22 +36,28 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart'
 // ignore_for_file: subtype_of_sealed_class
 // ignore_for_file: invalid_use_of_internal_member
 
-class _FakeInviteGenealogyGraphEntity_0 extends _i1.SmartFake
-    implements _i2.InviteGenealogyGraphEntity {
-  _FakeInviteGenealogyGraphEntity_0(Object parent, Invocation parentInvocation)
+class _FakeBlockPreviewEntity_0 extends _i1.SmartFake
+    implements _i2.BlockPreviewEntity {
+  _FakeBlockPreviewEntity_0(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeInviteGenealogyChildrenPageEntity_1 extends _i1.SmartFake
-    implements _i2.InviteGenealogyChildrenPageEntity {
-  _FakeInviteGenealogyChildrenPageEntity_1(
+class _FakeInviteGenealogyGraphEntity_1 extends _i1.SmartFake
+    implements _i3.InviteGenealogyGraphEntity {
+  _FakeInviteGenealogyGraphEntity_1(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeInviteGenealogyChildrenPageEntity_2 extends _i1.SmartFake
+    implements _i3.InviteGenealogyChildrenPageEntity {
+  _FakeInviteGenealogyChildrenPageEntity_2(
     Object parent,
     Invocation parentInvocation,
   ) : super(parent, parentInvocation);
 }
 
-class _FakeFuture_2<T1> extends _i1.SmartFake implements _i3.Future<T1> {
-  _FakeFuture_2(Object parent, Invocation parentInvocation)
+class _FakeFuture_3<T1> extends _i1.SmartFake implements _i4.Future<T1> {
+  _FakeFuture_3(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
@@ -56,13 +65,13 @@ class _FakeFuture_2<T1> extends _i1.SmartFake implements _i3.Future<T1> {
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockInviteSeedPromptPort extends _i1.Mock
-    implements _i4.InviteSeedPromptPort {
+    implements _i5.InviteSeedPromptPort {
   MockInviteSeedPromptPort() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<_i5.PromptState?> stateFor({
+  _i4.Future<_i6.PromptState?> stateFor({
     required String? inviterId,
     required String? inviteeId,
   }) =>
@@ -71,12 +80,12 @@ class MockInviteSeedPromptPort extends _i1.Mock
               #inviterId: inviterId,
               #inviteeId: inviteeId,
             }),
-            returnValue: _i3.Future<_i5.PromptState?>.value(),
+            returnValue: _i4.Future<_i6.PromptState?>.value(),
           )
-          as _i3.Future<_i5.PromptState?>);
+          as _i4.Future<_i6.PromptState?>);
 
   @override
-  _i3.Future<List<_i5.PromptState>> statesForInvitees({
+  _i4.Future<List<_i6.PromptState>> statesForInvitees({
     required String? inviterId,
     required List<String>? inviteeIds,
   }) =>
@@ -85,14 +94,14 @@ class MockInviteSeedPromptPort extends _i1.Mock
               #inviterId: inviterId,
               #inviteeIds: inviteeIds,
             }),
-            returnValue: _i3.Future<List<_i5.PromptState>>.value(
-              <_i5.PromptState>[],
+            returnValue: _i4.Future<List<_i6.PromptState>>.value(
+              <_i6.PromptState>[],
             ),
           )
-          as _i3.Future<List<_i5.PromptState>>);
+          as _i4.Future<List<_i6.PromptState>>);
 
   @override
-  _i3.Future<void> insertPending({
+  _i4.Future<void> insertPending({
     required String? inviterId,
     required String? inviteeId,
   }) =>
@@ -101,13 +110,13 @@ class MockInviteSeedPromptPort extends _i1.Mock
               #inviterId: inviterId,
               #inviteeId: inviteeId,
             }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<void> markAnswered({
+  _i4.Future<void> markAnswered({
     required String? inviterId,
     required String? inviteeId,
   }) =>
@@ -116,13 +125,13 @@ class MockInviteSeedPromptPort extends _i1.Mock
               #inviterId: inviterId,
               #inviteeId: inviteeId,
             }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<void> markSkipped({
+  _i4.Future<void> markSkipped({
     required String? inviterId,
     required String? inviteeId,
   }) =>
@@ -131,23 +140,265 @@ class MockInviteSeedPromptPort extends _i1.Mock
               #inviterId: inviterId,
               #inviteeId: inviteeId,
             }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
+}
+
+/// A class which mocks [UserBlockRepositoryPort].
+///
+/// See the documentation for Mockito's code generation for more information.
+class MockUserBlockRepositoryPort extends _i1.Mock
+    implements _i7.UserBlockRepositoryPort {
+  MockUserBlockRepositoryPort() {
+    _i1.throwOnMissingStub(this);
+  }
+
+  @override
+  _i4.Future<void> block({
+    required String? blockerId,
+    required String? blockedId,
+    required int? cascadeMode,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#block, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+              #cascadeMode: cascadeMode,
+            }),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> unblock({
+    required String? blockerId,
+    required String? blockedId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#unblock, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+            }),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<int> countRecentByBlocker({
+    required String? blockerId,
+    required Duration? window,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#countRecentByBlocker, [], {
+              #blockerId: blockerId,
+              #window: window,
+            }),
+            returnValue: _i4.Future<int>.value(0),
+          )
+          as _i4.Future<int>);
+
+  @override
+  _i4.Future<void> promoteToDirect({
+    required String? blockerId,
+    required String? blockedId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#promoteToDirect, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+            }),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<List<_i2.UserBlockIntentEntity>> listIntents(String? blockerId) =>
+      (super.noSuchMethod(
+            Invocation.method(#listIntents, [blockerId]),
+            returnValue: _i4.Future<List<_i2.UserBlockIntentEntity>>.value(
+              <_i2.UserBlockIntentEntity>[],
+            ),
+          )
+          as _i4.Future<List<_i2.UserBlockIntentEntity>>);
+
+  @override
+  _i4.Future<List<_i2.UserBlockEntity>> listInherited({
+    required String? blockerId,
+    required String? originId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#listInherited, [], {
+              #blockerId: blockerId,
+              #originId: originId,
+            }),
+            returnValue: _i4.Future<List<_i2.UserBlockEntity>>.value(
+              <_i2.UserBlockEntity>[],
+            ),
+          )
+          as _i4.Future<List<_i2.UserBlockEntity>>);
+
+  @override
+  _i4.Future<_i2.BlockPreviewEntity> preview({
+    required String? blockerId,
+    required String? blockedId,
+    required int? cascadeMode,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#preview, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+              #cascadeMode: cascadeMode,
+            }),
+            returnValue: _i4.Future<_i2.BlockPreviewEntity>.value(
+              _FakeBlockPreviewEntity_0(
+                this,
+                Invocation.method(#preview, [], {
+                  #blockerId: blockerId,
+                  #blockedId: blockedId,
+                  #cascadeMode: cascadeMode,
+                }),
+              ),
+            ),
+          )
+          as _i4.Future<_i2.BlockPreviewEntity>);
+
+  @override
+  _i4.Future<bool> isBlockedPair({required String? a, required String? b}) =>
+      (super.noSuchMethod(
+            Invocation.method(#isBlockedPair, [], {#a: a, #b: b}),
+            returnValue: _i4.Future<bool>.value(false),
+          )
+          as _i4.Future<bool>);
+
+  @override
+  _i4.Future<Set<String>> hiddenPeerIds({
+    required String? viewerId,
+    required Iterable<String>? peerIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#hiddenPeerIds, [], {
+              #viewerId: viewerId,
+              #peerIds: peerIds,
+            }),
+            returnValue: _i4.Future<Set<String>>.value(<String>{}),
+          )
+          as _i4.Future<Set<String>>);
+
+  @override
+  _i4.Future<void> applyWithdrawal({
+    required String? blockerId,
+    required String? blockedId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#applyWithdrawal, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+            }),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<List<_i2.UserBlockIntentEntity>> claimPendingCascades({
+    required int? limit,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#claimPendingCascades, [], {#limit: limit}),
+            returnValue: _i4.Future<List<_i2.UserBlockIntentEntity>>.value(
+              <_i2.UserBlockIntentEntity>[],
+            ),
+          )
+          as _i4.Future<List<_i2.UserBlockIntentEntity>>);
+
+  @override
+  _i4.Future<int> materializeCascadeBatch({
+    required String? blockerId,
+    required String? blockedId,
+    required int? limit,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#materializeCascadeBatch, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+              #limit: limit,
+            }),
+            returnValue: _i4.Future<int>.value(0),
+          )
+          as _i4.Future<int>);
+
+  @override
+  _i4.Future<int> catchUpCascadeIntent({
+    required String? blockerId,
+    required String? blockedId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#catchUpCascadeIntent, [], {
+              #blockerId: blockerId,
+              #blockedId: blockedId,
+            }),
+            returnValue: _i4.Future<int>.value(0),
+          )
+          as _i4.Future<int>);
+
+  @override
+  _i4.Future<
+    ({
+      int deletedCount,
+      ({String blockedId, String blockerId, String originId})?
+      lastExaminedCandidate,
+      bool reachedTail,
+    })
+  >
+  runReleaseSweep({
+    required int? limit,
+    ({String blockedId, String blockerId, String originId})? afterCursor,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#runReleaseSweep, [], {
+              #limit: limit,
+              #afterCursor: afterCursor,
+            }),
+            returnValue:
+                _i4.Future<
+                  ({
+                    int deletedCount,
+                    ({String blockedId, String blockerId, String originId})?
+                    lastExaminedCandidate,
+                    bool reachedTail,
+                  })
+                >.value((
+                  deletedCount: 0,
+                  lastExaminedCandidate: null,
+                  reachedTail: false,
+                )),
+          )
+          as _i4.Future<
+            ({
+              int deletedCount,
+              ({String blockedId, String blockerId, String originId})?
+              lastExaminedCandidate,
+              bool reachedTail,
+            })
+          >);
 }
 
 /// A class which mocks [InviteGenealogyRepositoryPort].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockInviteGenealogyRepositoryPort extends _i1.Mock
-    implements _i6.InviteGenealogyRepositoryPort {
+    implements _i8.InviteGenealogyRepositoryPort {
   MockInviteGenealogyRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<void> recordSignupEdge({
+  _i4.Future<void> recordSignupEdge({
     required String? ancestorUserId,
     required DateTime? ancestorUserCreatedAt,
     required String? descendantUserId,
@@ -162,36 +413,36 @@ class MockInviteGenealogyRepositoryPort extends _i1.Mock
               #descendantUserCreatedAt: descendantUserCreatedAt,
               #invitationId: invitationId,
             }),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<String?> inviterOf(String? userId) =>
+  _i4.Future<String?> inviterOf(String? userId) =>
       (super.noSuchMethod(
             Invocation.method(#inviterOf, [userId]),
-            returnValue: _i3.Future<String?>.value(),
+            returnValue: _i4.Future<String?>.value(),
           )
-          as _i3.Future<String?>);
+          as _i4.Future<String?>);
 
   @override
-  _i3.Future<_i2.InviteGenealogyGraphEntity> fetchLineage({
+  _i4.Future<_i3.InviteGenealogyGraphEntity> fetchLineage({
     required String? userId,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#fetchLineage, [], {#userId: userId}),
-            returnValue: _i3.Future<_i2.InviteGenealogyGraphEntity>.value(
-              _FakeInviteGenealogyGraphEntity_0(
+            returnValue: _i4.Future<_i3.InviteGenealogyGraphEntity>.value(
+              _FakeInviteGenealogyGraphEntity_1(
                 this,
                 Invocation.method(#fetchLineage, [], {#userId: userId}),
               ),
             ),
           )
-          as _i3.Future<_i2.InviteGenealogyGraphEntity>);
+          as _i4.Future<_i3.InviteGenealogyGraphEntity>);
 
   @override
-  _i3.Future<_i2.InviteGenealogyGraphEntity> fetchLineageBetween({
+  _i4.Future<_i3.InviteGenealogyGraphEntity> fetchLineageBetween({
     required String? viewerId,
     required String? targetId,
   }) =>
@@ -200,8 +451,8 @@ class MockInviteGenealogyRepositoryPort extends _i1.Mock
               #viewerId: viewerId,
               #targetId: targetId,
             }),
-            returnValue: _i3.Future<_i2.InviteGenealogyGraphEntity>.value(
-              _FakeInviteGenealogyGraphEntity_0(
+            returnValue: _i4.Future<_i3.InviteGenealogyGraphEntity>.value(
+              _FakeInviteGenealogyGraphEntity_1(
                 this,
                 Invocation.method(#fetchLineageBetween, [], {
                   #viewerId: viewerId,
@@ -210,10 +461,10 @@ class MockInviteGenealogyRepositoryPort extends _i1.Mock
               ),
             ),
           )
-          as _i3.Future<_i2.InviteGenealogyGraphEntity>);
+          as _i4.Future<_i3.InviteGenealogyGraphEntity>);
 
   @override
-  _i3.Future<_i2.InviteGenealogyChildrenPageEntity> fetchChildren({
+  _i4.Future<_i3.InviteGenealogyChildrenPageEntity> fetchChildren({
     required String? viewerId,
     required String? nodeKey,
     required int? limit,
@@ -229,8 +480,8 @@ class MockInviteGenealogyRepositoryPort extends _i1.Mock
               #afterNodeKey: afterNodeKey,
             }),
             returnValue:
-                _i3.Future<_i2.InviteGenealogyChildrenPageEntity>.value(
-                  _FakeInviteGenealogyChildrenPageEntity_1(
+                _i4.Future<_i3.InviteGenealogyChildrenPageEntity>.value(
+                  _FakeInviteGenealogyChildrenPageEntity_2(
                     this,
                     Invocation.method(#fetchChildren, [], {
                       #viewerId: viewerId,
@@ -242,31 +493,31 @@ class MockInviteGenealogyRepositoryPort extends _i1.Mock
                   ),
                 ),
           )
-          as _i3.Future<_i2.InviteGenealogyChildrenPageEntity>);
+          as _i4.Future<_i3.InviteGenealogyChildrenPageEntity>);
 
   @override
-  _i3.Future<Map<String, int>> fetchChildCounts({
+  _i4.Future<Map<String, int>> fetchChildCounts({
     required List<String>? nodeKeys,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#fetchChildCounts, [], {#nodeKeys: nodeKeys}),
-            returnValue: _i3.Future<Map<String, int>>.value(<String, int>{}),
+            returnValue: _i4.Future<Map<String, int>>.value(<String, int>{}),
           )
-          as _i3.Future<Map<String, int>>);
+          as _i4.Future<Map<String, int>>);
 }
 
 /// A class which mocks [MutatingUnitOfWorkPort].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockMutatingUnitOfWorkPort extends _i1.Mock
-    implements _i7.MutatingUnitOfWorkPort {
+    implements _i9.MutatingUnitOfWorkPort {
   MockMutatingUnitOfWorkPort() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<T> run<T>({
-    required _i3.Future<T> Function()? action,
+  _i4.Future<T> run<T>({
+    required _i4.Future<T> Function()? action,
     String? actorUserId,
   }) =>
       (super.noSuchMethod(
@@ -275,17 +526,17 @@ class MockMutatingUnitOfWorkPort extends _i1.Mock
               #actorUserId: actorUserId,
             }),
             returnValue:
-                _i8.ifNotNull(
-                  _i8.dummyValueOrNull<T>(
+                _i10.ifNotNull(
+                  _i10.dummyValueOrNull<T>(
                     this,
                     Invocation.method(#run, [], {
                       #action: action,
                       #actorUserId: actorUserId,
                     }),
                   ),
-                  (T v) => _i3.Future<T>.value(v),
+                  (T v) => _i4.Future<T>.value(v),
                 ) ??
-                _FakeFuture_2<T>(
+                _FakeFuture_3<T>(
                   this,
                   Invocation.method(#run, [], {
                     #action: action,
@@ -293,5 +544,5 @@ class MockMutatingUnitOfWorkPort extends _i1.Mock
                   }),
                 ),
           )
-          as _i3.Future<T>);
+          as _i4.Future<T>);
 }

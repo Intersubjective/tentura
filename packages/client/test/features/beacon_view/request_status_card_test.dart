@@ -158,7 +158,7 @@ void main() {
 
     for (final pending in [false, true]) {
       testWidgets(
-        'the only Forward is in Reach and ${pending ? 'secondary while offers await a decision' : 'primary when no offer awaits a decision'}',
+        'the only Forward is in Reach and stays tonal (#1691)',
         (tester) async {
           await _openOverview(
             tester,
@@ -180,9 +180,10 @@ void main() {
           expect(button, findsOneWidget);
           final context = tester.element(button);
           final actual = tester.widget<FilledButton>(button);
-          final reference = pending
-              ? const FilledButton.tonal(onPressed: null, child: SizedBox())
-              : const FilledButton(onPressed: null, child: SizedBox());
+          const reference = FilledButton.tonal(
+            onPressed: null,
+            child: SizedBox(),
+          );
           expect(actual.onPressed, isNotNull);
           expect(
             (

@@ -1,7 +1,6 @@
 typedef CandidateOffer = ({
   DateTime createdAt,
   String message,
-  List<String> helpTypes,
   bool isBackup,
 });
 

@@ -43,6 +43,14 @@ void main() {
           bool saveEnabled() =>
               tester.widgetList<ButtonStyleButton>(button).last.enabled;
           expect(saveEnabled(), isFalse);
+          expect(
+            tester.getRect(title).right,
+            lessThanOrEqualTo(tester.getRect(save).left + 0.5),
+          );
+          expect(
+            tester.getRect(save).right,
+            lessThanOrEqualTo(size.width + 0.5),
+          );
           await tester.enterText(
             find.byType(TextFormField).first,
             'Alice Cooper',
@@ -50,6 +58,14 @@ void main() {
           await tester.pump();
           expect(saveEnabled(), isTrue);
           expect(save.hitTestable(), findsOneWidget);
+          expect(
+            tester.getRect(title).right,
+            lessThanOrEqualTo(tester.getRect(save).left + 0.5),
+          );
+          expect(
+            tester.getRect(save).right,
+            lessThanOrEqualTo(size.width + 0.5),
+          );
           expect(tester.takeException(), isNull);
         },
       );

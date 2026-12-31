@@ -11,7 +11,6 @@ import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_cell_port.dart';
 import 'package:tentura_server/domain/port/closure_reminder_sweep_port.dart';
 import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
@@ -32,8 +31,6 @@ import 'package:tentura_server/domain/use_case/beacon_hierarchy_delivery_case.da
 import 'package:tentura_server/domain/use_case/block_cascade_case.dart';
 import 'package:tentura_server/domain/use_case/block_release_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/bud_anchor_sweep_case.dart';
-import 'package:tentura_server/domain/use_case/capability_cell_expiry_sweep_case.dart';
-import 'package:tentura_server/domain/use_case/capability_telemetry_case.dart';
 import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/domain/use_case/deadline_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
@@ -45,7 +42,6 @@ import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart'
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/trust_publisher_case.dart';
 import 'package:tentura_server/domain/port/trust_maintenance_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/utils/id.dart';
 import 'package:tentura_server/utils/image_metadata.dart';
 
@@ -68,10 +64,6 @@ final class TaskWorkerCase extends UseCaseBase {
     TrustMaintenancePort trustMaintenance,
     BlockCascadeCase blockCascade,
     BlockReleaseSweepCase blockReleaseSweep,
-    CapabilityCellExpirySweepCase capabilityCellExpirySweep,
-    CapabilityTelemetryCase capabilityTelemetry,
-    WitnessWindowPort witnessWindow,
-    CapabilityCellPort capabilityCellPort,
     UserAvailabilityCase userAvailabilityCase,
     DeadlineReminderSweepCase deadlineReminderSweep,
     TrustPublisherCase trustPublisher,
@@ -110,10 +102,6 @@ final class TaskWorkerCase extends UseCaseBase {
       trustMaintenance: trustMaintenance,
       blockCascade: blockCascade,
       blockReleaseSweep: blockReleaseSweep,
-      capabilityCellExpirySweep: capabilityCellExpirySweep,
-      capabilityTelemetry: capabilityTelemetry,
-      witnessWindow: witnessWindow,
-      capabilityCellPort: capabilityCellPort,
       userAvailabilityCase: userAvailabilityCase,
       deadlineReminderSweep: deadlineReminderSweep,
       trustPublisher: trustPublisher,
@@ -157,10 +145,6 @@ final class TaskWorkerCase extends UseCaseBase {
     this._trustMaintenance,
     this._blockCascade,
     this._blockReleaseSweep,
-    this._capabilityCellExpirySweep,
-    this._capabilityTelemetry,
-    this._witnessWindow,
-    this._capabilityCellPort,
     this._userAvailabilityCase,
     this._deadlineReminderSweep,
     this._trustPublisher,
@@ -202,10 +186,6 @@ final class TaskWorkerCase extends UseCaseBase {
   final TrustMaintenancePort? _trustMaintenance;
   final BlockCascadeCase? _blockCascade;
   final BlockReleaseSweepCase? _blockReleaseSweep;
-  final CapabilityCellExpirySweepCase? _capabilityCellExpirySweep;
-  final CapabilityTelemetryCase? _capabilityTelemetry;
-  final WitnessWindowPort? _witnessWindow;
-  final CapabilityCellPort? _capabilityCellPort;
   final UserAvailabilityCase? _userAvailabilityCase;
   final DeadlineReminderSweepCase? _deadlineReminderSweep;
   final TrustPublisherCase? _trustPublisher;
@@ -380,23 +360,6 @@ final class TaskWorkerCase extends UseCaseBase {
     _Job(
       const Duration(minutes: 5),
       (now) => _beaconCase!.expireStaleStages(now: now),
-    ),
-    // Capability evidence cell expiry sweep (D3): bounded lease claim + rebuild.
-    _Job(
-      const Duration(minutes: 15),
-      (now) => _capabilityCellExpirySweep?.runDue(now: now),
-    ),
-    // Capability telemetry (G1b): population-wide mute rate + seed renewal gauges.
-    _Job(
-      const Duration(minutes: 45),
-      (now) => _capabilityTelemetry?.runDue(now: now),
-    ),
-    // Witness-window cache GC: rows past read-time TTL (storage only).
-    _Job(const Duration(hours: 1), (_) => _witnessWindow?.gcStaleWindows()),
-    // Orphan capability_evidence_generation GC (D3).
-    _Job(
-      const Duration(hours: 6),
-      (_) => _capabilityCellPort?.gcOrphanGenerations(),
     ),
     // Availability stale-row janitor (hygiene only; reads stay correct without it).
     _Job(

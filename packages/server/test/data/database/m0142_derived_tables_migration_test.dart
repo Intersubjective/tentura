@@ -1,7 +1,6 @@
 @Tags(['pg'])
 library;
 
-
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -22,7 +21,7 @@ Future<void> main() async {
   Future<void> migrateLocked(Connection connection) async {
     await withDisposablePgLifecycleLock(
       target.adminEnv,
-      () => migrateDbSchema(connection),
+      () => migrateDbSchemaThrough(connection, '0436'),
     );
   }
 
@@ -34,7 +33,10 @@ Future<void> main() async {
       if (skipReason != false) {
         return;
       }
-      session = await setUpDisposablePgWriter(target: target);
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
+      );
       writer = session.writer;
     });
 
@@ -53,7 +55,6 @@ Future<void> main() async {
       },
       skip: skipReason,
     );
-
   });
 }
 

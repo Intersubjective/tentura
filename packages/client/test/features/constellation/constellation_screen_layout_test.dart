@@ -263,7 +263,7 @@ void main() {
       'app bar sits in the centered column while the graph canvas is full-bleed',
       (tester) async {
         const size = Size(1280, 800);
-        const contentMaxWidth = 720.0;
+        const contentMaxWidth = TenturaSpacing.composerContentMaxWidth;
         final cubit = await _loadCubit();
         await _pumpScreen(tester, cubit: cubit, size: size);
 

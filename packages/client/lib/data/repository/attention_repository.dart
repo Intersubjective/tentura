@@ -319,6 +319,8 @@ final class AttentionRepository implements AttentionRepositoryPort {
         targetEntityId: targetEntityId,
         beaconId: beaconId,
         beaconTitle: beaconTitle,
+        isPost: beaconKind == BeaconKind.post.value,
+        postRootExcerpt: postRootExcerpt,
         payload: presentationPayloadJson,
       ),
       personLinkNotice: _personLinkNotice(
@@ -374,6 +376,8 @@ final class AttentionRepository implements AttentionRepositoryPort {
     required String? targetEntityId,
     required String? beaconId,
     required String? beaconTitle,
+    required bool isPost,
+    required String? postRootExcerpt,
     required String payload,
   }) {
     if (presentationKey != 'request_forward_offered' ||
@@ -381,8 +385,7 @@ final class AttentionRepository implements AttentionRepositoryPort {
         targetEntityId.isEmpty ||
         beaconId == null ||
         beaconId.isEmpty ||
-        beaconTitle == null ||
-        beaconTitle.isEmpty) {
+        (!isPost && (beaconTitle == null || beaconTitle.isEmpty))) {
       return null;
     }
     final Object? decoded;
@@ -400,7 +403,8 @@ final class AttentionRepository implements AttentionRepositoryPort {
         offerId: targetEntityId,
         mergeId: mergeId,
         requestId: beaconId,
-        requestTitle: beaconTitle,
+        // Posts have no title. The card supplies a localized label for photos.
+        requestTitle: (isPost ? postRootExcerpt?.trim() : beaconTitle) ?? '',
         name: displayName,
         recipientId: recipientId is String && recipientId.isNotEmpty
             ? recipientId

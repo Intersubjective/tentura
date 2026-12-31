@@ -30,7 +30,7 @@ Object? _stable(Object? value) => switch (value) {
 
 void main() {
   test(
-    'Request and Post styling cannot change map markers, search matches or Forward order',
+    'Request and Post styling cannot change map order, search matches or Forward order',
     () async {
       final encoder = SwitchableEncoder();
       final f = await StatementConsentFixture.provision(
@@ -57,7 +57,7 @@ void main() {
             .singleWhere((field) => field.name == 'constellationField')
             .type,
       );
-      Future<Json> snapshot() async {
+      Future<Json> snapshot({String? icon, String? color}) async {
         final reply =
             jsonDecode(
                   await f.execute(
@@ -68,6 +68,13 @@ void main() {
                 as Json;
         expect(reply['errors'], isNull, reason: '$reply');
         final map = (reply['data']! as Json)['constellationField']! as Json;
+        // Field displays the edited Request's style. Check it independently
+        // and compare every other marker field and the ordering unchanged.
+        final marker = hits(map, requestsGroup).singleWhere(
+          (row) => row['id'] == request,
+        );
+        expect(marker.remove('heroIconId'), icon);
+        expect(marker.remove('heroColorId'), color);
         final groups = hitsOnly(await search.search(rankedQuery));
         final suggestions = await forward.suggest(request);
         for (final (group, id) in [
@@ -103,7 +110,11 @@ WHERE id=@id RETURNING hero_icon_id, hero_color_id
             parameters: {'icon': icon, 'color': color, 'id': id},
           );
           expect(rows.single, [icon, color]);
-          expect(await snapshot(), baseline, reason: '$id: $icon/$color');
+          expect(
+            await snapshot(icon: icon, color: color),
+            baseline,
+            reason: '$id: $icon/$color',
+          );
         }
       }
     },

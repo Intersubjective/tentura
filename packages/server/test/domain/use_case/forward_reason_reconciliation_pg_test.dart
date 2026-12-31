@@ -6,11 +6,9 @@ import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
-import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
-import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
@@ -46,25 +44,23 @@ Future<void> main() async {
       : 'Postgres admin database not reachable for disposable test target';
 
   group('forwarding preserves historical reasons', () {
+    late DisposablePgWriterSession session;
     late Connection writer;
     late TenturaDb database;
     late ForwardCase forwardCase;
     late ForwardEdgeRepository forwardEdgeRepo;
 
     setUpAll(() async {
-      await target.recreate();
-      writer = await Connection.open(
-        target.databaseEnv.pgEndpoint,
-        settings: target.databaseEnv.pgEndpointSettings,
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
       );
-      await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      writer = session.writer;
 
       database = TenturaDb(target.databaseEnv);
       forwardEdgeRepo = ForwardEdgeRepository(database);
       final beaconRepo = BeaconRepository(database);
       final helpOfferRepo = HelpOfferRepository(database);
-      final capEvidenceRepo = CapabilityEvidenceRepository(database);
       final unitOfWork = MutatingUnitOfWork(database);
       final dispatch = _NoopAttentionDispatch();
       final attention = TransactionalAttentionCase(unitOfWork, dispatch);
@@ -80,7 +76,6 @@ Future<void> main() async {
         _NoopForwardAttribution(),
         helpOfferRepo,
         _NoopInbox(),
-        capEvidenceRepo,
         beaconRepo,
         FakeUserBlockRepository(),
         _AllVisiblePeers(),
@@ -117,8 +112,7 @@ WHERE beacon_id = 'Bcapc3bcn001'
 
     tearDownAll(() async {
       await database.close();
-      await writer.close();
-      await target.drop();
+      await tearDownDisposablePgWriter(session: session);
     });
 
     Future<String> createEdgeWithTransport() async {

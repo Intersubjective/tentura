@@ -99,11 +99,12 @@ dev, run `TENTURA_CHECK_DEV_DEPLOYMENT=1 python3 -m unittest scripts.test_dev_le
 ## Routes / states
 
 - **Signed-out `/`:** `renderNoInvite()` — invite-only explanation, manual invite
-  entry (paste link/code → `/invite/:code`) as the primary path. Sign-in (email,
-  Google and Telegram Tier 1, recover-from-seed) is behind **“I already have an account”**; reveal
-  hides invite UI. **“Have an invite link?”** restores invite mode. With
-  `?signed_in=1`, shows **Open Tentura** CTA.
+  entry (paste link/code → `/invite/:code`) and expanded sign-in. Google and
+  Telegram (if enabled) or the in-app browser escape precede email and QA
+  forms. With `?signed_in=1`, also shows **Open Tentura**.
 - **Invite URL:** `/invite/:code` (e.g. `https://dev.tentura.io/invite/I…`).
+  Same provider order; **“I already have an account”** reveals seed recovery
+  outside in-app browsers. **“Have an invite link?”** restores invite mode.
 - Renders 5 preview states from `suggestedAction`: invalid · is-inviter ·
   already-friends · existing-user (befriend) · anonymous (email/Google/Telegram/recover).
 - **Beacon overlay** shown above the CTA in every state when `beacon` is present.
@@ -170,3 +171,11 @@ endpoints; the browser is not anonymous to them.
 
 Device-seed **signup on the landing** and `#th=` URL handoff were removed; see
 [`docs/invite-signup-landing-flow.md`](../../docs/invite-signup-landing-flow.md) (current flow).
+
+## Sign-in layout regression
+
+Run `scripts/run_with_test_cleanup.sh -- node --test packages/landing/test/*.mjs`
+from the repo root. `sign_in_layout_test.mjs` always checks the rendered control
+order. Its offline RU/EN viewport checks also run when `playwright-core` is
+available (e.g. via `scripts/e2e_mention` or `NODE_PATH`) and either its Chromium
+is installed or `CHROME_EXECUTABLE_PATH` points to Chrome. No live login needed.

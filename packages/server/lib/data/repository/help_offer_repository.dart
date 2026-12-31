@@ -1,5 +1,3 @@
-import 'dart:convert' show jsonDecode, jsonEncode;
-
 import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 
@@ -28,9 +26,6 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
     int status = 0,
     int offerKind = 0,
   }) => _database.withMutatingUser(userId, () async {
-    final helpTypesJson = helpTypes?.isEmpty ?? true
-        ? null
-        : jsonEncode(helpTypes);
     final previous = await _database.managers.beaconHelpOffers
         .filter((e) => e.beaconId.id(beaconId) & e.userId.id(userId))
         .getSingleOrNull();
@@ -41,16 +36,12 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
             beaconId: beaconId,
             userId: userId,
             message: Value(message),
-            helpType: Value(helpTypesJson),
             status: Value(status),
             offerKind: Value(offerKind),
           ),
           onConflict: DoUpdate(
             (_) => BeaconHelpOffersCompanion(
               message: Value(message),
-              helpType: helpTypes == null
-                  ? const Value.absent()
-                  : Value(helpTypesJson),
               withdrawReason: status == 0
                   ? const Value(null)
                   : const Value.absent(),
@@ -197,25 +188,6 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
   }
 
   @override
-  Future<List<String>> fetchActiveHelpTypes({
-    required String beaconId,
-    required String userId,
-  }) async {
-    final row = await _database.managers.beaconHelpOffers
-        .filter(
-          (e) =>
-              e.beaconId.id(beaconId) &
-              e.userId.id(userId) &
-              e.status.equals(0),
-        )
-        .getSingleOrNull();
-    if (row == null) {
-      return const [];
-    }
-    return decodeHelpOfferTypes(row.helpType);
-  }
-
-  @override
   Future<void> setRoleLabel({
     required String beaconId,
     required String offerUserId,
@@ -244,22 +216,9 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
     status: row.status,
     offerKind: row.offerKind,
     stakeState: row.stakeState,
-    helpType: row.helpType,
     roleLabel: row.roleLabel,
     withdrawReason: row.withdrawReason,
     createdAt: row.createdAt.dateTime,
     updatedAt: row.updatedAt.dateTime,
   );
-}
-
-/// Stored offers use a JSON array or a single legacy help-type slug.
-List<String> decodeHelpOfferTypes(String? storedHelpType) {
-  final value = storedHelpType?.trim() ?? '';
-  if (value.isEmpty) return const [];
-  if (!value.startsWith('[')) return [value];
-  final decoded = jsonDecode(value);
-  if (decoded is! List) {
-    return const [];
-  }
-  return [for (final item in decoded) item.toString()];
 }

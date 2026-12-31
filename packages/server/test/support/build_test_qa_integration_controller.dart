@@ -13,7 +13,6 @@ import 'package:tentura_server/domain/port/trust_maintenance_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/port/verified_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart';
@@ -86,7 +85,6 @@ QaIntegrationController buildTestQaIntegrationController({
     env: env,
     logger: Logger('QaControllerTestSession'),
   );
-  final witnessWindow = _MockWitnessWindow();
   return QaIntegrationController(
     env,
     EmailAuthCase(
@@ -106,12 +104,10 @@ QaIntegrationController buildTestQaIntegrationController({
       userRepo,
       _MockUserTrustEdgeRepository(),
       _MockTrustMaintenance(),
-      witnessWindow: witnessWindow,
       env: env,
       logger: Logger('QaControllerTestTrustEdge'),
     ),
     _MockMeritrank(),
-    witnessWindow,
     closureRepository,
     sweep,
   );
@@ -146,8 +142,6 @@ class _MockUserTrustEdgeRepository extends Mock
 class _MockTrustMaintenance extends Mock implements TrustMaintenancePort {}
 
 class _MockMeritrank extends Mock implements MeritrankRepositoryPort {}
-
-class _MockWitnessWindow extends Mock implements WitnessWindowPort {}
 
 // Support file: `dart test` loads every matching path, so it needs a main.
 void main() {}

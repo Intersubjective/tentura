@@ -8,7 +8,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
@@ -16,6 +15,7 @@ import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart'
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import 'fixtures/open_add_person.dart';
 
 const _launchLabel = 'Open add person';
 
@@ -39,7 +39,17 @@ Future<void> _openSheet(
   required Size surface,
   Locale locale = const Locale('ru'),
   bool showHomeBar = false,
+  Object? initialName = omittedInitialName,
 }) async {
+  final open = bindAddPerson(
+    initialName: initialName,
+    position: const ConstellationAnchorPosition(
+      xUnits: 1,
+      yUnits: 1,
+      coordinateSpaceVersion: 1,
+    ),
+    onImportContacts: (_) async {},
+  );
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = surface;
   addTearDown(tester.view.reset);
@@ -56,15 +66,7 @@ Future<void> _openSheet(
 
       final launcher = Builder(
         builder: (context) => TextButton(
-          onPressed: () => showAddPerson(
-            context,
-            position: const ConstellationAnchorPosition(
-              xUnits: 1,
-              yUnits: 1,
-              coordinateSpaceVersion: 1,
-            ),
-            onImportContacts: (_) async {},
-          ),
+          onPressed: () => open(context),
           child: const Text(_launchLabel),
         ),
       );
@@ -104,6 +106,90 @@ Future<void> _openSheet(
 }
 
 void main() {
+  group('Prefilled Russian form', () {
+    testWidgets(
+      'the focused name and enabled save stay above the phone keyboard at 1.3×',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _openSheet(
+          tester,
+          surface: kPhoneSurface,
+          showHomeBar: true,
+          initialName: 'Анна',
+        );
+        final copy = lookupL10n(const Locale('ru'));
+        final name = _nameField(copy);
+        final input = find.descendant(
+          of: name,
+          matching: find.byType(EditableText),
+        );
+        await tester.tap(name);
+        await _settle(tester);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 307);
+        await _settle(tester);
+        final editable = tester.widget<EditableText>(input);
+        expect(editable.focusNode.hasFocus, isTrue);
+        final save = find.widgetWithText(
+          FilledButton,
+          copy.personCreateAddToMap,
+        );
+        for (final control in [name, save]) {
+          final rect = tester.getRect(control);
+          expect(rect.top, greaterThanOrEqualTo(0));
+          expect(rect.bottom, lessThanOrEqualTo(kPhoneSurface.height - 307));
+        }
+        expect(save.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(editable.controller.text, 'Анна');
+        expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      },
+    );
+
+    testWidgets(
+      'the desktop dialog is centered and shows the name, save and import',
+      (tester) async {
+        const surface = Size(1280, 800);
+        await _openSheet(tester, surface: surface, initialName: 'Анна');
+        final copy = lookupL10n(const Locale('ru'));
+        final dialog = find.byType(Dialog);
+        expect(dialog, findsOneWidget);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(
+          tester.getCenter(dialog),
+          within<Offset>(distance: 1, from: const Offset(640, 400)),
+        );
+        final name = _nameField(copy);
+        final save = find.widgetWithText(
+          FilledButton,
+          copy.personCreateAddToMap,
+        );
+        final import = find.widgetWithText(
+          TextButton,
+          copy.personCreateImportContacts,
+        );
+        for (final control in [name, save, import]) {
+          expect(
+            find.descendant(of: dialog, matching: control).hitTestable(),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(of: name, matching: find.byType(EditableText)),
+              )
+              .controller
+              .text,
+          'Анна',
+        );
+        expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+        expect(tester.widget<TextButton>(import).onPressed, isNotNull);
+      },
+    );
+  });
+
   testWidgets('Add person sheet uses the root navigator over the home bar', (
     tester,
   ) async {

@@ -279,8 +279,6 @@ ConstellationRequestRecord _request({
   authorId: authorId,
   title: 'title',
   status: 0,
-  needs: const ['need-a'],
-  primaryNeedSlug: 'need-a',
   hasCoordinates: false,
   isMine: isMine,
   viewerHasActiveHelpOffer: false,

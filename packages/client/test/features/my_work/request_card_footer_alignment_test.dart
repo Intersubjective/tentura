@@ -749,7 +749,7 @@ void main() {
   });
 
   group('Reference cards together on a 375×667 RU phone', () {
-    for (final scale in [1.0, 1.3]) {
+    for (final scale in [1.0, 1.3, 2.0]) {
       testWidgets('Forward, Open discussion and draft at $scale×', (
         tester,
       ) async {

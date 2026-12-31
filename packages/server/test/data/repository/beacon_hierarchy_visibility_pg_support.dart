@@ -10,7 +10,6 @@ import 'package:tentura_server/domain/entity/invitation_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
@@ -135,11 +134,6 @@ final class HierarchyOnlyViewerHarness {
       beaconRepo,
       commitment,
       inbox,
-      CapabilityCase(
-        help_mocks.MockPersonCapabilityEventRepositoryPort(),
-        env: _env,
-        logger: _logger,
-      ),
       _access,
       roomRepository: room,
       attentionIntents: att.intents,
@@ -267,7 +261,6 @@ final class HierarchyOnlyViewerHarness {
       forward_mocks.MockForwardAttributionRepositoryPort(),
       help,
       inbox,
-      forward_mocks.MockCapabilityEvidencePort(),
       beacons,
       FakeUserBlockRepository(),
       visibility,

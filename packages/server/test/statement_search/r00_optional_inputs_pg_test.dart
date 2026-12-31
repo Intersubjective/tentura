@@ -1195,4 +1195,4 @@ WHERE p.owner_id=@owner AND p.id=@id''',
       if (failures.isNotEmpty) fail(failures.join('\n'));
     },
   );
-}, contactMatchHmacKeys: '1:people-add-test-key');
+}, lastInclusiveVersion: '0436', contactMatchHmacKeys: '1:people-add-test-key');

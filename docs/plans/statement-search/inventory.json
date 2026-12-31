@@ -773,42 +773,25 @@
   },
   "rows": [
     {
+      "category": "tests",
+      "path": "packages/client/test/features/constellation/constellation_person_shared_contexts_wire_test.dart",
+      "symbol": "capabilitySearchClear",
+      "owner": "U10",
+      "decision": "preserve",
+      "hits": 1
+    },
+    {
       "category": "hasura",
       "path": "hasura/metadata.json",
-      "symbol": "primary_need_slug",
+      "symbol": "retired beacon and offer columns",
       "owner": "X07",
-      "decision": "remove",
-      "hits": 3,
+      "decision": "preserve",
+      "hits": 0,
       "role": "user",
-      "columns": [
-        "needs",
-        "primary_need_slug",
-        "help_type"
+      "columns": [],
+      "scannedPaths": [
+        "hasura/metadata.json"
       ]
-    },
-    {
-      "category": "serverReaders",
-      "path": "lib/consts.dart",
-      "symbol": "kMaxHelpOfferHelpTypes",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "lib/domain.dart",
-      "symbol": "capability_slugs",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "lib/domain/capability/capability_slugs.dart",
-      "symbol": "CapabilityTag",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 10
     },
     {
       "category": "serverReaders",
@@ -1232,6 +1215,14 @@
     {
       "category": "fixtures",
       "path": "packages/client/test/features/constellation/dashboard/dashboard_fixture.dart",
+      "symbol": "'needs'",
+      "owner": "U10",
+      "decision": "remove",
+      "hits": 1
+    },
+    {
+      "category": "tests",
+      "path": "packages/client/test/features/constellation/dashboard/dashboard_request_identity_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
       "decision": "remove",
@@ -2851,10 +2842,10 @@
     {
       "category": "serverReaders",
       "path": "packages/server/lib/api/controllers/graphql/query/query_person_friend_context.dart",
-      "symbol": "capability_case",
+      "symbol": "QueryPersonFriendContext",
       "owner": "X05",
       "decision": "preserve",
-      "hits": 14,
+      "hits": 5,
       "operations": [
         "personFriendContextBatch"
       ]
@@ -2956,14 +2947,6 @@
       "owner": "X04",
       "decision": "remove",
       "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/api/controllers/qa_integration_controller.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X05",
-      "decision": "preserve",
-      "hits": 2
     },
     {
       "category": "serverReaders",
@@ -3074,75 +3057,19 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/data/database/table/beacon_help_offers.dart",
-      "symbol": "helpType",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/database/table/beacons.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/database/table/capability_evidence_edges.dart",
-      "symbol": "CapabilityEvidenceEdges",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/database/table/capability_evidence_generations.dart",
-      "symbol": "CapabilityEvidenceGenerations",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/database/table/capability_routing_mutes.dart",
-      "symbol": "CapabilityRoutingMutes",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/data/database/table/invite_seed_prompt_state.dart",
       "symbol": "InviteSeedPromptStates",
       "owner": "X07",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/data/database/table/person_capability_events.dart",
-      "symbol": "PersonCapabilityEvents",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/data/database/tentura_db.dart",
-      "symbol": "CapabilityEvidenceGenerations",
+      "symbol": "invite_seed_prompt_state",
       "owner": "X07",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/mapper/beacon_mapper.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "serverReaders",
@@ -3157,19 +3084,11 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/band_candidate_repository.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/data/repository/beacon_hierarchy_repository.dart",
-      "symbol": "primaryNeedSlug",
+      "symbol": "BeaconHierarchyCapabilityFacts",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 10
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "serverReaders",
@@ -3177,95 +3096,15 @@
       "symbol": "primaryNeedSlug",
       "owner": "X02",
       "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/beacon_room_repository.dart",
-      "symbol": "helpTypesByUserId",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/candidate_familiarity_repository.dart",
-      "symbol": "help_type",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/capability_cell_repository.dart",
-      "symbol": "CapabilityCellRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 62
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/capability_evidence_repository.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 54
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/capability_own_evidence_repository.dart",
-      "symbol": "CapabilityOwnEvidenceRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 23
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/capability_tag_evidence_repository.dart",
-      "symbol": "CapabilityTagEvidenceRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 24
-    },
-    {
-      "category": "telemetry",
-      "path": "packages/server/lib/data/repository/capability_telemetry_repository.dart",
-      "symbol": "CapabilityTelemetryRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 59
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/closure_repository.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/constellation_field_repository.dart",
-      "symbol": "primary_need_slug",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/coordination_repository.dart",
-      "symbol": "helpType",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 2
+      "hits": 4
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/data/repository/help_offer_repository.dart",
-      "symbol": "fetchActiveHelpTypes",
+      "symbol": "helpTypes",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 15
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "serverReaders",
@@ -3277,139 +3116,39 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/person_capability_event_repository.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 91
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/phantom_merge_repository.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/routing_mute_repository.dart",
-      "symbol": "RoutingMuteRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 29
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/user_erasure_repository.dart",
-      "symbol": "deleteUserScopedEvaluationAndCapabilityRows",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/data/repository/user_repository.dart",
       "symbol": "InviteSeedPromptPort",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/witness_peer_sql.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/data/repository/witness_window_repository.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 5,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/domain/attention/attention_sweep_models.dart",
       "symbol": "capability",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 1,
+      "scope": "Independent attention policy"
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/domain/attention/attention_undo_models.dart",
       "symbol": "capability",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/capability_consts.dart",
-      "symbol": "help-tag",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/capability_event_source.dart",
-      "symbol": "CapabilityEventSource",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/capability_event_visibility.dart",
-      "symbol": "CapabilityEventVisibility",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1,
+      "scope": "Independent attention policy"
     },
     {
       "category": "serverReaders",
       "path": "packages/server/lib/domain/capability/capability_evidence_models.dart",
       "symbol": "InviteSeedPromptView",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 22
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/capability_slug_validation.dart",
-      "symbol": "CapabilityExceptionCodes",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/capability_tag.dart",
-      "symbol": "canonicalFirstCapabilitySlug",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/context_normalization.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/capability/witness_window_policy.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 5,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "serverReaders",
@@ -3429,27 +3168,11 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/domain/coordination/help_type.dart",
-      "symbol": "kAllowedCapabilitySlugs",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/domain/entity/beacon_entity.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X02",
       "decision": "remove",
       "hits": 3
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/entity/constellation_field.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 9
     },
     {
       "category": "serverReaders",
@@ -3469,19 +3192,12 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/domain/exception.dart",
-      "symbol": "BeaconPrimaryNeedNotInNeedsException",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/domain/exception_codes.dart",
-      "symbol": "CapabilityExceptionCodes",
+      "symbol": "beaconPrimaryNeedInvalid",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Stable numeric error codes"
     },
     {
       "category": "serverReaders",
@@ -3512,14 +3228,6 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/band_candidate_port.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/domain/port/beacon_child_create_port.dart",
       "symbol": "primaryNeedSlugProvided",
       "owner": "X02",
@@ -3536,70 +3244,6 @@
     },
     {
       "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/beacon_room_repository_port.dart",
-      "symbol": "helpTypesByUserId",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/candidate_familiarity_repository_port.dart",
-      "symbol": "helpTypes",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/capability_cell_port.dart",
-      "symbol": "CapabilityCellPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/capability_evidence_port.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/capability_own_evidence_port.dart",
-      "symbol": "CapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/capability_tag_evidence_port.dart",
-      "symbol": "CapabilityTagEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "telemetry",
-      "path": "packages/server/lib/domain/port/capability_telemetry_port.dart",
-      "symbol": "CapabilityTelemetryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/closure_repository_port.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
       "path": "packages/server/lib/domain/port/discussion_product_policy_port.dart",
       "symbol": "capability",
       "owner": "X06",
@@ -3609,10 +3253,10 @@
     {
       "category": "serverReaders",
       "path": "packages/server/lib/domain/port/help_offer_repository_port.dart",
-      "symbol": "fetchActiveHelpTypes",
+      "symbol": "helpTypes",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "serverReaders",
@@ -3621,38 +3265,6 @@
       "owner": "X03",
       "decision": "remove",
       "hits": 3
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/person_capability_event_repository_port.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 20
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/routing_mute_port.dart",
-      "symbol": "RoutingMutePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/user_erasure_port.dart",
-      "symbol": "deleteUserScopedEvaluationAndCapabilityRows",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/port/witness_window_port.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "serverReaders",
@@ -3683,46 +3295,6 @@
     },
     {
       "category": "writes",
-      "path": "packages/server/lib/domain/use_case/capability_case.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 25
-    },
-    {
-      "category": "jobs",
-      "path": "packages/server/lib/domain/use_case/capability_cell_expiry_sweep_case.dart",
-      "symbol": "CapabilityCellExpirySweepCase",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/use_case/capability_projection_case.dart",
-      "symbol": "CapabilityTagEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 60
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/use_case/capability_routing_case.dart",
-      "symbol": "CapabilityExceptionCodes",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 26
-    },
-    {
-      "category": "telemetry",
-      "path": "packages/server/lib/domain/use_case/capability_telemetry_case.dart",
-      "symbol": "CapabilityTelemetryCase",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "writes",
       "path": "packages/server/lib/domain/use_case/closure_case.dart",
       "symbol": "helpTypes",
       "owner": "X02",
@@ -3730,29 +3302,20 @@
       "hits": 4
     },
     {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/use_case/forward_band_case.dart",
-      "symbol": "CapabilityProjectionCase",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 50,
-      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
-    },
-    {
       "category": "writes",
       "path": "packages/server/lib/domain/use_case/forward_case.dart",
-      "symbol": "CapabilityEvidencePort",
+      "symbol": "ForwardCase",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "scope": "Preserve forwarding and note edits without evidence writes"
     },
     {
       "category": "writes",
       "path": "packages/server/lib/domain/use_case/help_offer_case.dart",
-      "symbol": "CapabilityCase",
+      "symbol": "helpTypes",
       "owner": "X02",
       "decision": "remove",
-      "hits": 4
+      "hits": 1
     },
     {
       "category": "writes",
@@ -3765,10 +3328,10 @@
     {
       "category": "writes",
       "path": "packages/server/lib/domain/use_case/phantom_case.dart",
-      "symbol": "capabilityLabels",
+      "symbol": "PhantomCase",
       "owner": "X03",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "scope": "Preserve private contact writes and personal tags without capability labels"
     },
     {
       "category": "serverReaders",
@@ -3784,31 +3347,20 @@
       "symbol": "CapabilityCellExpirySweepCase",
       "owner": "X06",
       "decision": "remove",
-      "hits": 30
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/use_case/user_block_case.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "serverReaders",
-      "path": "packages/server/lib/domain/use_case/user_erasure_case.dart",
-      "symbol": "deleteUserScopedEvaluationAndCapabilityRows",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 1
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/domain/use_case/task_worker_case.dart",
+        "packages/server/lib/app/workers"
+      ]
     },
     {
       "category": "tests",
       "path": "packages/server/test/agent/dev/dev_participant_blocked_pg_test.dart",
       "symbol": "helpType",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 1,
+      "scope": "Historical schema binding until X07"
     },
     {
       "category": "tests",
@@ -3853,16 +3405,16 @@
       "path": "packages/server/test/agent/mcp/mcp_account_security_exclusions_pg_test.dart",
       "symbol": "tentura_seed_routing_attestation",
       "owner": "X04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_candidate_assess_pg_test.dart",
-      "symbol": "_helpTypes",
+      "symbol": "help_types",
       "owner": "X04",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
@@ -3970,14 +3522,6 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/agent/mcp/mcp_parity_ci_pg_test.dart",
-      "symbol": "help_type",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_parity_ci_test.dart",
       "symbol": "needs:",
       "owner": "X04",
@@ -3987,18 +3531,18 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_people_context_pg_test.dart",
-      "symbol": "capability_evidence_models",
+      "symbol": "help_tags",
       "owner": "X04",
       "decision": "remove",
-      "hits": 15
+      "hits": 14
     },
     {
       "category": "tests",
       "path": "packages/server/test/agent/mcp/mcp_person_get_pg_test.dart",
-      "symbol": "CapabilityProjectionCase",
+      "symbol": "person_capability_event",
       "owner": "X04",
       "decision": "remove",
-      "hits": 22
+      "hits": 11
     },
     {
       "category": "tests",
@@ -4021,7 +3565,7 @@
       "path": "packages/server/test/agent/mcp/mcp_phantom_lifecycle_coverage_pg_test.dart",
       "symbol": "InviteSeedPromptAnswer",
       "owner": "X04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
@@ -4037,7 +3581,7 @@
       "path": "packages/server/test/agent/mcp/mcp_phantom_lifecycle_tools.dart",
       "symbol": "tentura_invite_seed_prompt_answer",
       "owner": "X04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4081,6 +3625,14 @@
       "hits": 11
     },
     {
+      "category": "fixtures",
+      "path": "packages/server/test/agent/requests/mcp_request_pg_fixture.dart",
+      "symbol": "primary_need_slug",
+      "owner": "X04",
+      "decision": "preserve",
+      "hits": 3
+    },
+    {
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_request_review_fixture.dart",
       "symbol": "primary_need_slug",
@@ -4094,7 +3646,7 @@
       "symbol": "tag_slug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 8
+      "hits": 5
     },
     {
       "category": "tests",
@@ -4125,7 +3677,7 @@
       "path": "packages/server/test/agent/parity/n01_pg_test.dart",
       "symbol": "mcp_person_tag_evidence_pg_test",
       "owner": "X06",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 6
     },
     {
@@ -4133,15 +3685,16 @@
       "path": "packages/server/test/agent/parity/n02_pg_test.dart",
       "symbol": "mcp_invite_seed_prompts_pg_test",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/agent/parity/r04_pg_test.dart",
       "symbol": "mcp_routing_mute_pg_test",
       "owner": "X06",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4163,10 +3716,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/agent/people/phantom_merge_label_copy_pg_test.dart",
-      "symbol": "CapabilityEventVisibility",
+      "symbol": "capability",
       "owner": "X03",
       "decision": "remove",
-      "hits": 27
+      "hits": 15
     },
     {
       "category": "fixtures",
@@ -4179,10 +3732,10 @@
     {
       "category": "fixtures",
       "path": "packages/server/test/agent/requests/mcp_forward_controls_fixture.dart",
-      "symbol": "capability_routing_mute",
+      "symbol": "tentura_routing_mutes",
       "owner": "X04",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
@@ -4198,7 +3751,7 @@
       "symbol": "primary_need_slug",
       "owner": "X04",
       "decision": "remove",
-      "hits": 5
+      "hits": 3
     },
     {
       "category": "tests",
@@ -4273,22 +3826,6 @@
       "hits": 4
     },
     {
-      "category": "fixtures",
-      "path": "packages/server/test/agent/requests/mcp_request_pg_fixture.dart",
-      "symbol": "primary_need_slug",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/agent/requests/forward_reason_visibility_pg_test.dart",
-      "symbol": "fetchForwardReasonsByBeaconId",
-      "owner": "X04",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
       "category": "tests",
       "path": "packages/server/test/agent/requests/mcp_share_update_pg_test.dart",
       "symbol": "tag_slug",
@@ -4318,14 +3855,6 @@
       "symbol": "needs:",
       "owner": "X05",
       "decision": "preserve",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/beacon_participant_list_query_count_pg_test.dart",
-      "symbol": "help_type",
-      "owner": "X05",
-      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4347,10 +3876,10 @@
     {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/constraint_error_redaction_test.dart",
-      "symbol": "capability_evidence_models",
+      "symbol": "ego_witness_window",
       "owner": "X05",
       "decision": "preserve",
-      "hits": 2
+      "hits": 4
     },
     {
       "category": "tests",
@@ -4359,14 +3888,6 @@
       "owner": "X05",
       "decision": "preserve",
       "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/forward_delivery_result_test.dart",
-      "symbol": "MockCapabilityEvidencePort",
-      "owner": "X05",
-      "decision": "preserve",
-      "hits": 8
     },
     {
       "category": "fixtures",
@@ -4406,7 +3927,7 @@
       "symbol": "mutation_invite_seed_prompt",
       "owner": "X05",
       "decision": "preserve",
-      "hits": 18
+      "hits": 17
     },
     {
       "category": "tests",
@@ -4418,19 +3939,11 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/query_constellation_field_requests_test.dart",
-      "symbol": "needs:",
-      "owner": "X05",
-      "decision": "preserve",
-      "hits": 1
-    },
-    {
-      "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/query_invite_seed_prompt_test.dart",
       "symbol": "query_invite_seed_prompt",
       "owner": "X05",
       "decision": "preserve",
-      "hits": 14
+      "hits": 13
     },
     {
       "category": "tests",
@@ -4450,14 +3963,6 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/api/controllers/graphql/user_block_graphql_test.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X05",
-      "decision": "preserve",
-      "hits": 5
-    },
-    {
-      "category": "tests",
       "path": "packages/server/test/api/graphql_upload_type_test.dart",
       "symbol": "v2_PersonFriendContext",
       "owner": "X05",
@@ -4469,7 +3974,7 @@
       "path": "packages/server/test/architecture/ci_web_builder_image_pin_test.dart",
       "symbol": "needs =",
       "owner": "X06",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
     },
     {
@@ -4485,15 +3990,16 @@
       "path": "packages/server/test/architecture/realtime_entity_contract_test.dart",
       "symbol": "notify_invite_seed_prompt_state_change",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 1,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/database/capability_event_attribution_migration_pg_test.dart",
       "symbol": "TENTURA_CAPABILITY_ATTRIBUTION_MIGRATION_TEST_DB",
       "owner": "X07",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 8
     },
     {
@@ -4501,7 +4007,7 @@
       "path": "packages/server/test/data/database/m0141_person_capability_event_ledger_test.dart",
       "symbol": "person_capability_event",
       "owner": "X07",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 11
     },
     {
@@ -4509,31 +4015,31 @@
       "path": "packages/server/test/data/database/m0142_derived_tables_migration_test.dart",
       "symbol": "capability_evidence_generation",
       "owner": "X07",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 8
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/database/m0143_capability_evidence_sql_test.dart",
       "symbol": "capability_evidence_generation",
       "owner": "X07",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 26
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/database/m0144_mr_publish_epoch_pg_test.dart",
-      "symbol": "CapabilityEvidencePort",
+      "symbol": "ego_witness_window",
       "owner": "X07",
-      "decision": "remove",
-      "hits": 7
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/database/m0194_drift_reconciliation_pg_test.dart",
       "symbol": "capability_evidence_repository_pg_test",
       "owner": "X07",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4541,40 +4047,17 @@
       "path": "packages/server/test/data/database/m0238_promotion_source_detach_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X07",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/database/main_db_scope_repository_admission_test.dart",
-      "symbol": "CapabilityCellRepository",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/database/private_graph_owner_scope_pg_test.dart",
-      "symbol": "phantom_capability_label",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/mapper/beacon_mapper_kind_test.dart",
-      "symbol": "needs:",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/attention_dispatch_recipient_batch_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
@@ -4589,15 +4072,16 @@
       "path": "packages/server/test/data/repository/attention_repository_pg_test.dart",
       "symbol": "relationship_private_label",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 1,
+      "scope": "Independent attention policy"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/beacon_child_create_atomic_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4605,7 +4089,7 @@
       "path": "packages/server/test/data/repository/beacon_hierarchy_child_independence_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4613,7 +4097,7 @@
       "path": "packages/server/test/data/repository/beacon_hierarchy_delivery_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4621,7 +4105,7 @@
       "path": "packages/server/test/data/repository/beacon_hierarchy_lifecycle_atomic_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4629,80 +4113,40 @@
       "path": "packages/server/test/data/repository/beacon_hierarchy_notice_payload_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/data/repository/beacon_hierarchy_visibility_pg_support.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
+      "symbol": "helpTypes",
       "owner": "X02",
       "decision": "remove",
-      "hits": 8
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/block_cascade_post_forward_deadlock_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/capability_cell_repository_pg_test.dart",
-      "symbol": "TENTURA_CAPABILITY_CELL_REPO_TEST_DB",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 58
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/capability_evidence_repository_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 66
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/capability_read_ports_pg_test.dart",
-      "symbol": "TENTURA_CAPABILITY_READ_PORTS_TEST_DB",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 119
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/constellation_activity_offers_forwards_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/constellation_field_pending_offers_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/constellation_pin_blocks_and_access_placeholders_pg_test.dart",
-      "symbol": ".needs",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/constellation_pinned_readability_reuse_pg_test.dart",
-      "symbol": ".needs",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
@@ -4723,17 +4167,17 @@
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/help_offer_expected_kind_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/invite_seed_prompt_repository_pg_test.dart",
       "symbol": "TENTURA_INVITE_SEED_PROMPT_PG_TEST_DB",
       "owner": "X03",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 9
     },
     {
@@ -4741,71 +4185,42 @@
       "path": "packages/server/test/data/repository/issue_145_stale_child_invite_pg_test.dart",
       "symbol": "InviteSeedPromptRepository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/person_capability_close_ack_repository_test.dart",
-      "symbol": "TENTURA_PERSON_CAPABILITY_CLOSE_ACK_REPOSITORY_TEST_DB",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/person_capability_fetch_deduplicated_test.dart",
-      "symbol": "TENTURA_PERSON_CAPABILITY_FETCH_DEDUPLICATED_TEST_DB",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 32
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/person_capability_friend_contexts_batch_test.dart",
       "symbol": "TENTURA_PERSON_CAPABILITY_FRIEND_CONTEXTS_BATCH_TEST_DB",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/person_visibility_repository_pg_test.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/repository_nested_savepoints_test.dart",
       "symbol": "InviteSeedPromptPort",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/room_message_reply_readback_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/scoped_db_cross_handle_matrix_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/trust_callers_ledger_mr_test.dart",
       "symbol": "InviteSeedPromptRepository",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -4813,40 +4228,27 @@
       "path": "packages/server/test/data/repository/user_block_repository_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/user_repository_invite_genealogy_test.dart",
       "symbol": "InviteSeedPromptRepository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/data/repository/user_repository_link_credential_test.dart",
       "symbol": "InviteSeedPromptRepository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/witness_window_non_user_peer_pg_test.dart",
-      "symbol": "CapabilityTelemetryRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/data/repository/witness_window_repository_pg_test.dart",
-      "symbol": "capability_consts",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
@@ -4857,148 +4259,31 @@
       "hits": 5
     },
     {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/capability/cap_strength_fixture.dart",
-      "symbol": "capability_consts",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/capability_consts_test.dart",
-      "symbol": "ForwardBandRow",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 16
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/capability_slug_order_test.dart",
-      "symbol": "canonicalFirstCapabilitySlug",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 17
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/context_normalization_pg_test.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/context_normalization_test.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/fnv1a64_test.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/model_invariant_band_test.dart",
-      "symbol": "capability_consts",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/model_invariant_subjectivity_channel_test.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/model_invariant_time_mute_exclusion_test.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/model_invariant_weighting_accumulation_test.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/model_world.dart",
-      "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 77
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/projection_standing.dart",
-      "symbol": "ForwardBandCase",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/capability/witness_window_policy_test.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/coordination/help_type_test.dart",
-      "symbol": "kAllowedCapabilitySlugs",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 13
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/entity/constellation_request_record_test.dart",
-      "symbol": "needs:",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
       "category": "tests",
       "path": "packages/server/test/domain/notification/immediate_email_text_from_identity_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/notification/post_notification_pipeline_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/notification/push_text_from_identity_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
@@ -5011,42 +4296,47 @@
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/admission_line_offer_snapshot_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/admission_row_set_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/attention_channel_delivery_erased_actor_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/attention_reconciliation_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/author_invite_case_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 11
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
@@ -5077,7 +4367,7 @@
       "path": "packages/server/test/domain/use_case/beacon_child_create_rate_limit_replay_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -5085,7 +4375,7 @@
       "path": "packages/server/test/domain/use_case/beacon_child_under_post_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -5101,7 +4391,7 @@
       "path": "packages/server/test/domain/use_case/beacon_fact_card_draft_destination_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -5109,128 +4399,40 @@
       "path": "packages/server/test/domain/use_case/beacon_fork_brings_facts_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/beacon_hierarchy_child_independence_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 11
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/beacon_hierarchy_erasure_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/beacon_involvement_declined_offers_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/beacon_room_admission_matrix_test.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 11
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/blocked_placeholder_request_invite_pg_test.dart",
       "symbol": "ForwardReasonsFetch",
       "owner": "X06",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/capability_case_mocks.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/capability_case_mocks.mocks.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 28
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/capability_case_test.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 22
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/capability_projection_case_mocks.dart",
-      "symbol": "CapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/capability_projection_case_mocks.mocks.dart",
-      "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 27
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/capability_projection_case_test.dart",
-      "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 122
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/capability_routing_case_mocks.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/capability_routing_case_mocks.mocks.dart",
-      "symbol": "MockCapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 18
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/capability_routing_case_test.dart",
-      "symbol": "MockCapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 41
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/capability_telemetry_case_test.dart",
-      "symbol": "CapabilityTelemetryCaseTest",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 39
     },
     {
       "category": "tests",
@@ -5250,141 +4452,77 @@
     },
     {
       "category": "tests",
-      "path": "packages/server/test/domain/use_case/constellation_field_case_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
       "path": "packages/server/test/domain/use_case/contact_resolution_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "helpTypes",
       "owner": "X03",
       "decision": "remove",
-      "hits": 22
+      "hits": 16
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/decline_remaining_help_offers_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/email_digest_actor_locale_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/email_digest_posts_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/fact_copy_file_attachments_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/forward_band_case_mocks.mocks.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 31,
-      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/forward_band_case_test.dart",
-      "symbol": "MockCapabilityOwnEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 68,
-      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/forward_band_witness_admission_integration_pg_test.dart",
-      "symbol": "ForwardBandWitnessAdmissionG3aPgTest",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 47,
-      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/forward_case_auth_test.dart",
-      "symbol": "MockCapabilityEvidencePort",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/forward_case_cant_help_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/forward_case_mocks.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/domain/use_case/forward_case_mocks.mocks.dart",
-      "symbol": "MockCapabilityEvidencePort",
+      "symbol": "primaryNeedSlug",
       "owner": "X02",
       "decision": "remove",
-      "hits": 42
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/forward_case_post_policy_test.dart",
-      "symbol": "MockCapabilityEvidencePort",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 9
+      "hits": 31
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/forward_case_test.dart",
-      "symbol": "MockCapabilityEvidencePort",
+      "symbol": "forward_band_conversion",
       "owner": "X02",
       "decision": "remove",
-      "hits": 22
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/forward_provenance_survives_withdrawal_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/forward_read_cancel_exclusion_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -5393,111 +4531,100 @@
       "symbol": "ForwardReasonReconciliationPgTest",
       "owner": "X02",
       "decision": "remove",
-      "hits": 16
+      "hits": 14
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/help_offer_activity_row_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/help_offer_case_mocks.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
-      "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/domain/use_case/help_offer_case_mocks.mocks.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
+      "symbol": "primaryNeedSlug",
       "owner": "X02",
       "decision": "remove",
-      "hits": 66
+      "hits": 31
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/help_offer_case_test.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
+      "symbol": "helpTypes",
       "owner": "X02",
       "decision": "remove",
-      "hits": 21
+      "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/help_offer_obligation_dismiss_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/help_offer_obligation_settlement_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/help_offer_withdraw_attention_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/help_path_ordered_chain_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/help_withdrawn_author_attention_test.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/domain/use_case/invitation_case_mocks.mocks.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 28
+      "decision": "preserve",
+      "hits": 28,
+      "scope": "Historical schema binding until X07"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/invite_accept_concurrency_pg_test.dart",
       "symbol": "InviteSeedPromptRepository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/invite_prompt_invalidation_pg_test.dart",
       "symbol": "invite_seed_prompt_repository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 17
+      "decision": "preserve",
+      "hits": 17,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/invite_prompt_projection_pg_test.dart",
       "symbol": "invite_seed_prompt_repository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 11
+      "decision": "preserve",
+      "hits": 11,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
@@ -5505,70 +4632,49 @@
       "symbol": "capability",
       "owner": "X03",
       "decision": "remove",
-      "hits": 7
+      "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/invite_seed_attestation_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedAttestationCase",
       "owner": "X03",
-      "decision": "remove",
-      "hits": 45
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/leave_in_wrapping_up_test.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/mr_suites_wait_for_meritrank_lock_pg_test.dart",
-      "symbol": "forward_band_witness_admission_integration_pg_test",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 24
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/notification_fact_payload_dispatch_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/notification_fact_payload_sweeps_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/domain/use_case/polling_case_mocks.mocks.dart",
-      "symbol": "helpTypesByUserId",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_archive_personal_actions_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_bud_brings_facts_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -5576,23 +4682,23 @@
       "path": "packages/server/test/domain/use_case/post_bud_case_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_bud_concurrency_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 11
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_bud_from_archive_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -5600,360 +4706,312 @@
       "path": "packages/server/test/domain/use_case/post_case_publish_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_case_publish_without_meritrank_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_closed_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_copy_into_draft_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_draft_attachment_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_expiry_warning_sweep_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_first_response_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_intermediate_state_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_leave_return_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_lifetime_change_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_lock_order_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/post_my_posts_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_participant_attribution_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
+      "symbol": "InviteSeedPromptRepository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_publish_announces_copied_facts_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/post_publish_attachment_transaction_boundary_test.dart",
-      "symbol": "MockCapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_publish_lifetime_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_publish_statement_count_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_publish_transaction_spike_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_request_only_audit_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
+      "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_room_block_gate_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/post_root_delete_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/private_label_routing_seed_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 79
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/request_only_guards_test.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 7
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/review_obligation_settlement_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_case_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_declined_partner_payload_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_erased_partner_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_pair_case_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_pair_select_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_post_expiry_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_baton_select_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_message_retry_attachment_idempotency_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/room_now_line_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/task_worker_schedule_test.dart",
-      "symbol": "capabilityGenerationGc",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/trusted_contact_request_forwarding_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X03",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/useful_forward_approval_edge_pg_test.dart",
-      "symbol": "PersonCapabilityEventRepository",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/user_block_case_test.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/user_block_case_trust_projection_test.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "tests",
-      "path": "packages/server/test/domain/use_case/user_block_case_witness_window_test.dart",
-      "symbol": "CapabilityEvidencePort",
-      "owner": "X06",
-      "decision": "remove",
+      "path": "packages/server/test/domain/use_case/useful_forward_approval_edge_pg_test.dart",
+      "symbol": "InviteSeedPromptRepositoryMock",
+      "owner": "X02",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/user_block_invite_concurrency_pg_test.dart",
-      "symbol": "CapabilityEvidenceRepository",
+      "symbol": "InviteSeedPromptRepository",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/user_block_offer_cleanup_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/user_case_image_gc_test.dart",
-      "symbol": "deleteUserScopedEvaluationAndCapabilityRows",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/user_delete_attention_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
       "path": "packages/server/test/domain/use_case/user_erasure_resumable_chunks_pg_test.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X03",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/server/test/domain/use_case/user_erasure_resumable_chunks_test.dart",
-      "symbol": "deleteUserScopedEvaluationAndCapabilityRows",
-      "owner": "X03",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
@@ -5969,7 +5027,7 @@
       "symbol": "capability",
       "owner": "A01",
       "decision": "preserve",
-      "hits": 14
+      "hits": 23
     },
     {
       "category": "tests",
@@ -6059,24 +5117,18 @@
       "path": "packages/server/test/support/baton_receipt_fixture.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/beacon_hierarchy_fixture.dart",
-      "symbol": "help_type",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/support/commitment_gates_harness.dart",
-      "symbol": "MockPersonCapabilityEventRepositoryPort",
+      "symbol": "helpTypes",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 23
+      "decision": "preserve",
+      "hits": 4,
+      "scope": "Historical schema binding until X07"
     },
     {
       "category": "fixtures",
@@ -6096,23 +5148,6 @@
     },
     {
       "category": "fixtures",
-      "path": "packages/server/test/support/forward_band_witness_g3a_pg_cleanup.dart",
-      "symbol": "forwardBandG3aSeedPopulatedPreCleanupFixture",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 58,
-      "reason": "No remaining GraphQL callers. Retire the isolated projection engine and its domain fixtures together with CapabilityProjectionCase."
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/band_candidate_repository_mock.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
       "path": "packages/server/test/support/mocks/beacon_repository_mock.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X02",
@@ -6121,51 +5156,11 @@
     },
     {
       "category": "fixtures",
-      "path": "packages/server/test/support/mocks/capability_cell_repository_mock.dart",
-      "symbol": "CapabilityCellRepositoryMock",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/capability_evidence_repository_mock.dart",
-      "symbol": "CapabilityEvidenceRepositoryMock",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/capability_own_evidence_repository_mock.dart",
-      "symbol": "CapabilityOwnEvidenceRepositoryMock",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/capability_telemetry_repository_mock.dart",
-      "symbol": "CapabilityTelemetryRepositoryMock",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/closure_repository_mock.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X02",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
       "path": "packages/server/test/support/mocks/help_offer_repository_mock.dart",
-      "symbol": "fetchActiveHelpTypes",
+      "symbol": "helpTypes",
       "owner": "X02",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "fixtures",
@@ -6177,34 +5172,10 @@
     },
     {
       "category": "fixtures",
-      "path": "packages/server/test/support/mocks/person_capability_event_repository_mock.dart",
-      "symbol": "PersonCapabilityEventRepositoryPort",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 13
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/routing_mute_repository_mock.dart",
-      "symbol": "RoutingMuteRepositoryMock",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/mocks/witness_window_repository_mock.dart",
-      "symbol": "capability_evidence_models",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
       "path": "packages/server/test/support/pg_wait.dart",
       "symbol": "capability_evidence_repository_pg_test",
       "owner": "X06",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -6212,15 +5183,16 @@
       "path": "packages/server/test/support/plan_cases.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/support/post_bud_privacy_fixture.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -6228,8 +5200,9 @@
       "path": "packages/server/test/support/post_publish_pg_support.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "tests",
@@ -6241,58 +5214,19 @@
     },
     {
       "category": "fixtures",
-      "path": "packages/server/test/support/tag_evidence_cursor_expectations.dart",
-      "symbol": "expectOpaqueTagEvidenceCursor",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/test/support/task_worker_harness.dart",
-      "symbol": "CapabilityCellExpirySweepCase",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 34
-    },
-    {
-      "category": "fixtures",
       "path": "packages/server/test/support/test_dependency_graph_expectations.dart",
-      "symbol": "CapabilityOwnEvidenceRepositoryMock",
+      "symbol": "InviteSeedPromptPort",
       "owner": "X06",
-      "decision": "remove",
-      "hits": 25
+      "decision": "preserve",
+      "hits": 3,
+      "scope": "Invitation prompt state and nudge"
     },
     {
       "category": "fixtures",
       "path": "packages/server/test/support/user_erasure_test_stack.dart",
       "symbol": "InviteSeedPromptRepositoryMock",
       "owner": "X03",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/tool/lock_gate/path_table.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/tool/lock_gate/resource_pair_coverage_test.dart",
-      "symbol": "capability",
-      "owner": "X06",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/server/tool/lock_gate/scenario_actions.dart",
-      "symbol": "setCapabilityLabels",
-      "owner": "X06",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -6314,26 +5248,11 @@
     },
     {
       "category": "writes",
-      "path": "sql/triggers.sql",
-      "symbol": "capability_evidence_generation",
-      "owner": "X07",
-      "decision": "remove",
-      "hits": 13
-    },
-    {
-      "category": "writes",
       "path": "packages/server/lib/domain/use_case/closure_finalize_case.dart",
       "symbol": "ClosureFinalizeCase",
       "owner": "X02",
       "decision": "preserve",
       "scope": "Retain closure and trust effects; detach capability evidence downstream"
-    },
-    {
-      "category": "telemetry",
-      "path": "packages/server/lib/domain/use_case/capability_telemetry_case.dart",
-      "symbol": "capability_reciprocal_ring_pairs",
-      "owner": "X06",
-      "decision": "remove"
     },
     {
       "category": "fixtures",
@@ -7902,6 +6821,13 @@
     },
     {
       "category": "mcpTools",
+      "path": "packages/server/lib/api/controllers/mcp/mcp_people_reads.dart",
+      "symbol": "tentura_request_cover",
+      "owner": "X04",
+      "decision": "preserve"
+    },
+    {
+      "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_child_reads.dart",
       "symbol": "tentura_request_hierarchy_capabilities",
       "owner": "X04",
@@ -7911,6 +6837,13 @@
       "category": "mcpTools",
       "path": "packages/server/lib/api/controllers/mcp/mcp_forward_reads.dart",
       "symbol": "tentura_request_inbound_forwards",
+      "owner": "X04",
+      "decision": "preserve"
+    },
+    {
+      "category": "mcpTools",
+      "path": "packages/server/lib/api/controllers/mcp/mcp_request_lifecycle.dart",
+      "symbol": "tentura_request_media_append",
       "owner": "X04",
       "decision": "preserve"
     },
@@ -8472,20 +7405,78 @@
     {
       "category": "schemaFields",
       "path": "packages/client/lib/data/gql/schema.graphql",
-      "symbol": "primary_need_slug",
+      "symbol": "inviteSeedPromptAnswer",
       "owner": "X07",
-      "decision": "remove",
-      "hits": 32,
+      "decision": "preserve",
+      "hits": 10,
       "operations": [
-        "help_type",
         "invitePromptStates",
         "inviteSeedPromptAnswer",
         "inviteSeedPromptSkip",
         "inviteSeedPromptState",
-        "needs",
-        "personFriendContextBatch",
-        "primary_need_slug"
+        "personFriendContextBatch"
       ]
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/api/controllers/graphql/unmapped_graphql_error_test.dart",
+      "symbol": "ego_witness_window",
+      "owner": "X07",
+      "decision": "preserve",
+      "hits": 6
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/data/database/m0223_flatten_contexts_pg_test.dart",
+      "symbol": "ego_witness_window",
+      "owner": "X07",
+      "decision": "preserve",
+      "hits": 3
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/x06_engine_removal_pg_test.dart",
+      "symbol": "person_capability_event",
+      "owner": "X06",
+      "decision": "preserve",
+      "hits": 33
+    },
+    {
+      "category": "telemetry",
+      "path": "packages/server/lib/app/di.dart",
+      "symbol": "CapabilityTelemetryCase",
+      "owner": "X06",
+      "decision": "remove",
+      "hits": 0,
+      "scannedPaths": [
+        "packages/server/lib/app/di.dart",
+        "packages/server/lib/app",
+        "packages/server/lib/app/workers"
+      ]
+    },
+    {
+      "category": "migrations",
+      "path": "packages/server/lib/data/database/migration/m0440.dart",
+      "symbol": "person_capability_event",
+      "owner": "X07",
+      "decision": "preserve",
+      "hits": 13
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/data/database/post_write_guard_pg_test.dart",
+      "symbol": "primary_need_slug",
+      "owner": "X07",
+      "decision": "preserve",
+      "hits": 2
+    },
+    {
+      "category": "tests",
+      "path": "packages/server/test/statement_search/x07_legacy_drop_pg_test.dart",
+      "symbol": "person_capability_event",
+      "owner": "X07",
+      "decision": "preserve",
+      "hits": 42
     }
   ]
 }

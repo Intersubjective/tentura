@@ -44,6 +44,7 @@ Future<void> main() async {
     setUpAll(() async {
       harness = McpPgFixture(
         await startTokenFixture(
+          lastInclusiveVersion: '0436',
           target,
           contactMatchHmacKeys: '1:person-update-test-key',
         ),

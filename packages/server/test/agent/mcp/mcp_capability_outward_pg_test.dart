@@ -118,7 +118,7 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND state = 'done'
       },
     );
   }
-});
+}, lastInclusiveVersion: '0436');
 
 // A real direct invitation and pending prompt are both required by the
 // routing policy. This is a local ledger fixture, not a sent invitation.

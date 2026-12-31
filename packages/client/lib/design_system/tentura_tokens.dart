@@ -149,6 +149,9 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final Color graphEdgePath;
   final Color graphPhantomAccent;
 
+  /// Violet badge for the event that a Request has enough help.
+  Color get eventEnoughHelp => graphPhantomAccent;
+
   /// Info / mine / edit (sky family).
   final Color info;
   final Color good;
@@ -202,6 +205,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get railFabSize => 56;
   double get activityRowThumbnailSize => 48;
   double get activityAuthorAvatarSize => 20;
+  double get eventAvatarSize => 32;
   double get thumbnailSize => 64;
   double get categoryTileSize => 44;
 

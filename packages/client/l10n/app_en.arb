@@ -1404,11 +1404,6 @@
     "description": "Tooltip of the Field app-bar button that offers creating a Post or Request at the viewport centre",
     "context": "ConstellationAppBarRow"
   },
-  "constellationTitle": "Field",
-  "@constellationTitle": {
-    "description": "App bar title on the Field (Constellation) screen",
-    "context": "ConstellationScreen"
-  },
   "constellationFitAll": "Show whole field",
   "@constellationFitAll": {
     "description": "Tooltip for the Field map control that fits every visible node into view",
@@ -1756,8 +1751,10 @@
   },
   "constellationViewModeOverview": "Overview",
   "dashboardEmpty": "No open requests in your network yet",
-  "dashboardNews": "New",
+  "dashboardNews": "Events",
   "dashboardNewRequest": "New request",
+  "dashboardRequestClosed": "Request closed",
+  "dashboardEnoughHelp": "Enough help",
   "dashboardAll": "All",
   "dashboardMarkRead": "Mark as read",
   "dashboardMarkAll": "Mark all as read",
@@ -1811,7 +1808,7 @@
       }
     }
   },
-  "dashboardNetwork": "In my network",
+  "dashboardNetwork": "Requests",
   "dashboardOpen": "Open",
   "dashboardWeek": "This week",
   "dashboardWeekend": "This weekend",
@@ -1845,7 +1842,7 @@
       }
     }
   },
-  "constellationViewModeMap": "Field",
+  "constellationViewModeMap": "Graph",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
   },
@@ -2051,6 +2048,10 @@
   },
   "profileSectionNetwork": "Network",
   "@profileSectionNetwork": {
+    "context": "ProfileScreen"
+  },
+  "profileMyPeople": "My People",
+  "@profileMyPeople": {
     "context": "ProfileScreen"
   },
   "showInviteGenealogy": "Invite tree",
@@ -7424,9 +7425,9 @@
     }
   },
   "postCardView": "View",
-  "postsTabNewPost": "New post",
+  "postsTabNewPost": "New chat",
   "@postsTabNewPost": {
-    "description": "Empty-state action that starts a new Post."
+    "description": "Action label and composer heading for starting a Post."
   },
   "postCardOpen": "Open",
   "postCardAddressedToYou": "to you",
@@ -11021,10 +11022,6 @@
   "personEmojiRemove": "Remove emoji",
   "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
   "personPhotoInvalidFormat": "This photo has an invalid or unsupported format. Choose another photo.",
-  "personCreateAction": "+ Person",
-  "@personCreateAction": {
-    "description": "Short add-person action in the Field app bar and empty banner."
-  },
   "contactImportEntry": "Import from contacts",
   "contactImportAction": "Import",
   "contactImportSearch": "Search contacts",

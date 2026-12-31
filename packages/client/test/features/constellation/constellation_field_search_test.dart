@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dashboard/dashboard_fixture.dart';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -10,8 +9,8 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
-import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_hidden_item.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_search_port.dart';
@@ -21,25 +20,34 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_person_search.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_visibility_bar.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../../integration_test/support/constellation_search_test_helpers.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/fake_people_tags_repository.dart';
+import '../../support/field_journey.dart';
+import '../../support/field_search_view.dart';
+import '../../support/field_search_wire.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/statement_app_harness.dart' show accountA, alex;
+import '../../support/statement_copy.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'dashboard/dashboard_fixture.dart';
 import 'fixtures/constellation_case_builders.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
@@ -197,10 +205,12 @@ Future<ConstellationCubit> _loadCubit({
   ConstellationFieldHideCase? hideCase,
   _RecordingHidePort? hidePortForCase,
   ConstellationRepositoryPort? repositoryOverride,
+  bool? phantomsEnabled,
 }) async {
   final fixture = ConstellationStoreFixture(
     repositoryOverride ?? _StubRepository(field),
     accountId: 'ego',
+    phantomsEnabled: phantomsEnabled,
   );
   final resolvedHide =
       hideCase ??
@@ -939,6 +949,7 @@ void _hiddenItemsOnTheFieldTests() {
 }
 
 void main() {
+  _addingPeopleFromSearch();
   for (final pick in [false, true]) {
     testWidgets(
       'late hits never replace the current search and ${pick ? 'picking' : 'Back'} opens a fresh search next time',
@@ -1346,11 +1357,7 @@ void main() {
           hidePortForCase: hidePort,
         );
         addTearDown(cubit.close);
-        await _pumpFieldMapScreen(
-          tester,
-          cubit,
-          locale: const Locale('ru'),
-        );
+        await _pumpFieldMapScreen(tester, cubit);
 
         final pick = await _pickSearchHitFromEmptyCorner(
           tester,
@@ -1493,11 +1500,7 @@ void main() {
           hidePortForCase: hidePort,
         );
         addTearDown(cubit.close);
-        await _pumpFieldMapScreen(
-          tester,
-          cubit,
-          locale: const Locale('ru'),
-        );
+        await _pumpFieldMapScreen(tester, cubit);
 
         final pick = await _pickSearchHitFromEmptyCorner(
           tester,
@@ -2053,4 +2056,850 @@ void main() {
       },
     );
   });
+}
+
+const _searchedName = 'Анна Петрова';
+const _placeholderId = 'Palex0000001';
+const _desktopSearch = Size(1200, 900);
+const _keyboardHeight = 230.0;
+
+Map<String, Object?> _noMatches() => searchAnswer(emptyReason: 'noMatches');
+Map<String, Object?> _noPeople() =>
+    searchAnswer(emptyReason: 'noVisiblePeople');
+Map<String, Object?> _alexByName() =>
+    searchAnswer(people: [searchPerson(alex, reason: 'direct')]);
+
+AddPersonSearchView _personView(FieldJourney field) =>
+    AddPersonSearchView(field.tester, field.app.settle);
+
+Future<void> _enterWireSearch(FieldJourney field, String text) async {
+  final query = text.trim();
+  final before = field.server.callsWith(query).length;
+  await field.tester.enterText(AddPersonSearchView.input, text);
+  if (query.length >= 2) {
+    await field.app.until(
+      'Field search asks for "$query"',
+      () => field.server.callsWith(query).length > before,
+    );
+  }
+  await field.app.settle();
+}
+
+void _expectNoPersonWrites(FieldSearchServer server) {
+  expect(server.creates, isEmpty);
+  expect(server.inviteWrites, 0);
+}
+
+Future<void> _discardWithoutChangingSearch(
+  FieldJourney field,
+  AddPersonSearchView view, {
+  required String query,
+  required Finder result,
+  required int searches,
+}) async {
+  await view.discard();
+  expect(view.query, query);
+  expect(result, findsOneWidget);
+  expect(field.server.calls, hasLength(searches));
+  _expectNoPersonWrites(field.server);
+}
+
+void _addingPeopleFromSearch() {
+  group('Adding a person from Field search', () {
+    fieldTest(
+      'an empty network offers Add person and still opens invitations',
+      (
+        field,
+      ) async {
+        final navigator = FakeAppNavigator();
+        GetIt.I.pushNewScope(
+          init: (scope) => scope.registerSingleton<AppNavigator>(navigator),
+        );
+        final view = _personView(field);
+        await field.search(_searchedName);
+        expect(
+          view.inResults(view.copy.constellationFieldSearchNoPeople),
+          findsOneWidget,
+        );
+        expect(view.invite, findsOneWidget);
+        await view.openPerson(_searchedName);
+        expect(view.query, _searchedName);
+        expect(navigator.intents, isEmpty);
+        _expectNoPersonWrites(field.server);
+        await view.discard();
+        await view.press(view.invite);
+        expect(AddPersonSearchView.pane, findsNothing);
+        expect(navigator.intents, [const NavIntent('openInvitations')]);
+        _expectNoPersonWrites(field.server);
+      },
+      arrange: (server) => server.answer(_searchedName, _noPeople),
+    );
+
+    for (final placeholder in [false, true]) {
+      fieldTest(
+        placeholder
+            ? 'a matching placeholder can be previewed or used to prefill a new person'
+            : 'a direct person hit keeps its preview and offers a prefilled form',
+        (field) async {
+          final view = _personView(field);
+          await field.search('alex');
+          final row = placeholder
+              ? phantomSearchRow(_placeholderId)
+              : searchRow(FieldItem.person, alex.id);
+          expect(row, findsOneWidget);
+          expect(
+            textsWithin(row),
+            contains(placeholder ? 'Alex Local' : alex.displayName),
+          );
+          expect(view.invite, findsNothing);
+          final reads = field.server.calls.length;
+          await view.openPerson('alex');
+          await _discardWithoutChangingSearch(
+            field,
+            view,
+            query: 'alex',
+            result: row,
+            searches: reads,
+          );
+          if (placeholder) {
+            await view.press(row);
+            expect(
+              find
+                  .descendant(
+                    of: find.byType(PhantomContextPanel),
+                    matching: find.text('Alex Local'),
+                  )
+                  .hitTestable(),
+              findsOneWidget,
+            );
+          } else {
+            await field.pick(FieldItem.person, alex.id);
+            expect(field.cubit.state.selectedPersonId, alex.id);
+          }
+          _expectNoPersonWrites(field.server);
+        },
+        arrange: (server) {
+          if (placeholder) {
+            server.placeholders[_placeholderId] = 'Alex Local';
+            server.answer('alex', _noMatches);
+          } else {
+            server
+              ..contacts = {alex.id: alex.displayName}
+              ..answer('alex', _alexByName);
+          }
+        },
+      );
+    }
+
+    fieldTest(
+      'an inaccessible name gets the ordinary empty answer without disclosure',
+      (
+        field,
+      ) async {
+        final view = _personView(field);
+        await field.search(_searchedName);
+        expect(
+          view.inResults(view.copy.constellationFieldSearchNoResults),
+          findsOneWidget,
+        );
+        expect(
+          view.inResults(view.copy.constellationFieldSearchNoResultsAdvice),
+          findsOneWidget,
+        );
+        expect(view.invite, findsNothing);
+        expect(anySearchRow, findsNothing);
+        expect(phantomSearchRows, findsNothing);
+        expect(
+          find.descendant(
+            of: AddPersonSearchView.results,
+            matching: find.textContaining(
+              RegExp(
+                r'\b(hidden|blocked|private|inaccessible)\b',
+                caseSensitive: false,
+              ),
+            ),
+          ),
+          findsNothing,
+        );
+        expect(view.add, findsOneWidget);
+        _expectNoPersonWrites(field.server);
+      },
+      locale: const Locale('ru'),
+      arrange: (server) => server.answer(_searchedName, _noMatches),
+    );
+
+    fieldTest(
+      'the trimmed prefill is editable and Save sends the edited name',
+      (
+        field,
+      ) async {
+        final view = _personView(field);
+        const raw = '  $_searchedName  ';
+        const edited = 'Анна Смирнова';
+        await field.openSearch();
+        await _enterWireSearch(field, raw);
+        expect(view.query, raw);
+        await view.openPerson(_searchedName);
+        await view.reveal(view.name);
+        await field.tester.enterText(view.name, edited);
+        await field.app.settle();
+        await view.press(view.save);
+        await field.app.until(
+          'the edited name is saved',
+          () => find.text(view.copy.personCreateNotNow).evaluate().isNotEmpty,
+        );
+        expect(field.server.creates.map((vars) => vars['name']), [edited]);
+        await view.press(find.text(view.copy.personCreateNotNow));
+        expect(field.server.inviteWrites, 0);
+      },
+      arrange: (server) => server.answer(_searchedName, _noMatches),
+    );
+
+    fieldTest(
+      'a two-character search needs a third character before Save is enabled',
+      (
+        field,
+      ) async {
+        final view = _personView(field);
+        await field.search('Ян');
+        await view.openPerson('Ян');
+        await view.reveal(view.save);
+        expect(
+          field.tester.widget<ButtonStyleButton>(view.save).enabled,
+          isFalse,
+        );
+        await field.tester.tap(view.save.hitTestable());
+        await field.app.settle();
+        _expectNoPersonWrites(field.server);
+        await view.reveal(view.name);
+        await field.tester.enterText(view.name, 'Яна');
+        await field.app.settle();
+        expect(
+          field.tester.widget<ButtonStyleButton>(view.save).enabled,
+          isTrue,
+        );
+        _expectNoPersonWrites(field.server);
+      },
+      arrange: (server) => server.answer('Ян', _noMatches),
+    );
+
+    final longQuery = '${List.filled(4, 'Александр ').join().trimRight()}а';
+    fieldTest('a long search prefills only the first 32 name characters', (
+      field,
+    ) async {
+      final view = _personView(field);
+      await field.search(longQuery);
+      await view.openPerson(longQuery.substring(0, 32));
+      expect(view.query, longQuery);
+      _expectNoPersonWrites(field.server);
+    }, arrange: (server) => server.answer(longQuery, _noMatches));
+
+    fieldTest(
+      'a refused save shows an error without adding a result or refreshing search',
+      (
+        field,
+      ) async {
+        final view = _personView(field);
+        await field.search('alex');
+        final row = searchRow(FieldItem.person, alex.id);
+        expect(row, findsOneWidget);
+        final searches = field.server.calls.length;
+        await view.openPerson('alex');
+        const edited = 'Alex Brown';
+        await view.reveal(view.name);
+        await field.tester.enterText(view.name, edited);
+        await field.app.settle();
+        await view.press(view.save);
+        final error = onTopRoute(find.text(view.copy.errorGenericAction));
+        await field.app.until(
+          'the refused save is explained in the sheet',
+          () => error.evaluate().isNotEmpty,
+        );
+        expect(view.nameText, edited);
+        expect(
+          onTopRoute(find.text(view.copy.personCreateTitle)),
+          findsOneWidget,
+        );
+        expect(field.cubit.state.sessionNewOnFieldIds, isEmpty);
+        expect(field.server.creates.map((vars) => vars['name']), [edited]);
+        await view.discard();
+        expect(view.query, 'alex');
+        expect(row, findsOneWidget);
+        expect(phantomSearchRows, findsNothing);
+        expect(anySearchRow, findsOneWidget);
+        expect(field.server.calls, hasLength(searches));
+        expect(field.server.creates, hasLength(1));
+        expect(field.server.inviteWrites, 0);
+        expect(field.cubit.state.sessionNewOnFieldIds, isEmpty);
+      },
+      arrange: (server) => server
+        ..contacts = {alex.id: alex.displayName}
+        ..createRefusalCode = 1005
+        ..answer('alex', _alexByName),
+    );
+
+    fieldTest(
+      'a second Save tap and a repeated search do not create or invite again',
+      (
+        field,
+      ) async {
+        final view = _personView(field);
+        await field.search(_searchedName);
+        final gate = field.server.holdCreate();
+        await view.openPerson(_searchedName);
+        _expectNoPersonWrites(field.server);
+        await view.reveal(view.save);
+        final saveAt = field.tester.getCenter(view.save);
+        await field.tester.tapAt(saveAt);
+        await field.app.until(
+          'the first Save reaches the server',
+          () => field.server.creates.isNotEmpty,
+        );
+        await field.tester.tapAt(saveAt);
+        await field.app.settle();
+        expect(field.server.creates.map((vars) => vars['name']), [
+          _searchedName,
+        ]);
+        expect(field.server.inviteWrites, 0);
+        gate.complete();
+        final notNow = find.text(view.copy.personCreateNotNow);
+        await field.app.until(
+          'the optional invitation step is shown',
+          () => notNow.evaluate().isNotEmpty,
+        );
+        await view.press(notNow);
+        expect(view.query, _searchedName);
+        expect(field.server.inviteWrites, 0);
+        await _enterWireSearch(field, '');
+        await _enterWireSearch(field, _searchedName);
+        expect(
+          phantomSearchRow(FieldSearchServer.createdPersonId),
+          findsOneWidget,
+        );
+        expect(field.server.creates, hasLength(1));
+        expect(field.server.inviteWrites, 0);
+      },
+      arrange: (server) => server.answer(_searchedName, _noMatches),
+    );
+
+    _searchOfferExclusions();
+    _searchOfferLayouts();
+    _searchOfferFeatureGate();
+  });
+}
+
+void _useSearchKeyboard(FieldJourney field) {
+  final tester = field.tester;
+  tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+  tester.view.viewInsets = const FakeViewPadding(bottom: _keyboardHeight);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  addTearDown(tester.view.resetViewInsets);
+}
+
+void _expectSearchBesideMap(FieldJourney field) {
+  final body = find.byType(ConstellationBody);
+  expect(body, findsOneWidget);
+  final searchRect = field.tester.getRect(AddPersonSearchView.pane);
+  final mapRect = field.tester.getRect(body);
+  expect(
+    searchRect.right <= mapRect.left || mapRect.right <= searchRect.left,
+    isTrue,
+    reason: 'The result pane does not cover the map',
+  );
+  expect(
+    searchRect.top < mapRect.bottom && mapRect.top < searchRect.bottom,
+    isTrue,
+    reason: 'The results and map are side by side',
+  );
+}
+
+void _searchOfferExclusions() {
+  for (final (label, window) in [
+    ('phone with keyboard', kPhoneSurface),
+    ('desktop', _desktopSearch),
+  ]) {
+    fieldTest(
+      'only eligible settled searches offer Add person on $label',
+      (field) async {
+        final view = _personView(field);
+        if (window == kPhoneSurface) _useSearchKeyboard(field);
+        await field.openSearch();
+        if (window == _desktopSearch) _expectSearchBesideMap(field);
+        final callsBeforeShortQueries = field.server.calls.length;
+        void expectNoOffer(Finder state) {
+          expect(state, findsOneWidget);
+          expect(view.add, findsNothing);
+          expect(view.invite, findsNothing);
+          expect(field.tester.takeException(), isNull);
+        }
+
+        expectNoOffer(view.inResults(view.copy.constellationFieldSearchPrompt));
+        await _enterWireSearch(field, 'a');
+        expectNoOffer(
+          view.inResults(view.copy.constellationFieldSearchMinChars),
+        );
+        expect(field.server.calls, hasLength(callsBeforeShortQueries));
+
+        final pending = field.server.hold(
+          'alex',
+          () => throw SearchRefusal.ordinary,
+        );
+        await _enterWireSearch(field, 'alex');
+        expectNoOffer(
+          find.descendant(
+            of: AddPersonSearchView.results,
+            matching: find.byType(TenturaCircularProgress),
+          ),
+        );
+        expect(anySearchRow, findsNothing);
+        pending.complete();
+        await field.app.settle();
+        expectNoOffer(
+          find.byKey(const Key('constellation.field_search.error')),
+        );
+        expect(
+          view.inResults(view.copy.constellationFieldSearchUnavailable),
+          findsOneWidget,
+        );
+        final offline = find.byKey(
+          Key('constellation.search.person.${alex.id}'),
+        );
+        expect(offline, findsOneWidget);
+        expect(textsWithin(offline), contains(alex.displayName));
+        expect(
+          find.byKey(Key('constellation.search.person.${accountA.id}')),
+          findsNothing,
+        );
+
+        await _enterWireSearch(field, 'orchard');
+        expectNoOffer(
+          view.inResults(view.copy.constellationFieldSearchNoStatements),
+        );
+        expect(
+          view.inResults(view.copy.constellationFieldSearchNoStatementsExample),
+          findsOneWidget,
+        );
+        await _enterWireSearch(field, 'vera');
+        expectNoOffer(
+          view.inResults(view.copy.constellationFieldSearchSelfOnly),
+        );
+        expect(anySearchRow, findsNothing);
+
+        for (final reason in ['keyword', 'wholeQuery', 'semantic']) {
+          await _enterWireSearch(field, reason);
+          final row = searchRow(FieldItem.person, alex.id);
+          expectNoOffer(row);
+          expect(textsWithin(row).join(' '), contains('We grow apples'));
+          expect(
+            view.inResults(
+              reason == 'semantic'
+                  ? view.copy.constellationFieldSearchClosestStatements
+                  : view.copy.constellationFieldSearchPeople,
+            ),
+            findsOneWidget,
+          );
+        }
+
+        await _enterWireSearch(field, 'work');
+        expectNoOffer(searchRow(FieldItem.request, 'hidden-request'));
+        expect(searchRow(FieldItem.post, 'hidden-post'), findsOneWidget);
+        if (window == _desktopSearch) {
+          for (final (kind, id, label) in [
+            (FieldItem.request, 'hidden-request', 'Hidden Request'),
+            (FieldItem.post, 'hidden-post', 'Hidden Post'),
+          ]) {
+            await field.pick(kind, id);
+            expect(textsWithin(previewOf(kind)), contains(label));
+            await field.closePreview(kind);
+          }
+        }
+        _expectNoPersonWrites(field.server);
+
+        // Positive control: simply suppressing the action everywhere is not valid.
+        await _enterWireSearch(field, _searchedName);
+        expect(view.add, findsOneWidget);
+      },
+      window: window,
+      standaloneField: window == _desktopSearch,
+      locale: const Locale('ru'),
+      arrange: (server) {
+        server
+          ..contacts = {alex.id: alex.displayName}
+          ..answer(
+            'orchard',
+            () => searchAnswer(emptyReason: 'noVisibleStatements'),
+          )
+          ..answer(
+            'vera',
+            () => searchAnswer(
+              people: [searchPerson(accountA, reason: 'direct')],
+            ),
+          )
+          ..answer(
+            'work',
+            () => searchAnswer(
+              requests: [
+                searchRequest('hidden-request', 'Hidden Request', hidden: true),
+              ],
+              posts: [searchPost('hidden-post', 'Hidden Post', hidden: true)],
+            ),
+          );
+        for (final reason in ['keyword', 'wholeQuery', 'semantic']) {
+          server.answer(
+            reason,
+            () => searchAnswer(
+              people: [
+                searchPerson(
+                  alex,
+                  reason: reason,
+                  quote: searchQuote(alex, 'We grow apples'),
+                ),
+              ],
+            ),
+          );
+        }
+      },
+    );
+  }
+}
+
+double _expectSearchViewport(FieldJourney field, Size window) {
+  final tester = field.tester;
+  if (window == _desktopSearch) _expectSearchBesideMap(field);
+  final context = tester.element(AddPersonSearchView.input);
+  expect(Localizations.localeOf(context).languageCode, 'ru');
+  expect(MediaQuery.sizeOf(context), window);
+  final inset = MediaQuery.viewInsetsOf(context).bottom;
+  if (window == kPhoneSurface) {
+    expect(MediaQuery.textScalerOf(context).scale(10), closeTo(13, 0.01));
+    expect(inset, _keyboardHeight);
+  }
+  expect(tester.takeException(), isNull);
+  return window.height - inset;
+}
+
+void _searchOfferLayouts() {
+  for (final (label, window) in [
+    ('phone with keyboard', kPhoneSurface),
+    ('desktop', _desktopSearch),
+  ]) {
+    for (final (state, query, answer) in [
+      ('populated search', 'alex', _alexByName),
+      ('no matches', _searchedName, _noMatches),
+      ('no visible people', _searchedName, _noPeople),
+    ]) {
+      fieldTest(
+        '$state keeps Add person and the form reachable on $label',
+        (
+          field,
+        ) async {
+          final tester = field.tester;
+          final view = _personView(field);
+          final phone = window == kPhoneSurface;
+          if (phone) _useSearchKeyboard(field);
+          await field.search(query);
+          final keyboardTop = _expectSearchViewport(field, window);
+          final result = switch (state) {
+            'populated search' => searchRow(FieldItem.person, alex.id),
+            'no matches' => view.inResults(
+              view.copy.constellationFieldSearchNoResults,
+            ),
+            _ => view.inResults(view.copy.constellationFieldSearchNoPeople),
+          };
+          expect(result, findsOneWidget);
+          expect(tester.takeException(), isNull);
+          final searches = field.server.calls.length;
+          await view.openPerson(query, keyboardTop: keyboardTop);
+          await view.reveal(view.name, keyboardTop: keyboardTop);
+          await view.reveal(view.save, keyboardTop: keyboardTop);
+          expect(tester.takeException(), isNull);
+          await _discardWithoutChangingSearch(
+            field,
+            view,
+            query: query,
+            result: result,
+            searches: searches,
+          );
+          expect(tester.takeException(), isNull);
+        },
+        window: window,
+        standaloneField: window == _desktopSearch,
+        locale: const Locale('ru'),
+        arrange: (server) => server
+          ..contacts = {alex.id: alex.displayName}
+          ..answer(query, answer),
+      );
+    }
+
+    fieldTest(
+      'loading stays usable until Add person becomes available on $label',
+      (field) async {
+        final view = _personView(field);
+        if (window == kPhoneSurface) _useSearchKeyboard(field);
+        final answer = field.server.hold(_searchedName, _noMatches);
+        await field.search(_searchedName);
+        final spinner = find.descendant(
+          of: AddPersonSearchView.results,
+          matching: find.byType(TenturaCircularProgress),
+        );
+        expect(spinner.hitTestable(), findsOneWidget);
+        expect(view.add, findsNothing);
+        _expectSearchViewport(field, window);
+
+        answer.complete();
+        await field.app.settle();
+        expect(spinner, findsNothing);
+        expect(
+          view.inResults(view.copy.constellationFieldSearchNoResults),
+          findsOneWidget,
+        );
+        final keyboardTop = _expectSearchViewport(field, window);
+        await view.openPerson(_searchedName, keyboardTop: keyboardTop);
+        await view.reveal(view.name, keyboardTop: keyboardTop);
+        await view.reveal(view.save, keyboardTop: keyboardTop);
+        expect(field.tester.takeException(), isNull);
+      },
+      window: window,
+      standaloneField: window == _desktopSearch,
+      locale: const Locale('ru'),
+      arrange: (_) {},
+    );
+
+    fieldTest(
+      'a search error fits and a new query can open Add person on $label',
+      (field) async {
+        final view = _personView(field);
+        if (window == kPhoneSurface) _useSearchKeyboard(field);
+        await field.search('alex');
+        final error = view.inResults(
+          view.copy.constellationFieldSearchUnavailable,
+        );
+        expect(error.hitTestable(), findsOneWidget);
+        expect(
+          find.byKey(Key('constellation.search.person.${alex.id}')),
+          findsOneWidget,
+        );
+        expect(view.add, findsNothing);
+        _expectSearchViewport(field, window);
+
+        await _enterWireSearch(field, _searchedName);
+        expect(error, findsNothing);
+        expect(
+          view.inResults(view.copy.constellationFieldSearchNoResults),
+          findsOneWidget,
+        );
+        final keyboardTop = _expectSearchViewport(field, window);
+        await view.openPerson(_searchedName, keyboardTop: keyboardTop);
+        await view.reveal(view.name, keyboardTop: keyboardTop);
+        await view.reveal(view.save, keyboardTop: keyboardTop);
+        expect(field.tester.takeException(), isNull);
+      },
+      window: window,
+      standaloneField: window == _desktopSearch,
+      locale: const Locale('ru'),
+      arrange: (server) => server
+        ..contacts = {alex.id: alex.displayName}
+        ..answer('alex', () => throw SearchRefusal.ordinary)
+        ..answer(_searchedName, _noMatches),
+    );
+
+    fieldTest(
+      'cancelled creation leaves search and both actions reachable on $label',
+      (field) async {
+        final view = _personView(field);
+        if (window == kPhoneSurface) _useSearchKeyboard(field);
+        await field.search(_searchedName);
+        final keyboardTop = _expectSearchViewport(field, window);
+        final calls = field.server.calls.length;
+        await view.openPerson(_searchedName, keyboardTop: keyboardTop);
+        await view.reveal(view.name, keyboardTop: keyboardTop);
+        await view.reveal(view.save, keyboardTop: keyboardTop);
+        expect(field.tester.takeException(), isNull);
+        await _discardWithoutChangingSearch(
+          field,
+          view,
+          query: _searchedName,
+          result: view.inResults(view.copy.constellationFieldSearchNoPeople),
+          searches: calls,
+        );
+        final restoredKeyboardTop = _expectSearchViewport(field, window);
+        await view.reveal(
+          view.add,
+          keyboardTop: restoredKeyboardTop,
+          lazyResults: true,
+        );
+        await view.reveal(
+          view.invite,
+          keyboardTop: restoredKeyboardTop,
+          lazyResults: true,
+        );
+        expect(field.tester.takeException(), isNull);
+      },
+      window: window,
+      standaloneField: window == _desktopSearch,
+      locale: const Locale('ru'),
+      arrange: (server) => server.answer(_searchedName, _noPeople),
+    );
+  }
+}
+
+void _searchOfferFeatureGate() {
+  testWidgets(
+    'the feature gate hides creation in every search state but keeps invitations',
+    (
+      tester,
+    ) async {
+      const directHit = ConstellationFieldSearchPersonHit(
+        id: 'am',
+        displayName: 'Alex',
+      );
+      const emptyNetwork = ConstellationFieldSearchResult(
+        emptyReason: ConstellationFieldSearchEmptyReason.noVisiblePeople,
+      );
+      final port = _PendingSearchPort();
+      final view = AddPersonSearchView(tester, () => tester.pumpAndSettle());
+
+      Future<void> mount({required bool phantomsEnabled}) async {
+        final cubit = await _loadCubit(
+          field: _emptyFieldBase(),
+          searchCase: _searchCase(port),
+          phantomsEnabled: phantomsEnabled,
+        );
+        addTearDown(cubit.close);
+        await _pumpFieldMapScreen(tester, cubit);
+        await _openFieldSearchOverlay(tester);
+      }
+
+      Future<Completer<ConstellationFieldSearchResult>> type(
+        String query,
+      ) async {
+        await _typeFieldSearchQuery(tester, query);
+        await _waitFieldSearchSettle(tester);
+        return port.pending.remove(query)!;
+      }
+
+      void expectGated(
+        String state,
+        Finder existingResult, {
+        bool invites = false,
+      }) {
+        expect(existingResult, findsOneWidget, reason: state);
+        expect(view.add, findsNothing, reason: 'No Add person in $state');
+        expect(
+          view.invite,
+          invites ? findsOneWidget : findsNothing,
+          reason: state,
+        );
+      }
+
+      await mount(phantomsEnabled: false);
+      expectGated(
+        'empty query',
+        view.inResults(view.copy.constellationFieldSearchPrompt),
+      );
+      await _typeFieldSearchQuery(tester, 'a');
+      await _waitFieldSearchSettle(tester);
+      expectGated(
+        'one character',
+        view.inResults(view.copy.constellationFieldSearchMinChars),
+      );
+      expect(port.pending, isEmpty);
+
+      final loading = await type('alex');
+      expectGated(
+        'loading',
+        find.descendant(
+          of: AddPersonSearchView.results,
+          matching: find.byType(TenturaCircularProgress),
+        ),
+      );
+      loading.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+      expectGated(
+        'error',
+        view.inResults(view.copy.constellationFieldSearchUnavailable),
+      );
+      expect(
+        find.byKey(const Key('constellation.search.person.am')),
+        findsOneWidget,
+      );
+
+      final cases = [
+        (
+          'nobody',
+          emptyNetwork,
+          view.inResults(view.copy.constellationFieldSearchNoPeople),
+        ),
+        (
+          'missing',
+          const ConstellationFieldSearchResult(
+            emptyReason: ConstellationFieldSearchEmptyReason.noMatches,
+          ),
+          view.inResults(view.copy.constellationFieldSearchNoResults),
+        ),
+        (
+          'by name',
+          const ConstellationFieldSearchResult(people: [directHit]),
+          searchRow(FieldItem.person, 'am'),
+        ),
+        (
+          'orchard',
+          const ConstellationFieldSearchResult(
+            emptyReason:
+                ConstellationFieldSearchEmptyReason.noVisibleStatements,
+          ),
+          view.inResults(view.copy.constellationFieldSearchNoStatements),
+        ),
+        (
+          'ego',
+          const ConstellationFieldSearchResult(
+            people: [
+              ConstellationFieldSearchPersonHit(id: 'ego', displayName: 'Ego'),
+            ],
+          ),
+          view.inResults(view.copy.constellationFieldSearchSelfOnly),
+        ),
+        for (final reason in [
+          ConstellationFieldSearchReason.keyword,
+          ConstellationFieldSearchReason.wholeQuery,
+          ConstellationFieldSearchReason.semantic,
+        ])
+          (
+            reason.name,
+            ConstellationFieldSearchResult(
+              people: [
+                ConstellationFieldSearchPersonHit(
+                  id: 'am',
+                  displayName: 'Alex',
+                  reason: reason,
+                  quote: const ConstellationFieldSearchQuote(
+                    authorId: 'am',
+                    text: 'We grow apples',
+                  ),
+                ),
+              ],
+            ),
+            searchRow(FieldItem.person, 'am'),
+          ),
+      ];
+      for (final (query, response, result) in cases) {
+        (await type(query)).complete(response);
+        await tester.pumpAndSettle();
+        expectGated(query, result, invites: query == 'nobody');
+      }
+
+      // The same reply must offer both actions when creation is enabled.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await mount(phantomsEnabled: true);
+      (await type('nobody')).complete(emptyNetwork);
+      await tester.pumpAndSettle();
+      expect(
+        view.inResults(view.copy.constellationFieldSearchNoPeople),
+        findsOneWidget,
+      );
+      expect(view.invite, findsOneWidget);
+      expect(view.add, findsOneWidget);
+    },
+  );
 }

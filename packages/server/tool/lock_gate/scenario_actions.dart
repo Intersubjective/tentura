@@ -638,13 +638,6 @@ RETURNING id
       emails: const ['neighbour@example.com'],
       keepContacts: false,
     ),
-    'phantom capability label set' => () async {
-      await phantoms.setCapabilityLabels(
-        ownerId: owner,
-        id: phantom,
-        slugs: const ['transport'],
-      );
-    },
     'phantom delete' => () async {
       await phantoms.delete(ownerId: owner, id: phantom);
     },

@@ -10082,6 +10082,41 @@
         }
       ]
     },
+    "tentura_request_cover": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "base64": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        },
+        "required": [
+          "request_id",
+          "base64"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_create_child": {
       "inputSchema": {
         "type": "object",
@@ -10967,6 +11002,56 @@
       "legacyCalls": [
         {
           "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_media_append": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "image_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cover_image_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "image_ids"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-append",
+          "image_ids": [
+            "00000000-0000-4000-8000-000000000001"
+          ]
         }
       ]
     },

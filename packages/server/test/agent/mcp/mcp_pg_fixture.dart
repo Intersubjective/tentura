@@ -52,6 +52,7 @@ final class McpPgFixture {
     void Function(McpPgFixture Function()) tests, {
     Map<String, Object> requestContext = const {},
     int connections = 1,
+    String? lastInclusiveVersion,
     // Runs inside setUpAll before the server's dependency graph is built, so
     // a suite can pre-register a test double (e.g. a counting TenturaDb).
     Future<void> Function()? beforeStart,
@@ -79,6 +80,7 @@ final class McpPgFixture {
           await startTokenFixture(
             target,
             maxConnectionCount: connections,
+            lastInclusiveVersion: lastInclusiveVersion,
             contactMatchHmacKeys: contactMatchHmacKeys,
           ),
           requestContext: requestContext,

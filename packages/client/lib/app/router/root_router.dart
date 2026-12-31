@@ -553,6 +553,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         AutoRouteGuard.simple((resolver, router) {
           final id = resolver.route.params.getString('id');
           if (!isSubstitutedEntityIdPathParam(id)) {
+            UnknownHashRouteNotice.instance.schedule();
             resolver.next(false);
             unawaited(router.replacePath(kPathHome));
             return;
@@ -578,6 +579,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         AutoRouteGuard.simple((resolver, router) {
           final id = resolver.route.params.getString('id');
           if (!isSubstitutedEntityIdPathParam(id)) {
+            UnknownHashRouteNotice.instance.schedule();
             resolver.next(false);
             unawaited(router.replacePath(kPathHome));
             return;
@@ -716,7 +718,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
               HomeTabSpec.forTab(HomeTab.constellation).index &&
           field != null) {
         final section = field.current.name == FieldDashboardRoute.name
-            ? field.current.pathParams.optString('section')
+            ? field.current.params.optString('section')
             : null;
         final toOverview = transformed.path == kPathConstellation;
         final uncoverSection =
@@ -735,6 +737,22 @@ class RootRouter extends RootStackRouter implements AppNavigator {
           if (toOverview && section != null) field.removeLast();
           return DeepLink.none;
         }
+      }
+    }
+    // A profile may cover a live Forward picker. Uncover the mounted
+    // draft rather than replacing it with a new deep-link destination.
+    if (!deepLink.initial &&
+        current.name == ProfileViewRoute.name &&
+        stackData.length > 1) {
+      final previous = stackData[stackData.length - 2];
+      if (previous.name == ForwardBeaconRoute.name &&
+          transformed.path ==
+              '$kPathForwardBeacon/${previous.params.getString('id')}' &&
+          transformed.queryParameters[kQueryForwardTags] ==
+              previous.queryParams.optString(kQueryForwardTags)) {
+        markUrlStateForReplace();
+        removeLast();
+        return DeepLink.none;
       }
     }
     final browseStack = buildBrowseDeepLinkStack(transformed);
@@ -946,14 +964,9 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     return openFromNotificationLink(link, preferHomeTab: branchTab);
   }
 
-  /// Activates Network and opens the Invitations tab on [FriendsRoute].
-  ///
-  /// Pops root overlays (beacon create / forward) first: `pushPath` of
-  /// `/home/network?tab=…` cannot switch a mounted tabs shell, and those
-  /// overlays use `keepHistory: false` so a naive push left Work (My Desk)
-  /// visible. Scoped [popUntilRouteWithName] does not clear nested tab stacks.
-  /// Cold-start (no mounted home tabs) builds
-  /// `HomeRoute → NetworkTabShell → FriendsRoute(tab=invitations)`.
+  @override
+  Future<void> openMyPeople() => _openFriends(FriendsRoute());
+
   @override
   Future<void> openInvitations() =>
       _openFriends(FriendsRoute(initialTab: kHomeTabInvitations));
@@ -963,6 +976,8 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     FriendsRoute(initialTab: kHomeTabPeopleWithoutAccounts, key: UniqueKey()),
   );
 
+  /// Reveals Home and activates its Network branch. With no mounted tabs,
+  /// navigate to Home with the complete Network route instead.
   Future<void> _openFriends(FriendsRoute route) async {
     popUntilRouteWithName(HomeRoute.name);
     final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
@@ -971,7 +986,9 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       tabs.setActiveIndex(networkSpec.index);
       final branch = tabs.stackRouterOfIndex(networkSpec.index);
       if (branch != null) {
-        await branch.replaceAll([route]);
+        // Each entry selects its requested tab even when the previous
+        // Friends screen already has a tab controller in this branch.
+        await branch.replaceAll([route], updateExistingRoutes: false);
         return;
       }
     }

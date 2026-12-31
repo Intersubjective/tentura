@@ -51,7 +51,7 @@ Future<void> main() async {
         settings: target.databaseEnv.pgEndpointSettings,
       );
       await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      await migrateDbSchemaThrough(writer, '0436');
       env = target.databaseEnv;
       database = TenturaDb(env);
       final blockRepo = UserBlockRepository(env, database);
@@ -249,10 +249,14 @@ ON CONFLICT (id) DO NOTHING
     },
   );
 
-  final inviterKey =
-      InviteGenealogyNodeKey.derive(userId: _inviterId, env: env);
-  final inviteeKey =
-      InviteGenealogyNodeKey.derive(userId: _inviteeId, env: env);
+  final inviterKey = InviteGenealogyNodeKey.derive(
+    userId: _inviterId,
+    env: env,
+  );
+  final inviteeKey = InviteGenealogyNodeKey.derive(
+    userId: _inviteeId,
+    env: env,
+  );
   await writer.execute(
     Sql.named(r'''
 INSERT INTO public.invite_genealogy (

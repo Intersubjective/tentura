@@ -36,7 +36,6 @@ final getIt = GetIt.instance;
     'tentura_server/domain/port/attention_query_port.dart',
     'tentura_server/domain/port/attention_ack_port.dart',
     'tentura_server/domain/port/attention_dispatch_port.dart',
-    'tentura_server/domain/port/witness_window_port.dart',
   ],
 )
 Future<GetIt> configureDependencies(Env env, {SendPort? encoder}) async {

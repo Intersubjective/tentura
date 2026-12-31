@@ -849,6 +849,7 @@ final class InvitationCase extends UseCaseBase {
           scope,
           senderId: ownerId,
           phantomId: phantomId,
+          beaconId: requestId,
           unclaimedInviteId: invitation.id,
         );
       });

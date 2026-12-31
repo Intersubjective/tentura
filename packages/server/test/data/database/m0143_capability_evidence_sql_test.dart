@@ -6,8 +6,6 @@ import 'dart:async';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
-import 'package:tentura_server/data/database/migration/_migrations.dart';
-
 import '../../support/disposable_pg_target.dart';
 
 const _obs = 'Um0143obs1';
@@ -29,16 +27,15 @@ Future<void> main() async {
       : 'Postgres admin database not reachable for disposable test target';
 
   group('m0143 capability evidence SQL functions', () {
+    late DisposablePgWriterSession session;
     late Connection writer;
 
     setUpAll(() async {
-      await target.recreate();
-      writer = await Connection.open(
-        target.databaseEnv.pgEndpoint,
-        settings: target.databaseEnv.pgEndpointSettings,
+      session = await setUpDisposablePgWriter(
+        target: target,
+        lastInclusiveVersion: '0436',
       );
-      await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      writer = session.writer;
       await _seedUsers(writer);
     });
 
@@ -63,8 +60,7 @@ Future<void> main() async {
     });
 
     tearDownAll(() async {
-      await writer.close();
-      await target.drop();
+      await tearDownDisposablePgWriter(session: session);
     });
 
     test(
@@ -489,14 +485,18 @@ WHERE n.nspname = 'public'
 ''');
   final def = rebuildDef.single.single as String;
   expect(
-    def.contains('e.created_at + make_interval(months => _window_months) > now()'),
+    def.contains(
+      'e.created_at + make_interval(months => _window_months) > now()',
+    ),
     isTrue,
-    reason: 'installed cap_cell_rebuild must use forward month addition eligibility',
+    reason:
+        'installed cap_cell_rebuild must use forward month addition eligibility',
   );
   expect(
     def.contains('now() -'),
     isFalse,
-    reason: 'installed cap_cell_rebuild must not use inverse now()-interval cutoff',
+    reason:
+        'installed cap_cell_rebuild must not use inverse now()-interval cutoff',
   );
   expect(
     def.contains('_cutoff'),
@@ -511,4 +511,3 @@ class _CellRow {
   final double sOut;
   final double sSeed;
 }
-

@@ -16,6 +16,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 
+import '../../support/expansion_panel_expectations.dart';
 import 'connected_assistants_test_support.dart';
 
 const _assistant = 'Claude';
@@ -25,6 +26,32 @@ const _english = Locale('en');
 const _scopeList = [retainedScope, removableScope];
 
 void main() {
+  accessWidgetTest(
+    'revoked assistant access expansion panel draws 16 px frames and reveals the name',
+    (tester, app) async {
+      const name = 'Нина';
+      await _openList(tester, app, [
+        assistantGrant(name: name, revoked: true),
+      ], locale: _ru);
+      expect(app.server.reads, greaterThan(0));
+
+      final title = lookupL10n(_ru).assistantGrantRevoked;
+      final fold = find.widgetWithText(ExpansionTile, title);
+      final header = find.descendant(of: fold, matching: find.text(title));
+      expect(find.text(name), findsNothing);
+      final divider = tester.element(fold).tt.divider;
+      final collapsed = paintedExpansionFrame(tester, fold, header);
+
+      await tapAccessControl(tester, header);
+      final assistant = find.descendant(of: fold, matching: find.text(name));
+      expect(assistant.hitTestable(), findsOneWidget);
+      final expanded = paintedExpansionFrame(tester, fold, header);
+
+      final frame = insetDividerFrame(divider);
+      expect([collapsed, expanded], orderedEquals([frame, frame]));
+    },
+  );
+
   group('Assistant connection actions', () {
     for (final locale in assistantDiscoveryLocales) {
       final language = locale.languageCode;

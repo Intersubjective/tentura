@@ -75,7 +75,7 @@ class _DashboardNewsState extends State<DashboardNews>
     if (news.isEmpty) return const SizedBox.shrink();
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final count = state.count(news.length);
+    final count = state.eventCount;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -86,7 +86,7 @@ class _DashboardNewsState extends State<DashboardNews>
             mainAxisSize: MainAxisSize.min,
             children: [
               _markAll(context),
-              TenturaCountBadge.neutral(count: news.length, text: count),
+              TenturaCountBadge.unread(count: news.length, text: count),
               TextButton(
                 onPressed: () => widget.actions.show(DashboardPage.news),
                 style: TextButton.styleFrom(
@@ -166,7 +166,7 @@ class _DashboardNewsState extends State<DashboardNews>
     );
   }
 
-  Widget _row(BuildContext context, int index, DashboardEntry entry) {
+  Widget _row(BuildContext context, int index, DashboardEvent entry) {
     final tt = context.tt;
     final radius = Radius.circular(tt.cardRadius);
     final row = Column(
@@ -179,7 +179,7 @@ class _DashboardNewsState extends State<DashboardNews>
           hasNext:
               index + 1 < widget.state.news.length &&
               (widget.fullPage || index < 2),
-          open: () => widget.actions.open(entry),
+          open: () => widget.actions.openEvent(entry),
           dismiss: () => _mark(context, widget.actions.cubit, entry.id),
         ),
       ],

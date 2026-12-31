@@ -1042,6 +1042,64 @@ void main() {
 }
 
 void _activityChromeTests() {
+  for (final size in const [Size(375, 667), Size(1440, 900)]) {
+    testWidgets(
+      '$size Activity chrome offers its archive controls, not Request creation',
+      (tester) async {
+        final l10n = L10nEn();
+        await _pumpInbox(
+          tester,
+          attentionRepo: _countedActivity(forYou: 1, updates: 5),
+          router: _HarnessRouter(),
+          logicalSize: size,
+          watching: [
+            InboxItem(
+              beaconId: 'followed-request',
+              latestForwardAt: DateTime.utc(2026, 6, 20),
+              status: InboxItemStatus.watching,
+            ),
+          ],
+        );
+        expect(_activityBar, findsOneWidget);
+        expect(_inBar(find.byTooltip(l10n.newBeacon)), findsNothing);
+        expect(_inBar(find.bySemanticsLabel(l10n.newBeacon)), findsNothing);
+        expect(find.byType(ActivityStreamView), findsOneWidget);
+        expect(find.text('Garden'), findsOneWidget);
+
+        if (size.width < 600) {
+          await _openOverflow(tester);
+          expect(_menuItem('${l10n.inboxWatching} (1)'), findsOneWidget);
+          expect(_menuItem(l10n.inboxRejectedTitle), findsOneWidget);
+          expect(_menuItem(l10n.notificationHistoryTitle), findsOneWidget);
+          expect(_menuItem(l10n.inboxDismissAllMenuItem), findsOneWidget);
+        } else {
+          final pane = find.byKey(ActivityFilterPane.paneKey);
+          expect(pane, findsOneWidget);
+          for (final label in [
+            l10n.activityFilterCurrent,
+            l10n.inboxWatching,
+            l10n.inboxRejectedTitle,
+            l10n.notificationHistoryScreenTitle,
+          ]) {
+            expect(
+              find
+                  .descendant(of: pane, matching: find.text(label))
+                  .hitTestable(),
+              findsOneWidget,
+            );
+          }
+          expect(
+            find.descendant(
+              of: pane,
+              matching: find.text(l10n.inboxDismissAllMenuItem),
+            ),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+  }
+
   group('Activity sweep undo', () {
     testWidgets(
       'replaces earlier feedback and undoes the same sweep once',

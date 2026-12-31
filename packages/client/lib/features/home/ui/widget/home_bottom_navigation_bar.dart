@@ -200,13 +200,15 @@ class _HomeNavTile extends StatelessWidget {
                     ExcludeSemantics(
                       child: MediaQuery.withClampedTextScaling(
                         maxScaleFactor: 1.3,
-                        child: Text(
-                          destination.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: labelStyle,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            destination.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            textAlign: TextAlign.center,
+                            style: labelStyle,
+                          ),
                         ),
                       ),
                     ),

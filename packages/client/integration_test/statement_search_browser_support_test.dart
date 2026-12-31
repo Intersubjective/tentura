@@ -14,25 +14,39 @@ import 'package:tentura/features/statement/domain/use_case/statement_session_cas
 import 'package:tentura/main.dart' as app;
 
 import 'support/e2e_test_helpers.dart'
-    show goToPath, launchApp, pumpUntilVisible, uniqueRunId;
+    show goToPath, launchApp, pumpSettleBounded, pumpUntilVisible, uniqueRunId;
 import 'support/statement_browser_support.dart';
 
 const _phone = Size(375, 667);
 const _byAuthor = 'They restored the backups with me.';
 const _byHelper = 'They explained the migration to me.';
 
-const _statements = [
-  SeedStatement(
-    by: StatementSeedRole.author,
-    about: StatementSeedRole.helper,
-    text: _byAuthor,
-  ),
-  SeedStatement(
-    by: StatementSeedRole.helper,
-    about: StatementSeedRole.author,
-    text: _byHelper,
-  ),
-];
+// Profile discovery excludes the writer and the subject. Both readers write
+// about the same third person and must see only each other's statement there.
+Future<({StatementActor author, StatementActor helper, String profileId})>
+_seed(StatementBrowserSupport support, String runId) async {
+  final pair = await support.seed(runId: runId);
+
+  Future<StatementSeed> write(
+    StatementActor writer,
+    String text, {
+    String? about,
+  }) => support.seed(
+    runId: uniqueRunId('statement-profile'),
+    authorEmail: writer.email,
+    helperEmail: about,
+    statements: [
+      SeedStatement(
+        by: StatementSeedRole.author,
+        about: StatementSeedRole.helper,
+        text: text,
+      ),
+    ],
+  );
+  final subject = (await write(pair.author, _byAuthor)).helper;
+  await write(pair.helper, _byHelper, about: subject.email);
+  return (author: pair.author, helper: pair.helper, profileId: subject.userId);
+}
 
 /// Starts the app on a phone viewport with nobody signed in.
 Future<StatementBrowserSupport> _start(WidgetTester tester) async {
@@ -54,6 +68,8 @@ Future<void> _openProfile(
   String userId,
   String statement,
 ) async {
+  // Let the login redirect finish before navigating, including on re-entry.
+  await pumpSettleBounded(tester);
   await goToPath(tester, '$kPathProfileView/$userId');
   final words = find.text(statement, skipOffstage: false);
   await pumpUntilVisible(tester, words);
@@ -79,32 +95,30 @@ void main() {
   ) async {
     final support = await _start(tester);
     await support.withCleanup(() async {
-      final seed = await support.seed(
-        runId: uniqueRunId('statement-isolation'),
-        statements: _statements,
-      );
+      final seed = await _seed(support, uniqueRunId('statement-isolation'));
 
       await support.switchTo(seed.author);
       await GetIt.I<StatementSessionCase>().refreshOwnStatements();
       expect(_ownTexts(), [_byAuthor]);
-      await _openProfile(tester, seed.helper.userId, _byAuthor);
-      expect(find.text(_byAuthor), findsOneWidget);
+      await _openProfile(tester, seed.profileId, _byHelper);
+      expect(find.text(_byHelper), findsOneWidget);
+      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
 
       await _leaveProfile(tester);
       await support.switchTo(seed.helper);
       expect(_ownTexts(), isEmpty);
       await GetIt.I<StatementSessionCase>().refreshOwnStatements();
       expect(_ownTexts(), [_byHelper]);
-      await _openProfile(tester, seed.author.userId, _byHelper);
-      expect(find.text(_byHelper), findsOneWidget);
-      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
+      await _openProfile(tester, seed.profileId, _byAuthor);
+      expect(find.text(_byAuthor), findsOneWidget);
+      expect(find.text(_byHelper, skipOffstage: false), findsNothing);
 
       await _leaveProfile(tester);
       await support.switchTo(seed.author);
       expect(_ownTexts(), isEmpty);
-      await _openProfile(tester, seed.helper.userId, _byAuthor);
-      expect(find.text(_byAuthor), findsOneWidget);
-      expect(find.text(_byHelper, skipOffstage: false), findsNothing);
+      await _openProfile(tester, seed.profileId, _byHelper);
+      expect(find.text(_byHelper), findsOneWidget);
+      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
       await _leaveProfile(tester);
     });
   });
@@ -114,15 +128,13 @@ void main() {
   ) async {
     final support = await _start(tester);
     await support.withCleanup(() async {
-      final seed = await support.seed(
-        runId: uniqueRunId('statement-round-trip'),
-        statements: _statements,
-      );
+      final seed = await _seed(support, uniqueRunId('statement-round-trip'));
 
       await support.switchTo(seed.author);
       await GetIt.I<StatementSessionCase>().refreshOwnStatements();
-      await _openProfile(tester, seed.helper.userId, _byAuthor);
-      expect(find.text(_byAuthor), findsOneWidget);
+      await _openProfile(tester, seed.profileId, _byHelper);
+      expect(find.text(_byHelper), findsOneWidget);
+      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
 
       await _leaveProfile(tester);
       await support.signOut();
@@ -130,11 +142,11 @@ void main() {
       expect(GetIt.I<AuthCubit>().state.currentAccountId, isEmpty);
       expect(_ownTexts(), isEmpty);
       expect(GetIt.I<StatementSessionCase>().reviews, isEmpty);
-      expect(find.text(_byAuthor, skipOffstage: false), findsNothing);
+      expect(find.text(_byHelper, skipOffstage: false), findsNothing);
 
       await support.switchTo(seed.author);
-      await _openProfile(tester, seed.helper.userId, _byAuthor);
-      expect(find.text(_byAuthor), findsOneWidget);
+      await _openProfile(tester, seed.profileId, _byHelper);
+      expect(find.text(_byHelper), findsOneWidget);
       await _leaveProfile(tester);
     });
   });

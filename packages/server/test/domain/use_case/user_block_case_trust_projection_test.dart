@@ -5,7 +5,6 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
@@ -114,8 +113,6 @@ final class _Inbox extends Fake implements InboxRepositoryPort {
       const [];
 }
 
-final class _Evidence extends Fake implements CapabilityEvidencePort {}
-
 void main() {
   UserBlockCase build(_Ledger ledger) => UserBlockCase(
     _UoW(),
@@ -127,7 +124,6 @@ void main() {
     _Beacons(),
     RecordingCommitmentRepository(),
     _Inbox(),
-    _Evidence(),
     FakeBeaconHierarchyRepository(),
     roomRepository: RecordingRoomAccessRepository(),
     trustLedger: ledger,

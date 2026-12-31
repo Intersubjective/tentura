@@ -424,7 +424,7 @@ class _PostCardFooter extends StatelessWidget {
                             style: TenturaText.bodySmall(tt.textMuted),
                           ),
                           if (unread != null)
-                            TenturaCountBadge.neutral(
+                            TenturaCountBadge.unread(
                               count: post.unreadCount,
                               text: unread,
                             ),

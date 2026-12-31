@@ -305,6 +305,13 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
     await migrateDbSchemaThrough(pg, _storageUpgrade().through);
     added = (await publicTableNames(pg)).difference(before).toList()..sort();
     addedGin = (await _gin(pg)).difference(gin);
+    // Prove the label survived index installation before retirement at head.
+    expect(
+      (await pg.execute(
+        "SELECT * FROM public.$legacyLabelTable WHERE subject_user_id = '$b'",
+      )).single,
+      contains('plumbing'),
+    );
     await migrateDbSchema(pg);
     await _withoutMeritRank(pg);
   });
@@ -469,12 +476,7 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
       'upgrading accounts with only a legacy label creates no statements or lexical rows',
       () async {
         final pg = legacy.pg;
-        expect(
-          (await pg.execute(
-            "SELECT * FROM public.$legacyLabelTable WHERE subject_user_id = '$b'",
-          )).single,
-          contains('plumbing'),
-        );
+        expect(await publicTableNames(pg), isNot(contains(legacyLabelTable)));
         expectStorage();
         for (final table in [
           'attributed_statement',

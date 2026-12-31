@@ -11,7 +11,7 @@
       name="description"
       content="Someone invited you to connect on Tentura."
     />
-    <meta name="theme-color" content="#3A1E5C" />
+    <meta name="theme-color" content="#006493" />
     <meta name="apple-mobile-web-app-title" content="Tentura" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="apple-touch-icon" href="/tentura-icon-192.png" />
@@ -25,8 +25,17 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <header>
+      <div class="wrap row">
+        <a class="brand row" href="/invite/" id="home"><img alt="" src="/tentura-icon-192.png" width="32" height="32">Tentura</a>
+        <details class="lang">
+          <summary aria-label="Язык · Language"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04M18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12m-2.62 7 1.62-4.33L19.12 17h-3.24Z"/></svg></summary>
+          <div class="languages"></div>
+        </details>
+      </div>
+    </header>
     <main id="app" class="state-loading">
-      <section class="card" id="card" aria-live="polite">
+      <section class="wrap" id="card" aria-live="polite">
         <div class="spinner" role="status" aria-label="Loading"></div>
       </section>
     </main>

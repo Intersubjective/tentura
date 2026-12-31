@@ -179,12 +179,20 @@ void main() {
     testWidgets('a Request photo precedes the only trailing action', (
       tester,
     ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
       final receipt = activityOfferReceipt(
         createdAt: now,
         actor: null,
         withPhoto: true,
       );
-      await _pumpTile(tester, receipt: receipt, onDismiss: () {});
+      await _pumpTile(
+        tester,
+        receipt: receipt,
+        activityRow: true,
+        locale: locale,
+        onDismiss: () {},
+      );
 
       final glyph = find.byIcon(TenturaIcons.send);
       expect(glyph, findsOneWidget);
@@ -202,8 +210,18 @@ void main() {
         lessThan(tester.getTopLeft(dismiss).dx),
       );
 
+      expect(
+        tester.getTopLeft(thumbnail).dx,
+        greaterThan(tester.getTopLeft(title).dx),
+      );
+      final clip = tester.widget<ClipRRect>(
+        find.descendant(of: thumbnail, matching: find.byType(ClipRRect)),
+      );
+
       await _pumpTile(
         tester,
+        activityRow: true,
+        locale: locale,
         receipt: receipt.copyWith(beaconImageId: null),
         onDismiss: () {},
       );
@@ -211,6 +229,9 @@ void main() {
       expect(dismiss, findsOneWidget);
       expect(thumbnail, findsNothing);
       expect(chevron, findsNothing);
+      expect(tester.takeException(), isNull);
+      expect(clip.clipBehavior, isNot(Clip.none));
+      expect(clip.borderRadius, BorderRadius.circular(TenturaRadii.thumbnail));
     });
 
     for (final language in ['en', 'ru']) {

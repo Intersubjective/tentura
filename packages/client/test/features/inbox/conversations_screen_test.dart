@@ -5,11 +5,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
@@ -20,6 +22,7 @@ import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
@@ -42,6 +45,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 
 import '../../support/post_feed_finders.dart';
 import '../../support/attention_case_factory.dart';
@@ -337,7 +341,233 @@ void _emitPostsChange() => _syncPort.emitChange(
   ),
 );
 
+// The account control is not a Posts action.
+Finder get _postsToolbarAction => find.descendant(
+  of: find.byType(TenturaTopBar),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is IconButton && widget.key != HomeAccountAvatarButton.buttonKey,
+  ),
+);
+
+void _expectOnScreen(WidgetTester tester, Finder target, Size viewport) {
+  expect(target.hitTestable(), findsOneWidget);
+  final bounds = tester.getRect(target);
+  expect(bounds.left, greaterThanOrEqualTo(0));
+  expect(bounds.top, greaterThanOrEqualTo(0));
+  expect(bounds.right, lessThanOrEqualTo(viewport.width));
+  expect(bounds.bottom, lessThanOrEqualTo(viewport.height));
+}
+
+Future<String> _openAndCloseFreshComposer(
+  WidgetTester tester,
+  PostsTabHarness h,
+  Finder action,
+  Size viewport,
+) async {
+  _expectOnScreen(tester, action, viewport);
+  final before = h.pushedRoutes.length;
+  h.effects.clear();
+  await tester.tap(action);
+  await settlePostsTab(tester);
+
+  expect(h.effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
+    kPathPostNew,
+  ]);
+  expect(h.pushedRoutes.skip(before), [isA<PageRoute<dynamic>>()]);
+  expect(find.byType(MenuItemButton).hitTestable(), findsNothing);
+  final composer = find.byType(PostCreateScreen);
+  expect(composer, findsOneWidget);
+  final heading = find.descendant(
+    of: composer,
+    matching: find.descendant(
+      of: find.byType(TenturaTopBar),
+      matching: find.byType(Text),
+    ),
+  );
+  _expectOnScreen(tester, heading, viewport);
+  expect(
+    tester.renderObject<RenderParagraph>(heading).didExceedMaxLines,
+    isFalse,
+  );
+  final title = tester.widget<Text>(heading).data!;
+  final editor = find.byKey(PostCreateScreen.textFieldKey);
+  expect(tester.widget<TextField>(editor).controller!.text, isEmpty);
+  expect(tester.takeException(), isNull);
+
+  await tester.tap(
+    find.descendant(of: composer, matching: find.byIcon(Icons.close)),
+  );
+  await settlePostsTab(tester);
+  expect(composer, findsNothing);
+  expect(find.byType(ConversationsScreen), findsOneWidget);
+  expect(
+    h.pushedRoutes.skip(before),
+    [isA<PageRoute<dynamic>>()],
+    reason: 'Opening and closing an untouched composer never shows an overlay',
+  );
+  expect(tester.takeException(), isNull);
+  return title;
+}
+
 void main() {
+  group('Direct Posts composition', () {
+    for (final viewport in postsTabViewports) {
+      for (final (language, action, posts, active, mine, scale) in [
+        ('en', 'New chat', 'Posts', 'Active', 'Mine', 1.0),
+        ('ru', 'Новый чат', 'Посты', 'Активные', 'Мои', 1.3),
+      ]) {
+        final locale = Locale(language);
+        final size = viewport.size;
+        final desktop = size.width >= 1024;
+        testWidgets(
+          'the toolbar opens an empty composer and returns to the same '
+          'authored Posts at ${viewport.name} ($language)',
+          (tester) async {
+            await tester.runAsync(loadBundledBodyFont);
+            final now = DateTime.now().toUtc();
+            final authored = language == 'ru'
+                ? ['Нужен насос', 'Кофе в субботу?']
+                : ['Need a pump', 'Coffee on Saturday?'];
+            final received = language == 'ru'
+                ? 'Где купить хлеб?'
+                : 'Know a good bakery?';
+            await withPostsTab(
+              tester,
+              size: size,
+              locale: locale,
+              textScale: scale,
+              withHomeRail: true,
+              wire: PostsTabWire([
+                for (final (i, excerpt) in [received, ...authored].indexed)
+                  myPostsWireRow(
+                    id: 'Bvisiblepost$i',
+                    excerpt: excerpt,
+                    isAuthor: authored.contains(excerpt),
+                    lastActivityAt: now.subtract(Duration(minutes: i)),
+                    expiresAt: now.add(const Duration(hours: 18)),
+                  ),
+              ]),
+              body: (h) async {
+                final heading = desktop
+                    ? find.byKey(PostsFilterPane.paneKey)
+                    : find.byType(PostsTabView);
+                expect(
+                  find.descendant(of: heading, matching: find.text(posts)),
+                  findsOneWidget,
+                );
+                expect(postRowWith(received), findsOneWidget);
+                await pickPostsFilter(tester, current: active, next: mine);
+                void expectAuthoredRows() {
+                  expect(selectedPostsChip(mine), findsOneWidget);
+                  expect(h.cubit.state.filter, PostsFilter.authored);
+                  for (final excerpt in authored) {
+                    expect(postRowWith(excerpt), findsOneWidget);
+                  }
+                  expect(postRowWith(received), findsNothing);
+                  expect(
+                    find.byType(PostFeedCard),
+                    findsNWidgets(authored.length),
+                  );
+                }
+
+                expectAuthoredRows();
+                final button = tester.widget<IconButton>(_postsToolbarAction);
+                final glyphs = tester
+                    .widgetList<Icon>(
+                      find.descendant(
+                        of: _postsToolbarAction,
+                        matching: find.byType(Icon),
+                      ),
+                    )
+                    .map((icon) => icon.icon)
+                    .toList();
+                final hasAdd = find
+                    .descendant(
+                      of: find.byType(TenturaTopBar),
+                      matching: find.byIcon(Icons.add),
+                    )
+                    .evaluate()
+                    .isNotEmpty;
+                final title = await _openAndCloseFreshComposer(
+                  tester,
+                  h,
+                  _postsToolbarAction,
+                  size,
+                );
+                expectAuthoredRows();
+                expect(
+                  {
+                    'toolbar tooltip': button.tooltip,
+                    'toolbar glyphs': glyphs,
+                    'toolbar contains add': hasAdd,
+                    'composer header': title,
+                  },
+                  {
+                    'toolbar tooltip': action,
+                    'toolbar glyphs': [Icons.edit_square],
+                    'toolbar contains add': false,
+                    'composer header': action,
+                  },
+                );
+              },
+            );
+          },
+        );
+
+        testWidgets('Active and Mine empty states open the same fresh composer '
+            'at ${viewport.name} ($language)', (tester) async {
+          await tester.runAsync(loadBundledBodyFont);
+          await withPostsTab(
+            tester,
+            size: size,
+            locale: locale,
+            textScale: scale,
+            withHomeRail: true,
+            wire: PostsTabWire([]),
+            body: (h) async {
+              final labels = <String, List<String?>>{};
+              for (final filter in [active, mine]) {
+                if (filter == mine) {
+                  await pickPostsFilter(tester, current: active, next: mine);
+                }
+                final button = find.descendant(
+                  of: postsEmptyState,
+                  matching: find.byType(FilledButton),
+                );
+                final text = find.descendant(
+                  of: button,
+                  matching: find.byType(Text),
+                );
+                _expectOnScreen(tester, text, size);
+                expect(
+                  tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+                  isFalse,
+                );
+                final copy = tester
+                    .widgetList<Text>(text)
+                    .map((t) => t.data)
+                    .toList();
+                final title = await _openAndCloseFreshComposer(
+                  tester,
+                  h,
+                  button,
+                  size,
+                );
+                expect(selectedPostsChip(filter), findsOneWidget);
+                expect(postsEmptyState, findsOneWidget);
+                labels[filter] = [...copy, title];
+              }
+              expect(labels, {
+                for (final filter in [active, mine]) filter: [action, action],
+              });
+            },
+          );
+        });
+      }
+    }
+  });
+
   group('Single-column Posts layout', () {
     const phone = Size(390, 844);
     const desktop = Size(1440, 900);

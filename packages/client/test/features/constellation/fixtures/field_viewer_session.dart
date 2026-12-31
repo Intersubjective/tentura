@@ -19,6 +19,7 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/clock_port.dart';
 import 'package:tentura/domain/port/wake_up_port.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_anchor_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_hide_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_search_repository.dart';
@@ -84,6 +85,9 @@ class _Profile extends Cubit<ProfileState> implements ProfileCubit {
 class _Audience extends Fake implements ForwardRepository {
   _Audience(this.session);
   final FieldViewerSession session;
+  @override
+  Stream<String> get forwardChanges => const Stream.empty();
+
   @override
   Future<Iterable<Profile>> fetchForwardCandidates({
     String context = '',
@@ -189,6 +193,7 @@ class FieldViewerSession {
   int count(String viewer, String operation) => requests
       .where((r) => r.viewer == viewer && r.operation == operation)
       .length;
+  final mutations = <String>[];
   int fullFieldReads = 0;
 
   /// Every change the store published, from before the Field first mounted.
@@ -226,6 +231,9 @@ class FieldViewerSession {
     final payload = jsonDecode(request.body) as Map<String, dynamic>;
     final operation = payload['operationName'] as String;
     requests.add((viewer: viewer, operation: operation));
+    if (RegExp(r'\bmutation\s').hasMatch(payload['query'] as String)) {
+      mutations.add(operation);
+    }
     switch (operation) {
       case 'ConstellationFieldFetch':
         final variables = payload['variables'] as Map<String, dynamic>;
@@ -370,6 +378,10 @@ class FieldViewerSession {
   Future<void> run(
     Future<void> Function() body, {
     bool compact = false,
+    ThemeData? theme,
+    bool wireComposerWrites = false,
+    TransitionBuilder? routeBuilder,
+    List<NavigatorObserver> Function()? navigatorObservers,
     RootStackRouter Function(Widget home)? routeHome,
   }) => http.runWithClient(() async {
     // Allow idle layout slices while the fake frame clock is paused between pumps.
@@ -397,6 +409,10 @@ class FieldViewerSession {
     final store = fixture.store;
     final visibility = store.visibilityChanges.listen(visibilityEvents.add);
     addTearDown(visibility.cancel);
+    final composerWrites = wireComposerWrites
+        ? BeaconRepository(remote, sync.port)
+        : null;
+    if (composerWrites != null) addTearDown(composerWrites.dispose);
     final logger = Logger('FieldSession');
     const env = Env.fromEnvironment();
     placement = ConstellationPlacementCase(
@@ -420,7 +436,7 @@ class FieldViewerSession {
       ..registerSingleton<WakeUpPort>(_wake)
       ..registerSingleton<UiEffectPort>(FakeUiEffectPort())
       ..registerSingleton<PersonNoteRepositoryPort>(_Notes())
-      ..registerSingleton(buildBeaconCreateCase())
+      ..registerSingleton(buildBeaconCreateCase(beacons: composerWrites))
       ..registerSingleton(_trust.profileViewCase)
       ..registerSingleton(_trust.trustWriteCase)
       ..registerSingleton(store)
@@ -481,17 +497,20 @@ class FieldViewerSession {
     _app = router == null
         ? MaterialApp(
             locale: locale,
-            theme: TenturaTheme.light(),
+            theme: theme ?? TenturaTheme.light(),
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             home: home,
           )
         : MaterialApp.router(
             locale: locale,
-            theme: TenturaTheme.light(),
+            theme: theme ?? TenturaTheme.light(),
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
-            routerConfig: router.config(),
+            builder: routeBuilder,
+            routerConfig: router.config(
+              navigatorObservers: navigatorObservers ?? () => [],
+            ),
           );
     await mount();
     try {

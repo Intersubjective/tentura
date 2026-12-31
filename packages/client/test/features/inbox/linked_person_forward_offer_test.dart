@@ -73,6 +73,37 @@ void main() {
     final cancel = find.descendant(of: card, matching: find.byType(TextButton));
     final yes = find.descendant(of: card, matching: find.byType(FilledButton));
 
+    for (final excerpt in ['Свежие яблоки', '']) {
+      testWidgets(
+        'A linked recipient can be confirmed for a titleless '
+        '${excerpt.isEmpty ? 'photo-only' : 'text'} Post',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final wire = _OfferWire();
+          wire.offer.addAll({
+            'beaconKind': 1,
+            'beaconTitle': null,
+            'postRootExcerpt': excerpt,
+            if (excerpt.isEmpty) 'postRootImageId': 'I000000000001',
+          });
+          await _withActivity(tester, locale, (wire) async {
+            expect(card, findsOneWidget);
+            final label = excerpt.isEmpty ? l10n.postScreenTitle : excerpt;
+            expect(
+              find.text(l10n.linkedPersonForwardQuestion(label, _recipient)),
+              findsOneWidget,
+            );
+            expect(wire.forwardWrites, isEmpty);
+            await tester.tap(yes.hitTestable());
+            await _frames(tester);
+            expect(tester.takeException(), isNull);
+            expect(wire.forwardWrites.single.requestId, _requestId);
+            expect(wire.forwardWrites.single.recipientIds, [_annaId]);
+          }, wire: wire);
+        },
+      );
+    }
+
     testWidgets(
       'A failed Cancel shows an error and leaves Yes and Cancel available',
       (tester) async {
@@ -481,6 +512,7 @@ Future<void> _withActivity(
 class _OfferWire {
   _OfferWire({this.markSeenHidesOffer = true, this.rejectCancel = false});
 
+  final offer = _offer;
   final bool markSeenHidesOffer;
   final bool rejectCancel;
   final sent = <WireSent>[];
@@ -509,7 +541,7 @@ class _OfferWire {
           'page': {
             '__typename': 'v2_AttentionPage',
             'nextCursor': null,
-            'items': [if (!_dismissed) _offer],
+            'items': [if (!_dismissed) offer],
           },
         },
       },

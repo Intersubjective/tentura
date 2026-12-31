@@ -10,8 +10,6 @@ import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/main_db_pool.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
-import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
-import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
@@ -235,11 +233,12 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
         },
       );
     });
-  });
+  }, lastInclusiveVersion: '0436');
 
   final counter = QueryCounter();
   await McpPgFixture.register(
     'people_context_statements',
+    lastInclusiveVersion: '0436',
     beforeStart: () async {
       getIt
         ..skipDoubleRegistration = true
@@ -501,10 +500,12 @@ VALUES (@outcome, @viewer, @peer, 'transport', 3),
       'peer': peer,
     },
   );
-  await getIt<WitnessWindowPort>().storeWindow(
-    egoId: viewer,
-    normalizedContext: '',
-    weights: [WitnessWeight(witnessUserId: witness, m: 1, admitted: true)],
+  await harness.oauth.query(
+    '''
+INSERT INTO ego_witness_window(ego_user_id,context,witness_user_id,m,admitted,computed_at,mr_epoch)
+VALUES (@viewer,'',@witness,1,true,now(),0)
+''',
+    {'viewer': viewer, 'witness': witness},
   );
   await harness.oauth.query(
     '''

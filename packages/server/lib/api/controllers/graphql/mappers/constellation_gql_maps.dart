@@ -294,6 +294,8 @@ Map<String, dynamic> _liveRequestToGqlMap(ConstellationRequestRecord request) =>
         final image? => imagePublicToGqlMap(image),
         null => null,
       },
+      'heroIconId': request.heroIconId,
+      'heroColorId': request.heroColorId,
       'parentBeaconId': request.parentBeaconId,
     };
 

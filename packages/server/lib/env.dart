@@ -107,7 +107,10 @@ Duration? _parseEnvDuration(String? raw) {
 /// `AttentionReceipt`).
 /// Raised to 7.63.0 for the released baton-together partner role and mutations.
 /// Raised for the coordinated #781 release.
-const kDefaultMinClientVersion = '7.87.2';
+/// Raised to 7.92.0: older clients send the removed `recipientBandProvenance`
+/// argument to `beaconForward`, which fails GraphQL validation.
+/// Raised to 7.93.0 for Statements: m0440 retires the legacy schema.
+const kDefaultMinClientVersion = '7.93.0';
 
 class Env {
   Env({

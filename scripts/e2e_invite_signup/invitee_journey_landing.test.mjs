@@ -425,6 +425,12 @@ for (const kind of ['basic', 'Request']) {
         // Web Back can go back to the landing from a cold start; the app's
         // own Back button returns to the Home tab under the Request.
         await page.getByRole('button', { name: 'Back', exact: true }).click();
+        // The forwarded Request fills Activity. ShellBannerSlot only offers
+        // onboarding on empty tabs, such as this new member's own Requests.
+        await page.getByRole('heading', { name: 'Activity', exact: true }).waitFor();
+        await page.getByRole('tabpanel').getByRole('group', { name: title }).waitFor();
+        assert.equal(await semanticLabel(page, onboardingOffer).count(), 0);
+        await page.getByRole('button', { name: /^Requests Tab/ }).click();
       }
       await semanticLabel(page, 'Activity').first().waitFor();
       await semanticLabel(page, onboardingOffer).first().waitFor({ timeout: 10000 });
@@ -435,6 +441,8 @@ for (const kind of ['basic', 'Request']) {
       await page.reload();
       await enableAppSemantics(page);
       await semanticLabel(page, 'Activity').first().waitFor();
+      // Check dismissal on the same empty tab, not just anywhere in Home.
+      await page.getByRole('button', { name: 'Create request', exact: true }).waitFor();
       assert.ok(await page.evaluate(() => performance.timeOrigin) > oldDocument);
       // Remain negative for a bounded window after Home is interactive,
       // rather than checking once while the async banner is still loading.

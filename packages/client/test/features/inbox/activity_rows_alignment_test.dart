@@ -56,6 +56,7 @@ Finder _age(int minutes) => find.byWidgetPredicate(
 
 void main() {
   for (final (size, locale) in [
+    (const Size(320, 2400), const Locale('ru')),
     (const Size(375, 2400), const Locale('ru')),
     (const Size(1024, 2400), const Locale('ru')),
     (const Size(1440, 2400), const Locale('en')),

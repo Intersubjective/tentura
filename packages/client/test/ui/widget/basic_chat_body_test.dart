@@ -31,6 +31,7 @@ import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../../support/attachment_photo_fixture.dart';
 import '../../support/phone_surface.dart';
+import '../../support/unread_marker_expectations.dart';
 
 class _FakeImageRepository extends Fake implements ImageRepository {
   @override
@@ -84,6 +85,116 @@ class _TestPresenceCubit extends Mock implements PresenceCubit {
   @override
   Stream<Map<String, UserPresenceStatus>> get stream =>
       Stream<Map<String, UserPresenceStatus>>.value(state);
+}
+
+void registerChatJumpContrast() {
+  for (final theme in unreadMarkerThemes) {
+    testWidgets(
+      'Unread marker: the jump button stands below the timeline and shows two unread messages in ${theme.brightness.name}',
+      (
+        tester,
+      ) async {
+        final base = DateTime.utc(2026, 6, 30, 12);
+        final messages = [
+          for (var i = 0; i < 30; i++)
+            RoomMessage(
+              id: 'm$i',
+              beaconId: 'b1',
+              authorId: 'peer-1',
+              author: const Profile(id: 'peer-1', displayName: 'Peer 1'),
+              body: 'Message $i',
+              createdAt: base.add(Duration(minutes: i)),
+            ),
+        ];
+        await usePhoneSurface(tester);
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileCubit>.value(value: _TestProfileCubit()),
+              BlocProvider<PresenceCubit>.value(value: _TestPresenceCubit()),
+            ],
+            child: MaterialApp(
+              locale: const Locale('ru'),
+              theme: theme,
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: MediaQuery(
+                data: const MediaQueryData(size: kPhoneSurface),
+                child: TenturaResponsiveScope(
+                  child: Scaffold(
+                    body: BasicChatBody(
+                      messages: messages,
+                      unreadCount: 2,
+                      myProfile: const Profile(id: 'me', displayName: 'Me'),
+                      participants: const [],
+                      isLoading: false,
+                      imageRepository: ImageRepository(),
+                      clipboardImageRepository: ClipboardImageRepository(),
+                      enableComposerAttachments: false,
+                      enableParticipantMentions: false,
+                      onSend: (_, _) async => true,
+                      onToggleReaction: (_, _) async {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final list = find.byType(ListView).first;
+        final position =
+            tester
+                .state<ScrollableState>(
+                  find
+                      .descendant(of: list, matching: find.byType(Scrollable))
+                      .first,
+                )
+                .position
+              ..jumpTo(100);
+        await tester.pumpAndSettle();
+        final button = find.byType(FloatingActionButton);
+        expect(
+          tester.getRect(button).top,
+          greaterThanOrEqualTo(tester.getRect(list).bottom),
+        );
+        // Messages end with the background, not in the middle of it.
+        expect(
+          tester.getRect(find.byType(TenturaChatBackground)).bottom,
+          tester.getRect(list).bottom,
+        );
+        expect(position.pixels, 100);
+
+        final badge = find
+            .ancestor(
+              of: find.text('2'),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is Badge || widget is TenturaCountBadge,
+              ),
+            )
+            .first;
+        expect(
+          tester.getRect(badge).overlaps(tester.getRect(button).inflate(16)),
+          isTrue,
+        );
+        final fill = paintedMarkerFill(tester, badge);
+        final ink = paintedMarkerLabel(tester, badge, '2');
+        final fab = tester.widget<FloatingActionButton>(button);
+        final surface =
+            fab.backgroundColor ??
+            theme.floatingActionButtonTheme.backgroundColor!;
+        expect(tester.takeException(), isNull);
+        expectMarkerContrast(fill, surface);
+        expectMarkerContrast(fill, theme.scaffoldBackgroundColor);
+        expect(
+          (fill, ink),
+          (theme.colorScheme.primary, theme.colorScheme.onPrimary),
+        );
+        expect(markerContrast(fill, ink!), greaterThanOrEqualTo(4.5));
+      },
+    );
+  }
 }
 
 void main() {

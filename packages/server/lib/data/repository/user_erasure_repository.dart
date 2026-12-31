@@ -124,8 +124,8 @@ UPDATE public.beacon
         description = CASE WHEN kind = 1 THEN '' ELSE $4 END,
         context = NULL, lat = NULL, long = NULL,
         address_label = NULL, start_at = NULL, end_at = NULL, deadline_date = NULL,
-        tags = '', needs = '',
-        primary_need_slug = NULL, cover_image_id = NULL, cover_thumb_image_id = NULL,
+        tags = '',
+        cover_image_id = NULL, cover_thumb_image_id = NULL,
         cover_source = 0
       WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($1::jsonb)))
         AND user_id = $2''',
@@ -197,21 +197,6 @@ FROM public.beacon WHERE kind = 0 AND $ownedDrafts
     );
     if (imageIds.isEmpty) return const [];
     return _deleteImageRows(userId: ownerId, imageIds: imageIds);
-  }
-
-  @override
-  Future<void> deleteUserScopedEvaluationAndCapabilityRows({
-    required String userId,
-  }) async {
-    // The review-era tables were dropped by m0203 (A6); only the
-    // capability-event cleanup remains.
-    await _database.customStatement(
-      r'''
-DELETE FROM public.person_capability_event
-WHERE observer_user_id = $1 OR subject_user_id = $1
-''',
-      [userId],
-    );
   }
 
   @override

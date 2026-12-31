@@ -37,6 +37,8 @@ query ConstellationFieldRequestsFetch(
     coverImage {
       ...ImageModelV2
     }
+    heroIconId
+    heroColorId
     has_unread
   }
 }

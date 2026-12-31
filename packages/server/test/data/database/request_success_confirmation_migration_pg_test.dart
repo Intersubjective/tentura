@@ -34,7 +34,7 @@ Future<void> main() async {
   setUpAll(() async {
     session = await setUpDisposablePgWriter(
       target: target,
-      lastInclusiveVersion: '0440',
+      lastInclusiveVersion: '0441',
     );
   });
   tearDownAll(() => tearDownDisposablePgWriter(session: session));
@@ -56,11 +56,11 @@ ORDER BY 1, 2, 3, 4, 5
 SELECT pubname, schemaname, tablename FROM pg_publication_tables ORDER BY 1, 2, 3
 ''');
 
-  test('upgrading 0440 leaves old closures and expiring reviews unconfirmed '
+  test('upgrading 0441 leaves old closures and expiring reviews unconfirmed '
       'without adding grants or publications', () async {
     final writer = session.writer;
     const version = 'SELECT max(version) FROM public.schema_version';
-    expect((await rows(version)).single.single, '0440');
+    expect((await rows(version)).single.single, '0441');
     for (final (i, id) in [_author, ..._helpers].indexed) {
       await writer.execute('''
 INSERT INTO public."user" (id, display_name, public_key)
@@ -106,7 +106,7 @@ FROM public.beacon_closure_member WHERE beacon_id = '$_settled'
     expect(
       (await rows(version)).single.single,
       isA<String>().having(
-        (v) => v.compareTo('0440'),
+        (v) => v.compareTo('0441'),
         'version order',
         greaterThan(0),
       ),

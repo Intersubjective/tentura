@@ -369,3 +369,69 @@ Future<void> resizeViewport(WidgetTester tester, Size size) async {
     ..physicalSize = size;
   await tester.pump();
 }
+
+/// Independent read-back and second-device actions, without signing the
+/// running application out. Never borrow a non-fixture account.
+extension StatementBrowserPeer on StatementBrowserSupport {
+  Future<T> actAs<T extends Object>(
+    StatementActor actor,
+    OperationRequest<T, Object?> request, {
+    StatementActor? restore,
+    bool hasura = false,
+  }) async {
+    StatementBrowserSupport._requireQaEmail('peer', actor.email);
+    if (restore != null) {
+      StatementBrowserSupport._requireQaEmail('restore', restore.email);
+    }
+    if (restore != null) await _testLogin(actor);
+    try {
+      final session = await _post(
+        'read session',
+        '/api/v2/session/access-token',
+      );
+      // Check the server session, not only the app's account: second-device
+      // actions temporarily replace the shared browser cookie.
+      if (session['subject'] != actor.userId) {
+        throw StateError('Fixture session does not match the requested actor');
+      }
+      final result = await _post(
+        'observe',
+        hasura ? '/api/v1/graphql' : '/api/v2/graphql',
+        bearer: StatementBrowserSupport._string(
+          'token',
+          session,
+          'access_token',
+        ),
+        body: const RequestSerializer().serializeRequest(request.execRequest),
+      );
+      if (result['errors'] != null) {
+        throw StateError('Fixture observation failed');
+      }
+      final data = result['data'];
+      if (data is! Map<String, dynamic>) {
+        throw StateError('Fixture observation missing data');
+      }
+      return request.parseData(data) ??
+          (throw StateError('Invalid fixture observation'));
+    } finally {
+      if (restore != null) await _testLogin(restore);
+    }
+  }
+
+  Future<void> nameActor(StatementActor actor, String displayName) async {
+    StatementBrowserSupport._requireQaEmail('name', actor.email);
+    await _testLogin(actor);
+    try {
+      final response = await client.patch(
+        pageOrigin.resolve('/api/v2/accounts/me/profile'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'displayName': displayName}),
+      );
+      if (response.statusCode != 200) {
+        throw StateError('QA profile setup failed');
+      }
+    } finally {
+      await _endBorrowedSession();
+    }
+  }
+}

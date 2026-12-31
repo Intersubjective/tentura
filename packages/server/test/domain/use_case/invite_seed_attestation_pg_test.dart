@@ -14,12 +14,10 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/invite_genealogy_repository.dart';
 import 'package:tentura_server/data/repository/invite_seed_prompt_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
-import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/invite_genealogy/invite_genealogy_node_key.dart';
-import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/env.dart';
 
@@ -41,8 +39,12 @@ Future<void> main() async {
     late Connection writer;
     late TenturaDb database;
     late InviteSeedAttestationCase case_;
-    late CapabilityCase capabilityCase;
     late Env env;
+
+    Future<Result> profileLabels() => writer.execute("""
+SELECT tag_slug FROM public.person_capability_event
+WHERE observer_user_id='$_inviterId' AND subject_user_id='$_inviteeId'
+""");
 
     setUpAll(() async {
       await target.recreate();
@@ -51,7 +53,7 @@ Future<void> main() async {
         settings: target.databaseEnv.pgEndpointSettings,
       );
       await writer.execute('SET check_function_bodies = false');
-      await migrateDbSchema(writer);
+      await migrateDbSchemaThrough(writer, '0436');
       env = target.databaseEnv;
       database = TenturaDb(env);
       final genealogyRepo = InviteGenealogyRepository(
@@ -65,11 +67,6 @@ Future<void> main() async {
         genealogyRepo,
         FakeUserBlockRepository(),
         MutatingUnitOfWork(database),
-        env: env,
-        logger: Logger('InviteSeedAttestationPgTest'),
-      );
-      capabilityCase = CapabilityCase(
-        PersonCapabilityEventRepository(database),
         env: env,
         logger: Logger('InviteSeedAttestationPgTest'),
       );
@@ -160,10 +157,7 @@ WHERE id LIKE 'Ucapc4%'
         expect(prompt.state, PromptStateValue.answered);
         expect(prompt.slugs, isEmpty);
 
-        final profileTags = await capabilityCase.getPrivateLabelsForUser(
-          observerId: _inviterId,
-          subjectId: _inviteeId,
-        );
+        final profileTags = await profileLabels();
         expect(profileTags, isEmpty);
 
         final state = await writer.execute(r'''
@@ -195,10 +189,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
 ''');
       expect(ledger, isEmpty);
 
-      final profileTags = await capabilityCase.getPrivateLabelsForUser(
-        observerId: _inviterId,
-        subjectId: _inviteeId,
-      );
+      final profileTags = await profileLabels();
       expect(profileTags, isEmpty);
     }, skip: skipReason);
 
@@ -211,10 +202,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
           slugs: const ['transport'],
         );
         expect(
-          await capabilityCase.getPrivateLabelsForUser(
-            observerId: _inviterId,
-            subjectId: _inviteeId,
-          ),
+          await profileLabels(),
           isEmpty,
         );
         await case_.answer(
@@ -232,10 +220,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
 ''');
         expect(rows, isEmpty);
         expect(
-          await capabilityCase.getPrivateLabelsForUser(
-            observerId: _inviterId,
-            subjectId: _inviteeId,
-          ),
+          await profileLabels(),
           isEmpty,
         );
 
@@ -276,27 +261,23 @@ WHERE observer_user_id = 'Ucapc4inv01'
               slugs: const ['transport'],
             );
 
-            final profileTags = await capabilityCase.getPrivateLabelsForUser(
-              observerId: _inviterId,
-              subjectId: _inviteeId,
-            );
+            final profileTags = await profileLabels();
             expect(profileTags, isEmpty);
           },
           skip: skipReason,
         );
 
         test(
-          'profile edits never add invitation slugs',
+          'historical profile labels never add invitation slugs',
           () async {
+            await writer.execute('''
+INSERT INTO public.person_capability_event(id,observer_user_id,subject_user_id,source_type,tag_slug)
+VALUES ('old-pets','$_inviterId','$_inviteeId',0,'pets')
+''');
             await case_.answer(
               actorId: _inviterId,
               subjectId: _inviteeId,
               slugs: const ['transport'],
-            );
-            await capabilityCase.setViewerVisible(
-              observerId: _inviterId,
-              subjectId: _inviteeId,
-              slugs: const ['pets'],
             );
 
             final prompt = await case_.promptStateFor(
@@ -316,21 +297,13 @@ WHERE observer_user_id = 'Ucapc4inv01'
               subjectId: _inviteeId,
               slugs: const ['transport'],
             );
-            await capabilityCase.setViewerVisible(
-              observerId: _inviterId,
-              subjectId: _inviteeId,
-              slugs: const ['transport'],
-            );
             await case_.replaceAttestation(
               actorId: _inviterId,
               subjectId: _inviteeId,
               slugs: const ['pets'],
             );
 
-            final profileTags = await capabilityCase.getPrivateLabelsForUser(
-              observerId: _inviterId,
-              subjectId: _inviteeId,
-            );
+            final profileTags = await profileLabels();
             expect(profileTags, isEmpty);
             final prompt = await case_.promptStateFor(
               actorId: _inviterId,
@@ -349,11 +322,6 @@ WHERE observer_user_id = 'Ucapc4inv01'
               subjectId: _inviteeId,
               slugs: const ['transport'],
             );
-            await capabilityCase.setViewerVisible(
-              observerId: _inviterId,
-              subjectId: _inviteeId,
-              slugs: const ['transport'],
-            );
             expect(
               await writer.execute(
                 'SELECT 1 FROM public.person_capability_event',
@@ -362,10 +330,7 @@ WHERE observer_user_id = 'Ucapc4inv01'
             );
             await case_.withdraw(actorId: _inviterId, subjectId: _inviteeId);
 
-            final profileTags = await capabilityCase.getPrivateLabelsForUser(
-              observerId: _inviterId,
-              subjectId: _inviteeId,
-            );
+            final profileTags = await profileLabels();
             expect(profileTags, isEmpty);
             final prompt = await case_.promptStateFor(
               actorId: _inviterId,

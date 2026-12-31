@@ -1,3 +1,10 @@
+@Tags(['repo-files'])
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:migrant/testing.dart';
 import 'package:test/test.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
@@ -9,6 +16,40 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 /// but the next migration added after the baseline can reintroduce it.
 void main() {
   final migrations = migrationsForTesting;
+
+  test('Dashboard undo and closure success follow the deployed schema', () {
+    // Freeze the sources and names at 9f3f5d763. CI checkouts can be
+    // shallow, so compare the frozen history without relying on git refs.
+    final history =
+        Directory('lib/data/database/migration')
+            .listSync()
+            .whereType<File>()
+            .where(
+              (file) =>
+                  file.uri.pathSegments.last.startsWith('m') &&
+                  file.path.endsWith('.dart') &&
+                  file.uri.pathSegments.last.compareTo('m0440.dart') <= 0,
+            )
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    final manifest = history
+        .map(
+          (file) =>
+              '${file.uri.pathSegments.last}:${sha256.convert(file.readAsBytesSync())}\n',
+        )
+        .join();
+    expect(
+      sha256.convert(utf8.encode(manifest)).toString(),
+      '8e14e331bf3f521c7230f2971ccd08b4b5a848164b1d14f3c9b381b4273a5d43',
+      reason: 'Historical migrations must stay byte-for-byte unchanged',
+    );
+    final versions = migrations.map((m) => m.version).toList();
+    expect(
+      versions.take(history.length),
+      history.map((f) => f.uri.pathSegments.last.substring(1, 5)),
+    );
+    expect(versions.skip(history.length).take(2), ['0441', '0442']);
+  });
 
   test('the registry starts at the squashed baseline', () {
     expect(migrations.first.version, '0193');

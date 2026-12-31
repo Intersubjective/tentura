@@ -20,6 +20,8 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/min_interactive_hit.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 // #452: "Invite new person" on the Forward screen opened a dialog titled
@@ -39,10 +41,11 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
 }
 
 class _FakeInvitationRepository extends Fake implements InvitationRepository {
-  _FakeInvitationRepository({Future<int> Function()? ttlHours})
+  _FakeInvitationRepository({Future<int> Function()? ttlHours, this.onCreate})
     : _ttlHours = ttlHours ?? (() async => _servedTtlHours);
 
   final Future<int> Function() _ttlHours;
+  final void Function()? onCreate;
 
   @override
   Stream<void> get changes => const Stream<void>.empty();
@@ -70,12 +73,15 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
   Future<InvitationEntity> create({
     required String addresseeName,
     String? beaconId,
-  }) async => InvitationEntity(
-    id: 'Iabc123def456',
-    beaconId: beaconId,
-    createdAt: DateTime.utc(2026, 10, 19),
-    updatedAt: DateTime.utc(2026, 10, 19),
-  );
+  }) async {
+    onCreate?.call();
+    return InvitationEntity(
+      id: 'Iabc123def456',
+      beaconId: beaconId,
+      createdAt: DateTime.utc(2026, 10, 19),
+      updatedAt: DateTime.utc(2026, 10, 19),
+    );
+  }
 
   @override
   Future<void> deleteById(String id) async {}
@@ -216,6 +222,52 @@ void main() {
   test('the served lifetime used by these tests differs from the default', () {
     expect(_defaultDays, isNot(days));
   });
+
+  testWidgets(
+    'RU phone: bottom-edge invite tap creates once and opens ShareCodeDialog',
+    (tester) async {
+      var creates = 0;
+      await usePhoneSurface(tester);
+      final effects = FakeUiEffectPort();
+      GetIt.I
+        ..registerSingleton<InvitationRepository>(
+          _FakeInvitationRepository(onCreate: () => creates++),
+        )
+        ..registerSingleton<UiEffectPort>(effects);
+      addTearDown(GetIt.I.reset);
+
+      final cubit = _forwardCubitWithBeacon();
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ForwardCubit>.value(value: cubit),
+              BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+            ],
+            child: const ForwardBeaconPage(beaconId: 'b1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final invite = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
+      await tapNearBottomEdge(tester, invite);
+      final shareDialog = find.byType(ShareCodeDialog);
+      for (var i = 0; i < 20 && shareDialog.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(creates, 1);
+      expect(effects.emitted, isEmpty);
+      expect(shareDialog, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('forward invite dialog says it invites someone to this request', (
     tester,

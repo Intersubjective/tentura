@@ -13,7 +13,6 @@ import 'package:tentura/app/sentry/sentry_init.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
@@ -22,12 +21,40 @@ import '../../support/people_tags_widget_harness.dart';
 import '../../support/phantom_capacity_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import 'fixtures/open_add_person.dart';
 
 const _name = 'Anna';
 const _personToRemove = 'PH000000000000';
 const _launchLabel = 'Open add-person sheet';
 
 void main() {
+  testWidgets(
+    'A prefilled name survives a confirmed refusal and reports only the successful ID',
+    (tester) async {
+      final owner = _OwnerPeople(activeCount: 0, rejectFirstCreate: true);
+      final ids = <String>[];
+      await _withOpenSheet(
+        tester,
+        owner,
+        'en',
+        (copy) async {
+          await _tapSave(tester, copy);
+          _expectRefusedCreate(tester, owner, copy);
+          expect(
+            find.text(copy.errorGenericAction, findRichText: true),
+            findsOneWidget,
+          );
+          expect(ids, isEmpty);
+
+          await _retrySave(tester, owner, copy);
+          expect(ids, [owner.activePeople.keys.single]);
+        },
+        initialName: _name,
+        onPersonCreated: (id) async => ids.add(id),
+      );
+    },
+  );
+
   for (final locale in ['en', 'ru']) {
     testWidgets(
       'single-person capacity refusal shows local copy without a Sentry issue ($locale)',
@@ -193,8 +220,20 @@ Future<void> _withOpenSheet(
   WidgetTester tester,
   _OwnerPeople owner,
   String locale,
-  Future<void> Function(L10n copy) exercise,
-) async {
+  Future<void> Function(L10n copy) exercise, {
+  String? initialName,
+  Future<void> Function(String)? onPersonCreated,
+}) async {
+  final open = bindAddPerson(
+    initialName: initialName ?? omittedInitialName,
+    onPersonCreated: onPersonCreated,
+    position: const ConstellationAnchorPosition(
+      xUnits: 1,
+      yUnits: 1,
+      coordinateSpaceVersion: 1,
+    ),
+    onImportContacts: (_) async {},
+  );
   await usePhoneSurface(tester);
   await withRemoteWire(
     {},
@@ -217,15 +256,7 @@ Future<void> _withOpenSheet(
               body: Builder(
                 builder: (context) => TextButton(
                   onPressed: () => unawaited(
-                    showAddPerson(
-                      context,
-                      position: const ConstellationAnchorPosition(
-                        xUnits: 1,
-                        yUnits: 1,
-                        coordinateSpaceVersion: 1,
-                      ),
-                      onImportContacts: (_) async {},
-                    ),
+                    open(context),
                   ),
                   child: const Text(_launchLabel),
                 ),
@@ -237,10 +268,12 @@ Future<void> _withOpenSheet(
         final copy = L10n.of(tester.element(launcher))!;
         await tester.tap(launcher);
         await _settle(tester);
-        final name = _nameField(copy);
-        await tester.ensureVisible(name);
-        await tester.enterText(name, _name);
-        await _settle(tester);
+        if (initialName == null) {
+          final name = _nameField(copy);
+          await tester.ensureVisible(name);
+          await tester.enterText(name, _name);
+          await _settle(tester);
+        }
         await exercise(copy);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());

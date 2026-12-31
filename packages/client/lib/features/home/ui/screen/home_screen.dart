@@ -159,6 +159,23 @@ class _HomeShellState extends State<_HomeShell> {
   final _pages = GlobalKey();
 
   @override
+  void didUpdateWidget(_HomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.useSideNav == oldWidget.useSideNav) return;
+    // Reparenting the tab navigators drops the old rail's focus subtree.
+    // Return focus to the same mounted page control, not the new shell.
+    final control = FocusManager.instance.primaryFocus;
+    if (control == null || control is FocusScopeNode) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          control.context?.mounted == true &&
+          control.canRequestFocus) {
+        control.requestFocus();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _chrome.dispose();
     super.dispose();

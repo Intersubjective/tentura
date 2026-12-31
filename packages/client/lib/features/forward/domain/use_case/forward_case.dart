@@ -10,6 +10,7 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
@@ -92,7 +93,7 @@ final class ForwardCase {
   ) => candidates.map(applyContactOverlay).toList();
 
   /// Emits when the evidence of [fetchSuggestions] may no longer be visible.
-  Stream<void> get relationshipChanges =>
+  Stream<RealtimeEntityKind> get relationshipChanges =>
       _forwardRepository.relationshipChanges;
 
   /// Who can help with the Request, best first, each with the statement that
