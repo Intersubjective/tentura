@@ -13020,6 +13020,8 @@
   "@statementComposerSubmitted": {"description": "Shown after a statement about another person was accepted; says nothing about delivery"},
   "statementComposerPublished": "Your statement was published.",
   "@statementComposerPublished": {"description": "Shown after a self-description was published"},
+  "statementComposerLimitReached": "You’ve reached the limit for submissions and edits. Your text is still here.",
+  "@statementComposerLimitReached": {"description": "The daily or per-person statement submission quota was exhausted"},
   "statementComposerFailed": "Couldn't send your text. It is still here, try again.",
   "@statementComposerFailed": {"description": "Statement composer: the text was not sent and can be sent again"},
   "statementComposerLinkRefused": "The link to this Request is no longer available and was removed. You can send your text without it.",

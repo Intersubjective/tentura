@@ -271,6 +271,12 @@ final class StatementSessionCase extends UseCaseBase {
       _announceChange(accountId);
       rethrow;
     } on RemoteApiException catch (error, stackTrace) {
+      if (error.code == StatementLimitReachedException.code) {
+        Error.throwWithStackTrace(
+          const StatementLimitReachedException(),
+          stackTrace,
+        );
+      }
       if (submission.requestId != null &&
           error.code == StatementLinkRefusedException.code) {
         Error.throwWithStackTrace(

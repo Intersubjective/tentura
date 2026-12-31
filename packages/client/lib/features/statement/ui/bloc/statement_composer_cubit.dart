@@ -19,6 +19,7 @@ enum StatementComposerStage {
 
   /// Not sent; the same text and link can be sent again.
   failed,
+  limitReached,
 
   /// Not sent, because of the link, which has been cleared.
   linkRefused,
@@ -51,6 +52,7 @@ abstract class StatementComposerState extends StateBase
       switch (stage) {
         StatementComposerStage.editing ||
         StatementComposerStage.failed ||
+        StatementComposerStage.limitReached ||
         StatementComposerStage.linkRefused => true,
         StatementComposerStage.sending ||
         StatementComposerStage.stale ||
@@ -140,6 +142,8 @@ class StatementComposerCubit extends Cubit<StatementComposerState> {
     try {
       await _session.submit(submission);
       _finish(state.copyWith(stage: StatementComposerStage.sent));
+    } on StatementLimitReachedException {
+      _finish(state.copyWith(stage: StatementComposerStage.limitReached));
     } on StatementLinkRefusedException {
       _finish(
         state.copyWith(
