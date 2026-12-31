@@ -1022,10 +1022,6 @@ class RoomMessageTile extends StatelessWidget {
         // so it neither depends on the live participant list nor changes when
         // the offer is edited or withdrawn.
         final offerNote = payload['offerNote'] ?? '';
-        final joinedRow = RoomSystemLine(
-          text: line,
-          icon: Icons.person_add_alt_1_outlined,
-        );
         return Padding(
           padding: EdgeInsets.fromLTRB(
             tt.screenHPadding,
@@ -1033,35 +1029,29 @@ class RoomMessageTile extends StatelessWidget {
             tt.screenHPadding,
             bottomPad / 2,
           ),
-          child: offerNote.isEmpty
-              ? joinedRow
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    joinedRow,
-                    SizedBox(height: tt.tightGap),
-                    // What the helper offered: two lines, a tap shows the
-                    // rest.
-                    TenturaFold(
-                      builder: (_, expanded, toggle) => GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: toggle,
-                        child: Text(
-                          l10n.beaconRoomParticipantJoinedOfferQuote(offerNote),
-                          key: const Key(
-                            'room-participant-joined-offer-quote',
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: expanded ? null : 2,
-                          overflow: expanded
-                              ? TextOverflow.visible
-                              : TextOverflow.ellipsis,
-                          style: TenturaText.bodySmall(tt.textMuted),
-                        ),
+          child: RoomSystemLine(
+            text: line,
+            icon: Icons.person_add_alt_1_outlined,
+            // What the helper offered: two lines, a tap shows the rest.
+            below: offerNote.isEmpty
+                ? null
+                : TenturaFold(
+                    builder: (_, expanded, toggle) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: toggle,
+                      child: Text(
+                        l10n.beaconRoomParticipantJoinedOfferQuote(offerNote),
+                        key: const Key('room-participant-joined-offer-quote'),
+                        textAlign: TextAlign.center,
+                        maxLines: expanded ? null : 2,
+                        overflow: expanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: TenturaText.bodySmall(tt.textMuted),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+          ),
         );
       }
     }
@@ -1429,7 +1419,7 @@ class RoomMessageTile extends StatelessWidget {
               _formatMessageTime(editedAt),
             ),
             viaAssistantLabel: viaAssistantLabel,
-            style: theme.textTheme.labelSmall,
+            style: theme.textTheme.bodySmall,
           );
     // Name, priority label and answer per row (and a pair's two avatars) need
     // more than the 75% bubble.
@@ -1471,7 +1461,7 @@ class RoomMessageTile extends StatelessWidget {
             alpha: 0.8,
           ),
         );
-    final metaStyle = theme.textTheme.labelSmall ?? const TextStyle();
+    final metaStyle = theme.textTheme.bodySmall ?? const TextStyle();
     const trailingGapH = 12.0;
     final trailingGapV = tt.iconTextGap / 2;
     final textDirection = Directionality.of(context);
@@ -1535,9 +1525,11 @@ class RoomMessageTile extends StatelessWidget {
                   state.profile.id,
                 ),
                 textAlign: TextAlign.start,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: SelfUserHighlight.nameStyle(
                   theme,
-                  TenturaText.labelMedium(tt.textMuted),
+                  TenturaText.bodySmall(tt.textMuted),
                   isSelf,
                 ),
               );
@@ -1858,9 +1850,7 @@ class RoomMessageTile extends StatelessWidget {
             l10n: l10n,
           )
         : null;
-    final replyQuoteNameStyle = theme.textTheme.labelSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
+    final replyQuoteNameStyle = RoomMessageReplyQuote.nameStyle(theme);
     final replyQuoteExcerptStyle = theme.textTheme.bodySmall?.copyWith(
       color: message.replyTargetUnavailable ? scheme.onSurfaceVariant : null,
     );
@@ -2726,11 +2716,16 @@ class _MessageLifecycleFooter extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (showReactionTimeRow)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: tokens.iconTextGap / 2,
+              overflowSpacing: tokens.tightGap,
               children: [
-                Expanded(
-                  child: Wrap(
+                // The chips get the whole width before the time takes a
+                // slot. If they cannot share it, move the time, not each chip.
+                if (reactionEntries.isNotEmpty)
+                  Wrap(
                     spacing: kSpacingSmall,
                     runSpacing: kSpacingSmall / 2,
                     children: [
@@ -2809,30 +2804,20 @@ class _MessageLifecycleFooter extends StatelessWidget {
                           ),
                         ),
                     ],
-                  ),
-                ),
+                  )
+                else
+                  const SizedBox.shrink(),
                 if (dateLine != null)
-                  Padding(
-                    padding: EdgeInsets.only(left: tokens.iconTextGap / 2),
-                    child: receipt == null
-                        ? dateLineWidget ??
-                              Text(
-                                dateLine,
-                                style: textTheme.labelSmall,
-                              )
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              dateLineWidget ??
-                                  Text(
-                                    dateLine,
-                                    style: textTheme.labelSmall,
-                                  ),
-                              SizedBox(width: tokens.iconTextGap / 2),
-                              RoomMessageReceiptGlyph(receipt: receipt!),
-                            ],
-                          ),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: tokens.iconTextGap / 2,
+                    children: [
+                      dateLineWidget ??
+                          Text(dateLine, style: textTheme.bodySmall),
+                      if (receipt case final receipt?)
+                        RoomMessageReceiptGlyph(receipt: receipt),
+                    ],
                   ),
               ],
             ),

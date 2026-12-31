@@ -15,6 +15,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 
+import '../../../../support/typography_expectations.dart';
 import '../../support/room_body_harness.dart';
 import '../../support/room_system_line_finder.dart';
 import '../../support/schedule_line_wire.dart';
@@ -133,6 +134,9 @@ void _expectSharedLine(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // Exercise single-line icon placement with the app font, not Ahem widths.
+  setUpAll(loadBundledBodyFont);
   group('room tile system notices', _testSystemNotices);
   group('room tile Request schedule line', _testScheduleLines);
   group('room tile Request status lines on a Russian phone', _testStatusLines);

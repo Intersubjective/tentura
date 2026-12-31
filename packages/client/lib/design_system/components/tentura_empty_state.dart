@@ -5,6 +5,7 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import '../tentura_tone.dart';
 import 'tentura_status_text.dart';
+import 'tentura_tech_card.dart';
 import 'tentura_text_action.dart';
 
 /// A surface with nothing on it: what it is, why it is empty, what to do.
@@ -29,6 +30,7 @@ class TenturaEmptyState extends StatelessWidget {
     this.footer,
     this.iconTone = TenturaTone.neutral,
     this.inline = false,
+    this.cardBacked = false,
     this.slotHeight,
     this.illustrationBuilder,
     super.key,
@@ -58,6 +60,9 @@ class TenturaEmptyState extends StatelessWidget {
   final Widget? footer;
   final TenturaTone iconTone;
   final bool inline;
+
+  /// Gives the copy a solid card surface over a patterned backdrop.
+  final bool cardBacked;
 
   /// Height the parent has left for this state, when other chrome shares the
   /// screen with it (a banner, tabs, a bottom bar). When the full copy does
@@ -179,10 +184,13 @@ class TenturaEmptyState extends StatelessWidget {
         ],
       ),
     );
+    final surface = cardBacked
+        ? TenturaTechCardStatic(child: content)
+        : content;
     return Center(
       child: inline
-          ? Padding(padding: tt.cardPadding, child: content)
-          : SingleChildScrollView(padding: tt.cardPadding, child: content),
+          ? Padding(padding: tt.cardPadding, child: surface)
+          : SingleChildScrollView(padding: tt.cardPadding, child: surface),
     );
   }
 }

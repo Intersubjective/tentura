@@ -4,7 +4,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 
 /// The centered header of an in-chat system message. [TenturaNotice] uses
 /// start-aligned copy and does not fit the room timeline's centered anatomy.
-/// Callers own outer padding, extra content and any interactive semantics.
+/// Callers own outer padding and any interactive semantics for [below].
 class RoomSystemLine extends StatelessWidget {
   const RoomSystemLine({
     required this.text,
@@ -12,6 +12,7 @@ class RoomSystemLine extends StatelessWidget {
     this.maxLines = 3,
     this.leading,
     this.leadingAvatarTrail,
+    this.below,
     super.key,
   }) : assert(
          icon == null || leading == null,
@@ -26,6 +27,9 @@ class RoomSystemLine extends StatelessWidget {
   final Widget? leading;
   final Widget? leadingAvatarTrail;
 
+  /// Related content inside the same card, with its own semantics.
+  final Widget? below;
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -34,32 +38,50 @@ class RoomSystemLine extends StatelessWidget {
     final eventIcon = glyph == null
         ? leading
         : Icon(glyph, size: tt.roomSystemIconSize, color: color);
-    return Semantics(
+    final label = Text(
+      text,
+      textAlign: TextAlign.center,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: TenturaText.bodySmall(tt.textMuted),
+    );
+    final trail = leadingAvatarTrail;
+    final line = Semantics(
       container: true,
       label: text,
       // Do not announce the visible Text again (#415, #702).
       excludeSemantics: true,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (leadingAvatarTrail case final trail?) ...[
-            trail,
-            SizedBox(width: tt.iconTextGap / 2),
-          ],
-          if (eventIcon != null) ...[
-            eventIcon,
-            SizedBox(width: tt.iconTextGap / 2),
-          ],
-          Flexible(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
-              style: TenturaText.bodySmall(tt.textMuted),
+      child: trail == null && eventIcon == null
+          ? label
+          : OverflowBar(
+              spacing: tt.iconTextGap / 2,
+              overflowSpacing: tt.tightGap,
+              overflowAlignment: OverflowBarAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: tt.iconTextGap / 2,
+                  children: [?trail, ?eventIcon],
+                ),
+                label,
+              ],
             ),
-          ),
-        ],
+    );
+    final detail = below;
+    return Align(
+      heightFactor: 1,
+      child: TenturaTechCardStatic(
+        padding: EdgeInsets.symmetric(
+          horizontal: tt.iconTextGap,
+          vertical: tt.tightGap,
+        ),
+        child: detail == null
+            ? line
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: tt.tightGap,
+                children: [line, detail],
+              ),
       ),
     );
   }

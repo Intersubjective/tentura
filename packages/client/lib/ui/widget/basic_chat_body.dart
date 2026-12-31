@@ -366,6 +366,7 @@ class _ChatMessageRowKey extends ValueKey<String> {
 
 class BasicChatBodyState extends State<BasicChatBody> {
   final Map<String, GlobalKey> _messageKeys = {};
+  final _unreadDividerKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<String?> _highlightedMessageId = ValueNotifier<String?>(
     null,
@@ -623,11 +624,22 @@ class BasicChatBodyState extends State<BasicChatBody> {
     }
 
     if (firstUnreadMessageId != null) {
-      final target = _messageKeys[firstUnreadMessageId]?.currentContext;
+      // The divider is a sibling above the message tile, not part of it.
+      // Anchor to the divider when it belongs to this unread message.
+      final divider = _bandSlotMessageId == firstUnreadMessageId
+          ? _unreadDividerKey.currentContext
+          : null;
+      final target =
+          divider ?? _messageKeys[firstUnreadMessageId]?.currentContext;
       if (target != null) {
         // Instant: the list may still be hidden, and an animated scroll from
         // the top reads as a flash of old history.
-        await Scrollable.ensureVisible(target, alignment: 0.12);
+        // The divider provides its own inset. A second viewport-relative gap
+        // would push controls in a tall first unread message out of view.
+        await Scrollable.ensureVisible(
+          target,
+          alignment: divider == null ? 0.12 : 0,
+        );
         _onMessageListScroll();
         _markViewportScrollDone();
         return;
@@ -1058,6 +1070,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                           horizontal: TenturaSpacing.rowGap,
                                         ),
                                         child: RoomUnreadDivider(
+                                          key: _unreadDividerKey,
                                           unreadCount: unreads,
                                         ),
                                       )
@@ -2223,73 +2236,91 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
               Expanded(
                 child: KeyedSubtree(
                   key: _composerAnchorKey,
-                  child: Semantics(
-                    identifier: TestIds.roomMessageInput,
-                    textField: true,
-                    // The hint disappears once a draft exists; keep a name.
-                    label: hint,
-                    child: TextField(
-                      key: TestIds.key(TestIds.roomMessageInput),
-                      controller: _text,
-                      focusNode: _composerFocus,
-                      // Filled, rounded composer (UI review #204) instead of
-                      // the bare underline field.
-                      decoration: InputDecoration(
-                        hintText: hint,
-                        filled: true,
-                        fillColor: context.tt.inset,
-                        constraints: const BoxConstraints(
-                          minHeight: kMinInteractiveDimension,
-                        ),
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: context.tt.cardGap + context.tt.tightGap,
-                          vertical: context.tt.iconTextGap,
-                        ),
-                        border: _composerBorder,
-                        enabledBorder: _composerBorder,
-                        disabledBorder: _composerBorder,
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            TenturaRadii.searchBar,
-                          ),
-                          borderSide: BorderSide(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        suffixIcon: readOnly
-                            ? null
-                            : EmojiPickerButton(
-                                controller: _text,
-                                enabled: !locked,
-                                onClosed: _requestComposerKeyboardFromTap,
+                  child: Stack(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    children: [
+                      Semantics(
+                        identifier: TestIds.roomMessageInput,
+                        textField: true,
+                        // The hint disappears once a draft exists; keep a name.
+                        label: hint,
+                        child: TextField(
+                          key: TestIds.key(TestIds.roomMessageInput),
+                          controller: _text,
+                          focusNode: _composerFocus,
+                          style: _bodyLength == 0
+                              ? null
+                              : theme.textTheme.bodyMedium,
+                          // Filled, rounded composer (UI review #204) instead of
+                          // the bare underline field.
+                          decoration: InputDecoration(
+                            hintText: hint,
+                            filled: true,
+                            fillColor: context.tt.inset,
+                            constraints: const BoxConstraints(
+                              minHeight: kMinInteractiveDimension,
+                            ),
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal:
+                                  context.tt.cardGap + context.tt.tightGap,
+                              vertical: context.tt.iconTextGap,
+                            ),
+                            border: _composerBorder,
+                            enabledBorder: _composerBorder,
+                            disabledBorder: _composerBorder,
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                TenturaRadii.searchBar,
                               ),
+                              borderSide: BorderSide(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                            suffixIcon: readOnly
+                                ? null
+                                : const SizedBox.square(
+                                    dimension: kMinInteractiveDimension,
+                                  ),
+                          ),
+                          minLines: 1,
+                          maxLines: 6,
+                          textInputAction: TextInputAction.send,
+                          inputFormatters: [_bodyFormatter],
+                          enabled: webSafeTextFieldEnabled(
+                            targetEnabled: !locked,
+                            hasFocus: _composerFocus.hasFocus,
+                          ),
+                          onTapAlwaysCalled: true,
+                          onTap: _requestComposerKeyboardFromTap,
+                          onSubmitted: (_) {
+                            if (_acceptSelectedSuggestion()) {
+                              return;
+                            }
+                            unawaited(_submit());
+                          },
+                          onTapOutside: (_) {
+                            _removeOverlay();
+                            // Only dismiss our own keyboard; don't yank focus from
+                            // poll interactives (sliders/buttons) elsewhere on screen.
+                            if (_composerFocus.hasFocus) {
+                              _composerFocus.unfocus();
+                            }
+                          },
+                        ),
                       ),
-                      minLines: 1,
-                      maxLines: 6,
-                      textInputAction: TextInputAction.send,
-                      inputFormatters: [_bodyFormatter],
-                      enabled: webSafeTextFieldEnabled(
-                        targetEnabled: !locked,
-                        hasFocus: _composerFocus.hasFocus,
-                      ),
-                      onTapAlwaysCalled: true,
-                      onTap: _requestComposerKeyboardFromTap,
-                      onSubmitted: (_) {
-                        if (_acceptSelectedSuggestion()) {
-                          return;
-                        }
-                        unawaited(_submit());
-                      },
-                      onTapOutside: (_) {
-                        _removeOverlay();
-                        // Only dismiss our own keyboard; don't yank focus from
-                        // poll interactives (sliders/buttons) elsewhere on screen.
-                        if (_composerFocus.hasFocus) {
-                          _composerFocus.unfocus();
-                        }
-                      },
-                    ),
+                      if (!readOnly)
+                        TextFieldTapRegion(
+                          child: SizedBox.square(
+                            dimension: kMinInteractiveDimension,
+                            child: EmojiPickerButton(
+                              controller: _text,
+                              enabled: !locked,
+                              onClosed: _requestComposerKeyboardFromTap,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

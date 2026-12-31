@@ -96,6 +96,9 @@ class RoomMessageReplyQuote extends StatelessWidget {
   final String? replyToMessageId;
   final void Function(String messageId)? onJumpToReply;
 
+  static TextStyle? nameStyle(ThemeData theme) =>
+      theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600);
+
   Widget _buildExcerpt({
     required BuildContext context,
     required TextStyle? excerptStyle,
@@ -137,9 +140,7 @@ class RoomMessageReplyQuote extends StatelessWidget {
     final scheme = theme.colorScheme;
     final tt = context.tt;
 
-    final nameStyle = theme.textTheme.labelSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
+    final authorStyle = nameStyle(theme);
     final excerptStyle = theme.textTheme.bodySmall?.copyWith(
       color: unavailable ? scheme.onSurfaceVariant : null,
     );
@@ -163,7 +164,7 @@ class RoomMessageReplyQuote extends StatelessWidget {
             if (!unavailable) ...[
               Text(
                 authorName,
-                style: nameStyle,
+                style: authorStyle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

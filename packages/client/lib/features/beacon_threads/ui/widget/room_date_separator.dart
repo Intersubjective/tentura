@@ -52,7 +52,7 @@ class RoomDateSeparator extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TenturaText.labelMedium(tt.textMuted),
+                style: TenturaText.bodySmall(tt.textMuted),
               ),
             ),
           ),
