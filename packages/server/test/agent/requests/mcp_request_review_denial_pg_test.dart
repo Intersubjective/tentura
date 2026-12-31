@@ -3,6 +3,9 @@ library;
 
 import 'package:test/test.dart';
 
+import 'package:tentura_server/data/database/migration/_migrations.dart'
+    show m0442;
+
 import '../../../tool/mcp_conformance/probe.dart';
 import '../grants/agent_grants_pg_fixture.dart'
     show AgentGrantsPgFixture, revokeGrant;
@@ -39,7 +42,16 @@ Future<void> _unavailable(
   );
 }
 
-Future<void> main() => lifecycleTests('review_denial', (fixture) {
+// Keep pre-retirement review snapshots, but install the independent table
+// that the current reopen path clears.
+Future<void> main() => lifecycleTests(
+  'review_denial',
+  _denialTests,
+  lastInclusiveVersion: '0436',
+  extraStatements: m0442.statements,
+);
+
+void _denialTests(Lifecycle Function() fixture) {
   test(
     'helpers cannot judge for the author and authors cannot vote for helpers',
     () async {
@@ -185,4 +197,4 @@ Future<void> main() => lifecycleTests('review_denial', (fixture) {
       expect(await r.snapshot(reader), readerBefore);
     },
   );
-}, lastInclusiveVersion: '0436');
+}

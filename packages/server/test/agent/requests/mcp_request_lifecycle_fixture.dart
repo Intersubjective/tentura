@@ -103,6 +103,7 @@ Future<void> lifecycleTests(
   void Function(Lifecycle Function()) tests, {
   int connections = 1,
   String? lastInclusiveVersion,
+  Iterable<String> extraStatements = const [],
   int? factCopyRateMax,
   bool admission = false,
 }) async {
@@ -127,7 +128,7 @@ Future<void> lifecycleTests(
             ..skipDoubleRegistration = true
             ..registerSingleton<RemoteStoragePort>(storage);
           try {
-            return await setUpAgentClientDatabase(
+            final writer = await setUpAgentClientDatabase(
               target,
               maxConnectionCount: connections,
               lastInclusiveVersion: lastInclusiveVersion,
@@ -135,6 +136,10 @@ Future<void> lifecycleTests(
               oauthPreloadEnabled: false,
               contactMatchHmacKeys: '1:request-privacy-test-key',
             );
+            for (final sql in extraStatements) {
+              await writer.execute(sql);
+            }
+            return writer;
           } finally {
             getIt.skipDoubleRegistration = false;
           }

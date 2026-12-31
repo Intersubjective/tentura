@@ -9,6 +9,8 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura_server/data/database/migration/_migrations.dart'
+    show m0442;
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_system_settlement_repository.dart';
@@ -283,6 +285,10 @@ WHERE beacon_id = '$_beacon' AND epoch = $epoch
         lastInclusiveVersion: '0436',
       );
       writer = session.writer;
+      // Keep the historical evidence tables and support current reopen cleanup.
+      for (final statement in m0442.statements) {
+        await writer.execute(statement);
+      }
       db = TenturaDb(target.databaseEnv);
       repo = ClosureRepository(db);
       uow = MutatingUnitOfWork(db);
