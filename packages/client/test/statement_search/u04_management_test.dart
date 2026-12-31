@@ -431,6 +431,34 @@ void _managementTest(
 });
 
 void main() {
+  for (final locale in [_ru, _en]) {
+    _managementTest(
+      'Approval while editing offers withdrawal instead of another edit ($locale)',
+      (tester, manager) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        manager.server.write('named', _writtenText);
+        await manager.openFor(_Own.named);
+        await manager.edit(_writtenText);
+        await manager.type(_reworded);
+        manager.server.own.single['decision'] = 'approved';
+        manager.app.peer.answers['statementEdit'] = (_) =>
+            throw const PeerRejection(_stale);
+        final shown = await manager.pressAndRead(
+          manager.label(_Own.named.send),
+        );
+        expect(
+          shown,
+          contains(contains(locale == _ru ? 'отозвать' : 'withdraw')),
+        );
+        expect(manager.draft, _reworded);
+        expect(manager.writes, hasLength(1));
+      },
+      locale: locale,
+    );
+  }
   group('The retired address of the tag switches', () {
     for (final (moment, open)
         in <(String, Future<void> Function(StatementApp))>[
