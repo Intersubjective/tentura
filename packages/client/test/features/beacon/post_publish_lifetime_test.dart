@@ -19,6 +19,7 @@ void main() {
                 '__typename': 'mutation_root',
                 'postPublish': {
                   '__typename': 'v2_PostPublishResult',
+                  'phantomHandoverLinks': <Object>[],
                   'beaconId': 'Bpost00000001',
                   'rootMessageId': 'Mroot00000001',
                 },

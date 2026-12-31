@@ -19,6 +19,7 @@ class PostPublishCase {
     required Set<String> recipientIds,
     required Map<String, String> notes,
     required BeaconForwardPolicyValue forwardPolicy,
+    Set<String> phantomRecipientIds = const {},
     Duration? lifetime,
   }) => _port.postPublish(
     beaconId: beaconId,
@@ -27,6 +28,7 @@ class PostPublishCase {
     mentionOffsets: [for (final m in mentions) m.start],
     mentionLengths: [for (final m in mentions) m.end - m.start],
     recipientIds: recipientIds.toList(growable: false),
+    phantomRecipientIds: phantomRecipientIds.toList(growable: false),
     notes: notes,
     forwardPolicy: forwardPolicy,
     lifetime: lifetime,

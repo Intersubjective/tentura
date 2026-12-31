@@ -87,6 +87,7 @@ class _NoopPostPublishPort implements PostPublishPort {
     required List<String> recipientIds,
     required Map<String, String> notes,
     required BeaconForwardPolicyValue forwardPolicy,
+    List<String> phantomRecipientIds = const [],
     Duration? lifetime,
   }) async => PostPublishResult(beaconId: beaconId, rootMessageId: 'root-1');
 }

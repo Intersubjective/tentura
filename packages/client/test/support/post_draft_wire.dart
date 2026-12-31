@@ -189,6 +189,7 @@ class PostDraftWire {
         'PostPublish' => {
           'postPublish': {
             '__typename': 'v2_PostPublishResult',
+            'phantomHandoverLinks': <Object>[],
             'beaconId': postDraftWireDraftId,
             'rootMessageId': 'Mroot00000001',
           },

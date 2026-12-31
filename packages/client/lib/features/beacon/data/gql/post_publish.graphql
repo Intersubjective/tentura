@@ -5,6 +5,7 @@ mutation PostPublish(
   $mentionOffsets: [Int!]
   $mentionLengths: [Int!]
   $recipientIds: [String!]
+  $phantomRecipientIds: [String!]
   $notes: String
   $forwardPolicy: Int!
   $lifetimeHours: Int
@@ -16,6 +17,7 @@ mutation PostPublish(
       mentionOffsets: $mentionOffsets
       mentionLengths: $mentionLengths
       recipientIds: $recipientIds
+      phantomRecipientIds: $phantomRecipientIds
       notes: $notes
       forwardPolicy: $forwardPolicy
       lifetimeHours: $lifetimeHours
@@ -23,5 +25,9 @@ mutation PostPublish(
       beaconId
       rootMessageId
       expiresAt
+      phantomHandoverLinks {
+        phantomId
+        inviteUrl
+      }
     }
   }
