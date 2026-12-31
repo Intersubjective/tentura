@@ -104,7 +104,7 @@ void main() {
             default:
               fail('The date must be painted as a pill');
           }
-          final expectedStyle = TenturaText.labelMedium(context.tt.textMuted);
+          final expectedStyle = TenturaText.bodySmall(context.tt.textMuted);
           final text = tester.widget<Text>(label);
           final style = DefaultTextStyle.of(
             tester.element(label),

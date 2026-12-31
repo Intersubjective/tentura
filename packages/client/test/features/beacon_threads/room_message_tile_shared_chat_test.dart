@@ -263,10 +263,10 @@ void main() {
     final senderStyle = DefaultTextStyle.of(senderContext).style.merge(
       tester.widget<Text>(groupHeader).style,
     );
-    final mutedLabel = TenturaText.labelMedium(senderContext.tt.textMuted);
-    expect(senderStyle.color, mutedLabel.color);
-    expect(senderStyle.fontWeight, mutedLabel.fontWeight);
-    expect(senderStyle.fontSize, mutedLabel.fontSize);
+    final mutedMetadata = TenturaText.bodySmall(senderContext.tt.textMuted);
+    expect(senderStyle.color, mutedMetadata.color);
+    expect(senderStyle.fontWeight, mutedMetadata.fontWeight);
+    expect(senderStyle.fontSize, mutedMetadata.fontSize);
     final days = find.byType(RoomDateSeparator);
     expect(days, findsNWidgets(2));
     expect(

@@ -20,9 +20,8 @@ class RoomMessageEditedDateLine extends StatelessWidget {
   final String? viaAssistantLabel;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.end,
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.end,
     children: [
       Text('$time · ', style: style),
       Tooltip(

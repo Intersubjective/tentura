@@ -696,6 +696,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             emptyPlaceholder: widget.postRoot == null
                 ? TenturaEmptyState(
                     key: const Key('beaconRoomEmptyState'),
+                    cardBacked: !widget.capabilities.isQuestions,
                     icon: TenturaIcons.comments,
                     title: widget.capabilities.isQuestions
                         ? l10n.requestQuestionsEmptyTitle
