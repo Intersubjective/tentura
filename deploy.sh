@@ -397,7 +397,9 @@ MODEL_DIGEST=
 # Only the slot proxy joins the persistent assistant bridge. Never start a
 # second Telegram poller when switching slots. See docs/assistant-deploy.md.
 assistant_peer= assistant_bridge=
-if [[ -n "$(read_setting ASSISTANT_HOST)" ]]; then
+# Same-host OAuth uses the same bridge but has no ASSISTANT_HOST.
+if [[ -n "$(read_setting ASSISTANT_HOST)" ]] ||
+   docker network inspect "${INFRA_PROJECT}_assistant_edge" >/dev/null 2>&1; then
   assistant_peer='      assistant_edge: {}'
   assistant_bridge="  assistant_edge:
     name: ${INFRA_PROJECT}_assistant_edge

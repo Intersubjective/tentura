@@ -12,8 +12,9 @@ The main site already routes `/oauth/client.json` and `/oauth/callback` to
 `assistant:8081`. To use it, set `PUBLIC_ORIGIN` in `assistant.env` to the
 Tentura origin itself (for dev `https://dev.tentura.io`), leave
 `ASSISTANT_HOST` unset and skip the DNS record and the separate-host route
-below. `/healthz` is then checked inside the Docker network only. Until the
-assistant runs, the two paths answer 502.
+below. Create the assistant bridge before deploying Tentura: `deploy.sh` joins
+the slot proxy to it when it exists. `/healthz` is then checked inside the
+Docker network only. Until the assistant runs, the two paths answer 502.
 
 ## Inputs to collect first
 
@@ -52,7 +53,8 @@ assistant runs, the two paths answer 502.
   network names. Export `DEPLOY_INFRA_PROJECT` to both `deploy.sh` and bot
   Compose (the script does not read that setting from `.env`). `ASSISTANT_HOST` in
   `/opt/tentura/.env` is a **bare DNS name**, no scheme, port or path. Omit or
-  empty it for no site and no network dependency. No edits to DNS per slot.
+  empty it for no separate site. Hosts without a bot need neither the setting
+  nor the bridge. No edits to DNS per slot.
 * Give the bot its own A (AAAA only with working IPv6), direct to the VPS,
   ports 80/443 to Caddy. No CDN caching, redirects, request logging, analytics
   or query capture on this host. Caddy forwards the original URI to
@@ -373,9 +375,9 @@ Record the working digest. For a repeatable demo, set `ASSISTANT_IMAGE=` to
 that full `ghcr.io/...@sha256:...` in `/opt/tentura/.env` and run `bot up -d`
 again. To upgrade/roll back choose a compatible digest, then repeat pull/up and
 the checks; `latest` is mutable. To stop: `bot stop assistant`. To remove the
-route, also delete `ASSISTANT_HOST` from `.env` and redeploy Tentura; leave the
-bridge until no slots use it. A rollback to a Tentura revision before this site
-was added will not serve the bot.
+separate site, also delete `ASSISTANT_HOST` from `.env` and redeploy Tentura;
+the proxy still joins the existing bridge for same-host OAuth. A rollback to a
+Tentura revision before this site was added will not serve the bot.
 
 `/healthz` is liveness only. The server release must include
 `tentura_request_cover`, `tentura_request_media_append` and the author flag

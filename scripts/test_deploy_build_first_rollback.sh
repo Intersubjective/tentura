@@ -64,6 +64,9 @@ run_deploy() {
   printf 'services: {}\n' > "$DEPLOY/compose.override.yaml"
   printf '{"metadata":{}}\n' > "$DEPLOY/hasura/metadata.json"
   printf 'SERVER_NAME=fixture.invalid\nHASURA_GRAPHQL_ADMIN_SECRET=fixture-only\n' > "$DEPLOY/.env"
+  if [[ "$mode" == assistant-same-host ]]; then
+    printf '{"tentura_assistant_edge":["assistant"]}\n' > "$case_dir/networks.json"
+  fi
   if [[ "$mode" == trusted-cidr-* ]]; then
     printf 'ASSISTANT_HOST=chat.fixture.invalid\n' >> "$DEPLOY/.env"
   fi
@@ -315,8 +318,12 @@ audit_record() {
   [[ "$line" == *"$SHA"* && "$line" == *"$DIGEST"* && "$line" == *"$ARCHIVE_HASH"* ]]
 }
 
+run_deploy assistant-same-host assistant-same-host "$SHA"
+check 'same-host deployment succeeds without ASSISTANT_HOST' test "$status" -eq 0
+check 'same-host proxy joins the existing assistant bridge' assistant_bridge
+
 run_deploy success success "$SHA"
-check 'without ASSISTANT_HOST the slot needs no assistant network' \
+check 'without a hostname or bridge the slot needs no assistant network' \
   test "$(grep -c assistant_edge "$DEPLOY/.deploy-slots/$CANDIDATE_PROJECT.yaml")" = 0
 check 'successful deployment exits zero' test "$status" -eq 0
 check 'no Docker call resolves a latest or untagged server image' no_mutable_ref
