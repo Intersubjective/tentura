@@ -48,6 +48,7 @@ import 'table/capability_evidence_generations.dart';
 import 'table/capability_routing_mutes.dart';
 import 'table/constellation_anchor_cursors.dart';
 import 'table/constellation_anchors.dart';
+import 'table/beacon_closure_successes.dart';
 import 'table/beacon_commitment_events.dart';
 import 'table/beacon_help_offer_coordinations.dart';
 import 'table/beacon_activity_events.dart';
@@ -142,6 +143,7 @@ part 'tentura_db.g.dart';
     EmailAuthTransactions,
     BeaconHelpOffers,
     BeaconHelpOfferAdmissionEvents,
+    BeaconClosureSuccesses,
     BeaconCommitmentEvents,
     CapabilityEvidenceEdges,
     CapabilityEvidenceGenerations,

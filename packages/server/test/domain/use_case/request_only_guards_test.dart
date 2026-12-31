@@ -52,6 +52,7 @@ import '../../support/mocks/pair_block_query_repository_mock.dart';
 import '../../support/noop_commitment_query_case.dart';
 import '../../support/recording_commitment_repository.dart';
 import '../../support/test_attention_harness.dart';
+import '../../support/request_success_confirmation.dart';
 import '../../support/room_viewer_facts_from_stubs.dart';
 import 'help_offer_case_mocks.mocks.dart';
 
@@ -605,6 +606,19 @@ void main() {
         throwsBeaconNotRequest,
       );
 
+      expectNoClosureWrites();
+    });
+
+    test('close with explicit success confirmation makes no writes', () async {
+      await expectLater(
+        closeRequest(
+          closureCase,
+          authorId: _authorId,
+          beaconId: _beaconId,
+          successConfirmed: true,
+        ),
+        throwsBeaconNotRequest,
+      );
       expectNoClosureWrites();
     });
 

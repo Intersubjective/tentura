@@ -142,6 +142,7 @@ abstract class ClosureRepositoryPort {
     required String voterId,
   });
 
+  /// Reopen drops both the voters' commits and the author's success opt-in.
   Future<void> clearCommitted(String beaconId);
 
   Future<List<ClosureCommitRow>> commits(String beaconId);
@@ -255,4 +256,12 @@ abstract class ClosureRepositoryPort {
     required int epoch,
     required Set<String> helperIds,
   });
+}
+
+/// Author confirmation for a single closure attempt, with or without an epoch.
+abstract interface class ClosureSuccessPort implements ClosureRepositoryPort {
+  /// Called under the Request lock after author and status checks.
+  Future<void> confirmSuccess(String beaconId);
+
+  Future<({bool pending, bool published})> successConfirmation(String beaconId);
 }

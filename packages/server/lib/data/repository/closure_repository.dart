@@ -37,7 +37,7 @@ import '../database/tentura_db.dart';
   env: [Environment.dev, Environment.prod],
   order: 1,
 )
-class ClosureRepository implements ClosureRepositoryPort {
+class ClosureRepository implements ClosureSuccessPort {
   const ClosureRepository(this._database);
 
   final TenturaDb _database;
@@ -66,6 +66,38 @@ settlement_params::text AS settlement_params
     r'SELECT pg_advisory_xact_lock(hashtextextended($1, 4242))',
     [beaconId],
   );
+
+  @override
+  Future<void> confirmSuccess(String beaconId) => _database.customStatement(
+    r'''
+INSERT INTO public.beacon_closure_success (beacon_id) VALUES ($1)
+ON CONFLICT (beacon_id) DO NOTHING
+''',
+    [beaconId],
+  );
+
+  @override
+  Future<({bool pending, bool published})> successConfirmation(
+    String beaconId,
+  ) async {
+    // The existing status transition publishes the opt-in atomically, whether
+    // set by direct close or by the common finalizer (including expiry).
+    final status = await _database
+        .customSelect(
+          r'''
+SELECT b.status FROM public.beacon_closure_success s
+JOIN public.beacon b ON b.id = s.beacon_id
+WHERE s.beacon_id = $1 AND b.user_id IS NOT NULL
+''',
+          variables: [Variable<String>(beaconId)],
+        )
+        .map((row) => row.read<int>('status'))
+        .getSingleOrNull();
+    return (
+      pending: status == BeaconStatus.reviewOpen.smallintValue,
+      published: status == BeaconStatus.closed.smallintValue,
+    );
+  }
 
   @override
   Future<ClosureEpoch?> liveEpoch(String beaconId) async =>
@@ -697,7 +729,9 @@ WHERE source_key = $1 AND retracted_at IS NULL
   @override
   Future<void> clearCommitted(String beaconId) => _database.customUpdate(
     r'''
-WITH s AS (
+WITH confirmation AS (
+  DELETE FROM public.beacon_closure_success WHERE beacon_id = $1
+), s AS (
   DELETE FROM public.beacon_closure_support
   WHERE beacon_id = $1 AND version = 1
   RETURNING beacon_id

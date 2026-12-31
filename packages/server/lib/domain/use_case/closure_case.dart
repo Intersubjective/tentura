@@ -123,6 +123,7 @@ final class ClosureCase extends UseCaseBase {
   Future<void> close({
     required String authorId,
     required String beaconId,
+    bool successConfirmed = false,
   }) => _inClosureTx<void>(
     actorId: authorId,
     beaconId: beaconId,
@@ -137,6 +138,14 @@ final class ClosureCase extends UseCaseBase {
       if (beacon.status == BeaconStatus.closed) return;
       if (!beacon.status.isOpenFamily) {
         throw const ClosureException.wrongStatus();
+      }
+
+      if (successConfirmed) {
+        final repo = _repo;
+        if (repo is! ClosureSuccessPort) {
+          throw UnsupportedError('Closure repository cannot confirm success');
+        }
+        await repo.confirmSuccess(beaconId);
       }
 
       final now = DateTime.timestamp();
