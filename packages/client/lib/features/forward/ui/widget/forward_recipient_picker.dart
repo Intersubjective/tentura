@@ -1049,13 +1049,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             },
           ),
           BlocListener<ForwardCubit, ForwardState>(
+            listenWhen: (prev, next) => prev.showsChain != next.showsChain,
+            listener: (_, _) {
+              if (_scrollController.hasClients) {
+                _scrollController.jumpTo(0);
+              }
+            },
+          ),
+          BlocListener<ForwardCubit, ForwardState>(
             listenWhen: (prev, next) =>
                 prev.showsChain != next.showsChain ||
                 prev.tagFilter != next.tagFilter,
             listener: (context, state) {
-              if (_scrollController.hasClients) {
-                _scrollController.jumpTo(0);
-              }
               if (!MediaQuery.disableAnimationsOf(context)) {
                 unawaited(_listFade.forward(from: 0));
               }
@@ -1299,7 +1304,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                           : slots.skip(1).toList(),
                                       above: [
                                         if (widget.header case final header?)
-                                          SliverToBoxAdapter(child: header),
+                                          _AnchoredPickerHeader(child: header),
                                         if (!sidePane) ...[
                                           if (search != null)
                                             SliverPersistentHeader(
@@ -2031,6 +2036,38 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         ),
       ),
     );
+  }
+}
+
+/// Like [SliverToBoxAdapter], but keeps the people below a changing host
+/// header in place once the user has scrolled into the list. A plain adapter
+/// moves everything below it when the bud-invite warning changes height.
+class _AnchoredPickerHeader extends SliverToBoxAdapter {
+  const _AnchoredPickerHeader({required Widget super.child});
+
+  @override
+  RenderSliverToBoxAdapter createRenderObject(BuildContext context) =>
+      _RenderAnchoredPickerHeader();
+}
+
+class _RenderAnchoredPickerHeader extends RenderSliverToBoxAdapter {
+  double? _extent;
+
+  @override
+  void performLayout() {
+    final before = _extent;
+    super.performLayout();
+    final extent = geometry?.scrollExtent ?? 0;
+    _extent = extent;
+    final offset = constraints.scrollOffset;
+    if (before == null || offset == 0) return;
+
+    // Correct in the same layout pass, including each animated height
+    // change, so the viewport never paints a displaced recipient row.
+    final correction = math.max(extent - before, -offset);
+    if (correction != 0) {
+      geometry = SliverGeometry(scrollOffsetCorrection: correction);
+    }
   }
 }
 
