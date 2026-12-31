@@ -146,34 +146,25 @@ void _withoutModel(McpPgFixture Function() mcp) {
       ]);
     });
 
-    test('never quotes the caller, and quotes the weaker words of someone else '
-        'instead, as the app does', () async {
-      // Discovery excludes the seeker as an author, over GraphQL too. So the
-      // caller's own words, which other reads mark as by 'self', never get
-      // into a quote, and there is no such envelope to expect here.
-      final own = await s.approved(wholePhrase, by: f.viewer);
-      final request = await s.request();
-      Future<List<JsonObject>> results() async => [
-        await s.searchAsApp(rankedQuery),
-        await s.suggestAsApp(request),
-      ];
-      for (final result in await results()) {
-        expect(hits(result, peopleGroup), isEmpty);
-      }
-      final weaker = await s.approved(oneTerm);
-      for (final result in await results()) {
-        expect(hits(result, peopleGroup), [
-          isQuotedRow(
-            f.subject,
-            'keyword',
-            weaker,
-            by: f.author,
-            text: oneTerm,
-          ),
-        ]);
-        expect(jsonEncode(result), isNot(contains(own.revisionId)));
-      }
-    });
+    test(
+      'quotes the caller’s stronger match as self in search and suggestions',
+      () async {
+        final own = await s.approved(wholePhrase, by: f.viewer);
+        final request = await s.request();
+        await s.approved(oneTerm);
+        for (final result in [
+          await s.searchAsApp(rankedQuery),
+          await s.suggestAsApp(request),
+        ]) {
+          final row = hits(result, peopleGroup).single;
+          expect(row, isHit(f.subject, 'wholeQuery'));
+          final quote = row['quote']! as JsonObject;
+          expect(quote['revisionId'], own.revisionId);
+          expect(quote['authorId'], f.viewer);
+          expect(quote['text'], readText(wholePhrase, by: 'self'));
+        }
+      },
+    );
 
     test('has no quote for a person found by name or handle, even if a '
         'statement about them says something else', () async {

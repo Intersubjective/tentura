@@ -1025,12 +1025,12 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
     }
 
     test(
-      'A finds only D’s statement about B, while B finds neither author’s statement',
+      'A finds their own and D’s statements about B, while B finds neither author’s statement',
       () async {
         // A can see D and B, so D's words remain available to A.
         await f.trust(a, d);
         final hits = await search(_postgres, viewer: a);
-        expect(hits.map((hit) => hit['authorId']), [d]);
+        expect(hits.map((hit) => hit['authorId']), unorderedEquals([a, d]));
         expect(await search(_postgres, viewer: b), isEmpty);
         expect(
           (await search(_postgres)).map((hit) => hit['revisionId']),

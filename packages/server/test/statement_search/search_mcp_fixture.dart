@@ -270,9 +270,7 @@ final class SearchMcpFixture {
   }
 
   /// The same people in the same order, each with the same fields as over
-  /// GraphQL. The words of a quote are marked as untrusted, and always as those
-  /// of somebody else: discovery leaves out what the caller wrote, so neither
-  /// transport can quote the caller.
+  /// GraphQL. Both the caller’s and other people’s words stay untrusted.
   void expectSamePeople(Object? actual, Object? graphql) {
     final rows = jsonRows(actual);
     final expected = jsonRows(graphql);
@@ -295,10 +293,12 @@ final class SearchMcpFixture {
         like,
       );
       if (quote != null) {
-        expect(quote['authorId'], isNot(f.viewer));
         expect(
           quote['text'],
-          readText(original!['text']! as String, by: 'other'),
+          readText(
+            original!['text']! as String,
+            by: quote['authorId'] == f.viewer ? 'self' : 'other',
+          ),
         );
       }
     }

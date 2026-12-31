@@ -336,27 +336,28 @@ void main() {
         }
       }
 
-      test('the seeker, whether they wrote a statement, are its subject or '
-          'describe themselves', () async {
-        await everyoneConnected();
-        final own = [
-          await api.approved(oneTerm, by: seekerId),
-          await api.approved(oneTerm, by: subjectId, about: seekerId),
-          await api.selfDescription(seekerId, oneTerm),
-        ];
-        final control = await api.approved(oneTerm, about: otherAuthorId);
-        final result = await api.search(_term);
-        expect(hits(result, peopleGroup), [
-          isQuoted(
-            otherAuthorId,
-            'wholeQuery',
-            isQuote(control, by: authorId, text: oneTerm),
-          ),
-        ]);
-        for (final ids in own) {
-          expect(jsonEncode(result), isNot(contains(ids.revisionId)));
-        }
-      });
+      test(
+        'the seeker as subject, but not as author about somebody else',
+        () async {
+          await everyoneConnected();
+          final written = await api.approved(oneTerm, by: seekerId);
+          final excluded = [
+            await api.approved(oneTerm, by: subjectId, about: seekerId),
+            await api.selfDescription(seekerId, oneTerm),
+          ];
+          final result = await api.search(_term);
+          expect(hits(result, peopleGroup), [
+            isQuoted(
+              subjectId,
+              'wholeQuery',
+              isQuote(written, by: seekerId, text: oneTerm),
+            ),
+          ]);
+          for (final ids in excluded) {
+            expect(jsonEncode(result), isNot(contains(ids.revisionId)));
+          }
+        },
+      );
     });
 
     group('says why nothing was found:', () {
