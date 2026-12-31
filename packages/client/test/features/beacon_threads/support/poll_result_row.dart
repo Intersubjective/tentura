@@ -237,3 +237,29 @@ Future<ResultBar?> readResultBar(WidgetTester tester, String option) async {
     roundedRight: rounded(right, right - 10),
   );
 }
+
+/// Finds the result row's background starting at its visible option label.
+Finder resultBackground(WidgetTester tester, Finder option) {
+  expect(option, findsOneWidget);
+  DecoratedBox? background;
+  tester.element(option).visitAncestorElements((element) {
+    final widget = element.widget;
+    if (widget is RoomPollCard) return false;
+    if (widget is DecoratedBox &&
+        widget.position == DecorationPosition.background &&
+        widget.decoration is BoxDecoration) {
+      background = widget;
+      return false;
+    }
+    return true;
+  });
+  expect(
+    background,
+    isNotNull,
+    reason: 'The option has a result row background',
+  );
+  return find.byWidget(background!);
+}
+
+BoxDecoration resultDecoration(WidgetTester tester, Finder background) =>
+    tester.widget<DecoratedBox>(background).decoration as BoxDecoration;

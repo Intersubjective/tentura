@@ -49,6 +49,7 @@ import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
+import '../../support/photo_corner_expectations.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/shared_activity_controls.dart';
 import '../../support/test_realtime_sync.dart';
@@ -579,8 +580,9 @@ void main() {
       expect(find.textContaining('Илья'), findsWidgets);
     });
 
-    testWidgets('an arrival whose root has a photo shows that photo as a '
-        'thumbnail', (tester) async {
+    testWidgets('thumbnail corners of an arriving Post match its root photo', (
+      tester,
+    ) async {
       const excerpt = 'Смотрите, какой кот у нас поселился';
       await _pumpFeed(
         tester,
@@ -598,23 +600,41 @@ void main() {
         useHttpTransport: true,
       );
 
-      final row = find.byType(PostAttentionRow);
-      expect(row, findsOneWidget);
-      final photo = _inRow(row, find.byType(TenturaPhoto));
-      final clip = _inRow(photo, find.byType(ClipRRect));
-      expect(_inRow(clip, _rootThumbnail()), findsOneWidget);
-      expect(
-        tester.getTopLeft(photo).dx,
-        greaterThan(tester.getTopLeft(_inRow(row, find.text(excerpt))).dx),
-      );
-      expect(tester.takeException(), isNull);
-      final photoClip = tester.widget<ClipRRect>(clip);
-      expect(photoClip.clipBehavior, isNot(Clip.none));
-      expect(
-        photoClip.borderRadius,
-        BorderRadius.circular(TenturaRadii.thumbnail),
-      );
+      expect(find.byType(PostAttentionRow), findsOneWidget);
+      expect(_rootThumbnail(), findsOneWidget);
+      _expectPostThumbnail(tester, title: excerpt);
     });
+
+    final ru = lookupL10n(_ru);
+    for (final (variant, event, headline) in [
+      ('reply', _replyEvent, ru.postRowReplied),
+      ('first responses', _firstResponseEvent, ru.postRowFirstResponses),
+      ('expiring soon', _expiringSoonEvent, ru.postExpiringPushTitle),
+    ]) {
+      testWidgets(
+        'thumbnail corners match the clip and hairline for $variant',
+        (
+          tester,
+        ) async {
+          await _pumpFeed(
+            tester,
+            [
+              _groupWire(
+                beaconId: _postId,
+                beaconKind: 1,
+                postRootExcerpt: 'Кто в субботу на велопрогулку?',
+                postRootImageId: _rootImageId,
+                events: [event('Eevent000011')],
+              ),
+            ],
+            logicalSize: kPhoneSurface,
+            useHttpTransport: true,
+          );
+
+          _expectPostThumbnail(tester, title: headline);
+        },
+      );
+    }
 
     testWidgets('an arrival whose root has no photo shows no thumbnail', (
       tester,
@@ -1079,6 +1099,20 @@ class _ViewerProfileCubit extends Mock implements ProfileCubit {
 
   @override
   Stream<ProfileState> get stream => const Stream.empty();
+}
+
+void _expectPostThumbnail(WidgetTester tester, {required String title}) {
+  final row = _postRow(_postId);
+  final photo = _inRow(row, find.byType(TenturaPhoto));
+  expect(photo, findsOneWidget);
+  expect(tester.takeException(), isNull);
+  expectRowThumbnailGeometry(
+    tester,
+    photo: photo,
+    title: _inRow(row, find.text(title)),
+    trailingAction: _inRow(row, find.byKey(PostAttentionRow.dismissKey)),
+  );
+  expectThumbnailCorners(tester, photo);
 }
 
 /// The Post root's photo at its authenticated URL under the author.

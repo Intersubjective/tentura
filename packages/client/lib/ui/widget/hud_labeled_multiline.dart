@@ -63,17 +63,6 @@ class HudLabeledMultiline extends StatelessWidget {
     final semanticsText = subline == null ? text : '$text\n$subline';
     final primaryStyle = TenturaText.hudBodySmall(textColor);
 
-    Widget buildBody(double bodyMaxWidth) {
-      return HudMultilineBody(
-        text: text,
-        subline: subline,
-        mutedColor: mutedColor,
-        isPlaceholder: isPlaceholder,
-        primaryMaxLines: primaryMaxLines,
-        showTruncationHint: showTruncationHint,
-      );
-    }
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final editReserved = onEdit != null
@@ -83,6 +72,7 @@ class HudLabeledMultiline extends StatelessWidget {
             constraints.maxWidth - kBeaconHudRowLeadWidth - editReserved;
 
         final exceeds = HudMultilineLayout.textExceedsMaxLines(
+          context: context,
           text: text,
           style: primaryStyle,
           maxWidth: bodyMaxWidth,
@@ -91,10 +81,12 @@ class HudLabeledMultiline extends StatelessWidget {
         final singleLine =
             subline == null &&
             !exceeds &&
-            HudMultilineLayout.textFitsSingleLine(
+            !HudMultilineLayout.textExceedsMaxLines(
+              context: context,
               text: text,
               style: primaryStyle,
               maxWidth: bodyMaxWidth,
+              maxLines: 1,
             );
         final leadAlign = singleLine
             ? BeaconHudRowLeadAlign.center
@@ -105,7 +97,14 @@ class HudLabeledMultiline extends StatelessWidget {
           semanticsLabel: semanticsLabel,
           leadAlign: leadAlign,
           minRowHeight: singleLine ? kBeaconHudRowMinHeight : null,
-          body: buildBody(bodyMaxWidth),
+          body: HudMultilineBody(
+            text: text,
+            subline: subline,
+            mutedColor: mutedColor,
+            isPlaceholder: isPlaceholder,
+            primaryMaxLines: primaryMaxLines,
+            showTruncationHint: showTruncationHint,
+          ),
         );
 
         final detailTarget = onShowDetail == null
@@ -137,24 +136,27 @@ class HudLabeledMultiline extends StatelessWidget {
           children: [
             Expanded(child: detailTarget),
             if (onEdit != null) ...[
-              const SizedBox(width: 4),
-              Semantics(
-                button: true,
-                label: editSemanticLabel,
-                child: IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
+              const SizedBox(width: HudMultilineLayout.editGap),
+              SizedBox(
+                width: HudMultilineLayout.editButtonWidth,
+                child: Semantics(
+                  button: true,
+                  label: editSemanticLabel,
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    tooltip: editSemanticLabel,
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    onPressed: onEdit,
                   ),
-                  tooltip: editSemanticLabel,
-                  icon: Icon(
-                    Icons.edit_outlined,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  onPressed: onEdit,
                 ),
               ),
             ],

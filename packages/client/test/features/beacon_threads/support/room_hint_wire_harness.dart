@@ -15,6 +15,7 @@ import 'package:http/testing.dart';
 import 'package:tentura/data/service/invalidation_service.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
+import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/env.dart';
@@ -64,6 +65,10 @@ final class RoomHintWireServer {
   /// `BeaconRoomReadWatermarks` rows, as `v2_v2_RoomReadWatermark`.
   List<Map<String, dynamic>> watermarkRows = [];
 
+  /// The `BeaconRoomStateGet` row, as `v2_BeaconRoomStateRow`; unserved when
+  /// null.
+  Map<String, dynamic>? roomStateRow;
+
   /// Root fields of every GraphQL request received, in order.
   final queried = <String>[];
 
@@ -102,6 +107,13 @@ final class RoomHintWireServer {
             'data': {'postSummary': row},
           });
       }
+    }
+    if (roomStateRow case final row?
+        when query.contains('BeaconRoomStateGet(')) {
+      queried.add('BeaconRoomStateGet');
+      return _json({
+        'data': {'BeaconRoomStateGet': row},
+      });
     }
     if (query.contains('RoomMessageList(')) {
       queried.add('RoomMessageList');
@@ -328,10 +340,12 @@ class RoomOverRealHintWireRepository extends FakeBeaconThreadsRepository {
   RoomOverRealHintWireRepository(
     this._real, {
     this.participantsOverWire = false,
+    this.roomStateOverWire = false,
   }) : super(userId: roomHintWireViewerId);
 
   final BeaconThreadsRepository _real;
   final bool participantsOverWire;
+  final bool roomStateOverWire;
   final messageTargetResults = <RoomMessage?>[];
 
   @override
@@ -343,6 +357,12 @@ class RoomOverRealHintWireRepository extends FakeBeaconThreadsRepository {
       participantsOverWire
       ? _real.fetchParticipants(beaconId)
       : super.fetchParticipants(beaconId);
+
+  @override
+  Future<BeaconRoomState> fetchBeaconRoomState(String beaconId) =>
+      roomStateOverWire
+      ? _real.fetchBeaconRoomState(beaconId)
+      : super.fetchBeaconRoomState(beaconId);
 
   @override
   Future<List<RoomMessage>> fetchMessages({

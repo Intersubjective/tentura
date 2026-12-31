@@ -437,6 +437,20 @@ void main() {
       _expectResultOwnScore(_b, count: 2, average: '3.0', own: 2);
     });
 
+    testWidgets('own vote fill follows the option from the room response', (
+      tester,
+    ) async {
+      await _openRoom(tester, _pollJson(mineB: 2));
+
+      final own = resultBackground(tester, find.text(_b));
+      final other = resultBackground(tester, find.text(_a));
+      final color = Theme.of(tester.element(own)).colorScheme.primaryContainer;
+      expect(resultDecoration(tester, other).color, isNull);
+      final decoration = resultDecoration(tester, own);
+      expect(decoration.color, color.withValues(alpha: 0.4));
+      expect(decoration.borderRadius, BorderRadius.circular(16));
+    });
+
     testWidgets('an average from the server stands left of its option', (
       tester,
     ) async {

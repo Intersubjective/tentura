@@ -695,6 +695,7 @@ void main() {
     RoomPollData results(
       PollType type, {
       Set<int> mine = const {0},
+      List<String> optionNames = names,
       List<int> votes = const [2, 1, 0],
     }) => RoomPollData.tryParse(
       jsonEncode({
@@ -709,7 +710,7 @@ void main() {
           for (var i = 0; i < 3; i++)
             {
               'id': 'v$i',
-              'description': names[i],
+              'description': optionNames[i],
               'votesCount': votes[i],
               'avgScore': type == PollType.range && votes[i] > 0
                   ? [4.2, 2.0, 3.0][i]
@@ -737,7 +738,124 @@ void main() {
       return found;
     }
 
+    for (final type in [PollType.single, PollType.multiple]) {
+      testWidgets('${type.name}: option ink keeps its button radius before the '
+          'own vote fill appears', (tester) async {
+        await _pump(tester, results(type, mine: {}));
+
+        for (final name in names) {
+          final ink = find.ancestor(
+            of: find.text(name),
+            matching: find.byType(InkWell),
+          );
+          expect(ink, findsOneWidget);
+          expect(tester.widget<InkWell>(ink).onTap, isNotNull);
+          expect(
+            tester.widget<InkWell>(ink).borderRadius,
+            BorderRadius.circular(999),
+          );
+        }
+      });
+    }
+
+    testWidgets('own vote fill encloses the wrapped text and its result bar', (
+      tester,
+    ) async {
+      const longOption =
+          'Встретимся в воскресенье после обеда у главного '
+          'входа в городской парк и вместе прогуляемся до набережной';
+      await _pump(
+        tester,
+        results(PollType.single, optionNames: [longOption, sat, fri]),
+        size: const Size(320, 667),
+        textScale: 1.3,
+      );
+
+      expect(tester.takeException(), isNull);
+      final option = find.text(longOption);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: option, matching: find.byType(RichText)),
+      );
+      final lines = paragraph.getBoxesForSelection(
+        TextSelection(
+          baseOffset: 0,
+          extentOffset: paragraph.text.toPlainText().length,
+        ),
+      );
+      expect(
+        lines.map((box) => box.top).toSet().length,
+        greaterThanOrEqualTo(3),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+
+      final background = resultBackground(tester, option);
+      final bar = find.descendant(
+        of: background,
+        matching: find.byType(LinearProgressIndicator),
+      );
+      expect(bar, findsOneWidget);
+      expect(
+        tester.getRect(bar).top,
+        greaterThanOrEqualTo(tester.getRect(option).bottom),
+      );
+      final fill = tester.getRect(background);
+      for (final (content, label) in [
+        (option, 'option text'),
+        (bar, 'result bar'),
+      ]) {
+        final rect = tester.getRect(content);
+        expect(
+          fill.intersect(rect),
+          rect,
+          reason: 'The fill surrounds the $label',
+        );
+      }
+      final color = Theme.of(
+        tester.element(background),
+      ).colorScheme.primaryContainer;
+      final decoration = resultDecoration(tester, background);
+      expect(decoration.color, color.withValues(alpha: 0.4));
+      expect(decoration.borderRadius, BorderRadius.circular(16));
+    });
+
     for (final type in PollType.values) {
+      testWidgets('${type.name}: only my option gets the own vote fill, '
+          'without moving the option text', (tester) async {
+        await _pump(tester, results(type, mine: {1}));
+
+        final left = tester.getRect(find.text(sun)).left;
+        final own = resultBackground(tester, find.text(sat));
+        final cs = Theme.of(tester.element(own)).colorScheme;
+        for (final name in names) {
+          final option = find.text(name);
+          final background = resultBackground(tester, option);
+          final padding = find.descendant(
+            of: background,
+            matching: find.ancestor(of: option, matching: find.byType(Padding)),
+          );
+          expect(padding, findsOneWidget);
+          expect(
+            tester.widget<Padding>(padding).padding,
+            EdgeInsets.all(tester.element(background).tt.tightGap * 2),
+            reason: name,
+          );
+          expect(
+            tester.getRect(option).left,
+            closeTo(left, 0.01),
+            reason: name,
+          );
+          expect(
+            resultDecoration(tester, background).color,
+            name == sat ? cs.primaryContainer.withValues(alpha: 0.4) : null,
+            reason: name,
+          );
+        }
+        expect(
+          resultDecoration(tester, own).borderRadius,
+          BorderRadius.circular(16),
+        );
+      });
+
       testWidgets(
         '${type.name}: the value stands in one column left of the option text',
         (tester) async {

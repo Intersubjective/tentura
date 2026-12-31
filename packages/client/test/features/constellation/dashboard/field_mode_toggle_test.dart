@@ -140,11 +140,14 @@ void main() {
           expect(graph.rect.left, closeTo(overview.rect.left, 1));
           expect(graph.rect.center.dy, closeTo(overview.rect.center.dy, 1));
           expect(
-            [overview.rect.size, graph.rect.size, returned.rect.size]
-                .map((size) => size.width)
-                .toSet(),
+            [
+              overview.rect.size,
+              graph.rect.size,
+              returned.rect.size,
+            ].map((size) => size.width).toSet(),
             hasLength(1),
-            reason: 'Both mode icons stay visible so the toggle width is stable',
+            reason:
+                'Both mode icons stay visible so the toggle width is stable',
           );
           for (final bar in bars) {
             expect(
@@ -199,7 +202,6 @@ class _Toolbar {
         _search,
         _more,
         _filters,
-        fieldAccount,
         for (final name in ['legend', 'select', 'create_here'])
           fieldButton(name),
       ])
@@ -269,7 +271,11 @@ void _expectView(FieldJourney field, ConstellationViewMode mode) {
 Future<void> _useGraphActions(FieldJourney field, {required bool phone}) async {
   final tester = field.tester;
   final other = phone ? _more : _filters;
-  for (final action in [_search, other, if (phone) fieldAccount]) {
+  for (final action in [
+    _search,
+    other,
+    if (phone) fieldButton('create_here'),
+  ]) {
     expect(_in(_bar, action).hitTestable(), findsOneWidget);
   }
   if (phone) {
@@ -277,7 +283,7 @@ Future<void> _useGraphActions(FieldJourney field, {required bool phone}) async {
       _toggle,
       _search,
       _more,
-      fieldAccount,
+      fieldButton('create_here'),
     ].map(tester.getRect).toList();
     for (var i = 0; i < rects.length; i++) {
       for (var j = i + 1; j < rects.length; j++) {

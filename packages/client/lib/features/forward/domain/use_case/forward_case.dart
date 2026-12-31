@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 
@@ -269,7 +271,9 @@ final class ForwardCase {
         throw ForwardPermissionDenied(beacon);
       }
     }
-    await _contactsCase.refresh();
+    // Use cached names now. The picker follows contactChanges, so a pending
+    // cache write need not block the list.
+    unawaited(_contactsCase.refresh());
 
     final profilesFuture = _forwardRepository.fetchForwardCandidates(
       context: context,
@@ -395,7 +399,7 @@ final class ForwardCase {
   /// reads «via» that person. [ForwardLoad.autoSelectIds] is the server's
   /// pretick. There is no beacon yet, so no involvement or lineage.
   Future<ForwardLoad> loadPostBudInviteCandidates(String postId) async {
-    await _contactsCase.refresh();
+    unawaited(_contactsCase.refresh());
     final members = await _postBudPort.inviteCandidates(postId: postId);
     final invitable = [
       for (final c in members)

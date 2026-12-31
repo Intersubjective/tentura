@@ -1497,9 +1497,9 @@ void main() {
           expect(rect.overlaps(tester.getRect(_banner)), isFalse);
           _expectFilters(tester);
           if (size != _wide) {
-            final account = _expectInView(tester, fieldAccount);
-            expect(rect.overlaps(account), isFalse);
-            expect(fieldAccount.hitTestable(), findsOneWidget);
+            final create = fieldButton('create_here');
+            expect(rect.overlaps(_expectInView(tester, create)), isFalse);
+            expect(create.hitTestable(), findsOneWidget);
             _expectBannerActions(tester);
           }
 

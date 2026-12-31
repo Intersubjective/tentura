@@ -6,6 +6,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
 
 import '../../support/expansion_panel_expectations.dart';
+import '../../support/expansion_tile_outline.dart';
 import '../../support/phone_surface.dart';
 
 const _panelTitle = 'Дополнительные сведения';
@@ -145,6 +146,148 @@ void main() {
       ),
     );
   }
+
+  group('AccordionExpansionTile outlines', () {
+    for (final accordionMode in [true, false]) {
+      final mode = accordionMode ? 'accordion mode' : 'independent mode';
+      final heading = find.text('Details');
+      final body = find.text('Expanded details');
+      final tile = find.byType(AccordionExpansionTile);
+
+      Future<void> pumpFold(
+        WidgetTester tester,
+        ThemeData theme, {
+        bool unframed = false,
+      }) async {
+        const title = Text('Details');
+        const children = [Text('Expanded details')];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: AccordionExpansionGroup(
+                // Remount collapsed when switching between the two variants.
+                key: ValueKey(unframed),
+                accordionMode: accordionMode,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (unframed)
+                      const AccordionExpansionTile(
+                        id: 'details',
+                        framed: false,
+                        title: title,
+                        children: children,
+                      )
+                    else
+                      const AccordionExpansionTile(
+                        id: 'details',
+                        title: title,
+                        children: children,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<({ShapeBorder collapsed, ShapeBorder expanded})> openFold(
+        WidgetTester tester,
+      ) async {
+        expect(body, findsNothing);
+        final collapsed = paintedExpansionOutline(tester, tile).shape;
+        await tester.tap(heading);
+        await tester.pumpAndSettle();
+        expect(body, findsOneWidget);
+        return (
+          collapsed: collapsed,
+          expanded: paintedExpansionOutline(tester, tile).shape,
+        );
+      }
+
+      testWidgets('default framed fold has an inset divider outline in $mode', (
+        tester,
+      ) async {
+        final theme = TenturaTheme.light();
+        await pumpFold(tester, theme);
+        final outline = insetExpansionOutline(theme);
+        expect(await openFold(tester), (collapsed: outline, expanded: outline));
+      });
+
+      testWidgets('only framed folds inherit the outline in $mode', (
+        tester,
+      ) async {
+        final light = TenturaTheme.light();
+        await pumpFold(tester, light, unframed: true);
+
+        void expectUnframed(String state) {
+          final (:shape, :bounds) = paintedExpansionOutline(tester, tile);
+          final direction = Directionality.of(tester.element(tile));
+          expect(
+            (Canvas canvas) =>
+                shape.paint(canvas, bounds, textDirection: direction),
+            isNot(
+              paints..something(
+                (_, arguments) => arguments.whereType<Paint>().any(
+                  (paint) => paint.color.a > 0,
+                ),
+              ),
+            ),
+            reason: '$state unframed fold must not paint an outline',
+          );
+          // Sample just inside the edges; Path.contains excludes boundary
+          // points and a rounded corner would leave these points outside.
+          final corners = bounds.deflate(0.1);
+          final path = shape.getOuterPath(bounds, textDirection: direction);
+          expect(
+            [
+              corners.topLeft,
+              corners.topRight,
+              corners.bottomLeft,
+              corners.bottomRight,
+            ],
+            everyElement(predicate<Offset>(path.contains)),
+            reason: '$state unframed fold must have square corners',
+          );
+          expect(
+            tester.getTopLeft(heading).dx,
+            tester.getTopLeft(tile).dx,
+            reason: '$state unframed heading starts at the tile edge',
+          );
+        }
+
+        expect(body, findsNothing);
+        expectUnframed('collapsed');
+        await tester.tap(heading);
+        await tester.pumpAndSettle();
+        expect(body, findsOneWidget);
+        expectUnframed('expanded');
+
+        const collapsed = RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(7)),
+          side: BorderSide(color: Color(0xFFF44336)),
+        );
+        const expanded = RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(11)),
+          side: BorderSide(color: Color(0xFF2196F3), width: 2),
+        );
+        final custom = light.copyWith(
+          expansionTileTheme: const ExpansionTileThemeData(
+            collapsedShape: collapsed,
+            shape: expanded,
+          ),
+        );
+        await pumpFold(tester, custom);
+        expect(await openFold(tester), (
+          collapsed: collapsed,
+          expanded: expanded,
+        ));
+      });
+    }
+  });
 
   group('AccordionExpansionGroup compact', () {
     const compact = Size(375, 812);

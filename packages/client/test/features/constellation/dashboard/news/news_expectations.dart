@@ -134,9 +134,16 @@ void expectEventListRows(
       expect(
         inSurface(row, find.byIcon(Icons.close)),
         findsNothing,
-        reason: 'Phone event rows dismiss by swipe only',
+        reason: 'Phone event rows hide the cross',
       );
-      expect(inSurface(row, find.byType(TenturaDismissButton)), findsNothing);
+      expect(
+        tester
+            .widget<TenturaDismissButton>(
+              inSurface(row, find.byType(TenturaDismissButton)),
+            )
+            .keyboardOnly,
+        isTrue,
+      );
     } else {
       final close = inSurface(row, find.byType(TenturaDismissButton));
       expect(close, findsOneWidget);
@@ -167,4 +174,3 @@ void expectEventListRows(
   expect(titleEdges.last, closeTo(titleEdges.first, 0.1));
   expect(tester.takeException(), isNull);
 }
-

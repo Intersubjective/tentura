@@ -29,6 +29,7 @@ Future<({RoomCubit cubit, RoomHintWire wire})> pumpWireRoom(
   RoomHintWireServer server, {
   Locale locale = const Locale('ru'),
   bool participantsOverWire = false,
+  bool roomStateOverWire = false,
 }) async {
   await usePhoneSurface(tester);
   await GetIt.I.reset();
@@ -45,6 +46,7 @@ Future<({RoomCubit cubit, RoomHintWire wire})> pumpWireRoom(
       RoomOverRealHintWireRepository(
         wire.repository,
         participantsOverWire: participantsOverWire,
+        roomStateOverWire: roomStateOverWire,
       ),
       realtimeSyncCase: RealtimeSyncCase(wire.realtime),
     );

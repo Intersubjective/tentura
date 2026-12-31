@@ -43,6 +43,7 @@ class HudMultilineBody extends StatelessWidget {
             maxLines != null &&
             showTruncationHint &&
             HudMultilineLayout.textExceedsMaxLines(
+              context: context,
               text: text,
               style: primaryStyle,
               maxWidth: constraints.maxWidth,
@@ -83,9 +84,14 @@ class HudMultilineBody extends StatelessWidget {
 
 /// Layout helpers shared by [HudMultilineBody] and [HudLabeledMultiline].
 abstract final class HudMultilineLayout {
-  static const double editColumnWidth = 40;
+  static const double editGap = 4;
+
+  /// Laid out as a fixed width, so measuring and layout cannot disagree.
+  static const double editButtonWidth = 40;
+  static const double editColumnWidth = editGap + editButtonWidth;
 
   static bool textExceedsMaxLines({
+    required BuildContext context,
     required String text,
     required TextStyle? style,
     required double maxWidth,
@@ -95,22 +101,11 @@ abstract final class HudMultilineLayout {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       maxLines: maxLines,
-      textDirection: TextDirection.ltr,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: maxWidth);
-    return painter.didExceedMaxLines;
-  }
-
-  static bool textFitsSingleLine({
-    required String text,
-    required TextStyle? style,
-    required double maxWidth,
-  }) {
-    if (maxWidth <= 0 || text.isEmpty) return true;
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      maxLines: 1,
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: maxWidth);
-    return !painter.didExceedMaxLines;
+    final exceeds = painter.didExceedMaxLines;
+    painter.dispose();
+    return exceeds;
   }
 }

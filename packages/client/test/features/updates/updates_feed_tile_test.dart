@@ -14,6 +14,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import '../../support/unread_title_expectations.dart';
 import '../../support/activity_stream_row_fixtures.dart';
 import '../../support/phone_surface.dart';
+import '../../support/photo_corner_expectations.dart';
 import '../../support/popup_menu_geometry.dart';
 import '../../support/shared_activity_controls.dart';
 
@@ -232,6 +233,32 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(clip.clipBehavior, isNot(Clip.none));
       expect(clip.borderRadius, BorderRadius.circular(TenturaRadii.thumbnail));
+    });
+
+    testWidgets('thumbnail corners match the clip and hairline in Activity', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      await _pumpTile(
+        tester,
+        receipt: activityOfferReceipt(createdAt: now, withPhoto: true),
+        actor: activityOfferActor,
+        activityRow: true,
+        onDismiss: () {},
+        locale: const Locale('ru'),
+      );
+
+      final photo = find.byType(TenturaPhoto);
+      expect(photo, findsOneWidget);
+      expect(title, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expectRowThumbnailGeometry(
+        tester,
+        photo: photo,
+        title: title,
+        trailingAction: dismiss,
+      );
+      expectThumbnailCorners(tester, photo);
     });
 
     for (final language in ['en', 'ru']) {

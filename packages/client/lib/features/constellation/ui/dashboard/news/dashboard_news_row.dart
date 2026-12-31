@@ -108,18 +108,12 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
         maxLines: full ? null : 2,
         overflow: full ? null : TextOverflow.ellipsis,
       ),
-      trailing: compact
-          ? Semantics(
-              button: true,
-              label: dismissLabel,
-              onTap: _dismiss,
-              child: const SizedBox.shrink(),
-            )
-          : TenturaDismissButton(
-              label: dismissLabel,
-              focusNode: _close,
-              onPressed: _dismiss,
-            ),
+      trailing: TenturaDismissButton(
+        label: dismissLabel,
+        focusNode: _close,
+        keyboardOnly: compact,
+        onPressed: _dismiss,
+      ),
     );
     // Compete only for horizontal drags. Once won, the row's InkWell and
     // close button both lose the tap, even if the drag is then cancelled.

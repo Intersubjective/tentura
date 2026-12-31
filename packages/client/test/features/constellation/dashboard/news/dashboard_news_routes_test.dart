@@ -163,7 +163,7 @@ void main() {
         for (final title in [unknownAuthorTitle, _longTitle]) {
           final row = eventRow(news, title);
           expect(
-            inSurface(row, find.byType(TenturaDismissButton)),
+            inSurface(row, find.byIcon(Icons.close)),
             findsNothing,
           );
           final dismiss = eventRowDismissSemantics(

@@ -67,20 +67,16 @@ void expectCompactFieldRow(
 }) {
   expect(tester.takeException(), isNull);
   final slots = [
-    if (arranging) ...[
-      fieldExit,
-      fieldButton('view_mode'),
-    ] else ...[
-      for (final id in [
-        TestIds.constellationAppBarViewModeOverview,
-        TestIds.constellationAppBarViewModeMap,
-      ])
-        find.ancestor(
-          of: find.byKey(TestIds.key(id)),
-          matching: find.byType(TextButton),
-        ),
-      fieldButton('search'),
-    ],
+    if (arranging) fieldExit,
+    for (final id in [
+      TestIds.constellationAppBarViewModeOverview,
+      TestIds.constellationAppBarViewModeMap,
+    ])
+      find.ancestor(
+        of: find.byKey(TestIds.key(id)),
+        matching: find.byType(TextButton),
+      ),
+    if (!arranging) fieldButton('search'),
     fieldButton('more'),
     fieldButton('create_here'),
   ];

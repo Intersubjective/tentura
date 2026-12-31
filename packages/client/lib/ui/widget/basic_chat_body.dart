@@ -257,10 +257,11 @@ class BasicChatBody extends StatefulWidget {
   )?
   onSendWithMentions;
 
+  /// A header above the timeline that scrolls when it exceeds its space.
   final Widget? header;
 
-  /// Builds a scrollable header that can listen for the same flash as a
-  /// message tile. A short header keeps its natural height.
+  /// Builds a header in place of [header] that can listen for the same flash
+  /// as a message tile. A short header keeps its natural height.
   final Widget Function(ValueListenable<String?> highlightedMessageId)?
   headerBuilder;
 
@@ -863,7 +864,8 @@ class BasicChatBodyState extends State<BasicChatBody> {
         message.id: index + listHeaderCount,
     };
     final onMessageActions = widget.onMessageActions;
-    final scrollableHeader = widget.headerBuilder?.call(_highlightedMessageId);
+    final header =
+        widget.headerBuilder?.call(_highlightedMessageId) ?? widget.header;
 
     final timeline = !showListContent
         ? Center(child: Text(widget.errorText))
@@ -1103,13 +1105,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.header case final header? when scrollableHeader == null)
-            TenturaChatColumn(child: header),
-          _expandTimeline(
-            scrollableHeader,
-            timeline: timeline,
-            jumpFab: jumpFab,
-          ),
+          _expandTimeline(header, timeline: timeline, jumpFab: jumpFab),
           // The composer is the room's primary action at the body bottom:
           // notice bars float above it instead of covering it, also when it
           // grows or comes in after the bar is up (#605, from #406).
@@ -1170,7 +1166,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // This space is measured after the composer and its notices. Leave
-            // part of it for the timeline even when the header has a large Post.
+            // part of it for the timeline even when the header expands.
             TenturaChatColumn(
               child: ConstrainedBox(
                 constraints: BoxConstraints(

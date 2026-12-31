@@ -170,6 +170,7 @@ Future<void> _dismissEventRow(
   }
   await _press(field, inSurface(row, find.byType(TenturaDismissButton)));
 }
+
 Finder _title(Finder row, String title) =>
     inSurface(row, find.text(title, findRichText: true));
 
@@ -239,7 +240,14 @@ void _appearance(
   if (glyph == null) {
     expect(inSurface(row, find.byType(TenturaAvatarBadge)), findsNothing);
     if (eventRowsUsePhoneDismiss(tester)) {
-      expect(inSurface(row, find.byIcon(Icons.close)), findsNothing);
+      expect(
+        tester
+            .widget<TenturaDismissButton>(
+              inSurface(row, find.byType(TenturaDismissButton)),
+            )
+            .keyboardOnly,
+        isTrue,
+      );
     } else {
       expect(
         tester
@@ -383,7 +391,7 @@ void main() {
             final phone = eventRowsUsePhoneDismiss(field.tester);
             if (phone) {
               expect(
-                inSurface(row, find.byType(TenturaDismissButton)),
+                inSurface(row, find.byIcon(Icons.close)),
                 findsNothing,
               );
               await _reach(
