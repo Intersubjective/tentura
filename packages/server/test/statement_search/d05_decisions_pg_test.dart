@@ -842,8 +842,9 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
     Future<ExceptionBase?> overlap(
       String actor,
       Future<void> Function() first,
-      Future<void> Function() second,
-    ) async {
+      Future<void> Function() second, {
+      Future<void> Function()? whileWaiting,
+    }) async {
       final entered = Completer<int>();
       final release = Completer<void>();
       final leader = getIt<MutatingUnitOfWorkPort>().run<void>(
@@ -880,7 +881,10 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
 SELECT EXISTS (SELECT 1 FROM pg_stat_activity
   WHERE datname = current_database() AND $pid = ANY(pg_blocking_pids(pid)))
 ''');
-          if (blocked.single.single! as bool) break;
+          if (blocked.single.single! as bool) {
+            await whileWaiting?.call();
+            break;
+          }
           if (finished) {
             fail(
               'The second action completed before the first committed: ${await result}',
@@ -896,6 +900,35 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
         await leader.timeout(kCompletionWait);
       }
       return result.timeout(kCompletionWait);
+    }
+
+    for (final account in [a, b]) {
+      test(
+        'edit waits for account $account before locking its statement',
+        () async {
+          final r = await submit();
+          final result = await overlap(
+            account,
+            () async {
+              await getIt<TenturaDb>()
+                  .customSelect(
+                    "SELECT id FROM public.\"user\" WHERE id = '$account' FOR UPDATE",
+                  )
+                  .getSingle();
+            },
+            () async {
+              await edit(r);
+            },
+            whileWaiting: () async {
+              // Erasure must still be able to cascade to the statement.
+              await f.pg.execute(
+                "SELECT id FROM public.attributed_statement WHERE id = '${r.statementId}' FOR UPDATE NOWAIT",
+              );
+            },
+          );
+          expect(result, isNull);
+        },
+      );
     }
 
     for (final first in StatementOutcome.values) {

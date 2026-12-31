@@ -323,6 +323,23 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
     required String statementId,
     required String authorId,
   }) async {
+    // Erasure locks the account before cascading to its statements. Take
+    // both FK locks in that order too, before locking the statement: the
+    // reservation and revision inserts would otherwise take them too late.
+    await _db
+        .customSelect(
+          r'''
+SELECT u.id FROM public."user" u
+JOIN public.attributed_statement s ON u.id IN (s.author_id, s.subject_id)
+WHERE s.id = $1 AND s.author_id = $2
+ORDER BY u.id FOR KEY SHARE OF u
+''',
+          variables: [
+            Variable.withString(statementId),
+            Variable.withString(authorId),
+          ],
+        )
+        .get();
     // Reviewers lock the same row. Read their decision in a fresh snapshot
     // after waiting so a concurrent approval cannot be replaced by an edit.
     final locked = await _db
