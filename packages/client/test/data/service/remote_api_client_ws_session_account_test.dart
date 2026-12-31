@@ -68,6 +68,7 @@ void main() {
 
           // Another tab signs in as account-b: the shared cookie now mints
           // account-b's token.
+          client.invalidateAuthToken(_tokenA);
           cookie
             ..subject = _accountB
             ..token = _tokenB;

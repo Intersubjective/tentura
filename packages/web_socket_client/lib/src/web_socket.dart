@@ -40,6 +40,9 @@ class WebSocket {
   ///
   /// [reconnectDelayCap] limits the pause between attempts while offline
   /// without shrinking [timeout], the cumulative retry budget.
+  ///
+  /// Set [autoReconnect] to false when the application supervises retries.
+  /// A failed dial or peer close then ends the connection stream instead.
   WebSocket(
     Uri uri, {
     Iterable<String>? protocols,
@@ -49,6 +52,7 @@ class WebSocket {
     Duration? timeout,
     Duration? connectTimeout,
     Duration? reconnectDelayCap,
+    bool autoReconnect = true,
     String? binaryType,
     @visibleForTesting WebSocketConnector? connect,
     @visibleForTesting WebSocketChannel Function(Object transport)?
@@ -61,6 +65,7 @@ class WebSocket {
         _timeout = timeout ?? _defaultTimeout,
         _connectTimeout = connectTimeout ?? timeout ?? _defaultTimeout,
         _reconnectDelayCap = reconnectDelayCap,
+        _autoReconnect = autoReconnect,
         _binaryType = binaryType,
         _connectOverride = connect,
         _channelFactory = channelFactory {
@@ -75,6 +80,7 @@ class WebSocket {
   final Duration _timeout;
   final Duration _connectTimeout;
   final Duration? _reconnectDelayCap;
+  final bool _autoReconnect;
   final String? _binaryType;
   final WebSocketConnector? _connectOverride;
   final WebSocketChannel Function(Object transport)? _channelFactory;
@@ -108,7 +114,7 @@ class WebSocket {
   /// While disconnected, skip an in-flight dial and the retry timer and dial
   /// again now (for example when the network probe reports online).
   void nudgeReconnect() {
-    if (_isClosedByClient || _isConnected) return;
+    if (!_autoReconnect || _isClosedByClient || _isConnected) return;
     _backoffTimer?.cancel();
     _backoffTimer = null;
     unawaited(_reconnect());
@@ -170,6 +176,7 @@ class WebSocket {
         ),
       );
       _channel = null;
+      if (!_autoReconnect) return close();
       _reconnect();
     }
 

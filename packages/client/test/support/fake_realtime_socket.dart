@@ -57,6 +57,12 @@ final class FakeRealtimeSocket implements RealtimeSocket {
     'result': 'success',
   });
 
+  void rejectAuthentication() => _receive({
+    'type': 'auth',
+    'intent': 'sign_in',
+    'result': 'failure',
+  });
+
   void pong() => _receive({'type': 'pong'});
 
   void _receive(Map<String, Object?> message) =>

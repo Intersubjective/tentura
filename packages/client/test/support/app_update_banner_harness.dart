@@ -118,7 +118,7 @@ Future<int> updateBannerCount(
         'result': 'upgrade_required',
       });
     }
-    socket.pong(floor);
+    if (!rejectSignIn) socket.pong(floor);
     await tester.pumpAndSettle();
     if (repeatPong) {
       final bannersBeforeRepeat = find.byType(MaterialBanner).evaluate().length;

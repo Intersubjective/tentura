@@ -7,6 +7,7 @@ enum RealtimeSocketConnectionState {
   reconnecting,
   reconnected,
   disconnected,
+  upgradeRequired,
 }
 
 abstract interface class RealtimeSocket {
@@ -37,14 +38,10 @@ final class _WebSocketClientRealtimeSocket implements RealtimeSocket {
   _WebSocketClientRealtimeSocket(Uri uri)
     : _socket = web_socket.WebSocket(
         uri,
-        // Bound both the time spent in a stalled dial and the gap between
-        // retries without cutting short the socket's reconnect budget.
+        // A successful handshake is not a successful sign-in. Only the
+        // supervisor sees auth and pongs, so it owns *all* retry timers.
+        autoReconnect: false,
         connectTimeout: const Duration(seconds: 3),
-        reconnectDelayCap: const Duration(seconds: 1),
-        backoff: web_socket.BinaryExponentialBackoff(
-          initial: const Duration(milliseconds: 250),
-          maximumStep: 4,
-        ),
       );
 
   final web_socket.WebSocket _socket;
@@ -58,6 +55,8 @@ final class _WebSocketClientRealtimeSocket implements RealtimeSocket {
           web_socket.Reconnecting() =>
             RealtimeSocketConnectionState.reconnecting,
           web_socket.Reconnected() => RealtimeSocketConnectionState.reconnected,
+          web_socket.Disconnected(code: 4406) =>
+            RealtimeSocketConnectionState.upgradeRequired,
           web_socket.Disconnecting() || web_socket.Disconnected() =>
             RealtimeSocketConnectionState.disconnected,
         },

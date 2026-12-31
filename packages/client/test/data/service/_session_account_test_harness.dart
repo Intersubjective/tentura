@@ -24,14 +24,14 @@ class FakeSessionCookie {
   FakeSessionCookie({
     required this.subject,
     required this.token,
-    this.expiresIn = 0,
+    this.expiresIn = 300,
   });
 }
 
 /// MockClient that mints access tokens from [cookie] on
 /// `POST /api/v2/session/access-token` and records every request seen.
-/// `expiresIn` defaults to 0 so each [RemoteApiClientBase.getAuthToken] after
-/// the first re-fetches from the cookie (the leak surface under test).
+/// Tests invalidate the old bearer at cookie swap so the next request must
+/// refresh. A zero TTL would be rejected on the first fetch.
 MockClient fakeSessionServer(
   FakeSessionCookie cookie, {
   List<http.Request>? seen,

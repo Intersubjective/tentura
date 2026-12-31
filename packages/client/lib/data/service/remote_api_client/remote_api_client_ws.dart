@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 
@@ -30,7 +31,10 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   String? _boundAccountId;
   int _connectionEpoch = 0;
   int? _activeSocketEpoch;
-  int _authFailures = 0;
+  int _authFailuresOnSocket = 0;
+  bool _opened = false;
+  DateTime? _authenticatedAt;
+  String? _sentBearer;
   int _supervisorFailures = 0;
   bool _reconstructing = false;
   bool _disposed = false;
@@ -56,15 +60,6 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   @visibleForTesting
   Duration get realtimeAuthAcknowledgementTimeout =>
       const Duration(seconds: 10);
-
-  @visibleForTesting
-  Duration get realtimeRetryBaseDelay => const Duration(milliseconds: 250);
-
-  @visibleForTesting
-  Duration get realtimeRetryMaxDelay => const Duration(seconds: 10);
-
-  @visibleForTesting
-  int get realtimeRetryJitterMilliseconds => 250;
 
   @visibleForTesting
   Duration get realtimePongTimeout => Duration(
@@ -108,13 +103,12 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     if (_disposed) {
       throw StateError('RemoteApiClientWs is disposed');
     }
-    if (_boundAccountId == accountId && _webSocket != null) {
+    if (_boundAccountId == accountId) {
       return;
     }
 
     await _teardownSocket(sendSignOut: _boundAccountId != null);
     _boundAccountId = accountId;
-    _authFailures = 0;
     _supervisorFailures = 0;
     await _startSocket(RealtimeReconnectCause.initial);
   }
@@ -156,42 +150,42 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     }
   }
 
-  /// Checks the connection without waiting for a timer: a socket that claims to
-  /// be live must answer a ping within [realtimePongTimeout] from now, any
-  /// other is replaced with the retry backoff starting again.
+  @override
+  void requireUpgrade() {
+    if (requiresUpgrade || _disposed) return;
+    super.requireUpgrade();
+    // Keep the account pin for HTTP, but end the realtime outage episode:
+    // there is no catch-up to wait for until a new build is loaded.
+    _activeSocketEpoch = null;
+    _emitTransportStatus(
+      RealtimeTransportStatus.unbound(connectionEpoch: ++_connectionEpoch),
+    );
+    unawaited(_teardownSocket(sendSignOut: false));
+  }
+
+  /// Probe a live socket on resume. Neither a visibility change nor an online
+  /// event is proof of a healthy connection; never bypass a pending retry.
   void checkRealtimeNow() {
-    if (_boundAccountId == null) return;
-    final socket = _webSocket;
-    if (socket == null) {
-      if (!_disposed && !_reconstructing) {
-        unawaited(_reconstructSocket(RealtimeReconnectCause.network));
-      }
+    if (_boundAccountId == null ||
+        requiresUpgrade ||
+        _disposed ||
+        _socketReplacementTimer != null ||
+        _authRetryTimer != null) {
       return;
     }
-    final phase = _transportStatus.phase;
-    if (phase == RealtimeTransportPhase.authenticated) {
+    final socket = _webSocket;
+    if (socket == null) return;
+    if (_transportStatus.phase == RealtimeTransportPhase.authenticated) {
       _lastPongAt = DateTime.timestamp();
       socket.send(_pingFrame);
-      return;
+    } else if (_transportStatus.phase == RealtimeTransportPhase.disconnected) {
+      unawaited(_reconstructSocket(RealtimeReconnectCause.network));
     }
-    socket.nudgeReconnect();
-    if (phase == RealtimeTransportPhase.connecting ||
-        phase == RealtimeTransportPhase.authenticating) {
-      // Reachability can flip online while a dial or auth is already in flight;
-      // replacing the socket here would discard it (resume harness, catch-up).
-      return;
-    }
-    if (_reconstructing) return;
-    _socketReplacementTimer?.cancel();
-    _socketReplacementTimer = null;
-    _authFailures = 0;
-    _supervisorFailures = 0;
-    unawaited(_reconstructSocket(RealtimeReconnectCause.network));
   }
 
   Future<void> _startSocket(RealtimeReconnectCause cause) async {
     final accountId = _boundAccountId;
-    if (accountId == null || _disposed) return;
+    if (accountId == null || _disposed || requiresUpgrade) return;
 
     final wsUri = Uri.parse(wsEndpointUrl);
     final socket = realtimeSocketFactory.create(
@@ -200,6 +194,8 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     final epoch = ++_connectionEpoch;
     _activeSocketEpoch = epoch;
     _webSocket = socket;
+    _opened = false;
+    _authFailuresOnSocket = 0;
     _lastPongAt = null;
     _lastEmittedMinClientVersion = null;
     _emitTransportStatus(
@@ -235,12 +231,16 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   ) {
     if (!_isCurrentEpoch(epoch)) return;
     switch (state) {
+      case RealtimeSocketConnectionState.upgradeRequired:
+        requireUpgrade();
       case RealtimeSocketConnectionState.connected:
+        _opened = true;
         onRealtimeServerReached();
         unawaited(_authenticate(epoch, cause));
       case RealtimeSocketConnectionState.reconnected:
         // The deployed web build may have changed even if the floor stayed put.
         _lastEmittedMinClientVersion = null;
+        _opened = true;
         onRealtimeServerReached();
         unawaited(_authenticate(epoch, RealtimeReconnectCause.network));
       case RealtimeSocketConnectionState.connecting:
@@ -266,6 +266,7 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   ) async {
     if (!_isCurrentEpoch(epoch)) return;
     _authRetryTimer?.cancel();
+    _authRetryTimer = null;
     _authDeadlineTimer?.cancel();
     _emitBoundStatus(
       epoch: epoch,
@@ -282,9 +283,18 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     );
 
     try {
-      final message = await _buildAuthMessage();
-      if (!_isCurrentEpoch(epoch)) return;
-      _webSocket?.send(message);
+      final bearer = (await getAuthToken()).accessToken;
+      final version = await readAppVersion();
+      if (!_isCurrentEpoch(epoch) || _authRetryTimer != null) return;
+      _sentBearer = bearer;
+      _webSocket?.send(
+        jsonEncode({
+          'type': 'auth',
+          'intent': AuthRequestIntent.cnameSignIn,
+          'token': bearer,
+          'client_version': version,
+        }),
+      );
     } on Object catch (error, stackTrace) {
       _logger.fine(
         'Realtime authentication frame construction failed',
@@ -301,8 +311,8 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     Object error,
   ) {
     if (!_isCurrentEpoch(epoch)) return;
+    if (_authRetryTimer != null || _socketReplacementTimer != null) return;
     _authDeadlineTimer?.cancel();
-    _authRetryTimer?.cancel();
     if (error is AuthSessionAccountChangedException) {
       _emitBoundStatus(
         epoch: epoch,
@@ -312,17 +322,19 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
       unawaited(_teardownSocket(sendSignOut: false));
       return;
     }
-    _authFailures++;
-    if (_authFailures >= 3) {
-      _logger.warning('Realtime authentication repeatedly failed', error);
-      unawaited(
-        _reconstructSocket(RealtimeReconnectCause.authenticationFailure),
-      );
-      return;
+    if (_sentBearer case final bearer?) {
+      invalidateAuthToken(bearer);
+      _sentBearer = null;
     }
-
-    _authRetryTimer = Timer(_retryDelay(_authFailures), () {
-      if (_isCurrentEpoch(epoch)) {
+    _authFailuresOnSocket++;
+    _authRetryTimer = Timer(_retryDelay(++_supervisorFailures), () {
+      _authRetryTimer = null;
+      if (!_isCurrentEpoch(epoch)) return;
+      if (_authFailuresOnSocket >= 3) {
+        unawaited(
+          _reconstructSocket(RealtimeReconnectCause.authenticationFailure),
+        );
+      } else {
         unawaited(_authenticate(epoch, cause));
       }
     });
@@ -340,6 +352,13 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     switch (message['type']) {
       case 'pong':
         _lastPongAt = DateTime.timestamp();
+        // An auth acknowledgement followed by an immediate close is still a
+        // failed attempt. Reset only on a live pong after a stable interval.
+        final since = _authenticatedAt;
+        if (since != null &&
+            clock.now().difference(since) >= const Duration(seconds: 10)) {
+          _supervisorFailures = 0;
+        }
         final raw = message['min_client_version'];
         if (raw is String &&
             raw.isNotEmpty &&
@@ -360,7 +379,9 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
           );
           return;
         }
-        if (message['result'] == 'success') {
+        if (message['result'] == 'upgrade_required') {
+          requireUpgrade();
+        } else if (message['result'] == 'success') {
           _onAuthenticated(epoch, cause);
         } else {
           _handleAuthenticationFailure(
@@ -393,8 +414,9 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     }
     _authDeadlineTimer?.cancel();
     _authRetryTimer?.cancel();
-    _authFailures = 0;
-    _supervisorFailures = 0;
+    _authRetryTimer = null;
+    _sentBearer = null;
+    _authenticatedAt = clock.now();
     _lastPongAt = DateTime.timestamp();
     _emitBoundStatus(
       epoch: epoch,
@@ -430,13 +452,26 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
       phase: RealtimeTransportPhase.disconnected,
       cause: RealtimeReconnectCause.terminalSocket,
     );
-    _supervisorFailures++;
-    _socketReplacementTimer = Timer(_retryDelay(_supervisorFailures), () {
-      _socketReplacementTimer = null;
-      if (_isCurrentEpoch(epoch)) {
-        unawaited(_reconstructSocket(RealtimeReconnectCause.terminalSocket));
-      }
-    });
+    // An auth rejection and the close that follows it are one failure.
+    if (_authRetryTimer == null) _supervisorFailures++;
+    _authRetryTimer?.cancel();
+    _authRetryTimer = null;
+    final delay = _retryDelay(_supervisorFailures);
+    // Keep pure network outages responsive (3 s dial + at most 1 s wait).
+    const networkCap = Duration(seconds: 1);
+    _socketReplacementTimer = Timer(
+      !_opened && delay > networkCap ? networkCap : delay,
+      () {
+        _socketReplacementTimer = null;
+        if (_isCurrentEpoch(epoch)) {
+          // This socket is already terminal. Draining its closed streams
+          // must not delay the next attempt or cancel its subscriptions.
+          _activeSocketEpoch = null;
+          unawaited(_teardownSocket(sendSignOut: false));
+          unawaited(_startSocket(RealtimeReconnectCause.terminalSocket));
+        }
+      },
+    );
   }
 
   Future<void> _reconstructSocket(RealtimeReconnectCause cause) async {
@@ -469,16 +504,18 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
         '{"type":"auth","intent":"${AuthRequestIntent.cnameSignOut}"}',
       );
     }
-    await _messagesSubscription?.cancel();
+    final messages = _messagesSubscription?.cancel();
+    final states = _stateSubscription?.cancel();
     _messagesSubscription = null;
-    await _stateSubscription?.cancel();
     _stateSubscription = null;
-    await socket?.close();
+    await Future.wait<void>([?messages, ?states, ?socket?.close()]);
   }
 
   void _stopAuthenticatedTimers() {
     _pingTimer?.cancel();
     _pingTimer = null;
+    _authenticatedAt = null;
+    _sentBearer = null;
     _authDeadlineTimer?.cancel();
     _authDeadlineTimer = null;
   }
@@ -522,18 +559,8 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
       _activeSocketEpoch == epoch &&
       _webSocket != null;
 
-  Duration _retryDelay(int attempt) {
-    final exponent = min(max(attempt - 1, 0), 6);
-    final baseMicros = realtimeRetryBaseDelay.inMicroseconds * (1 << exponent);
-    final cappedMicros = min(
-      baseMicros,
-      realtimeRetryMaxDelay.inMicroseconds,
-    );
-    final jitterMicros = realtimeRetryJitterMilliseconds <= 0
-        ? 0
-        : _random.nextInt(realtimeRetryJitterMilliseconds + 1) * 1000;
-    return Duration(microseconds: cappedMicros + jitterMicros);
-  }
+  Duration _retryDelay(int attempt) =>
+      retryDelay(attempt, jitterMilliseconds: _random.nextInt(251));
 
   Map<String, dynamic>? _decodeMessage(Object? messageRaw) {
     if (messageRaw is! String) {
@@ -548,11 +575,4 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
       return null;
     }
   }
-
-  Future<String> _buildAuthMessage() async => jsonEncode({
-    'type': 'auth',
-    'intent': AuthRequestIntent.cnameSignIn,
-    'token': (await getAuthToken()).accessToken,
-    'client_version': await readAppVersion(),
-  });
 }

@@ -365,50 +365,45 @@ void main() {
 
   group('Returning to the app', () {
     const tick = Duration(milliseconds: 1);
-    // The longest production retry delay is 10 s plus 250 ms of jitter.
-    const longestRetry = Duration(milliseconds: 10250);
+    const longestRetry = Duration(seconds: 10);
 
-    testWidgets(
-      'replaces a dead socket at once, exactly once, and starts the retry '
-      'delay from the beginning',
-      (tester) => withResumableApp(tester, (app) async {
-        await app.signIn();
-        for (var failure = 0; failure < 8; failure++) {
+    for (final rejectAuth in [false, true]) {
+      testWidgets(
+        'backoff survives ${rejectAuth ? "repeated auth failures" : "short authenticated connections"} and resume until stable',
+        (tester) => withResumableApp(tester, (app) async {
+          await app.signIn();
+          for (final ms in [250, 500, 1000, 2000, 4000, 8000, 10000, 10000]) {
+            final before = app.sockets.length;
+            final socket = app.sockets.last;
+            if (rejectAuth && before > 1) {
+              socket.open();
+              await app.settle();
+              socket.rejectAuthentication();
+            }
+            socket.terminate();
+            await app.settle();
+            if (ms == 10000) {
+              await app.hide();
+              await app.returnToApp();
+            }
+            await app.elapse(Duration(milliseconds: ms) - tick);
+            expect(app.sockets, hasLength(before));
+            await app.elapse(
+              ms == 10000 ? tick : const Duration(milliseconds: 251),
+            );
+            expect(app.sockets, hasLength(before + 1));
+            if (!rejectAuth) await app.connect(app.sockets.last);
+          }
+          if (rejectAuth) await app.connect(app.sockets.last);
+          await app.elapse(const Duration(seconds: 15));
           final before = app.sockets.length;
           app.sockets.last.terminate();
           await app.settle();
-          await app.elapse(longestRetry);
+          await app.elapse(const Duration(milliseconds: 500));
           expect(app.sockets, hasLength(before + 1));
-        }
-        // The next retry is now at least 10 s away.
-        app.sockets.last.terminate();
-        await app.settle();
-        await app.hide();
-        await app.elapse(const Duration(seconds: 1));
-        final beforeReturn = app.sockets.length;
-
-        await app.returnToApp();
-        expect(app.sockets, hasLength(beforeReturn + 1));
-
-        await app.elapse(longestRetry);
-        expect(
-          app.sockets,
-          hasLength(beforeReturn + 1),
-          reason: 'The retry pending from before must not open another socket',
-        );
-
-        app.sockets.last.terminate();
-        await app.settle();
-        // The first retry waits 250 ms plus 0 to 250 ms of random jitter:
-        // none before 250 ms, one by 500 ms.
-        const earliestRetry = Duration(milliseconds: 250);
-        const latestRetry = Duration(milliseconds: 500);
-        await app.elapse(earliestRetry - tick);
-        expect(app.sockets, hasLength(beforeReturn + 1));
-        await app.elapse(latestRetry - (earliestRetry - tick));
-        expect(app.sockets, hasLength(beforeReturn + 2));
-      }),
-    );
+        }),
+      );
+    }
 
     // A 3 s ping interval gives the shortest production pong timeout, 10 s.
     const pingInterval = Duration(seconds: 3);
@@ -581,13 +576,8 @@ final class _TestRealtimeClient extends RemoteApiClientBase
       const Duration(milliseconds: 50);
 
   @override
-  Duration get realtimeRetryBaseDelay => const Duration(milliseconds: 1);
-
-  @override
-  Duration get realtimeRetryMaxDelay => const Duration(milliseconds: 1);
-
-  @override
-  int get realtimeRetryJitterMilliseconds => 0;
+  Duration retryDelay(int failures, {int jitterMilliseconds = 0}) =>
+      const Duration(milliseconds: 1);
 
   int serverReachedCalls = 0;
 

@@ -59,6 +59,7 @@ final class _LiveApp {
   _ServerState state = _ServerState.accepting;
   bool connected = false;
   late final NetworkReachability network;
+  late final RemoteApiService remote;
   late final RealtimeStatusCubit cubit;
   late final Future<void> Function() _dispose;
   late final StreamSubscription<HttpRequest> _listener;
@@ -94,7 +95,7 @@ final class _LiveApp {
       IOOverrides.runZoned(
         () => HttpOverrides.runWithHttpOverrides(() {
           network = NetworkReachability.forTesting();
-          final remote = RemoteApiService(
+          remote = RemoteApiService(
             const Env(wsPingInterval: Duration(minutes: 2)),
             _LoopbackSocketFactory(peer),
             reachability: network,
@@ -209,6 +210,35 @@ final class _LiveApp {
 }
 
 void main() {
+  for (final code in [4406, 4401, 1000]) {
+    test(
+      'real socket close $code cannot redial ahead of the supervisor',
+      () async {
+        final app = await _LiveApp.start();
+        try {
+          unawaited(app.connections.single.close(code));
+          await app.waitForIo(() => !app.connected);
+          app.clock.elapse(const Duration(milliseconds: 249));
+          expect(app.attempts, hasLength(1));
+          if (code == 4406) {
+            app.clock.run((_) {
+              app.remote.checkRealtimeNow();
+              unawaited(app.remote.bindRealtimeAccount(_accountId));
+            });
+            app.clock.elapse(const Duration(minutes: 5));
+            expect(app.attempts, hasLength(1));
+            expect(app.cubit.state.showPausedBanner, isFalse);
+          } else {
+            await app.restore();
+            expect(app.attempts, hasLength(2));
+          }
+        } finally {
+          await app.close();
+        }
+      },
+    );
+  }
+
   test('going online during a stalled retry wakes the real socket', () async {
     final app = await _LiveApp.start();
     try {

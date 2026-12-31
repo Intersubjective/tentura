@@ -27,6 +27,21 @@ const _olderReleases = [
 ];
 
 void main() {
+  testWidgets(
+    'upgrade_required shows the update notice even without a pong',
+    (tester) async {
+      expect(
+        await updateBannerCount(
+          tester,
+          floor: _currentRelease,
+          rejectSignIn: true,
+        ),
+        1,
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
   test(
     'Russian web update notice and refresh action resolve from ARB',
     () async {

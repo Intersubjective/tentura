@@ -14,6 +14,8 @@ class AppUpdateRepository {
 
   final RemoteApiService _remoteApiService;
 
+  Stream<void> get upgradeRequired => _remoteApiService.upgradeRequired;
+
   Stream<String> get minClientVersionStream =>
       _remoteApiService.minClientVersionStream;
 
