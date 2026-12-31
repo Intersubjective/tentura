@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -109,11 +110,14 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
         overflow: full ? null : TextOverflow.ellipsis,
       ),
       trailing: compact
+          // Flutter Web drops zero-area nodes from the accessibility tree.
+          // This is a separate spoken action, not an invisible touch target.
           ? Semantics(
+              container: true,
               button: true,
               label: dismissLabel,
               onTap: _dismiss,
-              child: const SizedBox.shrink(),
+              child: SizedBox.square(dimension: tt.controlIconSize),
             )
           : TenturaDismissButton(
               label: dismissLabel,
@@ -130,7 +134,17 @@ class _DashboardNewsRowState extends State<DashboardNewsRow> {
           setState(() => _dx += details.delta.dx),
       onHorizontalDragCancel: _reset,
       onHorizontalDragEnd: _endDrag,
-      child: Transform.translate(offset: Offset(_dx, 0), child: row),
+      child: Transform.translate(
+        offset: Offset(_dx, 0),
+        child: compact
+            ? CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.delete): _dismiss,
+                },
+                child: row,
+              )
+            : row,
+      ),
     );
   }
 }
