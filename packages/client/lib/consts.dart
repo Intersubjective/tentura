@@ -17,6 +17,8 @@ const kHasuraUserSelectLimit = 10;
 //   Routes
 const kPathHome = '/home';
 const kPathProfile = '/home/profile';
+const kPathPeople = '$kPathProfile/people';
+const kPathBlockedUsers = '$kPathPeople/blocked';
 const kPathGraph = '/graph';
 const kPathInviteGenealogy = '/invite-genealogy';
 

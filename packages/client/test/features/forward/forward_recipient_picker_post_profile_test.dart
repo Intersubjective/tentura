@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_inbound_source.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
@@ -21,13 +22,20 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
+import 'support/picker_add_person_driver.dart';
+
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/phone_surface.dart';
+import '../../support/beacon_create_case_factory.dart';
 import 'support/forward_send_form_driver.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
+  _MockProfileCubit({this.signedIn = false});
+  final bool signedIn;
   @override
-  ProfileState get state => const ProfileState();
+  ProfileState get state => signedIn
+      ? const ProfileState(profile: Profile(id: 'Uviewer000001'))
+      : const ProfileState();
 
   @override
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
@@ -144,6 +152,8 @@ Future<_SendRecordingCubit> _pump(
   Locale locale = const Locale('en'),
   Set<String>? selectedIds,
   bool isLive = false,
+  bool embedded = false,
+  bool signedIn = false,
 }) async {
   tester.view
     ..physicalSize = const Size(1200, 2400)
@@ -162,12 +172,22 @@ Future<_SendRecordingCubit> _pump(
       home: MultiBlocProvider(
         providers: [
           BlocProvider<ForwardCubit>.value(value: cubit),
-          BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+          if (embedded)
+            BlocProvider<BeaconCreateCubit>(
+              create: (_) => BeaconCreateCubit(
+                beaconCreateCase: buildBeaconCreateCase(),
+                effects: FakeUiEffectPort(),
+              ),
+            ),
+          BlocProvider<ProfileCubit>.value(
+            value: _MockProfileCubit(signedIn: signedIn),
+          ),
         ],
         child: Scaffold(
           body: ForwardRecipientPicker(
             beaconId: 'B1',
             copyProfile: copyProfile,
+            embedded: embedded,
             isLive: isLive,
           ),
         ),
@@ -476,6 +496,37 @@ void main() {
   });
 
   group('ForwardRecipientPicker for a Post', () {
+    for (final (label, kind, copy, embedded) in [
+      ('the loaded Post', BeaconKind.post, null, false),
+      (
+        'the Post composer before the beacon loads',
+        null,
+        ForwardTargetProfile.post,
+        true,
+      ),
+    ]) {
+      testWidgets(
+        '$label offers Add person alongside publication invitations',
+        (tester) async {
+          final l10n = lookupL10n(const Locale('en'));
+          await _pump(
+            tester,
+            kind,
+            copyProfile: copy,
+            embedded: embedded,
+            isLive: !embedded,
+            signedIn: true,
+          );
+          expect(
+            find.text(l10n.forwardInviteNewPersonHintPost),
+            findsOneWidget,
+          );
+          expect(pickerPublicationInvite(l10n).hitTestable(), findsWidgets);
+          expect(pickerAddPerson(l10n).hitTestable(), findsOneWidget);
+        },
+      );
+    }
+
     // #455: the post's recipient step talked about "this request".
     testWidgets('title and invite hint speak of the post', (tester) async {
       await _pump(tester, BeaconKind.post);

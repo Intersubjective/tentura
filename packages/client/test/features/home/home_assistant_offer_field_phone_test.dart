@@ -155,7 +155,10 @@ Future<void> _openFieldAsNewAccount(
   expect(tester.getSize(find.byType(HomeScreen)), _phone);
 
   final l10n = lookupL10n(locale);
-  // The offer applies to this account before the Field is opened.
+  // The offer is shown on the Requests empty state. Open it explicitly
+  // before checking what stays reachable on the Field.
+  await tester.tap(_navDestination(l10n.myWork));
+  await _settle(tester);
   await scrollToHomeOffer(tester, l10n.assistantOnboardingTitle);
   expect(
     find.text(l10n.assistantOnboardingTitle, findRichText: true),

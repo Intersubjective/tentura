@@ -176,6 +176,7 @@ Future<void> _withRequestRoute(
   _Network network,
   Future<void> Function(NetworkReachability reachability) body, {
   Locale locale = const Locale('en'),
+  String detailPath = '$kPathBeaconView/$kOpenRoundsBeaconId',
 }) => http.runWithClient(() async {
   final reachability = NetworkReachability.forTesting();
   final effects = FakeUiEffectPort();
@@ -243,8 +244,7 @@ Future<void> _withRequestRoute(
           child: child!,
         ),
         routerConfig: router.config(
-          deepLinkBuilder: (_) =>
-              const DeepLink.path('$kPathBeaconView/$kOpenRoundsBeaconId'),
+          deepLinkBuilder: (_) => DeepLink.path(detailPath),
         ),
       ),
     );
@@ -360,6 +360,76 @@ Future<void> _expectReloadsOnceWhenOnline(
 }
 
 void main() {
+  for (final (language, unavailable, retry, back, liveCopy) in [
+    (
+      'en',
+      'Request unavailable',
+      'Try again',
+      'Go back',
+      ['Request', 'Looking for helpers', 'no offers yet'],
+    ),
+    (
+      'ru',
+      'Запрос недоступен',
+      'Повторить',
+      'Назад',
+      ['Запрос', 'Ищем помощь', 'нет предложений'],
+    ),
+  ]) {
+    testWidgets(
+      'A missing Request shows recovery actions without live status ($language)',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(1440, 900);
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = 1;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final network = _Network(
+          up: true,
+          server: GraphqlRoundTripServer(
+            viewerId: kOpenRoundsAuthorId,
+            overrides: (type, field, operation) =>
+                switch ((type, field, operation)) {
+                  ('query_root', 'beacon_by_pk', _requestRead) => null,
+                  ('beacon', 'kind', 'BeaconKindFetch') => 0,
+                  _ => GraphqlRoundTripServer.auto,
+                },
+          ),
+        );
+        await _withRequestRoute(
+          tester,
+          network,
+          (_) async {
+            await _serve(tester, network);
+            final body = find.byType(BeaconUnavailableBody);
+            for (final text in [unavailable, retry, back]) {
+              expect(
+                find.descendant(
+                  of: body,
+                  matching: find.text(text, findRichText: true),
+                ),
+                findsOneWidget,
+              );
+            }
+            for (final text in liveCopy) {
+              expect(
+                find.descendant(
+                  of: find.byType(TenturaTopBar),
+                  matching: find.textContaining(text, findRichText: true),
+                ),
+                findsNothing,
+              );
+            }
+            expect(tester.takeException(), isNull);
+          },
+          locale: Locale(language),
+          detailPath: '$kPathBeaconView/Bdeadbeef0000?tab=now',
+        );
+      },
+    );
+  }
+
   group('A Request whose first load got a zero-byte GraphQL body (#1495)', () {
     testWidgets('reloads on its own on a 375×667 phone in Russian', (
       tester,

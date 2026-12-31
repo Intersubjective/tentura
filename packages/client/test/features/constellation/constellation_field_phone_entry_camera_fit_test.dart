@@ -777,9 +777,9 @@ void main() {
       await zoomRoundTrip(tester, cubit, input: FieldZoom.pinch);
       final leaving = captionKeys(tester);
       final camera = fieldCamera(cubit);
-      _chooseTab(router, HomeTab.network);
+      _chooseTab(router, HomeTab.me);
       await _pumpFrames(tester, 10);
-      expect(find.text('network-root'), findsOneWidget);
+      expect(find.text('me-root'), findsOneWidget);
       expect(fieldOverlay, findsNothing);
       _chooseTab(router, HomeTab.constellation);
       await _pumpFrames(tester, 60);

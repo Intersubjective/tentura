@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/util/availability_presets.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
@@ -19,6 +18,7 @@ import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
@@ -59,6 +59,9 @@ class MyWorkScreen extends StatefulWidget implements AutoRouteWrapper {
 
 class _MyWorkScreenState extends State<MyWorkScreen> {
   final ScrollController _listScrollController = ScrollController();
+  // The filter pane changes the list's parent on resize. Keep the mounted
+  // Scrollable (and its position), not just its controller.
+  final _listScrollKey = GlobalKey();
   final _pageTitleKey = GlobalKey();
   final _filterChips = TenturaFilterChipRow<MyWorkFilter>();
   var _titleScrolledOff = false;
@@ -174,7 +177,6 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
               icon: const Icon(Icons.tune),
             ),
         ],
-        account: useCompactTopBar ? const HomeAccountAvatarButton() : null,
         bottom: useCompactTopBar && isPaused
             ? const _MyWorkTopBarPausedBottom()
             : null,
@@ -194,6 +196,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
           },
           child: _MyWorkBody(
             listScrollController: _listScrollController,
+            listScrollKey: _listScrollKey,
             cardKey: _cardKey,
             pageTitleKey: _pageTitleKey,
             filterChips: _filterChips,
@@ -539,6 +542,7 @@ String? _deskSummary(L10n l10n, List<MyWorkDeskSectionGroup> sections) {
 class _MyWorkBody extends StatelessWidget {
   const _MyWorkBody({
     required this.listScrollController,
+    required this.listScrollKey,
     required this.cardKey,
     required this.pageTitleKey,
     required this.filterChips,
@@ -546,6 +550,7 @@ class _MyWorkBody extends StatelessWidget {
   });
 
   final ScrollController listScrollController;
+  final GlobalKey listScrollKey;
   final GlobalKey Function(String beaconId) cardKey;
   final GlobalKey pageTitleKey;
   final TenturaFilterChipRow<MyWorkFilter> filterChips;
@@ -594,6 +599,7 @@ class _MyWorkBody extends StatelessWidget {
             l10n: l10n,
             tt: tt,
             scrollController: listScrollController,
+            scrollKey: listScrollKey,
             cardKey: cardKey,
             pageTitleKey: pageTitleKey,
             filterChips: filterChips,
@@ -704,6 +710,7 @@ class _MyWorkListBody extends StatelessWidget {
     required this.l10n,
     required this.tt,
     required this.scrollController,
+    required this.scrollKey,
     required this.cardKey,
     required this.pageTitleKey,
     required this.filterChips,
@@ -715,6 +722,7 @@ class _MyWorkListBody extends StatelessWidget {
   final L10n l10n;
   final TenturaTokens tt;
   final ScrollController scrollController;
+  final GlobalKey scrollKey;
   final GlobalKey Function(String beaconId) cardKey;
   final GlobalKey pageTitleKey;
   final TenturaFilterChipRow<MyWorkFilter> filterChips;
@@ -878,6 +886,7 @@ class _MyWorkListBody extends StatelessWidget {
                 return RefreshIndicator.adaptive(
                   onRefresh: cubit.fetch,
                   child: CustomScrollView(
+                    key: scrollKey,
                     controller: scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
@@ -921,12 +930,9 @@ class _MyWorkListBody extends StatelessWidget {
                                             HomeTab.constellation,
                                           ).index,
                                         ),
-                                    onOpenTab: (tab) =>
-                                        AutoTabsRouter.of(
-                                          context,
-                                        ).setActiveIndex(
-                                          HomeTabSpec.forTab(tab).index,
-                                        ),
+                                    onOpenTab: (tab) => unawaited(
+                                      GetIt.I<AppNavigator>().openHomeTab(tab),
+                                    ),
                                     onDismiss: () => context
                                         .read<HomeActivationCubit>()
                                         .dismiss(),
@@ -985,6 +991,7 @@ class _MyWorkListBody extends StatelessWidget {
       RefreshIndicator.adaptive(
         onRefresh: cubit.fetch,
         child: CustomScrollView(
+          key: scrollKey,
           controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [

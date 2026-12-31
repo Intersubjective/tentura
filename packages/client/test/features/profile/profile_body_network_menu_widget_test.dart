@@ -12,6 +12,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
+import '../../support/orientation_rows.dart';
 import '../../support/profile_screen_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
@@ -53,6 +54,50 @@ void main() {
     expect(find.text(l10n.showInviteGenealogy), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Profile orientation closes and opens each current destination once',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      const profile = Profile(id: 'U1', displayName: 'Viewer');
+      final viewer = LoadedOwnProfile(profile);
+      addTearDown(viewer.close);
+      await usePhoneSurface(tester);
+      await tester.pumpWidget(
+        profileTestApp(
+          viewer: viewer,
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                ProfileBody(profile: profile, profileCubit: viewer),
+              ],
+            ),
+          ),
+        ),
+      );
+      final reopen = find.widgetWithText(
+        TenturaMenuTile,
+        lookupL10n(const Locale('en')).orientationReopen,
+      );
+      final expected = <NavIntent>[];
+      for (final (label, _, tab) in orientationDestinations) {
+        await tester.ensureVisible(reopen);
+        await tester.pumpAndSettle();
+        await tester.tap(reopen.hitTestable());
+        await tester.pumpAndSettle();
+        expect(orientationContent, findsOneWidget);
+        final row = orientationRow(label);
+        expect(row, findsOneWidget);
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row.hitTestable());
+        await tester.pumpAndSettle();
+        expect(orientationContent, findsNothing);
+        expected.add(NavIntent('openHomeTab', {'tab': tab}));
+        expect(navigator.intents, expected);
+      }
+    },
+  );
 
   for (final (locale, people, invitations) in const [
     (Locale('en'), 'My People', 'Invitations'),

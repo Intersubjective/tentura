@@ -33,6 +33,11 @@ void main() {
 
     await logout(tester);
     await loginAs(tester, fixture.authorEmail);
+    await pumpUntil(
+      tester,
+      () => currentAppUrl() == kPathConstellation,
+      label: 'ordinary login opens Field before explicitly visiting Requests',
+    );
     await showMyWorkList(tester);
     await awaitActivationSettled(tester, fixture.authorUserId);
     await expectOrientationPanel(tester, visible: true);

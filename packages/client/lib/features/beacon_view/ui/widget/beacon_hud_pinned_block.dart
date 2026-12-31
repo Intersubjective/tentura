@@ -165,7 +165,11 @@ class BeaconHudPinnedBlock extends StatelessWidget {
         Icon(glyph, color: tt.icon, size: tt.iconSize);
     final reach = <Widget>[
       if (forwards != null && forwards > 0)
-        TenturaMetaText(l10n.requestReachForwardedTo(forwards))
+        // Large text beside Forward: wrap rather than cut the count.
+        TenturaMetaText(
+          l10n.requestReachForwardedTo(forwards),
+          maxLines: 2,
+        )
       else if (forwards == 0 && state.isBeaconMine && status.isOpenFamily)
         TenturaMetaText(l10n.requestReachNotSent),
       if (state.viewerTrail.isNotEmpty)

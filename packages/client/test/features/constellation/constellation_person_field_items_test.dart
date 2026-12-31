@@ -1349,6 +1349,75 @@ void main() {
       expect(port.calls.any((c) => c.cursor == 'cursor-2'), isTrue);
     });
 
+    testWidgets(
+      'hide action below title keeps a 30-character label readable',
+      (tester) async {
+        const titleEn = 'abcdefghijklmnopqrstuvwxyz1234';
+        const titleRu = 'Тридцать символов в заголовке!';
+        expect(titleEn.length, 30);
+        expect(titleRu.length, 30);
+
+        Future<void> pumpRow({
+          required Locale locale,
+          required String title,
+          required double panelWidth,
+        }) async {
+          final port = _authored([
+            _item('req-thirty', title: title),
+          ]);
+          final cubit = await _cubit(itemsPort: port);
+          addTearDown(cubit.close);
+          await tester.pumpPeopleTagsWidget(
+            _app(
+              BlocProvider.value(
+                value: cubit,
+                child: Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      width: panelWidth,
+                      child: const SingleChildScrollView(
+                        child: ConstellationPersonFieldItemsSection(
+                          personId: 'am',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              locale: locale,
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        void expectTitleReadable(String id) {
+          final titleText = _row(id);
+          expect(titleText, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(titleText);
+          expect(
+            paragraph.didExceedMaxLines,
+            isFalse,
+            reason: 'Item title must not ellipsize when the hide action is shown',
+          );
+        }
+
+        for (final (locale, title, width) in [
+          (const Locale('en'), titleEn, kPhoneSurface.width),
+          (const Locale('ru'), titleRu, kPhoneSurface.width),
+          (const Locale('en'), titleEn, 320.0),
+          (const Locale('ru'), titleRu, 320.0),
+        ]) {
+          await pumpRow(locale: locale, title: title, panelWidth: width);
+          expectTitleReadable('req-thirty');
+          expect(
+            find.byKey(TestIds.key(TestIds.constellationHideFromField)),
+            findsOneWidget,
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+
     testWidgets('RU 375×667 panel section does not overflow', (tester) async {
       await usePhoneSurface(tester);
       final port = _FakeItemsPort(

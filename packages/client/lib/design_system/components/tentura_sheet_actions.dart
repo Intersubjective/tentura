@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 
 import '../tentura_spacing.dart';
+import '../tentura_text.dart';
 import '../tentura_theme.dart';
 import '../tentura_tokens.dart';
 import '../tentura_window_class.dart';
@@ -70,6 +71,7 @@ class TenturaSheetActions extends StatelessWidget {
     this.primaryKey,
     this.primaryIdentifier,
     this.destructive = false,
+    this.outlined = false,
     this.stackLargeText = false,
     super.key,
   });
@@ -89,6 +91,9 @@ class TenturaSheetActions extends StatelessWidget {
   /// Paints the primary button in the error role (decline, delete, remove).
   final bool destructive;
 
+  /// Outlines the primary button in brand ink instead of filling it.
+  final bool outlined;
+
   /// Puts the actions below each other at large text sizes, where a third of
   /// the row would break the words of [cancelLabel].
   final bool stackLargeText;
@@ -101,12 +106,27 @@ class TenturaSheetActions extends StatelessWidget {
     ).horizontal;
     final cancel = cancelLabel;
     final identifier = primaryIdentifier;
-    final primary = FilledButton(
-      key: primaryKey,
-      onPressed: onPrimary,
-      style: destructive ? TenturaButtonStyles.destructive(context) : null,
-      child: Text(primaryLabel),
-    );
+    final scheme = Theme.of(context).colorScheme;
+    final primary = outlined
+        ? OutlinedButton(
+            key: primaryKey,
+            onPressed: onPrimary,
+            style: OutlinedButton.styleFrom(
+              textStyle: TenturaText.command(scheme.primary),
+              side: onPrimary == null
+                  ? null
+                  : BorderSide(color: scheme.primary),
+            ),
+            child: Text(primaryLabel),
+          )
+        : FilledButton(
+            key: primaryKey,
+            onPressed: onPrimary,
+            style: destructive
+                ? TenturaButtonStyles.destructive(context)
+                : null,
+            child: Text(primaryLabel),
+          );
     final primaryAction = identifier == null
         ? primary
         : OneNodeButton(

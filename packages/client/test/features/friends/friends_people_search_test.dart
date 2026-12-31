@@ -1,8 +1,12 @@
+@Tags(['repo-files'])
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
@@ -29,6 +33,7 @@ import 'package:tentura/features/like/data/repository/like_remote_repository.dar
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -37,6 +42,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../profile/profile_people_test_fixture.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_block_case.dart';
@@ -408,6 +414,40 @@ class _UnreachablePeopleTags extends Fake implements PeopleTagsRepositoryPort {
 }
 
 void main() {
+  setUpAll(initializeDateFormatting);
+  for (final inline in [false, true]) {
+    testWidgets(
+      'Profile navigation: Back first clears ${inline ? "permanent" : "compact"} search, then shows Profile',
+      (tester) async {
+        await withNestedPeople(tester, (router) async {
+          await _openSearch(tester, inline: inline);
+          await _commitQuery(tester, 'Anna');
+          expect(_searchController(tester).text, 'Anna');
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.byType(FriendsScreen), findsOneWidget);
+          if (inline) {
+            expect(_searchController(tester).text, isEmpty);
+          } else {
+            expect(_searchField, findsNothing);
+          }
+          expect(router.activeHomeTabIndex, 4);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.byType(FriendsScreen), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(ProfileScreen),
+              matching: find.text(wireProfileName),
+            ),
+            findsOneWidget,
+          );
+          expect(router.activeHomeTabIndex, 4);
+        }, surface: inline ? const Size(1280, 800) : const Size(375, 667));
+      },
+    );
+  }
+
   for (final (name, state, bars) in [
     (
       'a People list that did not load says so once, with no bar over Retry',

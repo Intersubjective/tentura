@@ -66,7 +66,7 @@ void main() {
     expect(await _deviceDismissed(tester), isTrue);
 
     await app.stop();
-    await app.start(path: kPathHome);
+    await app.start(path: kPathMyWork);
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(title, findsNothing);
     expect(await _deviceDismissed(tester), isTrue);
@@ -123,6 +123,8 @@ void main() {
       app,
     ) async {
       await app.signInExisting();
+      await app.router.openHomeTab(HomeTab.work);
+      await settleAccessScreen(tester);
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(find.text(onboardingTitleEn, findRichText: true), findsNothing);
       await _settings(tester, app);
@@ -138,6 +140,8 @@ void main() {
     const assistant = 'Orchard Studio';
     app.server.addGrant(assistantGrant(name: assistant));
     await app.signInExisting();
+    await app.router.openHomeTab(HomeTab.work);
+    await settleAccessScreen(tester);
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.text(onboardingTitleEn, findRichText: true), findsNothing);
     await _settings(tester, app);
@@ -344,6 +348,8 @@ Future<void> _register(
   app.server.signedIn = false;
   await app.start(path: kPathSignIn, locale: locale);
   await app.registerWithoutInvite();
+  await app.router.openHomeTab(HomeTab.work);
+  await settleAccessScreen(tester);
   expect(find.byType(HomeScreen), findsOneWidget);
 }
 

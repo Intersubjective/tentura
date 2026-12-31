@@ -101,12 +101,7 @@ Future<RootRouter> _pump(WidgetTester tester, String location) async {
   HomeRoute.page = PageInfo(
     HomeRoute.name,
     builder: (_) => AutoTabsRouter(
-      routes: [
-        workTabShell(),
-        conversationsTabShell(),
-        inboxTabShell(),
-        constellationTabShell(),
-      ],
+      routes: [for (final spec in HomeTabSpec.all) spec.shell()],
       duration: Duration.zero,
       transitionBuilder: (_, child, _) => child,
       builder: (ctx, child) => Scaffold(

@@ -4,6 +4,8 @@ import 'package:flutter/semantics.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'constellation_navbar_item.dart';
+
 /// Compact home tab bar with a **fixed** icon + label slot per destination.
 ///
 /// Material [NavigationBar] positions each icon using that destination's label
@@ -18,7 +20,7 @@ class HomeBottomNavigationBar extends StatelessWidget {
     super.key,
   });
 
-  /// Null while no destination is open (the profile, on the avatar).
+  /// Null while no destination is open.
   final int? selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final List<HomeNavDestination> destinations;
@@ -143,6 +145,12 @@ class _HomeNavTile extends StatelessWidget {
       labelColor,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
+    // Reserve the same line box even if a long translation has to shrink.
+    final labelScaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: 1.3);
+    final labelHeight =
+        labelScaler.scale(labelStyle.fontSize ?? 0) * (labelStyle.height ?? 1);
     final tooltip = destination.tooltip ?? destination.label;
     final indicatorSize = context.tt.navIndicatorSize;
 
@@ -154,7 +162,7 @@ class _HomeNavTile extends StatelessWidget {
     final semanticLabel = name.isEmpty ? position : '$name\n$position';
     final icon = selected ? destination.selectedIcon : destination.icon;
     final glyph = destination.commandChrome
-        ? _CommandNavDisk(
+        ? CommandNavDisk(
             selected: selected,
             inactiveColor: unselectedIconTheme.color ?? scheme.onSurfaceVariant,
             child: icon,
@@ -190,7 +198,7 @@ class _HomeNavTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox.expand(
-          child: destination.commandChrome
+          child: destination.commandChrome && destination.label.isEmpty
               ? Center(child: glyph)
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -198,12 +206,14 @@ class _HomeNavTile extends StatelessWidget {
                     glyph,
                     SizedBox(height: labelGap),
                     ExcludeSemantics(
-                      child: MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: 1.3,
+                      child: SizedBox(
+                        height: labelHeight,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
+                          alignment: Alignment.topCenter,
                           child: Text(
                             destination.label,
+                            textScaler: labelScaler,
                             maxLines: 1,
                             softWrap: false,
                             textAlign: TextAlign.center,
@@ -225,46 +235,6 @@ class _HomeNavTile extends StatelessWidget {
       message: tooltip,
       excludeFromSemantics: true,
       child: tile,
-    );
-  }
-}
-
-/// Compact Field-tab glyph: white disk.
-///
-/// Selected: sky outline and info icon. Unselected: same gray as other tabs.
-class _CommandNavDisk extends StatelessWidget {
-  const _CommandNavDisk({
-    required this.child,
-    required this.selected,
-    required this.inactiveColor,
-  });
-
-  final Widget child;
-  final bool selected;
-  final Color inactiveColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final size = (tt.bottomNavHeight + tt.buttonHeight) / 2;
-    final accent = selected ? tt.info : inactiveColor;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tt.surface,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? tt.skyBorder : inactiveColor,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: IconTheme(
-          data: IconThemeData(size: tt.iconSize, color: accent),
-          child: Center(child: child),
-        ),
-      ),
     );
   }
 }

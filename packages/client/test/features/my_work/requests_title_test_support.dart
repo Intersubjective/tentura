@@ -193,6 +193,7 @@ Future<void> mountRequests(
   Widget Function(Widget child)? wrap,
   ScreenCubit? screen,
   Widget Function(Widget requests)? shell,
+  HomeOrientationPreferencesPort? orientationPreferences,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -200,7 +201,9 @@ Future<void> mountRequests(
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  final activation = HomeActivationCubit(_OrientationPreferences());
+  final activation = HomeActivationCubit(
+    orientationPreferences ?? _OrientationPreferences(),
+  );
   await activation.bindAccount(requestsTestViewerId);
   activation.reportMyWork(
     accountId: requestsTestViewerId,
@@ -209,6 +212,14 @@ Future<void> mountRequests(
     archivedCountHint: 0,
     myWorkLoaded: true,
   );
+  if (orientationPreferences != null) {
+    activation.reportInbox(
+      accountId: requestsTestViewerId,
+      inboxItemCount: 0,
+      inboxLoaded: true,
+      inboxFailed: false,
+    );
+  }
   final attention = buildStubAttentionCase();
   final homeAttention = HomeAttentionCubit(
     attention,

@@ -1576,10 +1576,12 @@ Future<void> _openApp(
     pausedDelay: Duration.zero,
   );
   final postJoin = PostJoinNavigationCubit();
-  final router = RootRouter(log, auth, settings, postJoin);
+  final router = RootRouter(log, auth, settings, postJoin)
+    ..fieldShellOverride = constellationTabShell.page;
   final profile = _TestProfileCubit(server.viewer);
   final homePage = HomeRoute.page;
   final workPage = MyWorkRoute.page;
+  final fieldPage = ConstellationRoute.page;
   HomeRoute.page = PageInfo(
     HomeRoute.name,
     builder: (_) => AutoTabsRouter(
@@ -1593,6 +1595,10 @@ Future<void> _openApp(
   MyWorkRoute.page = PageInfo(
     MyWorkRoute.name,
     builder: (_) => const Scaffold(body: Center(child: Text('My Work'))),
+  );
+  ConstellationRoute.page = PageInfo(
+    ConstellationRoute.name,
+    builder: (_) => const SizedBox.shrink(),
   );
   final services = GetIt.I
     ..pushNewScope(
@@ -1674,6 +1680,7 @@ Future<void> _openApp(
     router.dispose();
     HomeRoute.page = homePage;
     MyWorkRoute.page = workPage;
+    ConstellationRoute.page = fieldPage;
     await services.popScope();
   }
 }, () => MockClient(server.respond));

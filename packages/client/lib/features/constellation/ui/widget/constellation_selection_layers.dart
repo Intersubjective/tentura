@@ -1699,6 +1699,7 @@ class ConstellationSelectionBar extends StatelessWidget {
         if (group.isNotEmpty)
           Tooltip(
             message: '${l10n.constellationSelectionClear}: $label',
+            excludeFromSemantics: true,
             child: TextButton.icon(
               icon: const Icon(Icons.close),
               label: Text('$label ${group.length}'),
@@ -1818,18 +1819,23 @@ class ConstellationSelectionBar extends StatelessWidget {
       if (!arrangeFirst) arrange,
     ];
     if (inline) {
-      return Row(
-        children: [
-          Expanded(child: status),
-          if (targets.isNotEmpty)
-            Flexible(
-              flex: 3,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [...actions, ...categories]),
+      // Revealing an action scrolls it horizontally. Keep the tab order
+      // independent of its changing position relative to Clear.
+      return FocusTraversalGroup(
+        policy: WidgetOrderTraversalPolicy(),
+        child: Row(
+          children: [
+            Expanded(child: status),
+            if (targets.isNotEmpty)
+              Flexible(
+                flex: 3,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [...actions, ...categories]),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     }
     return Column(

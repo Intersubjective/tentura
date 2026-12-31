@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 import 'package:tentura/data/model/user_model.dart';
 import 'package:tentura/data/model/user_public_model.dart';
+import 'package:tentura/data/service/remote_api_client/fetch_cancellation_link.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -453,10 +454,29 @@ class ForwardRepository {
   Future<ForwardTrailDetails> fetchTrailDetails({
     required String beaconId,
     required bool includePlaceholders,
+  }) => _fetchTrailDetails(
+    beaconId: beaconId,
+    includePlaceholders: includePlaceholders,
+    fresh: false,
+  );
+
+  /// Rechecks pending forwards without joining a read started before a write.
+  Future<ForwardTrailDetails> fetchFreshPlaceholderTrail(String beaconId) =>
+      _fetchTrailDetails(
+        beaconId: beaconId,
+        includePlaceholders: true,
+        fresh: true,
+      );
+
+  Future<ForwardTrailDetails> _fetchTrailDetails({
+    required String beaconId,
+    required bool includePlaceholders,
+    required bool fresh,
   }) async {
     final response = await _remoteApiService
         .request(
           GForwardReasonsFetchReq((r) {
+            if (fresh) r.context = SeparateRead.context();
             r.vars
               ..beaconId = beaconId
               ..includePlaceholders = includePlaceholders;

@@ -60,6 +60,11 @@ abstract final class TenturaText {
 
   static TextStyle bodySmall(Color color) => meta(color);
 
+  /// A floating field label: Material paints it at 3/4 of this size, so this
+  /// one reads as [meta].
+  static TextStyle floatingLabel(Color color) =>
+      _style(color, size: 14 / 0.75, lineHeight: 20 / 0.75, weight: 400);
+
   /// Dense metadata for HUD multiline rows.
   static TextStyle hudBodySmall(Color color) =>
       meta(color).copyWith(height: 1.25);

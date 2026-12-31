@@ -47,6 +47,7 @@ void main() {
   late RootRouter router;
   late PageInfo homePage;
   late PageInfo workPage;
+  late PageInfo fieldPage;
   late PageInfo conversationsPage;
   late PageInfo beaconPage;
   late PageInfo postPage;
@@ -55,6 +56,7 @@ void main() {
   setUpAll(() {
     homePage = HomeRoute.page;
     workPage = MyWorkRoute.page;
+    fieldPage = ConstellationRoute.page;
     conversationsPage = ConversationsRoute.page;
     beaconPage = BeaconViewRoute.page;
     postPage = PostViewRoute.page;
@@ -64,6 +66,10 @@ void main() {
     MyWorkRoute.page = PageInfo(
       MyWorkRoute.name,
       builder: (_) => const Text('work-root', textDirection: TextDirection.ltr),
+    );
+    ConstellationRoute.page = PageInfo(
+      ConstellationRoute.name,
+      builder: (_) => const SizedBox.shrink(),
     );
     ConversationsRoute.page = PageInfo(
       ConversationsRoute.name,
@@ -108,6 +114,7 @@ void main() {
   tearDownAll(() {
     HomeRoute.page = homePage;
     MyWorkRoute.page = workPage;
+    ConstellationRoute.page = fieldPage;
     ConversationsRoute.page = conversationsPage;
     BeaconViewRoute.page = beaconPage;
     PostViewRoute.page = postPage;
@@ -120,7 +127,7 @@ void main() {
       _Auth(),
       _Settings(),
       PostJoinNavigationCubit(),
-    );
+    )..fieldShellOverride = constellationTabShell.page;
   });
 
   tearDown(() => router.dispose());

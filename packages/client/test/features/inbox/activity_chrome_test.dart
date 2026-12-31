@@ -26,7 +26,6 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
@@ -40,6 +39,7 @@ import 'package:tentura/features/inbox/ui/widget/for_you_empty_state.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/compact_account_chrome.dart';
 import '../../support/filled_button_emphasis.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
@@ -1525,11 +1525,39 @@ void _activityChromeTests() {
     );
   });
 
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    testWidgets(
+      'Activity shows the complete paused date and can resume in $locale',
+      (tester) async {
+        final viewer = registerPausedToolbarProfile();
+        await _pumpInbox(
+          tester,
+          attentionRepo: _countedActivity(forYou: 1, updates: 5),
+          router: _HarnessRouter(),
+          logicalSize: const Size(375, 667),
+          locale: locale,
+        );
+        await expectCompactPausedToolbar(
+          tester,
+          bar: _activityBar,
+          title: _titleText(lookupL10n(locale).inbox),
+          viewer: viewer,
+        );
+      },
+    );
+  }
+
   const tabletSize = Size(768, 1024);
-  for (final size in [_mobileSize, tabletSize, _desktopSize]) {
+  for (final size in [
+    const Size(375, 667),
+    const Size(390, 800),
+    _mobileSize,
+    tabletSize,
+    _desktopSize,
+  ]) {
     for (final theme in [ThemeMode.light, ThemeMode.dark]) {
       testWidgets(
-        'heading and account bar fit at ${size.width.toInt()} px in ${theme.name} theme',
+        'heading and toolbar without an account action fit at ${size.width.toInt()} px in ${theme.name} theme',
         (tester) async {
           await _pumpInbox(
             tester,
@@ -1553,14 +1581,8 @@ void _activityChromeTests() {
           );
           expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
           expect(_inBar(find.text('Dismiss all')), findsNothing);
-          final avatarInBar = _inBar(
-            find.byKey(HomeAccountAvatarButton.buttonKey),
-          );
-          if (size == _mobileSize) {
-            expect(avatarInBar, findsOneWidget);
-          } else {
-            expect(avatarInBar, findsNothing);
-          }
+          if (!beside) expect(_overflow().hitTestable(), findsOneWidget);
+          expectNoToolbarAccount(_activityBar, L10nEn());
           // The pane is the same for every section and sums up none of them.
           if (!beside) {
             _expectActivitySubtitle(tester, L10nEn(), forYou: 1, updates: 5);

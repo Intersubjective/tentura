@@ -181,7 +181,7 @@ class _RatingScreenState extends State<RatingScreen> {
         }
 
         return HomeRailFrame(
-          selectedTab: HomeTab.network,
+          selectedTab: HomeTab.me,
           child: Scaffold(
             appBar: TenturaTopBar.of(
               context,

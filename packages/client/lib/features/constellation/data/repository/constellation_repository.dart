@@ -1,4 +1,5 @@
 import 'package:injectable/injectable.dart';
+import 'package:tentura/data/service/remote_api_client/fetch_cancellation_link.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 
 import '../../domain/entity/constellation_anchor_projection.dart';
@@ -13,7 +14,8 @@ import '../model/constellation_field_mapper.dart';
   env: [Environment.dev, Environment.prod],
   order: 1,
 )
-final class ConstellationRepository implements ConstellationRepositoryPort {
+final class ConstellationRepository
+    implements ConstellationRepositoryPort, ConstellationFreshReadPort {
   ConstellationRepository(this._remoteApiService);
 
   final RemoteApiService _remoteApiService;
@@ -43,26 +45,40 @@ final class ConstellationRepository implements ConstellationRepositoryPort {
           );
     }
 
-    return _remoteApiService
-        .request(
-          GConstellationFieldFetchReq((b) {
-            b.vars
-              ..showClosed = membershipFilters.showClosed
-              ..participatedOnly = membershipFilters.participatedOnly
-              ..projection = projectionToWire(projection);
-          }),
-        )
-        // Ferry reports decoding failures without a link data source.
-        .firstWhere(
-          (response) =>
-              response.dataSource == DataSource.Link || response.hasErrors,
-        )
-        .then(
-          (response) => mapConstellationFieldFromFieldFetch(
-            response
-                .dataOrThrow(label: 'ConstellationFieldFetch')
-                .constellationField,
-          ),
-        );
+    return _fetchFull(membershipFilters, projection);
   }
+
+  @override
+  Future<ConstellationField> fetchFresh() => _fetchFull(
+    ConstellationFieldMembershipFilters.defaults,
+    ConstellationProjection.full,
+    fresh: true,
+  );
+
+  Future<ConstellationField> _fetchFull(
+    ConstellationFieldMembershipFilters membershipFilters,
+    ConstellationProjection projection, {
+    bool fresh = false,
+  }) => _remoteApiService
+      .request(
+        GConstellationFieldFetchReq((b) {
+          if (fresh) b.context = SeparateRead.context();
+          b.vars
+            ..showClosed = membershipFilters.showClosed
+            ..participatedOnly = membershipFilters.participatedOnly
+            ..projection = projectionToWire(projection);
+        }),
+      )
+      // Ferry reports decoding failures without a link data source.
+      .firstWhere(
+        (response) =>
+            response.dataSource == DataSource.Link || response.hasErrors,
+      )
+      .then(
+        (response) => mapConstellationFieldFromFieldFetch(
+          response
+              .dataOrThrow(label: 'ConstellationFieldFetch')
+              .constellationField,
+        ),
+      );
 }

@@ -18,6 +18,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show snackbarKey;
+
 import '../../../support/mock_stack_router_scope.dart';
 import '../../../support/people_tags_widget_harness.dart';
 import '../../../ui/effect/fake_ui_effect_port.dart';
@@ -62,6 +65,8 @@ Future<void> _pumpPage(
   Widget page, {
   required Locale locale,
   NavigatorObserver? observer,
+  UiEffectPort? feedback,
+  ThemeData? theme,
 }) async {
   registerForwardTransparencyDependencies();
   final profile = RoomBodyHarnessProfileCubit(forwardViewer);
@@ -75,12 +80,17 @@ Future<void> _pumpPage(
         BlocProvider<ScreenCubit>.value(value: screen),
       ],
       child: MaterialApp(
-        theme: TenturaTheme.light(),
+        theme: theme ?? TenturaTheme.light(),
         locale: locale,
         supportedLocales: L10n.supportedLocales,
         localizationsDelegates: L10n.localizationsDelegates,
         navigatorObservers: [?observer],
-        builder: (_, child) => TenturaResponsiveScope(child: child!),
+        scaffoldMessengerKey: feedback == null ? null : snackbarKey,
+        builder: (_, child) => TenturaResponsiveScope(
+          child: feedback == null
+              ? child!
+              : UiEffectHandler(effects: feedback, child: child!),
+        ),
         home: wrapWithMockStackRouter(page),
       ),
     ),
@@ -94,6 +104,8 @@ Future<void> pumpForwardTransparencyPage(
   NavigatorObserver? observer,
   ForwardCubit? cubit,
   Widget? picker,
+  UiEffectPort? feedback,
+  ThemeData? theme,
 }) async {
   final forward =
       cubit ??
@@ -117,6 +129,8 @@ Future<void> pumpForwardTransparencyPage(
     ),
     locale: locale,
     observer: observer,
+    feedback: feedback,
+    theme: theme,
   );
 }
 

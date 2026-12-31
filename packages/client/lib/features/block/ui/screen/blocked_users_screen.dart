@@ -34,7 +34,7 @@ class BlockedUsersScreen extends StatelessWidget implements AutoRouteWrapper {
     return Scaffold(
       appBar: TenturaTopBar.of(
         context,
-        leading: const AutoLeadingWithFallback(fallbackPath: kPathNetwork),
+        leading: const AutoLeadingWithFallback(fallbackPath: kPathPeople),
         title: Text(l10n.blockedUsersTitle),
       ),
       body: SafeArea(
@@ -122,7 +122,9 @@ class _BlockedListEntry extends StatelessWidget {
         ),
         if (intent.cascadePending)
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tt.screenHPadding,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: context.tt.rowGap,

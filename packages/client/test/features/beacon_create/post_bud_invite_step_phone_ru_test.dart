@@ -72,6 +72,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
 import '../contacts/contacts_case_test.dart';
+import '../forward/support/forward_screen_wire_harness.dart';
+import '../forward/support/recipient_phone_layout_checks.dart';
 import 'post_bud_fakes.dart';
 
 const _viewer = 'Uviewer000001';
@@ -104,6 +106,7 @@ final class _Server {
     required this.members,
     this.preticked = const {},
     this.via = const {},
+    this.names = const {},
   });
 
   /// member id -> id of the person they are reached through.
@@ -111,6 +114,7 @@ final class _Server {
 
   /// Post members other than the budder, in server order.
   final List<String> members;
+  final Map<String, String> names;
   final Set<String> preticked;
 
   final usersRequests = <List<String>>[];
@@ -135,7 +139,13 @@ final class _Server {
         usersRequests.add(ids);
         return {
           '__typename': 'query_root',
-          'user': [for (final id in ids.take(kWireUserRowCap)) wireUserRow(id)],
+          'user': [
+            for (final id in ids.take(kWireUserRowCap))
+              {
+                ...wireUserRow(id),
+                'display_name': ?names[id],
+              },
+          ],
         };
       case 'PostBudFromPost':
         buds.add(vars);
@@ -992,6 +1002,116 @@ void main() {
     }
     expect(_overflowExceptions(tester), isEmpty);
   });
+
+  for (final size in [
+    kNarrowPhoneSurface,
+    kPhoneSurface,
+    const Size(667, 375),
+  ]) {
+    final window = '${size.width.toInt()}×${size.height.toInt()} RU';
+    testWidgets('$window: bud invite keeps recipients reachable and in place '
+        'when the sixth pick adds a warning', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      await _pumpInviteStep(
+        tester,
+        _Server(members: twelve, names: {twelve.first: recipientLongName}),
+        locale: const Locale('ru'),
+        surface: size,
+      );
+      final cubit = tester
+          .element(find.byType(ForwardRecipientPicker))
+          .read<ForwardCubit>();
+      await _settle(
+        tester,
+        until: () => cubit.state.candidatesLoad is ForwardCandidatesReady,
+      );
+      final footer = find.byKey(const Key('PostBud.SubmitButton'));
+      final close = find.byKey(const Key('PostBud.ClosePost'));
+      final warning = find.text(_ru.postBudInviteManyWarning(6));
+      expect(footer.hitTestable(), findsOneWidget);
+      expectRecipientTouchTarget(tester, footer, label: 'create Request');
+      expectRecipientTouchTarget(tester, close, label: 'close the Post');
+      expect(cubit.state.selectedIds, isEmpty);
+      await checkRecipientAtCount(
+        tester,
+        count: 0,
+        firstId: twelve.first,
+        lastId: twelve.last,
+        measureName: size.width < size.height,
+        isSelected: (id) => cubit.state.selectedIds.contains(id),
+        footer: close,
+      );
+      await rewindForwardList(tester);
+      for (final id in twelve.take(5)) {
+        await revealWholeRecipient(tester, forwardRow(id));
+        await tester.tap(forwardCheckbox(id));
+        await tester.pumpAndSettle();
+      }
+      expect(cubit.state.selectedIds, twelve.take(5).toSet());
+      expect(warning, findsNothing);
+      final sixth = twelve[5];
+      final row = forwardRow(sixth);
+      await revealWholeRecipient(tester, row);
+      expect(recipientRowIsWhole(tester, row, close), isTrue);
+      final before = tester.getTopLeft(row).dy;
+      await tester.tap(forwardCheckbox(sixth));
+      final jumps = <String>[];
+      void sample(String time) {
+        if (!recipientRowIsWhole(tester, row, close)) {
+          jumps.add('$time: sixth row is clipped');
+        } else {
+          final delta = tester.getTopLeft(row).dy - before;
+          if (delta.abs() > 1) jumps.add('$time: sixth row moved by $delta dp');
+        }
+      }
+
+      for (final ms in [0, 70, 200]) {
+        await tester.pump(Duration(milliseconds: ms));
+        sample('+$ms ms');
+      }
+      await tester.pumpAndSettle();
+      sample('settled');
+      expect(cubit.state.selectedIds, twelve.take(6).toSet());
+      await rewindForwardList(tester);
+      expect(warning, findsOneWidget);
+      await checkRecipientAtCount(
+        tester,
+        count: 6,
+        firstId: twelve.first,
+        lastId: twelve.last,
+        measureName: size.width < size.height,
+        isSelected: (id) => cubit.state.selectedIds.contains(id),
+        footer: close,
+      );
+      await rewindForwardList(tester);
+      final first = forwardRow(twelve.first);
+      await revealWholeRecipient(tester, first);
+      final note = find.descendant(
+        of: first,
+        matching: find.byTooltip(
+          _ru.forwardAddPersonalNoteForName(recipientLongName),
+        ),
+      );
+      expectRecipientTouchTarget(
+        tester,
+        note,
+        label: 'first selected recipient note',
+      );
+      await tapRecipientTargetEdge(tester, note);
+      await tester.pumpAndSettle();
+      final editor = find.descendant(
+        of: find.byType(PerRecipientNoteInput),
+        matching: find.byType(EditableText),
+      );
+      expect(editor, findsOneWidget, reason: 'touch margin opens the note');
+      expect(tester.widget<EditableText>(editor).focusNode.hasFocus, isTrue);
+      expect(tester.takeException(), isNull);
+      expect(jumps, isEmpty);
+    });
+  }
 
   group('Bud invite step copy on a 375×667 RU phone', () {
     testWidgets('with six ticked, the first recipient avatar has a full 48 dp '

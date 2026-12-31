@@ -42,6 +42,7 @@ class AttentionMiniCard extends StatefulWidget {
     this.compactAge = false,
     this.dismissLabel,
     this.eventMaxLines = 2,
+    this.glyphStartInset,
     this.dismissDuration = const Duration(milliseconds: 180),
     this.viewerUserId,
     this.partnerName,
@@ -108,6 +109,10 @@ class AttentionMiniCard extends StatefulWidget {
   final String? dismissLabel;
 
   final int eventMaxLines;
+
+  /// Starts a system notice on the owning card's keyline. The glyph gets an
+  /// icon-width lead instead of reserving an avatar-width column.
+  final double? glyphStartInset;
 
   final Duration dismissDuration;
 
@@ -273,13 +278,16 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
         ? ''
         : entityTitle;
 
+    final glyphStartInset = profile == null ? widget.glyphStartInset : null;
+    final alignedNotice = glyphStartInset != null;
     final leading = profile != null
         ? TenturaAvatar.medium(
             profile: profile,
             onTap: () => context.read<ScreenCubit>().showProfile(profile.id),
           )
-        : SizedBox.square(
-            dimension: tt.avatarSize,
+        : SizedBox(
+            width: alignedNotice ? tt.iconSize : tt.avatarSize,
+            height: tt.avatarSize,
             child: Builder(
               builder: (context) {
                 final glyph = updatesFeedGlyphFor(widget.receipt, tt);
@@ -300,17 +308,20 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
     final eventStyle = widget.receipt.isLiveObligation
         ? TenturaText.bodyMedium(tt.text)
         : TenturaText.bodySmall(tt.textMuted);
+    final verticalPadding = hasQuote ? 0.0 : tt.tightGap;
     final content = Padding(
-      padding: hasQuote
-          ? EdgeInsets.zero
-          : EdgeInsets.symmetric(vertical: tt.tightGap),
+      padding: EdgeInsetsDirectional.only(
+        start: glyphStartInset ?? 0,
+        top: verticalPadding,
+        bottom: verticalPadding,
+      ),
       child: Row(
         crossAxisAlignment: hasQuote
             ? CrossAxisAlignment.start
             : CrossAxisAlignment.center,
         children: [
           leading,
-          SizedBox(width: tt.avatarTextGap),
+          SizedBox(width: alignedNotice ? tt.iconTextGap : tt.avatarTextGap),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -325,7 +336,11 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _eventText(eventLine, eventStyle),
+                          _eventText(
+                            eventLine,
+                            eventStyle,
+                            allowWrap: alignedNotice,
+                          ),
                           _ageText(tt, absoluteTime),
                         ],
                       ),
@@ -429,10 +444,14 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
 
   // Only the age and the phrase that speaks it tick (U092): the rest of the
   // card (avatar, payload copy, quote) is not rebuilt every 30 s.
-  Widget _eventText(String eventLine, TextStyle style) {
+  Widget _eventText(
+    String eventLine,
+    TextStyle style, {
+    required bool allowWrap,
+  }) {
     // Questions headlines are long in RU; a two-line cap ellipsised «вопросах»
     // on a phone while EN still fit (#656).
-    final maxLines = isQuestionsAttentionReceipt(widget.receipt)
+    final maxLines = allowWrap || isQuestionsAttentionReceipt(widget.receipt)
         ? null
         : widget.eventMaxLines;
     return RelativeTimestampTicker(

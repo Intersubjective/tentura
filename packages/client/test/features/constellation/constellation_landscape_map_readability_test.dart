@@ -18,6 +18,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/typography_expectations.dart';
+import '../home/ui/rail_expectations.dart' show railLabel;
 import 'fixtures/field_caption_screen.dart';
 import 'fixtures/field_caption_zoom.dart';
 
@@ -205,7 +206,7 @@ void main() {
         });
       });
 
-      testWidgets('shows the full People navigation label when revealed', (
+      testWidgets('shows the full Profile navigation label when revealed', (
         tester,
       ) async {
         await _withOpenField(tester, surface, () async {
@@ -214,11 +215,11 @@ void main() {
           final navigation = compact
               ? find.byType(HomeBottomNavigationBar)
               : find.byType(NavigationRail);
-          final label = find.descendant(
-            of: navigation,
-            matching: find.text(L10n.of(tester.element(navigation))!.network),
-          );
-          expect(label, findsOneWidget, reason: 'Home shows a People label');
+          final profile = L10n.of(tester.element(navigation))!.profile;
+          final label = compact
+              ? find.descendant(of: navigation, matching: find.text(profile))
+              : railLabel(profile);
+          expect(label, findsOneWidget, reason: 'Home shows a Profile label');
           // Short rails intentionally scroll. Check for clipping once the
           // label is brought into view, not at the initial scroll offset.
           if (!compact) {
@@ -232,7 +233,7 @@ void main() {
             _isFullyReadable(tester, label, bounds),
             isTrue,
             reason:
-                'People label ${tester.getRect(label)} must fit inside $bounds',
+                'Profile label ${tester.getRect(label)} must fit inside $bounds',
           );
         });
       });

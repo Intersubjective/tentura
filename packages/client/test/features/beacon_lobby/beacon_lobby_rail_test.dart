@@ -15,7 +15,6 @@ import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -24,6 +23,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit;
+import '../home/ui/rail_expectations.dart' show expectRailAvatar, railLabel;
 import 'fake_lobby_port.dart';
 import '../my_work/my_work_test_support.dart' show buildStubAttentionCase;
 
@@ -117,13 +117,16 @@ Future<_TestRouter> _pump(WidgetTester tester, Size size) async {
 }
 
 void main() {
-  testWidgets('wide window: the rail with the account footer', (tester) async {
-    await _pump(tester, const Size(1280, 800));
+  testWidgets(
+    'wide window: Profile is the only account destination in the rail',
+    (tester) async {
+      await _pump(tester, const Size(1280, 800));
 
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(HomeRailAccountFooter), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-  });
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(railLabel('Profile'), findsOneWidget);
+      expectRailAvatar(tester, selected: false);
+    },
+  );
 
   testWidgets('compact window: no rail, back leaves Questions', (
     tester,

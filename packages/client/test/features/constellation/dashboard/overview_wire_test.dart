@@ -1,6 +1,17 @@
+import '../../../support/field_journey.dart';
+import '../../../support/field_search_wire.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/features/home/domain/entity/post_join_destination.dart';
+import 'package:tentura/features/home/domain/port/home_orientation_preferences_port.dart';
+import 'package:tentura/features/home/domain/port/post_join_beacon_handoff_port.dart';
+import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
+import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
+import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
+import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
@@ -27,6 +38,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../../../support/field_toolbar_checks.dart';
 import '../../auth/auth_test_helpers.dart';
+import '../../my_work/my_work_test_support.dart' show buildStubAttentionCase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -93,7 +105,261 @@ class _ComposerVisits extends NavigatorObserver {
   }
 }
 
+class _ShellAuth extends Fake implements AuthCubit {
+  // Avoid mounting account-scoped Posts/Requests providers for stub roots.
+  @override
+  AuthState get state => AuthState(updatedAt: dashboardMonday);
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _ShellAccounts implements AttentionAccountPort {
+  @override
+  Stream<String> get currentAccountChanges => const Stream.empty();
+}
+
+class _OrientationPreferences extends Fake
+    implements HomeOrientationPreferencesPort {}
+
+class _NoHandoff implements PostJoinBeaconHandoffPort {
+  @override
+  PostJoinDestination? readAndClear() => null;
+}
+
+RootStackRouter _homeWithField(Widget field) {
+  GetIt.I
+    ..registerSingleton<AuthCubit>(_ShellAuth())
+    ..registerSingleton<ScreenCubit>(
+      ScreenCubit.local(),
+      dispose: (cubit) => cubit.close(),
+    )
+    ..registerSingleton(
+      HomeTabReselectCubit(),
+      dispose: (cubit) => cubit.close(),
+    )
+    ..registerSingleton(
+      HomeActivationCubit(_OrientationPreferences()),
+      dispose: (cubit) => cubit.close(),
+    )
+    ..registerSingleton(
+      HomeAttentionCubit(
+        buildStubAttentionCase(),
+        _ShellAccounts(),
+        Logger('field-home'),
+      ),
+      dispose: (cubit) => cubit.close(),
+    )
+    ..registerSingleton(
+      InboxOperationalCubit(),
+      dispose: (cubit) => cubit.close(),
+    )
+    ..registerSingleton(PostJoinNavigationCubit())
+    ..registerSingleton<PostJoinBeaconHandoffPort>(_NoHandoff());
+  return RootStackRouter.build(
+    routes: [
+      AutoRoute(
+        page: HomeRoute.page,
+        path: '/home',
+        initial: true,
+        children: [
+          for (final spec in HomeTabSpec.all)
+            AutoRoute(
+              page: spec.shell.page,
+              path: spec.path.split('/').last,
+              initial: spec.tab == HomeTab.constellation,
+              children: [
+                AutoRoute(
+                  path: '',
+                  initial: true,
+                  page: PageInfo(
+                    spec.rootRoute().routeName,
+                    builder: (_) => spec.tab == HomeTab.constellation
+                        ? field
+                        : Scaffold(body: SizedBox(key: ValueKey(spec.tab))),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
 void main() {
+  fieldTest(
+    'default Overview keeps its day, filter, carousel, scroll and map after Requests',
+    (field) async {
+      final tester = field.tester;
+      final app = field.app;
+      expect(app.address, kPathConstellation);
+      final overview = find.byType(FieldOverview);
+      final scroll = find
+          .descendant(
+            of: overview,
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first;
+      await app.until(
+        'the dashboard content is shown',
+        () => scroll.evaluate().isNotEmpty,
+      );
+      final dashboard = tester.element(overview).read<FieldDashboardCubit>();
+      final constellation = tester.element(overview).read<ConstellationCubit>();
+      // Visit Map to establish real node positions before testing preservation.
+      await tester.tap(
+        find.byKey(const Key('constellation.app_bar.view_mode.map')),
+      );
+      final graph = constellation.graphController;
+      Map<String, Offset> positions() => {
+        for (final id in graph.renderSnapshot.topology.nodesById.keys)
+          id: ?graph.getPositionOrNullForId(id),
+      };
+      await app.until(
+        'placed map nodes',
+        () => positions().length >= 2 && !graph.isLayoutSettling,
+      );
+      await tester.tap(
+        find.byKey(const Key('constellation.app_bar.view_mode.overview')),
+      );
+      await app.settle();
+      final selected = dashboardDay(dashboard.state.today, 1);
+      dashboard
+        ..selectDay(selected)
+        ..setFilter(DashboardFilter.weekend)
+        ..selectCard(1);
+      await app.settle();
+      final scrollable = find
+          .descendant(of: scroll, matching: find.byType(Scrollable))
+          .first;
+      double offset() =>
+          tester.state<ScrollableState>(scrollable).position.pixels;
+      await tester.drag(scroll, const Offset(0, -180));
+      await app.settle();
+      final savedScroll = offset();
+      final savedPositions = positions();
+      expect(savedScroll, greaterThan(0));
+      expect(savedPositions.length, greaterThanOrEqualTo(2));
+      final bottom = find.byType(HomeBottomNavigationBar);
+      final l10n = L10n.of(tester.element(bottom))!;
+      Future<void> tapDestination(String label) async {
+        await tester.tap(
+          find.descendant(of: bottom, matching: find.text(label)),
+        );
+        await app.settle();
+      }
+
+      await tapDestination(l10n.myWork);
+      expect(app.address, kPathMyWork);
+      expect(overview, findsNothing);
+      await tapDestination(l10n.constellationNavLabel);
+      expect(app.address, kPathConstellation);
+      expect(
+        tester.element(overview).read<FieldDashboardCubit>(),
+        same(dashboard),
+      );
+      expect(
+        tester.element(overview).read<ConstellationCubit>(),
+        same(constellation),
+      );
+      expect(dashboard.state.selectedDay, selected);
+      expect(dashboard.state.filter, DashboardFilter.weekend);
+      expect(dashboard.state.cardIndex, 1);
+      expect(offset(), closeTo(savedScroll, 0.1));
+      expect(positions(), savedPositions);
+      expect(tester.takeException(), isNull);
+    },
+    path: kPathHome,
+    window: const Size(375, 667),
+    arrange: (server) {
+      server.parts = {
+        'requests': [
+          for (var i = 0; i < 5; i++)
+            fieldRequest('B-tools-$i', 'Need tools $i'),
+        ],
+      };
+    },
+  );
+
+  testWidgets(
+    'Field Overview keeps wire data, scroll and calendar after visiting Requests',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final session = FieldViewerSession(
+        tester,
+        overview: true,
+        fieldResponse: dashboardWire,
+      );
+      await session.run(
+        () async {
+          final overview = find.byType(FieldOverview);
+          final dashboard = session.context.read<FieldDashboardCubit>();
+          final l10n = L10n.of(session.context)!;
+          expect(session.count('a', 'ConstellationFieldFetch'), greaterThan(0));
+          expect(
+            dashboard.state.all.map((entry) => entry.request.title),
+            contains('Need tools'),
+          );
+          expect(session.field.state.viewMode, ConstellationViewMode.overview);
+          final nextWeek = find.byTooltip(l10n.dashboardNextWeek);
+          await tester.ensureVisible(nextWeek);
+          await session.pump();
+          await tester.tap(nextWeek);
+          await session.pump();
+          final selected = dashboard.state.selectedDay;
+          final week = dashboard.state.week.toList();
+          expect(selected, isNot(dashboard.state.today));
+          expect(week, isNot(contains(dashboard.state.today)));
+          final scroll = find
+              .descendant(of: overview, matching: find.byType(Scrollable))
+              .first;
+          double offset() =>
+              tester.state<ScrollableState>(scroll).position.pixels;
+          final scrolled = offset();
+          expect(scrolled, greaterThan(0));
+          final bar = find.byType(HomeBottomNavigationBar);
+          Finder label(String text) =>
+              find.descendant(of: bar, matching: find.text(text));
+          await tester.tap(label(l10n.myWork));
+          await session.pump();
+          expect(overview, findsNothing);
+          expect(find.byKey(const ValueKey(HomeTab.work)), findsOneWidget);
+          final requestsPosition = tester
+              .widget<HomeBottomNavigationBar>(bar)
+              .selectedIndex;
+          await tester.tap(label(l10n.constellationNavLabel));
+          await session.pump();
+          expect(overview, findsOneWidget);
+          final restored = session.context.read<FieldDashboardCubit>();
+          expect(restored, same(dashboard));
+          expect(restored.state.selectedDay, selected);
+          expect(restored.state.week, week);
+          expect(session.field.state.viewMode, ConstellationViewMode.overview);
+          expect(offset(), closeTo(scrolled, 0.1));
+          expect(tester.takeException(), isNull);
+          expect(
+            [
+              requestsPosition,
+              tester.widget<HomeBottomNavigationBar>(bar).selectedIndex,
+            ],
+            [1, 2],
+          );
+        },
+        compact: true,
+        routeHome: _homeWithField,
+        routeBuilder: (_, child) => TenturaResponsiveScope(
+          child: BlocProvider.value(
+            value: GetIt.I<ProfileCubit>(),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+
   for (final visitedGraph in [false, true]) {
     testWidgets(
       'Field creation restores the scrolled Overview on dismissal and composer Back (visited Graph: $visitedGraph)',

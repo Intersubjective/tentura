@@ -4,7 +4,7 @@
 //
 // Spec, for the rail on Home and beside root routes (HomeRailFrame):
 // - the rail is ONE named navigation landmark holding every destination and
-//   the account entry, and nothing of the page;
+//   the New request action, and nothing of the page;
 // - a «Skip to content» button sits OUTSIDE and BEFORE that landmark: not
 //   inside the navigation node, ahead of it in screen-reader order, and the
 //   first Tab stop (reached by Tab, not autofocused); it shows when it has
@@ -39,8 +39,15 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../my_work/my_work_test_support.dart';
+import 'ui/rail_expectations.dart' show railLabel;
 
-const _destinationLabels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
+const _destinationLabels = [
+  'Posts',
+  'Requests',
+  'Field',
+  'Activity',
+  'Profile',
+];
 const _pageButton = 'in content';
 
 /// The page beside the rail: one focusable control at its top-left corner.
@@ -234,10 +241,11 @@ List<SemanticsNode> _readingOrder(WidgetTester tester) {
 
 List<String> _labelsUnder(SemanticsNode node) {
   final out = <String>[node.label];
-  node.visitChildren((child) {
+  for (final child in node.debugListChildrenInOrder(
+    DebugSemanticsDumpOrder.traversalOrder,
+  )) {
     out.addAll(_labelsUnder(child));
-    return true;
-  });
+  }
   return out;
 }
 
@@ -246,21 +254,21 @@ List<SemanticsNode> _navLandmarks(WidgetTester tester) => [
     if (node.getSemanticsData().role == SemanticsRole.navigation) node,
 ];
 
-/// The one named navigation landmark: every destination (and [alsoInside])
-/// under it, and none of the page.
-void _expectNavLandmark(
-  WidgetTester tester, {
-  List<String> alsoInside = const [],
-}) {
+/// The one named navigation landmark: one of each destination, no page
+/// controls, and a creation action on the rail only.
+void _expectNavLandmark(WidgetTester tester, {bool hasRail = false}) {
   final landmarks = _navLandmarks(tester);
   expect(landmarks, hasLength(1), reason: 'exactly one navigation landmark');
   final nav = landmarks.single;
   expect(nav.label, _l10n.homeNavLandmark);
   expect(nav.label, isNotEmpty);
   final inside = _labelsUnder(nav).join('\n');
-  for (final label in [..._destinationLabels, ...alsoInside]) {
-    expect(inside, contains(label), reason: '$label is in the landmark');
-  }
+  final labels = _labelsUnder(nav).expand((label) => label.split('\n'));
+  expect(labels.where(_destinationLabels.contains), _destinationLabels);
+  expect(
+    labels.where((label) => label == _l10n.newBeacon),
+    hasLength(hasRail ? 1 : 0),
+  );
   expect(inside, isNot(contains(_pageButton)), reason: 'the page is not');
   expect(
     inside,
@@ -459,6 +467,22 @@ Future<void> _skipThenTabLandsOnPageControl(
   _expectPageButtonFocused('next Tab after Skip: the first page control');
 }
 
+void _recordDestinationFocus(List<String> labels, Finder nav) {
+  // Resolve only actual destinations in the rail, not trailing controls.
+  for (final label in _destinationLabels) {
+    if (_focusedEncloses(
+      find.descendant(
+        of: nav,
+        matching: nav.evaluate().single.widget is NavigationRail
+            ? railLabel(label)
+            : find.text(label),
+      ),
+    )) {
+      labels.add(label);
+    }
+  }
+}
+
 void main() {
   group('beside a root route (HomeRailFrame)', () {
     testWidgets('#500 the rail is one named navigation landmark', (
@@ -467,7 +491,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       await _pumpFrame(tester);
 
-      _expectNavLandmark(tester, alsoInside: const ['Profile']);
+      _expectNavLandmark(tester, hasRail: true);
       semantics.dispose();
     });
 
@@ -492,17 +516,22 @@ void main() {
 
       // Walk one full cycle (until skip comes round again).
       final stops = <String>['skip'];
+      final labels = <String>[];
       for (var i = 0; i < 20; i++) {
         await _tab(tester);
         final at = _focusAt(rail);
         if (at == 'skip') break;
         stops.add(at);
+        if (at == 'rail') {
+          _recordDestinationFocus(labels, find.byType(NavigationRail));
+        }
       }
-      // Five destinations and the account entry.
+      expect(labels, _destinationLabels);
+      // Five destinations and the New request FAB.
       expect(
         stops.where((s) => s == 'rail').length,
-        greaterThanOrEqualTo(6),
-        reason: 'five destinations and the account: $stops',
+        6,
+        reason: 'five destinations and the New request FAB: $stops',
       );
       expect(stops, contains('page'));
       expect(
@@ -532,7 +561,7 @@ void main() {
       await _pumpHome(tester, size: const Size(1280, 800));
 
       expect(find.byType(NavigationRail), findsOneWidget);
-      _expectNavLandmark(tester, alsoInside: const ['Profile']);
+      _expectNavLandmark(tester, hasRail: true);
       semantics.dispose();
     });
 
@@ -626,12 +655,20 @@ void main() {
         _expectSkipShown(tester);
 
         final stops = <String>['skip'];
+        final labels = <String>[];
         for (var i = 0; i < 20; i++) {
           await _tab(tester);
           final at = _focusAtCompact(bar);
           if (at == 'skip') break;
           stops.add(at);
+          if (at == 'bar') {
+            _recordDestinationFocus(
+              labels,
+              find.byType(HomeBottomNavigationBar),
+            );
+          }
         }
+        expect(labels, _destinationLabels);
         expect(stops[1], 'bar', reason: 'the bar right after skip: $stops');
         expect(
           stops.where((s) => s == 'bar').length,

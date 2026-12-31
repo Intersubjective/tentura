@@ -1,4 +1,4 @@
-// #1124: invalid / used invite links must show feedback on Requests after
+// #1124: invalid / used invite links must show feedback on Field after
 // resetToHome — real RootRouter, AppNavigator, UiEffectHandler, and observers.
 
 import 'package:flutter/material.dart';
@@ -166,7 +166,7 @@ void main() {
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
       postJoin,
-    );
+    )..fieldShellOverride = constellationTabShell.page;
     GetIt.I
       ..registerSingleton<AppNavigator>(router)
       ..registerSingleton<UiEffectPort>(effects)
@@ -207,7 +207,7 @@ void main() {
       _FakeAuthCubit(authenticated: authenticated),
       _FakeSettingsCubit(),
       postJoin,
-    );
+    )..fieldShellOverride = constellationTabShell.page;
     GetIt.I
       ..unregister<AppNavigator>()
       ..registerSingleton<AppNavigator>(router)
@@ -284,12 +284,66 @@ void main() {
         .join(' ');
   }
 
+  for (final (language, compact) in [
+    ('en', false),
+    ('ru', false),
+    ('ru', true),
+  ]) {
+    testWidgets(
+      'An invalid invite hash shows one invite notice on Field ($language, ${compact ? 'phone' : 'desktop'})',
+      (tester) async {
+        if (compact) {
+          await usePhoneSurface(tester);
+        } else {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(1440, 900);
+          addTearDown(tester.view.reset);
+        }
+        tester.platformDispatcher.textScaleFactorTestValue = 1;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        repo.previewResult = const InvitePreview(
+          codeStatus: InviteCodeStatus.invalid,
+          callerStatus: InviteCallerStatus.existingUser,
+        );
+        await pumpInviteDeepLink(
+          tester,
+          rawInvitePath: '/#/invite/Ideadbeef0000',
+          locale: Locale(language),
+          skipDeepLinkTransform: true,
+        );
+        await finishInviteFallback(tester);
+        await tester.pumpAndSettle();
+        expect(repo.previewCalls, 1);
+        expect(router.currentUrl, '/home/constellation');
+        expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(
+              language == 'ru'
+                  ? 'Это приглашение недоступно.'
+                  : "This invite isn't available.",
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (status, copy) in [
     (InviteCodeStatus.invalid, "This invite isn't available."),
     (InviteCodeStatus.consumed, 'This invite is no longer valid.'),
   ]) {
     testWidgets(
-      'A signed-in viewer opening a ${status.name} invite hash sees one notice on Requests',
+      'Profile navigation: a signed-in viewer opening a ${status.name} invite hash sees one notice on Field',
       (tester) async {
         repo.previewResult = InvitePreview(
           codeStatus: status,
@@ -303,7 +357,7 @@ void main() {
         );
         await finishInviteFallback(tester);
         expect(repo.previewCalls, 1);
-        expect(find.text('work-root'), findsOneWidget);
+        expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
         expect(find.byType(AcceptInviteScreen), findsNothing);
         expect(requestDetailHeader, findsNothing);
         expect(find.byType(SnackBar), findsOneWidget);
@@ -317,6 +371,20 @@ void main() {
         snackbarKey.currentState!.hideCurrentSnackBar();
         await tester.pumpAndSettle();
         expect(find.byType(SnackBar), findsNothing);
+        final home = AutoTabsRouter.of(
+          tester.element(find.text('${ConstellationRoute.name}-root')),
+        );
+        expect(
+          home.activeIndex,
+          HomeTabSpec.forTab(HomeTab.constellation).index,
+        );
+        expect(home.stackData.map((route) => route.name), [
+          conversationsTabShell.name,
+          workTabShell.name,
+          constellationTabShell.name,
+          inboxTabShell.name,
+          meTabShell.name,
+        ]);
         expect(tester.takeException(), isNull);
       },
     );
@@ -351,14 +419,14 @@ void main() {
     },
   );
 
-  testWidgets('/invite/BADCODE123 RU phone shows invalid copy on work tab', (
+  testWidgets('/invite/BADCODE123 RU phone shows invalid copy on Field', (
     tester,
   ) async {
     await usePhoneSurface(tester);
     await pumpInviteDeepLink(tester, rawInvitePath: '/invite/BADCODE123');
 
     await finishInviteFallback(tester);
-    expect(find.text('work-root'), findsOneWidget);
+    expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(
       snackPlainText(tester),
@@ -377,7 +445,7 @@ void main() {
       );
 
       await finishInviteFallback(tester);
-      expect(find.text('work-root'), findsOneWidget);
+      expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
       expect(
         snackPlainText(tester),
@@ -387,7 +455,7 @@ void main() {
   );
 
   testWidgets(
-    'used invite shows no-longer-valid copy EN on work tab',
+    'used invite shows no-longer-valid copy EN on Field',
     (tester) async {
       repo.previewResult = const InvitePreview(
         codeStatus: InviteCodeStatus.consumed,
@@ -402,7 +470,7 @@ void main() {
       );
 
       await finishInviteFallback(tester);
-      expect(find.text('work-root'), findsOneWidget);
+      expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
       expect(
         find.text('This invite is no longer valid.', findRichText: true),
         findsOneWidget,

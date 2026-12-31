@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -113,6 +112,34 @@ void _expectFades(
 
 void main() {
   setUpRequestsTitleTests();
+  for (final size in const [Size(390, 800), Size(375, 667)]) {
+    testWidgets(
+      'Requests keeps creation and filtering but no account action at $size',
+      (tester) async {
+        await mountRequests(
+          tester,
+          stubRequestsDesk(loadedRequests(inProgress: 1)),
+          size: size,
+        );
+        expect(requestsBar, findsOneWidget);
+        for (final label in ['New request', 'Filter and sort']) {
+          expect(
+            descendantOf(requestsBar, find.byTooltip(label)).hitTestable(),
+            findsOneWidget,
+          );
+        }
+        expect(
+          descendantOf(requestsBar, find.byType(TenturaAvatar)),
+          findsNothing,
+        );
+        expect(
+          descendantOf(requestsBar, find.byTooltip(requestsTestViewerName)),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   for (final brightness in Brightness.values) {
     testWidgets(
       'Unread marker: the Requests Drafts chip keeps its neutral collection count in ${brightness.name}',
@@ -184,7 +211,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'Requests has its heading and three fixed phone actions in the bar in ${brightness.name} mode',
+      'Requests has its heading and two fixed phone actions in the bar in ${brightness.name} mode',
       (tester) async {
         final semantics = tester.ensureSemantics();
         try {
@@ -198,24 +225,9 @@ void main() {
           final heading = descendantOf(requestsBar, find.text('Requests'));
           expect(heading.hitTestable(), findsOneWidget);
           expect(requestsPageTitle, findsNothing);
-          final avatar = descendantOf(
-            requestsBar,
-            find.byKey(HomeAccountAvatarButton.buttonKey),
-          );
-          expect(avatar.hitTestable(), findsOneWidget);
           expect(
-            tester.widget<IconButton>(avatar).tooltip,
-            requestsTestViewerName,
-          );
-          expect(
-            descendantOf(avatar, find.byType(TenturaAvatar)),
-            findsOneWidget,
-          );
-          final account = tester.getSemantics(avatar).getSemanticsData();
-          expect(account.label, requestsTestViewerName);
-          expect(
-            account.hint,
-            lookupL10n(const Locale('en')).semanticsAccountMenuHint,
+            descendantOf(requestsBar, find.byType(TenturaAvatar)),
+            findsNothing,
           );
 
           for (final (label, icon) in [
@@ -231,7 +243,7 @@ void main() {
           }
           expect(
             descendantOf(requestsBar, find.byType(Tooltip)),
-            findsNWidgets(3),
+            findsNWidgets(2),
           );
           expect(find.byType(TenturaTitleFilterControls), findsNothing);
           expect(find.byType(PopupMenuButton<MyWorkFilter>), findsNothing);

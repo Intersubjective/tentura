@@ -54,6 +54,20 @@ Finder _workingTogether(L10n l10n) =>
     find.text(l10n.profileSharedBeaconsCoHelpOfferedSection);
 
 void main() {
+  for (final width in [760.0, 1280.0]) {
+    testWidgets(
+      'Profile navigation: another person selects Profile on the $width rail',
+      (tester) async {
+        useProfileViewport(tester, Size(width, 900));
+        await _openWireProfile(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(NavigationRail), findsOneWidget);
+        final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+        expect(rail.selectedIndex, 4);
+        expect((rail.destinations[4].label as Text).data, 'Profile');
+      },
+    );
+  }
   setUpAll(initializeDateFormatting);
 
   for (final dark in [false, true]) {

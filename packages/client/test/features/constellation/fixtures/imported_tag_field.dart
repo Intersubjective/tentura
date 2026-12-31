@@ -252,9 +252,9 @@ final class ImportedTagField {
   Future<void> leaveAndReturn() async {
     final before = fieldCamera(cubit);
     final screen = tester.state(find.byType(ConstellationScreen));
-    await _choose(HomeTab.network);
+    await _choose(HomeTab.me);
     expect(find.byType(ConstellationScreen), findsNothing);
-    expect(find.text('${HomeTab.network.name}-root'), findsOneWidget);
+    expect(find.text('${HomeTab.me.name}-root'), findsOneWidget);
     await _choose(HomeTab.constellation);
     expect(tester.state(find.byType(ConstellationScreen)), same(screen));
     expectSameCamera(cubit, before);

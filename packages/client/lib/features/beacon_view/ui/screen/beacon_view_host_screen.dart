@@ -66,6 +66,7 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
   Widget wrappedRoute(BuildContext context) => localScreenCubitScope(
     child: _BeaconKindGate(
       beaconId: id,
+      fallbackKind: BeaconKind.request,
       entry: entry,
       builder: (kind) => _BeaconDetailPathCanonicalizer(
         beaconId: id,
@@ -138,6 +139,7 @@ class PostViewHostScreen extends BeaconViewHostScreen {
   Widget wrappedRoute(BuildContext context) => localScreenCubitScope(
     child: _BeaconKindGate(
       beaconId: id,
+      fallbackKind: BeaconKind.post,
       entry: entry,
       isDeepLink: isDeepLink,
       builder: (kind) {
@@ -280,12 +282,14 @@ class _BeaconDetailPathCanonicalizerState
 class _BeaconKindGate extends StatefulWidget {
   const _BeaconKindGate({
     required this.beaconId,
+    required this.fallbackKind,
     required this.entry,
     required this.isDeepLink,
     required this.builder,
   });
 
   final String beaconId;
+  final BeaconKind fallbackKind;
   final String? entry;
   final bool isDeepLink;
   final Widget Function(BeaconKind kind) builder;
@@ -301,8 +305,9 @@ class _BeaconKindGateState extends State<_BeaconKindGate> {
     try {
       return await GetIt.I<BeaconKindRepository>().fetchKind(widget.beaconId);
     } on Object {
-      // The Request screen owns load-error presentation.
-      return BeaconKind.request;
+      // A failed lookup isn't evidence of a different kind. Let the screen
+      // named by the route own the unavailable or retry UI.
+      return widget.fallbackKind;
     }
   }
 

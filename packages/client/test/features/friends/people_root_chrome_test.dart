@@ -1,7 +1,11 @@
+@Tags(['repo-files'])
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
@@ -23,7 +27,6 @@ import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -39,6 +42,8 @@ import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../profile/profile_people_test_fixture.dart';
+import '../../support/compact_account_chrome.dart';
 import '../../support/alignment_expectations.dart';
 import '../../support/count_badge_expectations.dart';
 import '../../support/fake_block_case.dart';
@@ -85,6 +90,81 @@ Widget withPeopleRowProviders(Widget child) => MultiBlocProvider(
 );
 
 void main() {
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    testWidgets(
+      'My People shows the complete paused date and can resume in $locale',
+      (tester) async {
+        final viewer = registerPausedToolbarProfile();
+        await _withPeople(tester, locale: locale, (
+          _,
+        ) async {
+          final l10n = lookupL10n(locale);
+          await expectCompactPausedToolbar(
+            tester,
+            bar: _topBar,
+            title: _in(_title, find.text(l10n.network)),
+            viewer: viewer,
+          );
+        });
+      },
+    );
+  }
+  for (final size in const [Size(390, 800), Size(375, 667)]) {
+    testWidgets(
+      'My People keeps search, add and overflow but no account action at $size',
+      (tester) async {
+        await _withPeople(tester, size: size, (_) async {
+          _expectRootActions();
+          expect(tester.takeException(), isNull);
+        });
+      },
+    );
+  }
+
+  setUpAll(initializeDateFormatting);
+  for (final invitations in [false, true]) {
+    testWidgets(
+      'Profile navigation: Russian phone fits Back, Search, Add and More on ${invitations ? "Invitations" : "People"}',
+      (tester) async {
+        await withNestedPeople(
+          tester,
+          (router) async {
+            expect(tester.takeException(), isNull);
+            final context = tester.element(_screen);
+            expect(MediaQuery.sizeOf(context), const Size(375, 667));
+            expect(MediaQuery.textScalerOf(context).scale(10), 13);
+            expect(
+              tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+              invitations ? 1 : 0,
+            );
+            final back = _in(_topBar, find.byIcon(Icons.arrow_back));
+            for (final control in [
+              for (final id in [
+                TestIds.friendsPeopleSearch,
+                TestIds.friendsAddPerson,
+                TestIds.friendsMore,
+              ])
+                _in(_topBar, find.byKey(TestIds.key(id))),
+              back,
+            ]) {
+              expect(control.hitTestable(), findsOneWidget);
+              final rect = tester.getRect(control);
+              expect(rect.intersect(const Rect.fromLTWH(0, 0, 375, 667)), rect);
+            }
+            await tester.tap(back);
+            await tester.pumpAndSettle();
+            expect(_screen, findsNothing);
+            expect(find.text(wireProfileName), findsOneWidget);
+            expect(router.activeHomeTabIndex, 4);
+          },
+          invitations: invitations,
+          locale: _ru,
+          scale: 1.3,
+        );
+      },
+    );
+  }
+
   for (final locale in [_en, _ru]) {
     testWidgets(
       '#1597: the empty People action is above the fold at 667×375 in '
@@ -415,7 +495,7 @@ void main() {
               return;
             } else {
               expect(_in(verticalRootScroll(_screen), _title), findsOneWidget);
-              _expectRootActions(expectAvatarInBar: size.width < 600);
+              _expectRootActions();
             }
             expect(_in(_topBar, find.text(l10n.network)), findsNothing);
             expect(_tabs, findsOneWidget);
@@ -688,7 +768,7 @@ void main() {
   }
 }
 
-void _expectRootActions({required bool expectAvatarInBar}) {
+void _expectRootActions() {
   for (final id in [
     TestIds.friendsPeopleSearch,
     TestIds.friendsAddPerson,
@@ -699,17 +779,8 @@ void _expectRootActions({required bool expectAvatarInBar}) {
       findsOneWidget,
     );
   }
-  final avatar = _in(
-    _topBar,
-    find.byKey(HomeAccountAvatarButton.buttonKey),
-  ).hitTestable();
-  if (expectAvatarInBar) {
-    expect(avatar, findsOneWidget);
-    expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(4));
-  } else {
-    expect(avatar, findsNothing);
-    expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(3));
-  }
+  expect(_in(_topBar, find.byType(TenturaAvatar)), findsNothing);
+  expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(3));
 }
 
 Future<void> _withPeople(

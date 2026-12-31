@@ -9,7 +9,6 @@ import 'package:flutter/material.dart'
         Route,
         RouteInformation,
         RouteInformationReportingType,
-        UniqueKey,
         Widget;
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
@@ -81,7 +80,49 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     this._authCubit,
     this._settingsCubit,
     this._postJoinNavigationCubit,
-  );
+  ) {
+    if (!kIsWeb) navigationHistory.addListener(_rememberHomeTab);
+  }
+
+  // Keep the last visible non-Profile tab of this Home shell. AutoRoute's
+  // previousIndex can also be the synthetic default tab on a cold deep link.
+  ({Key homeId, int index})? _previousHomeTab;
+
+  void _rememberHomeTab() {
+    // The initial URL can be published before the tabs controller mounts.
+    if (navigationHistory.urlState.segments case [
+      final home,
+      final branch,
+      ...,
+    ] when home.name == HomeRoute.name) {
+      for (final spec in HomeTabSpec.all) {
+        if (spec.tab != HomeTab.me && spec.shell.name == branch.name) {
+          _previousHomeTab = (homeId: home.id, index: spec.index);
+          return;
+        }
+      }
+    }
+  }
+
+  @override
+  Future<bool> maybePopTop<T extends Object?>([T? result]) async {
+    if (await super.maybePopTop(result)) return true;
+    // Native Back at the Profile root should select a tab, not replay a URL
+    // for a child page that the navigator has already popped.
+    final previous = _previousHomeTab;
+    final url = navigationHistory.urlState;
+    if (!kIsWeb &&
+        previous != null &&
+        url.path == kPathProfile &&
+        url.segments.firstOrNull?.id == previous.homeId) {
+      final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
+      if (tabs != null) {
+        tabs.setActiveIndex(previous.index);
+        return true;
+      }
+    }
+    return false;
+  }
 
   late final reevaluateListenable = _ReevaluateFromStreams([
     _settingsCubit.stream.map((e) => e.introEnabled),
@@ -117,6 +158,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   @disposeMethod
   void dispose() {
     _overlayBack.dispose();
+    if (!kIsWeb) navigationHistory.removeListener(_rememberHomeTab);
     reevaluateListenable.dispose();
     super.dispose();
   }
@@ -163,33 +205,27 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       page: HomeRoute.page,
       path: kPathHome,
       children: [
-        // My Work (default home tab)
-        AutoRoute(
-          initial: true,
-          page: workTabShell.page,
-          path: kPathMyWork.split('/').last,
-          children: [
-            AutoRoute(initial: true, page: MyWorkRoute.page, path: ''),
-          ],
-        ),
         // Conversations (Posts: list beside the open chat)
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.conversations,
           page: conversationsTabShell.page,
           path: kPathConversations.split('/').last,
           children: [
             AutoRoute(initial: true, page: ConversationsRoute.page, path: ''),
           ],
         ),
-        // Inbox (tab body only; rejected archive is a root-level full-screen route)
+        // My Work
         AutoRoute(
-          page: inboxTabShell.page,
-          path: kPathInbox.split('/').last,
+          initial: HomeTabSpec.defaultTab == HomeTab.work,
+          page: workTabShell.page,
+          path: kPathMyWork.split('/').last,
           children: [
-            AutoRoute(initial: true, page: InboxRoute.page, path: ''),
+            AutoRoute(initial: true, page: MyWorkRoute.page, path: ''),
           ],
         ),
-        // Constellation (discoverable request field map)
+        // Field Overview and its dashboard sections.
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.constellation,
           page:
               fieldShellOverride ??
               PageInfo(
@@ -209,21 +245,24 @@ class RootRouter extends RootStackRouter implements AppNavigator {
             ),
           ],
         ),
-        // Network (Friends)
+        // Inbox (tab body only; rejected archive is a root-level full-screen route)
         AutoRoute(
-          page: networkTabShell.page,
-          path: kPathNetwork.split('/').last,
+          initial: HomeTabSpec.defaultTab == HomeTab.inbox,
+          page: inboxTabShell.page,
+          path: kPathInbox.split('/').last,
           children: [
-            AutoRoute(initial: true, page: FriendsRoute.page, path: ''),
-            AutoRoute(page: BlockedUsersRoute.page, path: 'blocked'),
+            AutoRoute(initial: true, page: InboxRoute.page, path: ''),
           ],
         ),
         // Me (Profile)
         AutoRoute(
+          initial: HomeTabSpec.defaultTab == HomeTab.me,
           page: meTabShell.page,
           path: kPathProfile.split('/').last,
           children: [
             AutoRoute(initial: true, page: ProfileRoute.page, path: ''),
+            AutoRoute(page: FriendsRoute.page, path: 'people'),
+            AutoRoute(page: BlockedUsersRoute.page, path: 'people/blocked'),
           ],
         ),
       ],
@@ -259,7 +298,9 @@ class RootRouter extends RootStackRouter implements AppNavigator {
 
     RedirectRoute(path: kPathHomePostsAlias, redirectTo: kPathConversations),
     RedirectRoute(path: kPathHomeActivityAlias, redirectTo: kPathInbox),
-    RedirectRoute(path: kPathHomePeopleAlias, redirectTo: kPathNetwork),
+    RedirectRoute(path: kPathHomePeopleAlias, redirectTo: kPathPeople),
+    RedirectRoute(path: kPathNetwork, redirectTo: kPathPeople),
+    RedirectRoute(path: '$kPathNetwork/blocked', redirectTo: kPathBlockedUsers),
     RedirectRoute(path: kPathProfileTabAlias, redirectTo: kPathProfile),
     RedirectRoute(path: kPathRoutingMute, redirectTo: kPathStatements),
 
@@ -364,7 +405,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
           if (_authCubit.state.deferAuthRedirects) {
             return null;
           }
-          if (_authCubit.state.isAuthenticated) return ProfileRoute();
+          if (_authCubit.state.isAuthenticated) return const HomeRoute();
           goToLanding();
           return null;
         }),
@@ -755,6 +796,11 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         return DeepLink.none;
       }
     }
+    // Profile and People are the Back sources for the nested pages, even
+    // when the platform parser omits prefix matches (notably on web).
+    if (_isPeoplePath(transformed.path)) {
+      return DeepLink.path(transformed.toString());
+    }
     final browseStack = buildBrowseDeepLinkStack(transformed);
     if (browseStack != null) {
       if (deepLink.initial) {
@@ -836,10 +882,19 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     }
     if (_shouldScheduleUnknownHashRouteNotice(uri.path)) {
       UnknownHashRouteNotice.instance.schedule();
-      if (hashPath != link) return Uri(path: kPathMyWork);
+      if (hashPath != link) return Uri(path: HomeTabSpec.defaultSpec.path);
     }
     return uri;
   }
+
+  static bool _isPeoplePath(String path) => switch (path) {
+    kPathPeople ||
+    kPathBlockedUsers ||
+    kPathHomePeopleAlias ||
+    kPathNetwork ||
+    '$kPathNetwork/blocked' => true,
+    _ => false,
+  };
 
   static const _productVocabularyAliasPaths = {
     kPathHomePostsAlias,
@@ -890,10 +945,12 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       normalized = normalized.replace(queryParameters: query);
     }
 
-    // Over Activity itself: a pushed Home would leave a second one behind it.
-    if (normalized.path == kPathInbox) {
+    // Navigate within Home instead of pushing a second copy.
+    if (normalized.path == kPathInbox ||
+        normalized.path == kPathProfile ||
+        _isPeoplePath(normalized.path)) {
       popUntilRouteWithName(HomeRoute.name);
-      await navigatePath(normalized.toString());
+      await navigatePath(normalized.toString(), includePrefixMatches: true);
       return;
     }
 
@@ -965,75 +1022,34 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   }
 
   @override
-  Future<void> openMyPeople() => _openFriends(FriendsRoute());
+  Future<void> openMyPeople() => _openFriends();
 
   @override
   Future<void> openInvitations() =>
-      _openFriends(FriendsRoute(initialTab: kHomeTabInvitations));
+      _openFriends(initialTab: kHomeTabInvitations);
 
   @override
-  Future<void> openPeopleWithoutAccounts() => _openFriends(
-    FriendsRoute(initialTab: kHomeTabPeopleWithoutAccounts, key: UniqueKey()),
-  );
+  Future<void> openPeopleWithoutAccounts() =>
+      _openFriends(initialTab: kHomeTabPeopleWithoutAccounts);
 
-  /// Reveals Home and activates its Network branch. With no mounted tabs,
-  /// navigate to Home with the complete Network route instead.
-  Future<void> _openFriends(FriendsRoute route) async {
+  @override
+  Future<void> openBlockedUsers() => _openFriends(blocked: true);
+
+  Future<void> _openFriends({String? initialTab, bool blocked = false}) async {
+    // Also close pageless routes (e.g. the block sheet above a profile).
     popUntilRouteWithName(HomeRoute.name);
     final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
-    if (tabs != null) {
-      final networkSpec = HomeTabSpec.forTab(HomeTab.network);
-      tabs.setActiveIndex(networkSpec.index);
-      final branch = tabs.stackRouterOfIndex(networkSpec.index);
-      if (branch != null) {
-        // Each entry selects its requested tab even when the previous
-        // Friends screen already has a tab controller in this branch.
-        await branch.replaceAll([route], updateExistingRoutes: false);
-        return;
-      }
+    final index = HomeTabSpec.forTab(HomeTab.me).index;
+    final branch = tabs?.stackRouterOfIndex(index);
+    if (branch == null) {
+      await navigate(peopleHome(initialTab: initialTab, blocked: blocked));
+      return;
     }
-    await navigate(
-      HomeRoute(
-        children: [
-          networkTabShell(children: [route]),
-        ],
-      ),
-    );
-  }
-
-  /// Activates Network, normalizes the branch to [FriendsRoute], then pushes
-  /// [BlockedUsersRoute]. Cold-start (no mounted home tabs) builds
-  /// `HomeRoute → NetworkTabShell → FriendsRoute → BlockedUsersRoute`.
-  ///
-  /// Warm, it pops root routes above Home first (the profile whose block
-  /// sheet links here), as [openInvitations] does; otherwise Blocked users
-  /// opened hidden under that profile (#942).
-  @override
-  Future<void> openBlockedUsers() async {
-    final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
-    if (tabs != null) {
-      popUntilRouteWithName(HomeRoute.name);
-      final networkSpec = HomeTabSpec.forTab(HomeTab.network);
-      tabs.setActiveIndex(networkSpec.index);
-      final branch = tabs.stackRouterOfIndex(networkSpec.index);
-      if (branch != null) {
-        await branch.replaceAll([FriendsRoute()]);
-        unawaited(branch.push(const BlockedUsersRoute()));
-        return;
-      }
-    }
-    await navigate(
-      HomeRoute(
-        children: [
-          networkTabShell(
-            children: [
-              FriendsRoute(),
-              const BlockedUsersRoute(),
-            ],
-          ),
-        ],
-      ),
-    );
+    // Keep the mounted Home and Profile alive. Navigating Home again
+    // replaces the shell while its child navigator is still updating.
+    tabs?.setActiveIndex(index);
+    await branch.navigate(FriendsRoute(initialTab: initialTab));
+    if (blocked) await branch.navigate(const BlockedUsersRoute());
   }
 
   // AppNavigator intents: each keeps the push / navigate / replace semantics
@@ -1048,20 +1064,12 @@ class RootRouter extends RootStackRouter implements AppNavigator {
 
   @override
   Future<void> openHomeTab(HomeTab tab) async {
-    final spec = HomeTabSpec.forTab(tab);
-    innerRouterOf<TabsRouter>(HomeRoute.name)?.setActiveIndex(spec.index);
-    await replacePath(spec.path);
+    if (tab == HomeTab.network) return openMyPeople();
+    await navigate(homeForTab(tab));
   }
 
   @override
-  Future<void> openMyProfile() async {
-    innerRouterOf<TabsRouter>(
-      HomeRoute.name,
-    )?.setActiveIndex(HomeTabSpec.forTab(HomeTab.me).index);
-    if (current.name != HomeRoute.name) {
-      await replacePath(kPathProfile);
-    }
-  }
+  Future<void> openMyProfile() => openHomeTab(HomeTab.me);
 
   @override
   Future<void> openBeacon(
@@ -1219,17 +1227,8 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   Future<void> resetToLogin() => replaceAll([const AuthLoginRoute()]);
 
   @override
-  Future<void> resetToHome({HomeTab? tab}) {
-    if (tab == null) return replaceAll([const HomeRoute()]);
-    final spec = HomeTabSpec.forTab(tab);
-    return replaceAll([
-      HomeRoute(
-        children: [
-          spec.shell(children: [spec.rootRoute()]),
-        ],
-      ),
-    ]);
-  }
+  Future<void> resetToHome({HomeTab? tab}) =>
+      replaceAll([if (tab == null) const HomeRoute() else homeForTab(tab)]);
 
   @override
   Future<T?> pushPath<T extends Object?>(

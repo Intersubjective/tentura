@@ -21,12 +21,20 @@ const _viewer = Profile(id: 'Uviewer000001', displayName: 'Иван');
 const _authorId = 'Uauthor000001';
 const _postId = 'Ppost00000001';
 const _excerpt = 'Собрание во дворе';
-const _locale = Locale('ru');
+const _localeRu = Locale('ru');
+const _localeEn = Locale('en');
 const _desktop = Size(1440, 900);
-const _pin = 'Закрепить';
-const _unpin = 'Открепить';
-const _hide = 'Скрыть с «Поля»';
+const _pinRu = 'Закрепить';
+const _unpinRu = 'Открепить';
+const _hideRu = 'Скрыть с «Поля»';
 final _panel = find.byKey(const Key('constellation.post_preview'));
+
+const _phoneLabelMatrix = <(Size, double)>[
+  (kPhoneSurface, 1.3),
+  (kPhoneSurface, 2.0),
+  (kNarrowPhoneSurface, 1.3),
+  (kNarrowPhoneSurface, 2.0),
+];
 
 void main() {
   setUpAll(loadBundledBodyFont);
@@ -37,13 +45,18 @@ void main() {
     final pin = _action(TestIds.constellationPinTarget);
     final hide = _action(TestIds.constellationHideFromField);
 
-    // The phone already fits at default scale; preserve that while fixing
-    // desktop, and keep the panel free of layout exceptions at 1.3× too.
-    await _selectPost(tester, size: kPhoneSurface, scale: 1.3);
-    expect(pin, findsOneWidget);
-    expect(hide, findsOneWidget);
+    for (final (size, scale) in _phoneLabelMatrix) {
+      await _selectPost(tester, size: size, scale: scale);
+      for (final (action, copy) in [(pin, _pinRu), (hide, _hideRu)]) {
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        _expectLabel(tester, copy, action: action);
+        expect(tester.takeException(), isNull);
+      }
+    }
+
     await _selectPost(tester, size: kPhoneSurface);
-    for (final (action, copy) in [(pin, _pin), (hide, _hide)]) {
+    for (final (action, copy) in [(pin, _pinRu), (hide, _hideRu)]) {
       await tester.ensureVisible(action);
       await tester.pumpAndSettle();
       _expectLabel(tester, copy, action: action);
@@ -51,9 +64,35 @@ void main() {
     }
 
     await _selectPost(tester, size: _desktop);
-    _expectLabel(tester, lookupL10n(_locale).constellationOpenPost);
-    _expectLabel(tester, _hide, action: hide);
-    _expectLabel(tester, _pin, action: pin);
+    _expectLabel(tester, lookupL10n(_localeRu).constellationOpenPost);
+    _expectLabel(tester, _hideRu, action: hide);
+    _expectLabel(tester, _pinRu, action: pin);
+  });
+
+  testWidgets('English Post actions keep whole words on a phone at large text', (
+    tester,
+  ) async {
+    final l10n = lookupL10n(_localeEn);
+    final pin = _action(TestIds.constellationPinTarget);
+    final hide = _action(TestIds.constellationHideFromField);
+
+    for (final (size, scale) in _phoneLabelMatrix) {
+      await _selectPost(
+        tester,
+        size: size,
+        scale: scale,
+        locale: _localeEn,
+      );
+      for (final (action, copy) in [
+        (pin, l10n.constellationPinTarget),
+        (hide, l10n.constellationHideFromField),
+      ]) {
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        _expectLabel(tester, copy, action: action);
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 
   testWidgets('A pinned Post shows the whole Russian Unpin label on desktop', (
@@ -62,7 +101,7 @@ void main() {
     await _selectPost(tester, size: _desktop, pinned: true);
     _expectLabel(
       tester,
-      _unpin,
+      _unpinRu,
       action: _action(TestIds.constellationUnpinTarget),
     );
   });
@@ -76,7 +115,11 @@ void main() {
       findsNothing,
     );
     final showAgain = _action(TestIds.constellationShowAgain);
-    _expectLabel(tester, _pin, action: _action(TestIds.constellationPinTarget));
+    _expectLabel(
+      tester,
+      _pinRu,
+      action: _action(TestIds.constellationPinTarget),
+    );
     _expectLabel(tester, 'Показать снова', action: showAgain);
     expect(showAgain.hitTestable(), findsOneWidget);
   });
@@ -88,6 +131,7 @@ Future<void> _selectPost(
   bool pinned = false,
   bool hidden = false,
   double scale = 1,
+  Locale locale = _localeRu,
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());
   final sent = <WireSent>[];
@@ -119,6 +163,7 @@ Future<void> _selectPost(
     cubit,
     size: size,
     textScale: scale,
+    locale: locale,
     disableAnimations: true,
   );
   if (hidden) {
@@ -147,7 +192,7 @@ Future<void> _selectPost(
   expect(_inPanel(find.text(_excerpt)), findsOneWidget);
   final context = tester.element(_panel);
   expect(MediaQuery.sizeOf(context), size);
-  expect(Localizations.localeOf(context), _locale);
+  expect(Localizations.localeOf(context), locale);
   expect(MediaQuery.textScalerOf(context).scale(10), 10 * scale);
 }
 

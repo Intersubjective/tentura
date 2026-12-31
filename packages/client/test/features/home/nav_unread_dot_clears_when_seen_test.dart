@@ -7,8 +7,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -17,12 +19,16 @@ import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
+import 'package:tentura/features/home/ui/widget/conversations_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
+import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
+import '../../support/home_navigation_test_support.dart';
+import '../../support/posts_case_test_support.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 
@@ -49,7 +55,9 @@ final class _Server extends AttentionRepositoryFake {
   /// Receipt id -> Request id.
   Map<String, String> receiptBeacon = {};
 
+  int myDeskCount = 0;
   bool myDeskDot = false;
+  Set<String> activityReceiptIds = {};
   bool forYouDot = false;
 
   /// What Activity lists.
@@ -57,7 +65,11 @@ final class _Server extends AttentionRepositoryFake {
 
   @override
   Future<AttentionSurfaceSummary> surfaceSummary() async =>
-      AttentionSurfaceSummary(myDeskDot: myDeskDot, forYouDot: forYouDot);
+      AttentionSurfaceSummary(
+        myDeskCount: myDeskCount,
+        myDeskDot: myDeskDot,
+        forYouDot: forYouDot,
+      );
 
   @override
   Future<AttentionFeed> fetch({
@@ -100,6 +112,7 @@ final class _Server extends AttentionRepositoryFake {
       myDeskDot = false;
       forYouDot = false;
     }
+    if (ids.any(activityReceiptIds.contains)) forYouDot = false;
     return ids.length;
   }
 
@@ -110,8 +123,12 @@ final class _Server extends AttentionRepositoryFake {
   Future<int> markUnseen(List<String> ids) async => 0;
 
   @override
-  Future<int> settle({required String receiptId, required String kind}) async =>
-      0;
+  Future<int> settle({required String receiptId, required String kind}) async {
+    if (receiptId != 'obligation') return 0;
+    final settled = myDeskCount;
+    myDeskCount = 0;
+    return settled;
+  }
 }
 
 /// The server's real dot rule: `seen_at` is not an input to `my desk.dot` /
@@ -183,10 +200,11 @@ void main() {
   Future<void> pumpNav(WidgetTester tester) => tester.pumpWidget(
     BlocProvider<HomeAttentionCubit>.value(
       value: home,
-      child: const MaterialApp(
+      child: MaterialApp(
+        theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
-        home: Scaffold(
+        home: const Scaffold(
           body: Row(children: [MyWorkNavbarItem(), InboxNavbarItem()]),
         ),
       ),
@@ -501,6 +519,181 @@ void main() {
       });
     },
   );
+
+  group('Requests navigation', () {
+    for (final (name, read, settle) in [
+      ('keeps the number after the unread update is seen', true, false),
+      ('keeps the dot after the obligations are settled', false, true),
+      (
+        'clears both markers when the update is seen and obligations are settled',
+        true,
+        true,
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        await tester.runAsync(() async {
+          server
+            ..readable = {'R1'}
+            ..unreadBeacons = {'R1'}
+            ..receiptBeacon = {'request-receipt': 'R1'}
+            ..myDeskDot = true
+            ..myDeskCount = 2;
+          await report(myWork: {'R1'});
+        });
+        await pumpNav(tester);
+        final before = requestsMarkers(tester);
+
+        await tester.runAsync(() async {
+          if (read) await attention.markSeen(['request-receipt']);
+          if (settle) await attention.settleReceipt('obligation');
+          await _settle();
+        });
+        await tester.pump();
+
+        expect(
+          requestsMarkers(tester),
+          showsRequestsMarkers(count: settle ? 0 : 2, unread: !read),
+        );
+        expect(before, showsRequestsMarkers(count: 2, unread: true));
+      });
+    }
+
+    for (final (name, firstRead) in [
+      (
+        'clearing Requests keeps both sibling unread markers lit',
+        MyWorkNavbarItem,
+      ),
+      (
+        'reading Activity keeps Posts and both Requests markers lit',
+        InboxNavbarItem,
+      ),
+      (
+        'reading Posts keeps Activity and both Requests markers lit',
+        ConversationsNavbarItem,
+      ),
+    ]) {
+      testWidgets(
+        name,
+        (tester) async {
+          final postsSync = buildTestRealtimeSync();
+          addTearDown(postsSync.port.dispose);
+          final postsRepository = NavTestPosts();
+          final posts = buildTestPostsCase(postsRepository, postsSync.case_);
+          GetIt.I.registerSingleton<PostsCase>(posts);
+          addTearDown(() => GetIt.I.unregister<PostsCase>());
+          await tester.runAsync(() async {
+            server
+              ..readable = {'R1', 'A1'}
+              ..unreadBeacons = {'R1'}
+              ..receiptBeacon = {
+                'request-receipt': 'R1',
+                'activity-receipt': 'A1',
+              }
+              ..activityReceiptIds = {'activity-receipt'}
+              ..myDeskDot = true
+              ..myDeskCount = 2;
+            await report(inbox: {'A1'}, myWork: {'R1'});
+          });
+          await pumpHomeNavigation(tester, home);
+
+          Finder siblingMarkers(Type item) => find.descendant(
+            of: find.byType(item),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Badge ||
+                  widget is TenturaUnreadDot ||
+                  widget is TenturaCountBadge,
+            ),
+          );
+          void expectSibling(Type item, {required bool unread}) {
+            final marker = siblingMarkers(item);
+            expect(marker, unread ? findsOneWidget : findsNothing);
+            if (unread) {
+              expect(
+                find.descendant(of: marker, matching: find.byType(Text)),
+                findsNothing,
+              );
+            }
+          }
+
+          expectSibling(InboxNavbarItem, unread: false);
+          expectSibling(ConversationsNavbarItem, unread: false);
+          final requestStates = [requestsMarkers(tester)];
+          await tester.runAsync(() async {
+            server
+              ..forYouDot = true
+              ..unreadBeacons.add('A1');
+            realtime.emitChange(_beaconChange('R1'));
+            await _settle();
+          });
+          await tester.pump();
+          expectSibling(InboxNavbarItem, unread: true);
+          expectSibling(ConversationsNavbarItem, unread: false);
+          requestStates.add(requestsMarkers(tester));
+
+          await tester.runAsync(() async {
+            postsRepository.unreadCount = 2;
+            await posts.myPosts();
+            await _settle();
+          });
+          await tester.pumpAndSettle();
+          expectSibling(InboxNavbarItem, unread: true);
+          expectSibling(ConversationsNavbarItem, unread: true);
+          requestStates.add(requestsMarkers(tester));
+
+          if (firstRead == MyWorkNavbarItem) {
+            await tester.runAsync(() async {
+              await attention.settleReceipt('obligation');
+              // Requests cleared on the server; Activity still has its own update.
+              server.myDeskDot = false;
+              realtime.emitChange(_beaconChange('R1'));
+              await _settle();
+            });
+            await tester.pump();
+            expect(requestsMarkers(tester), showsRequestsMarkers());
+            expectSibling(InboxNavbarItem, unread: true);
+            expectSibling(ConversationsNavbarItem, unread: true);
+          } else {
+            final secondRead = firstRead == InboxNavbarItem
+                ? ConversationsNavbarItem
+                : InboxNavbarItem;
+            for (final item in [firstRead, secondRead]) {
+              await tester.runAsync(() async {
+                if (item == InboxNavbarItem) {
+                  await attention.markSeen(['activity-receipt']);
+                } else {
+                  postsRepository.unreadCount = 0;
+                  postsSync.port.emitChange(
+                    const RealtimeEntityChange(
+                      kind: RealtimeEntityKind.roomSeen,
+                      aggregateId: 'post-1',
+                      operation: RealtimeOperation.update,
+                      source: RealtimeChangeSource.serverInvalidation,
+                    ),
+                  );
+                }
+                await _settle();
+              });
+              await tester.pumpAndSettle();
+              expectSibling(
+                InboxNavbarItem,
+                unread: item == firstRead && item != InboxNavbarItem,
+              );
+              expectSibling(
+                ConversationsNavbarItem,
+                unread: item == firstRead && item != ConversationsNavbarItem,
+              );
+              requestStates.add(requestsMarkers(tester));
+            }
+          }
+          expect(
+            requestStates,
+            everyElement(showsRequestsMarkers(count: 2, unread: true)),
+          );
+        },
+      );
+    }
+  });
 
   group('nav widgets', () {
     testWidgets('My Work icon drops its dot after the Request is opened', (

@@ -46,10 +46,9 @@ List<String> fieldCreationMenuLabels(WidgetTester tester) {
 
 final fieldExit = find.byKey(const Key('constellation.arranging.close'));
 final fieldArrange = find.byKey(const Key('constellation.camera.arrange'));
-final fieldAccount = find.byKey(const Key('home-account-avatar'));
 final fieldSearchInput = find.byType(EditableText);
 
-// Count actual tap nodes, not just the five expected keys. A segmented
+// Count actual tap nodes, not just the expected keys. A segmented
 // switch can expose two targets even though it has only one widget key.
 Rect _bounds(SemanticsNode node) {
   var rect = node.rect;
@@ -84,7 +83,6 @@ void expectCompactFieldRow(
     ],
     fieldButton('more'),
     fieldButton('create_here'),
-    fieldAccount,
   ];
   final y = tester.getCenter(slots.first).dy;
   final mapTop = tester.getTopLeft(find.byType(InteractiveViewer)).dy;
@@ -136,7 +134,7 @@ void expectCompactFieldRow(
   expect(
     targets,
     hasLength(slots.length),
-    reason: 'One named target per slot, including Account',
+    reason: 'One named target per Field action and no account button',
   );
   for (var i = 0; i < slots.length; i++) {
     expect(slots[i].hitTestable(), findsOneWidget);

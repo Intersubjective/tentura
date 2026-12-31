@@ -792,7 +792,7 @@ Future<_InviteApp> _openInviteLink(
     auth,
     _Settings(),
     postJoin,
-  );
+  )..fieldShellOverride = constellationTabShell.page;
   final requests = <String>[];
 
   GetIt.I

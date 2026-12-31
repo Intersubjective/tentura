@@ -6,7 +6,7 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -81,7 +81,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               onPressed: () => context.read<ScreenCubit>().showPostCreate(),
             ),
         ],
-        account: homeTopBarAccount(context),
+        account: OwnPausedChip.compactToolbar(context),
       ),
       body: SafeArea(
         minimum: TenturaFilterPaneLayout.screenPadding(

@@ -116,6 +116,28 @@ void main() {
   });
 
   test(
+    'attention starts on Field and keeps the selected tab across accounts',
+    () async {
+      expect(const HomeAttentionState().activeHomeTab, HomeTab.constellation);
+      expect(home.state.activeHomeTab, HomeTab.constellation);
+      accounts.emit('U1');
+      await _settle();
+      home
+        ..setActiveHomeTab(HomeTab.inbox)
+        ..reportMyWorkSnapshot(
+          accountId: 'U1',
+          beaconIds: {'B1'},
+          loaded: true,
+        );
+      expect(home.state.myWorkBeaconIds, {'B1'});
+      accounts.emit('U2');
+      await _settle();
+      expect(home.state.myWorkBeaconIds, isEmpty);
+      expect(home.state.activeHomeTab, HomeTab.inbox);
+    },
+  );
+
+  test(
     'projects unread ids with My Work precedence, on every tab',
     () async {
       repository.unread = {'inbox', 'work', 'shared'};

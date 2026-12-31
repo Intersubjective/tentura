@@ -36,14 +36,9 @@ Uri transformLegacyTrustGraphDeepLink(Uri uri) {
 BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
   final resolved = _detailFor(input);
   if (resolved == null) return null;
-  final spec = HomeTabSpec.forTab(resolved.owner);
   final forwardToId = _singleId(input.path, kPathForwardPerson);
   return BrowseDeepLinkStack(
-    home: HomeRoute(
-      children: [
-        spec.shell(children: [spec.rootRoute()]),
-      ],
-    ),
+    home: homeForTab(resolved.owner),
     detail: resolved.route,
     dialog: forwardToId == null
         ? null
@@ -150,6 +145,9 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
         targetId: query.optString(kQueryGenealogyWith),
       ),
     );
+  }
+  if (path == kPathPeopleTags) {
+    return (owner: HomeTab.network, route: const PeopleTagsRoute());
   }
   if (path == kPathRating) {
     return (owner: HomeTab.network, route: const RatingRoute());

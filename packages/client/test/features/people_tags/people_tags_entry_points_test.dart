@@ -7,7 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
@@ -166,13 +166,16 @@ void main() {
       );
       final rail = find.byType(NavigationRail);
       expect(rail, findsOneWidget);
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, isNull);
+      expect(
+        tester.widget<NavigationRail>(rail).selectedIndex,
+        HomeTabSpec.forTab(HomeTab.me).index,
+      );
       final account = find.descendant(
         of: rail,
-        matching: find.byType(HomeRailAccountFooter),
+        matching: find.byType(AccountNavBarAvatar),
       );
       expect(account, findsOneWidget);
-      expect(tester.widget<HomeRailAccountFooter>(account).selected, isTrue);
+      expect(tester.widget<AccountNavBarAvatar>(account).selected, isTrue);
       expect(find.byType(NavigationBar), findsNothing);
     },
   );

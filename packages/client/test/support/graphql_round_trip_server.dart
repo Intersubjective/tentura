@@ -84,6 +84,11 @@ class GraphqlRoundTripServer {
 
   http.Client get client => MockClient(_handle);
 
+  /// Serves the schema-backed response without measuring request rounds.
+  /// Use as a transport handler in screen tests that don't count round trips.
+  Future<http.Response> respondImmediately(http.Request request) =>
+      _handle(request, waitForRound: false);
+
   /// Answers rounds until the client has been quiet with nothing pending for
   /// [settle], or [timeout] passes. Time is counted in [tick] steps, each
   /// one call to [wait]: real time by default; a widget test passes a
@@ -121,7 +126,10 @@ class GraphqlRoundTripServer {
     gate.complete();
   }
 
-  Future<http.Response> _handle(http.Request request) async {
+  Future<http.Response> _handle(
+    http.Request request, {
+    bool waitForRound = true,
+  }) async {
     if (request.url.path.endsWith('/session/access-token')) {
       return _json({
         'subject': viewerId,
@@ -142,13 +150,15 @@ class GraphqlRoundTripServer {
           operation['operationName'] as String? ?? '',
       ],
     ));
-    _pending++;
-    _quietFor = Duration.zero;
-    final gate = _gate;
-    try {
-      await gate.future;
-    } finally {
-      _pending--;
+    if (waitForRound) {
+      _pending++;
+      _quietFor = Duration.zero;
+      final gate = _gate;
+      try {
+        await gate.future;
+      } finally {
+        _pending--;
+      }
     }
     final responses = [
       for (final operation in operations) {'data': _answer(operation)},

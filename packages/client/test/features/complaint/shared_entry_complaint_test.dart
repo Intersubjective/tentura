@@ -151,35 +151,37 @@ void main() {
       },
     );
 
-    testWidgets(
-      'reporting a shared person selects the same Network rail as a registered person',
-      (
-        tester,
-      ) async {
-        tester.view.physicalSize = const Size(1200, 900);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final complaints = RecordingComplaintCase(profile: _owner).useCase;
-        final rail = find.byType(HomeRailFrame);
+    for (final width in [760.0, 1280.0]) {
+      testWidgets(
+        'Profile navigation: reporting a shared or registered person selects Profile at $width',
+        (
+          tester,
+        ) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final complaints = RecordingComplaintCase(profile: _owner).useCase;
+          final rail = find.byType(HomeRailFrame);
 
-        await _pumpComplaint(tester, _ownerId, complaints);
-        expect(tester.widget<HomeRailFrame>(rail).selectedTab, HomeTab.network);
-        final networkIndex = tester
-            .widget<NavigationRail>(find.byType(NavigationRail))
-            .selectedIndex;
-        expect(networkIndex, isNotNull);
-
-        await _pumpComplaint(tester, _entryId, complaints);
-        expect(tester.widget<HomeRailFrame>(rail).selectedTab, HomeTab.network);
-        expect(
-          tester
+          await _pumpComplaint(tester, _ownerId, complaints);
+          expect(tester.widget<HomeRailFrame>(rail).selectedTab, HomeTab.me);
+          final networkIndex = tester
               .widget<NavigationRail>(find.byType(NavigationRail))
-              .selectedIndex,
-          networkIndex,
-        );
-        expect(tester.takeException(), isNull);
-      },
-    );
+              .selectedIndex;
+          expect(networkIndex, 4);
+
+          await _pumpComplaint(tester, _entryId, complaints);
+          expect(tester.widget<HomeRailFrame>(rail).selectedTab, HomeTab.me);
+          expect(
+            tester
+                .widget<NavigationRail>(find.byType(NavigationRail))
+                .selectedIndex,
+            networkIndex,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 }
 

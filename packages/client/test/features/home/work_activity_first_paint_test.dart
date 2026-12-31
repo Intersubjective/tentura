@@ -7,6 +7,7 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/mock/client_repository_mocks.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
@@ -45,8 +46,11 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/attention_case_factory.dart';
-import '../../support/test_realtime_sync.dart';
+import '../../support/field_search_wire.dart';
+import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/noop_posts_case.dart';
+import '../../support/statement_app_harness.dart';
+import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../block/support/controllable_block_case.dart';
 import '../inbox/activity_offers_test_support.dart';
@@ -54,7 +58,6 @@ import '../inbox/inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
 import '../my_work/my_work_test_support.dart' hide buildTestBeaconThreadsCase;
 import '../updates/support/noop_invite_setup_port.dart';
-import '../../support/noop_attention_actor_profiles.dart';
 
 const _accountId = 'first-paint-user';
 const _beaconTop = 'beacon-first-paint';
@@ -500,6 +503,40 @@ Future<void> _pumpActivityShell(WidgetTester tester) async {
 }
 
 void main() {
+  statementTest(
+    'bare Home never builds the Requests or Activity page on startup',
+    (tester, app) async {
+      FieldSearchServer(app.peer);
+      final painted = <String>{};
+      var active = true;
+      void sample(Duration _) {
+        if (!active) return;
+        if (find
+            .byType(MyWorkScreen, skipOffstage: false)
+            .evaluate()
+            .isNotEmpty) {
+          painted.add('Requests');
+        }
+        if (find
+            .byType(InboxScreen, skipOffstage: false)
+            .evaluate()
+            .isNotEmpty) {
+          painted.add('Activity');
+        }
+        tester.binding.addPostFrameCallback(sample);
+      }
+
+      tester.binding.addPostFrameCallback(sample);
+      try {
+        await app.openAt(kPathHome);
+      } finally {
+        active = false;
+      }
+      expect(painted, isEmpty);
+      expect(app.address, kPathConstellation);
+    },
+  );
+
   // First paint depends on wrapped text height. Measure the app's bundled
   // font rather than the widget test runner's Ahem fallback.
   setUpAll(loadBundledBodyFont);

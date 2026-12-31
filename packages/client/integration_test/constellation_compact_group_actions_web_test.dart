@@ -35,6 +35,20 @@ void _expectDestination(WidgetTester tester, int index, {required bool wide}) {
     expect(_rail, findsNothing);
     expect(tester.widget<HomeBottomNavigationBar>(_nav).selectedIndex, index);
   }
+  if (index == _field) {
+    final context = tester.element(wide ? _rail : _nav);
+    final label = L10n.of(context)!.constellationNavLabel;
+    final labels = wide
+        ? tester
+              .widget<NavigationRail>(_rail)
+              .destinations
+              .map((d) => (d.label as Text).data)
+        : tester
+              .widget<HomeBottomNavigationBar>(_nav)
+              .destinations
+              .map((d) => d.label);
+    expect(labels.toList().indexOf(label), 2);
+  }
 }
 
 // Traverse an entire cycle. A second stop in the same button counts as a

@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/app/router/root_router.gr.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/home/ui/widget/home_shell_chrome_listenable.dart';
 import 'package:tentura/ui/widget/lazy_write_timeout_notice.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -751,7 +751,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         legendExpanded: _legendExpanded,
         onToggleLegend: _toggleLegend,
       ),
-      account: homeTopBarAccount(context),
+      account: OwnPausedChip.compactToolbar(context),
     );
     final scaffold = ConstellationFieldSearchLayout(
       child: Scaffold(

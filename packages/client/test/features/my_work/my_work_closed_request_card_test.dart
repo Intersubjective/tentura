@@ -605,15 +605,15 @@ void main() {
   );
 
   testWidgets(
-    'an unseen closure does not add to the nav obligation number',
+    'Requests navigation shows an unseen closure separately from its two obligations',
     (tester) async {
       await _withClosureDesk(
         tester,
         _ClosureDeskServer()..obligationCount = 2,
         (app) async {
           expect(descendantOf(_navCount, find.text('2')), findsOneWidget);
-          expect(_navDot, findsNothing);
           expect(_navAnnounces(_newActivity), findsOneWidget);
+          expect(_navDot, findsOneWidget);
         },
       );
     },

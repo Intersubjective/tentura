@@ -4,9 +4,9 @@ import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'account_nav_bar_avatar.dart';
 import 'constellation_navbar_item.dart';
 import 'conversations_navbar_item.dart';
-import 'friends_navbar_item.dart';
 import 'inbox_navbar_item.dart';
 import 'my_work_navbar_item.dart';
 
@@ -16,10 +16,11 @@ typedef HomeNavDestinationData = ({
   Widget icon,
   Widget selectedIcon,
   String label,
+  bool commandChrome,
 });
 
 /// Home's destinations in [HomeTabSpec.destinations] order; position equals
-/// the tab index. Me is not among them: the account avatar opens it.
+/// the tab index.
 ///
 /// [badged] items read Home's attention state; without it (a route rendered
 /// outside Home's providers, isolated tests) they fall back to plain glyphs.
@@ -37,11 +38,13 @@ List<HomeNavDestinationData> homeNavDestinations(
             ? const MyWorkNavbarItem(selected: true)
             : const Icon(Icons.work),
         label: l10n.myWork,
+        commandChrome: false,
       ),
       HomeTab.conversations => (
         icon: const ConversationsNavbarItem(),
         selectedIcon: const ConversationsNavbarItem(selected: true),
         label: l10n.activityTabConversations,
+        commandChrome: false,
       ),
       HomeTab.inbox => (
         icon: badged
@@ -51,27 +54,25 @@ List<HomeNavDestinationData> homeNavDestinations(
             ? const InboxNavbarItem(selected: true)
             : const Icon(Icons.notifications),
         label: l10n.inbox,
+        commandChrome: false,
       ),
       HomeTab.constellation => (
         icon: badged
             ? const ConstellationNavbarItem()
             : const Icon(TenturaIcons.graph),
         selectedIcon: badged
-            ? const ConstellationNavbarItem(selected: true)
+            ? const ConstellationNavbarItem()
             : const Icon(TenturaIcons.graph),
         label: l10n.constellationNavLabel,
+        commandChrome: true,
       ),
-      HomeTab.network => (
-        icon: badged
-            ? const FriendsNavbarItem()
-            : const Icon(Icons.people_outline),
-        selectedIcon: badged
-            ? const FriendsNavbarItem(selected: true)
-            : const Icon(Icons.people),
-        label: l10n.network,
+      HomeTab.me => (
+        icon: const AccountNavBarAvatar(),
+        selectedIcon: const AccountNavBarAvatar(selected: true),
+        label: l10n.profile,
+        commandChrome: false,
       ),
-      // Not destinations: Updates is an Inbox alias, Me sits on the avatar.
-      HomeTab.updates || HomeTab.me => throw StateError('${spec.tab}'),
+      HomeTab.updates || HomeTab.network => throw StateError('${spec.tab}'),
     },
 ];
 
@@ -87,13 +88,24 @@ List<HomeNavDestinationData> homeNavDestinations(
 List<NavigationRailDestination> homeRailDestinations(
   L10n l10n, {
   EdgeInsetsGeometry? padding,
+  TextScaler? labelTextScaler,
   bool badged = true,
 }) => [
   for (final d in homeNavDestinations(l10n, badged: badged))
     NavigationRailDestination(
       padding: padding,
-      icon: Semantics(button: true, child: d.icon),
-      selectedIcon: Semantics(button: true, child: d.selectedIcon),
-      label: Text(d.label),
+      icon: _railIcon(d, selected: false),
+      selectedIcon: _railIcon(d, selected: true),
+      label: Text(d.label, textScaler: labelTextScaler),
     ),
 ];
+
+Widget _railIcon(HomeNavDestinationData destination, {required bool selected}) {
+  final icon = selected ? destination.selectedIcon : destination.icon;
+  return Semantics(
+    button: true,
+    child: destination.commandChrome
+        ? CommandNavDisk(selected: selected, child: icon)
+        : icon,
+  );
+}

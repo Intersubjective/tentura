@@ -4,7 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
@@ -63,6 +63,7 @@ class FriendsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => PeopleListPane.singleColumn(
+      key: ValueKey(initialTab),
       initialTab: initialTab,
       hasFilterPane: TenturaFilterPaneLayout.fits(
         context,
@@ -448,6 +449,9 @@ class PeopleListPaneState extends State<PeopleListPane>
           : TenturaTopBar.of(
               context,
               tone: TenturaTopBarTone.primary,
+              leading: ModalRoute.canPopOf(context) == true
+                  ? const BackButton()
+                  : null,
               alignment: hasFilterPane
                   ? TenturaTopBarAlignment.besideFilterPane
                   : TenturaTopBarAlignment.content,
@@ -461,7 +465,7 @@ class PeopleListPaneState extends State<PeopleListPane>
                     : null,
               ),
               actions: [actions],
-              account: homeTopBarAccount(context),
+              account: OwnPausedChip.compactToolbar(context),
               progress: BlocSelector<FriendsCubit, FriendsState, FriendsState>(
                 bloc: friendsCubit,
                 selector: (state) => state,

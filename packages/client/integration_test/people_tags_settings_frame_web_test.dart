@@ -11,7 +11,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/home/domain/port/home_orientation_preferences_port.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tags_screen.dart';
@@ -186,7 +186,7 @@ void main() {
       final target = switch (source) {
         'Settings' => kPathSettings,
         'Field' => kPathConstellation,
-        _ => kPathNetwork,
+        _ => kPathPeople,
       };
       await pumpUntil(
         tester,
@@ -332,17 +332,17 @@ List<String> _expectMeRail(WidgetTester tester) {
   expect(find.byType(NavigationBar), findsNothing);
   expect(find.byType(BottomNavigationBar), findsNothing);
   expect(MediaQuery.sizeOf(tester.element(rail)), _desktop);
-  final footer = find.descendant(
+  final avatar = find.descendant(
     of: rail,
-    matching: find.byType(HomeRailAccountFooter),
+    matching: find.byType(AccountNavBarAvatar),
   );
-  expect(footer, findsOneWidget);
-  expect(tester.widget<HomeRailAccountFooter>(footer).selected, isTrue);
+  expect(avatar, findsOneWidget);
+  expect(tester.widget<AccountNavBarAvatar>(avatar).selected, isTrue);
   final widget = tester.widget<NavigationRail>(rail);
   expect(
     widget.selectedIndex,
-    isNull,
-    reason: 'Me is selected in the account footer',
+    HomeTabSpec.forTab(HomeTab.me).index,
+    reason: 'Profile is selected in the navigation rail',
   );
   return [
     for (final destination in widget.destinations)

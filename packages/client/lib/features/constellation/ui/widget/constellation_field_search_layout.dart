@@ -26,11 +26,14 @@ class ConstellationFieldSearchLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      // The results, and a map that still has room for its preview.
+      // The results, and a map that still has room for its preview. The body
+      // must fit the panes; the window keeps standalone mid-width Fields compact
+      // (e.g. 1000 px harness) while the Home shell at 1200×900 is wide.
       final wide =
-          constraints.maxWidth >=
-          2 * TenturaSpacing.supportingPaneWidth +
-              context.tt.graphPersonContextWidth;
+          constraints.maxWidth >= TenturaSpacing.fieldSearchBesideMapMinWidth &&
+          MediaQuery.sizeOf(context).width >=
+              2 * TenturaSpacing.supportingPaneWidth +
+                  context.tt.graphPersonContextWidth;
       return _ConstellationFieldSearchScope(
         wide: wide,
         child: BlocConsumer<ConstellationCubit, ConstellationState>(

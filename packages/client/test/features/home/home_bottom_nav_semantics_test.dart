@@ -15,8 +15,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
 
-const _labels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
+const _labels = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
 
 Future<void> _pump(
   WidgetTester tester,
@@ -61,6 +63,56 @@ SemanticsData _tile(WidgetTester tester, String label) =>
     tester.getSemantics(find.text(label)).getSemanticsData();
 
 void main() {
+  for (final useRail in [false, true]) {
+    testWidgets(
+      'Field announces Tab 3 of 5 as a selectable destination in the ${useRail ? 'rail' : 'bar'}',
+      (tester) async {
+        var selected = HomeTabSpec.forTab(HomeTab.work).index;
+        await _pump(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) {
+              final l10n = L10n.of(context)!;
+              void select(int index) => setState(() => selected = index);
+              if (useRail) {
+                return NavigationRail(
+                  selectedIndex: selected,
+                  onDestinationSelected: select,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: homeRailDestinations(l10n, badged: false),
+                );
+              }
+              return HomeBottomNavigationBar(
+                selectedIndex: selected,
+                onDestinationSelected: select,
+                destinations: [
+                  for (final item in homeNavDestinations(l10n, badged: false))
+                    HomeNavDestination(
+                      icon: item.icon,
+                      selectedIcon: item.selectedIcon,
+                      label: item.label,
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+        void expectField({required bool selected}) {
+          final data = _tile(tester, 'Field');
+          expect(data.label, 'Field\nTab 3 of 5');
+          expect(data.flagsCollection.isButton, isTrue);
+          expect(data.hasAction(SemanticsAction.tap), isTrue);
+          expect(data.flagsCollection.isSelected == Tristate.isTrue, selected);
+        }
+
+        expectField(selected: false);
+        await tester.tap(find.text('Field'));
+        await tester.pumpAndSettle();
+        expectField(selected: true);
+      },
+    );
+  }
+
   testWidgets('#668 each bottom-bar tab is announced once with its position', (
     tester,
   ) async {
@@ -113,7 +165,7 @@ void main() {
 
     final position = MaterialLocalizations.of(
       tester.element(find.text('Posts')),
-    ).tabLabel(tabIndex: 2, tabCount: 5);
+    ).tabLabel(tabIndex: 1, tabCount: 5);
     expect(position, isNot(contains('Tab')));
     expect(_tile(tester, 'Posts').label, 'Posts\n$position');
     semantics.dispose();

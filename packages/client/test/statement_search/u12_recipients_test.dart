@@ -36,6 +36,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../features/auth/auth_test_helpers.dart';
@@ -238,7 +239,10 @@ void _review(Set<String> ids) {
     ),
     findsOneWidget,
   );
-  expect(_in(_send, find.text('Forward (${ids.length})')), findsOneWidget);
+  expect(
+    _in(_send, find.text(L10nEn().forwardToCount(ids.length))),
+    findsOneWidget,
+  );
   for (final entry in {_alex: 'Alex', _dina: 'Dina'}.entries) {
     if (ids.contains(entry.key)) {
       expect(_in(_row(entry.key), find.text(entry.value)), findsOneWidget);

@@ -120,6 +120,7 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
             decoration: InputDecoration(
               labelText: widget.hintText,
               labelStyle: TenturaText.body(tt.textMuted),
+              floatingLabelStyle: TenturaText.floatingLabel(tt.textMuted),
               filled: true,
               fillColor: tt.surface,
               prefixIcon:

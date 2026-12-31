@@ -20,6 +20,7 @@ import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
+import 'package:tentura/features/phantoms/ui/widget/add_person_entry.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -28,6 +29,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../bloc/forward_avatar_hint_cubit.dart';
@@ -260,6 +262,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     required VoidCallback? onInvite,
     required bool inviteRowFits,
     required bool tagsAsButton,
+    Widget? addPerson,
   }) {
     final tt = context.tt;
     return Row(
@@ -276,21 +279,22 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         ),
         if (tags.isNotEmpty && tagsAsButton) ...[
           SizedBox(width: tt.rowGap),
-          SizedBox(
-            height: tt.searchBarHeight,
-            child: ForwardTagsButton(
-              activeCount: tags
-                  .where((tag) => state.tagFilter.containsKey(tag.id))
-                  .length,
-              onPressed: () => unawaited(
-                showForwardTagsDialog(
-                  context,
-                  cubit: cubit,
-                  onToggle: onToggleTag,
-                ),
+          ForwardTagsButton(
+            activeCount: tags
+                .where((tag) => state.tagFilter.containsKey(tag.id))
+                .length,
+            onPressed: () => unawaited(
+              showForwardTagsDialog(
+                context,
+                cubit: cubit,
+                onToggle: onToggleTag,
               ),
             ),
           ),
+        ],
+        if (addPerson != null) ...[
+          SizedBox(width: tt.rowGap),
+          SizedBox(height: tt.searchBarHeight, child: addPerson),
         ],
         // A host without a top bar keeps the invite here.
         if (widget.embedded)
@@ -732,6 +736,46 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     super.dispose();
   }
 
+  bool _canAddPerson(ForwardCubit cubit, ForwardTargetProfile profile) {
+    if (!kPhantomsEnabled ||
+        widget.beaconId.isEmpty ||
+        !profile.offersAddPerson) {
+      return false;
+    }
+    if (profile.canSelectNewContact(embedded: widget.embedded)) {
+      return cubit.canAddOwnRecipient;
+    }
+    return widget.embedded || _allowsForwardAt(cubit.state, cubit);
+  }
+
+  Future<void> _addPerson(BuildContext context, ForwardCubit cubit) async {
+    final accountId = context.read<ProfileCubit>().state.profile.id;
+    final profile = _profile(cubit.state);
+    if (accountId.isEmpty || !_canAddPerson(cubit, profile)) return;
+    final select = profile.canSelectNewContact(embedded: widget.embedded);
+    var savedOnly = false;
+    await showNonMapAddPerson(
+      context,
+      accountId: accountId,
+      friendNames: () => cubit.state.candidates
+          .where((candidate) => !candidate.isPlaceholder)
+          .map((candidate) => candidate.profile.shownName),
+      onPersonCreated: (id) async {
+        if (select) {
+          await cubit.refreshAndSelectPlaceholder(
+            id,
+            expectedAccountId: accountId,
+          );
+        } else {
+          savedOnly = true;
+        }
+      },
+    );
+    if (savedOnly && context.mounted) {
+      showSnackBar(context, text: L10n.of(context)!.forwardContactSavedOnly);
+    }
+  }
+
   Future<void> _inviteNewPerson(
     BuildContext context, {
     String name = '',
@@ -929,18 +973,52 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     );
   }
 
+  /// Whether there is room for the tools and the send form beside the list.
+  bool _hasSidePane(BuildContext context, BoxConstraints constraints) =>
+      !widget.embedded &&
+      tenturaSupportingPanesFit(context.tt, constraints.maxWidth);
+
+  /// The width of the screen's centred columns beside each other.
+  double _columnsWidth(BuildContext context, BoxConstraints constraints) =>
+      math.min(
+        constraints.maxWidth - context.tt.screenHPadding * 2,
+        _columnsMaxWidth,
+      );
+
+  /// The line under the top bar, as wide as what is below it.
+  Widget _topBarDivider(BuildContext context, BoxConstraints constraints) =>
+      Center(
+        child: SizedBox(
+          width: _hasSidePane(context, constraints)
+              ? _columnsWidth(context, constraints)
+              : null,
+          child: const TenturaHairlineDivider(),
+        ),
+      );
+
   /// [body] in place of the list while there is none: the route keeps its way
   /// out, a host has one of its own.
   Widget _withTopBar(BuildContext context, ForwardState state, Widget body) =>
       widget.embedded
       ? body
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildTopBar(context, state),
-            const TenturaHairlineDivider(),
-            Expanded(child: body),
-          ],
+      : LayoutBuilder(
+          builder: (context, constraints) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildTopBar(context, state),
+              _topBarDivider(context, constraints),
+              Expanded(
+                child: _hasSidePane(context, constraints)
+                    ? Center(
+                        child: SizedBox(
+                          width: _columnsWidth(context, constraints),
+                          child: body,
+                        ),
+                      )
+                    : body,
+              ),
+            ],
+          ),
         );
 
   @override
@@ -971,13 +1049,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             },
           ),
           BlocListener<ForwardCubit, ForwardState>(
+            listenWhen: (prev, next) => prev.showsChain != next.showsChain,
+            listener: (_, _) {
+              if (_scrollController.hasClients) {
+                _scrollController.jumpTo(0);
+              }
+            },
+          ),
+          BlocListener<ForwardCubit, ForwardState>(
             listenWhen: (prev, next) =>
                 prev.showsChain != next.showsChain ||
                 prev.tagFilter != next.tagFilter,
             listener: (context, state) {
-              if (_scrollController.hasClients) {
-                _scrollController.jumpTo(0);
-              }
               if (!MediaQuery.disableAnimationsOf(context)) {
                 unawaited(_listFade.forward(from: 0));
               }
@@ -1080,17 +1163,12 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             return LayoutBuilder(
               builder: (context, constraints) {
                 // Room for the tools and the send form beside the list.
-                final sidePane =
-                    !widget.embedded &&
-                    tenturaSupportingPanesFit(tt, constraints.maxWidth);
+                final sidePane = _hasSidePane(context, constraints);
                 final tagsAsButton = _tagsAsButton(context, sidePane: sidePane);
                 // The field's label floats over its top edge while it is in
                 // use.
                 final searchPadding = tagsAsButton ? tt.iconTextGap : tt.rowGap;
-                final columnsWidth = math.min(
-                  constraints.maxWidth - tt.screenHPadding * 2,
-                  _columnsMaxWidth,
-                );
+                final columnsWidth = _columnsWidth(context, constraints);
                 // The columns bring their own side margins.
                 final sidePadding = sidePane ? 0.0 : tt.screenHPadding;
                 final inset = sidePane
@@ -1122,12 +1200,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                       ),
                                   ],
                                 ),
-                                Center(
-                                  child: SizedBox(
-                                    width: sidePane ? columnsWidth : null,
-                                    child: const TenturaHairlineDivider(),
-                                  ),
-                                ),
+                                _topBarDivider(context, constraints),
                               ],
                               Expanded(
                                 child: PeopleTagFilterOptions(
@@ -1138,6 +1211,33 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                         profile.showsTagChips && !noConnections
                                         ? allTags
                                         : const <PeopleTagFilterOption>[];
+                                    // In short windows keep the list's height:
+                                    // put Add person beside search, not above
+                                    // the first recipient as another tool row.
+                                    final addBesideSearch =
+                                        context.shortViewportHeight &&
+                                        !noConnections;
+                                    final canAddPerson = _canAddPerson(
+                                      cubit,
+                                      profile,
+                                    );
+                                    void add() =>
+                                        unawaited(_addPerson(context, cubit));
+                                    final addPerson = !canAddPerson
+                                        ? null
+                                        : addBesideSearch &&
+                                              context.windowClass ==
+                                                  WindowClass.compact
+                                        ? IconButton(
+                                            tooltip: l10n.personCreateEntry,
+                                            icon: const Icon(Icons.person_add),
+                                            onPressed: add,
+                                          )
+                                        : TenturaTextAction(
+                                            label: l10n.personCreateEntry,
+                                            icon: const Icon(Icons.person_add),
+                                            onPressed: add,
+                                          );
                                     final search = noConnections
                                         ? null
                                         : Padding(
@@ -1154,6 +1254,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                               onInvite: onInvite,
                                               inviteRowFits: inviteRowFits,
                                               tagsAsButton: tagsAsButton,
+                                              addPerson: addBesideSearch
+                                                  ? addPerson
+                                                  : null,
                                             ),
                                           );
                                     final tools = [
@@ -1181,6 +1284,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                           onInvite: onInvite,
                                           inset: inset,
                                         ),
+                                      if (!addBesideSearch) ?addPerson,
                                       if (state.chainRecipients.isNotEmpty)
                                         _buildChainRow(
                                           l10n,
@@ -1200,7 +1304,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                           : slots.skip(1).toList(),
                                       above: [
                                         if (widget.header case final header?)
-                                          SliverToBoxAdapter(child: header),
+                                          _AnchoredPickerHeader(child: header),
                                         if (!sidePane) ...[
                                           if (search != null)
                                             SliverPersistentHeader(
@@ -1408,12 +1512,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     ],
   );
 
-  /// From here up the tools and the send form hold still and only the picked
+  /// From here up, at the standard text size, the tools and the send form hold still and only the picked
   /// people scroll.
   static const _fixedPaneMinHeight = 600.0;
 
-  /// The send form with one row of picked people.
-  static const _sendFormMinHeight = 440.0;
+  /// The send form with two rows of picked people, at the standard text size.
+  static const _sendFormMinHeight = 540.0;
+
+  /// The search row and a first row of tags, whatever the form asks for.
+  static const _toolsMinHeight = 112.0;
 
   /// The card in the form's place while no one is picked.
   static const _pickHintHeight = 96.0;
@@ -1428,7 +1535,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     required List<Widget> tools,
   }) {
     final tt = context.tt;
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final largeText = textScaler.scale(1) > 1.3;
     return LayoutBuilder(
       key: ForwardRecipientPicker.sidePaneKey,
       builder: (context, constraints) =>
@@ -1436,7 +1544,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             selector: (state) => state.selectedIds.length,
             builder: (context, picked) {
               final holdsStill =
-                  !largeText && constraints.maxHeight >= _fixedPaneMinHeight;
+                  !largeText &&
+                  constraints.maxHeight >=
+                      textScaler.scale(_fixedPaneMinHeight);
               final toolsColumn = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: tools,
@@ -1497,9 +1607,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                   ConstrainedBox(
                     // Many tags scroll rather than push the form out.
                     constraints: BoxConstraints(
-                      maxHeight:
-                          constraints.maxHeight -
-                          (picked == 0 ? _pickHintHeight : _sendFormMinHeight),
+                      maxHeight: math.max(
+                        constraints.maxHeight -
+                            (picked == 0
+                                ? _pickHintHeight
+                                : textScaler.scale(_sendFormMinHeight)),
+                        textScaler.scale(_toolsMinHeight),
+                      ),
                     ),
                     child: SingleChildScrollView(child: toolsColumn),
                   ),
@@ -1922,6 +2036,38 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         ),
       ),
     );
+  }
+}
+
+/// Like [SliverToBoxAdapter], but keeps the people below a changing host
+/// header in place once the user has scrolled into the list. A plain adapter
+/// moves everything below it when the bud-invite warning changes height.
+class _AnchoredPickerHeader extends SliverToBoxAdapter {
+  const _AnchoredPickerHeader({required Widget super.child});
+
+  @override
+  RenderSliverToBoxAdapter createRenderObject(BuildContext context) =>
+      _RenderAnchoredPickerHeader();
+}
+
+class _RenderAnchoredPickerHeader extends RenderSliverToBoxAdapter {
+  double? _extent;
+
+  @override
+  void performLayout() {
+    final before = _extent;
+    super.performLayout();
+    final extent = geometry?.scrollExtent ?? 0;
+    _extent = extent;
+    final offset = constraints.scrollOffset;
+    if (before == null || offset == 0) return;
+
+    // Correct in the same layout pass, including each animated height
+    // change, so the viewport never paints a displaced recipient row.
+    final correction = math.max(extent - before, -offset);
+    if (correction != 0) {
+      geometry = SliverGeometry(scrollOffsetCorrection: correction);
+    }
   }
 }
 

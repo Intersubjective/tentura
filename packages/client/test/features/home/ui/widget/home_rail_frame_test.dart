@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
@@ -89,12 +88,12 @@ void main() {
   }
 
   testWidgets(
-    'a short Russian pushed route can scroll to every rail control and open Me',
+    'a short Russian pushed route can scroll to every rail control and open Profile',
     (tester) async {
       final navigator = registerFakeAppNavigator();
       await _pump(tester, size: shortWindow, locale: const Locale('ru'));
       await revealShortRailControls(tester);
-      await tester.tap(find.byKey(HomeRailAccountFooter.footerKey));
+      await tester.tap(railLabel('Профиль'));
       await tester.pump();
       expect(navigator.intents, [
         const NavIntent('openHomeTab', {'tab': HomeTab.me}),

@@ -40,10 +40,14 @@ class ForwardBottomComposer extends StatelessWidget {
     final enabled = onForward != null;
     final label = (sendLabel ?? l10n.forwardToCount)(selectedIds.length);
     final compactVertical = context.shortViewportHeight;
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final edgePadding = compactVertical ? tt.tightGap : tt.rowGap;
     // On a wide window the buttons keep their own width, at the end.
     final fills = context.windowClass == WindowClass.compact;
+    // Two buttons side by side do not fit large text, and on a phone already
+    // moderately large text breaks the main label.
+    final stacks =
+        MediaQuery.textScalerOf(context).scale(1) > (fills ? 1.15 : 1.3);
+    final ink = enabled ? scheme.primary : tt.textMuted;
 
     // Notice bars float above this composer instead of covering «Forward to
     // N» (#406).
@@ -78,10 +82,9 @@ class ForwardBottomComposer extends StatelessWidget {
                   SizedBox(height: tt.rowGap / 2),
                 ],
                 Flex(
-                  // Two buttons side by side do not fit large text.
-                  direction: largeText ? Axis.vertical : Axis.horizontal,
+                  direction: stacks ? Axis.vertical : Axis.horizontal,
                   mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: !largeText
+                  crossAxisAlignment: !stacks
                       ? CrossAxisAlignment.center
                       : fills
                       ? CrossAxisAlignment.stretch
@@ -100,8 +103,8 @@ class ForwardBottomComposer extends StatelessWidget {
                       SizedBox(width: tt.rowGap),
                     ],
                     Flexible(
-                      flex: largeText ? 0 : 1,
-                      fit: largeText || !fills ? FlexFit.loose : FlexFit.tight,
+                      flex: stacks ? 0 : 1,
+                      fit: stacks || !fills ? FlexFit.loose : FlexFit.tight,
                       // The identifier sits on the button's own node: a wrapper
                       // that also said `button` showed a second «Send» button
                       // around the real one (#723), as in help_offer_tile.dart.
@@ -121,48 +124,26 @@ class ForwardBottomComposer extends StatelessWidget {
                             padding: EdgeInsets.symmetric(
                               horizontal: tt.cardPadding.top,
                             ),
-                            // With people chosen this is the screen's one action:
-                            // filled, like Forward on the Request itself.
                             // With nobody chosen it stays a button, disabled: a
-                            // muted outline and no fill, so it neither reads as a
-                            // section label nor as the live action (#441).
+                            // muted outline, so it neither reads as a section
+                            // label nor as the live action (#441).
                             side: BorderSide(
                               color: enabled ? scheme.primary : tt.border,
                             ),
-                            foregroundColor: enabled
-                                ? scheme.onPrimary
-                                : tt.textMuted,
                             disabledForegroundColor: tt.textMuted,
-                            disabledBackgroundColor: Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                tt.buttonRadius,
-                              ),
-                            ),
-                            backgroundColor: enabled
-                                ? scheme.primary
-                                : Colors.transparent,
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (!opensSendForm) ...[
-                                Icon(
-                                  Icons.send,
-                                  size: tt.iconSize,
-                                  color: enabled
-                                      ? scheme.onPrimary
-                                      : tt.textMuted,
-                                ),
+                                Icon(Icons.send, size: tt.iconSize, color: ink),
                                 SizedBox(width: tt.rowGap),
                               ],
                               Flexible(
                                 child: Text(
                                   label,
-                                  style: TenturaText.command(
-                                    enabled ? scheme.onPrimary : tt.textMuted,
-                                  ),
+                                  style: TenturaText.command(ink),
                                 ),
                               ),
                             ],

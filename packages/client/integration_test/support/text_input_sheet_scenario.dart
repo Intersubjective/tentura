@@ -309,7 +309,10 @@ void editorSheetInsetTests({
         'send form' => l10n.forwardToCount(2),
         _ => MaterialLocalizations.of(tester.element(field)).saveButtonLabel,
       };
-      final action = find.widgetWithText(FilledButton, primary);
+      final action = find.widgetWithText(
+        isSendForm ? OutlinedButton : FilledButton,
+        primary,
+      );
       if (isNewStep || isSendForm) {
         expect(editor.controller.text, isEmpty);
       }
@@ -342,7 +345,7 @@ void editorSheetInsetTests({
       );
       expect(rect.top, greaterThanOrEqualTo(0));
       expect(rect.bottom, lessThanOrEqualTo(keyboardTop));
-      expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
+      expect(tester.widget<ButtonStyleButton>(action).onPressed, isNotNull);
       if (isPlanStep) {
         expect(
           tester.widget(find.byKey(PlanStepEditSheet.applyKey)),
@@ -434,7 +437,7 @@ Future<void> checkSendFormKeepsDraft(
   await tester.pumpAndSettle();
   expect(tester.widget<TextField>(field).controller!.text, 'Черновик');
   await tester.tap(
-    find.widgetWithText(FilledButton, l10n.forwardToCount(2)).hitTestable(),
+    find.widgetWithText(OutlinedButton, l10n.forwardToCount(2)).hitTestable(),
   );
   await tester.pumpAndSettle();
   expect(sends, 1);

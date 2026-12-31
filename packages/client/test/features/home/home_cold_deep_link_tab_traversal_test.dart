@@ -38,6 +38,8 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
     show ProfileCubit;
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
+import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -170,6 +172,7 @@ Future<RootRouter> _start(
   required String path,
   required Locale locale,
   bool registerNavigator = false,
+  double scale = 1,
 }) async {
   final homeActivation = HomeActivationCubit(_OrientationPreferences());
   final homeAttention = HomeAttentionCubit(
@@ -182,8 +185,10 @@ Future<RootRouter> _start(
   final effects = FakeUiEffectPort();
   final screen = ScreenCubit.local(effects);
   final postJoin = PostJoinNavigationCubit();
+  if (!GetIt.I.isRegistered<AuthCubit>()) {
+    GetIt.I.registerSingleton<AuthCubit>(_SignedOutAuthCubit());
+  }
   GetIt.I
-    ..registerSingleton<AuthCubit>(_SignedOutAuthCubit())
     ..registerSingleton<ScreenCubit>(screen)
     ..registerSingleton<HomeTabReselectCubit>(reselect)
     ..registerSingleton<InboxOperationalCubit>(inbox)
@@ -238,9 +243,20 @@ Future<RootRouter> _start(
       ),
       builder: (context, child) => TenturaResponsiveScope(
         child: registerNavigator
-            ? BlocProvider<ProfileCubit>.value(
-                value: GetIt.I<ProfileCubit>(),
-                child: child,
+            ? MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider<ProfileCubit>.value(
+                      value: GetIt.I<ProfileCubit>(),
+                    ),
+                    BlocProvider<PresenceCubit>.value(value: _Presence()),
+                    BlocProvider<ScreenCubit>.value(value: screen),
+                  ],
+                  child: child!,
+                ),
               )
             : child!,
       ),
@@ -250,9 +266,21 @@ Future<RootRouter> _start(
   return router;
 }
 
-/// Real Home and its production Profile and Network pages, without unrelated
+class _Presence extends Fake implements PresenceCubit {
+  @override
+  Map<String, UserPresenceStatus> get state => const {};
+  @override
+  Stream<Map<String, UserPresenceStatus>> get stream => const Stream.empty();
+}
+
+/// Real Home and its production Profile and People pages, without unrelated
 /// tab content. Callers supply the profile and people services.
-Future<RootRouter> startProfileAndNetworkHome(WidgetTester tester) async {
+Future<RootRouter> startProfileAndNetworkHome(
+  WidgetTester tester, {
+  String path = kPathProfile,
+  Locale locale = const Locale('en'),
+  double scale = 1,
+}) async {
   final pages = [
     MyWorkRoute.page,
     ConversationsRoute.page,
@@ -277,10 +305,33 @@ Future<RootRouter> startProfileAndNetworkHome(WidgetTester tester) async {
   });
   return _start(
     tester,
-    path: kPathProfile,
-    locale: const Locale('en'),
+    path: path,
+    locale: locale,
+    scale: scale,
     registerNavigator: true,
   );
+}
+
+/// Cold details use the real Home shell and lightweight landing pages.
+Future<RootRouter> startPeopleTagsHome(WidgetTester tester) async {
+  final friends = FriendsRoute.page;
+  final profile = ProfileRoute.page;
+  final work = MyWorkRoute.page;
+  FriendsRoute.page = _page(
+    FriendsRoute.name,
+    const Scaffold(body: Text('People landing')),
+  );
+  ProfileRoute.page = _page(
+    ProfileRoute.name,
+    const Scaffold(body: Text('Profile landing')),
+  );
+  MyWorkRoute.page = _page(MyWorkRoute.name, const SizedBox.shrink());
+  addTearDown(() {
+    FriendsRoute.page = friends;
+    ProfileRoute.page = profile;
+    MyWorkRoute.page = work;
+  });
+  return _start(tester, path: kPathPeopleTags, locale: const Locale('en'));
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -308,14 +359,31 @@ Future<RootRouter> _coldStart(
 }
 
 /// Home is shown and laid out with its whole shell: [nav] (rail or bottom
-/// bar) and the Network tab's page.
-void _expectHomeShell(WidgetTester tester, Finder nav) {
+/// bar) and the nested People page.
+void _expectHomeShell(
+  WidgetTester tester,
+  Finder nav, {
+  required bool compact,
+}) {
   expect(find.byKey(_detailKey), findsNothing);
   final shell = find.byType(HomeRailLayout);
   expect(shell, findsOneWidget, reason: 'Home shell is built');
   expect(tester.renderObject<RenderBox>(shell).hasSize, isTrue);
-  expect(nav, findsOneWidget, reason: 'rail / bottom bar');
-  expect(find.text(_networkButton), findsOneWidget, reason: 'Network tab');
+  if (compact) {
+    expect(
+      nav,
+      findsNothing,
+      reason: 'nested People covers compact navigation',
+    );
+  } else {
+    expect(nav, findsOneWidget);
+    expect(tester.widget<NavigationRail>(nav).selectedIndex, 4);
+  }
+  expect(
+    find.text(_networkButton),
+    findsOneWidget,
+    reason: 'People under Profile',
+  );
 }
 
 /// A semantics node says it has focus: on the web the browser's focus (and
@@ -433,6 +501,21 @@ void _matrix({
   // The phone keeps a branch's pushed detail full-screen: no bottom bar.
   required bool navHiddenOnBranchDetail,
 }) {
+  testWidgets(
+    'bare Home selects Field and accepts the first Tab key on $name',
+    (
+      tester,
+    ) async {
+      await surface(tester);
+      final router = await _start(tester, path: kPathHome, locale: locale);
+      expect(nav, findsOneWidget);
+      await _tab(tester, shift: false);
+      expect(tester.takeException(), isNull);
+      expect(router.currentUrl, kPathConstellation);
+      expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
+    },
+  );
+
   group('#927 cold deep link, $name', () {
     testWidgets(
       'legacy graph URL opens the Field tab without the trust-graph screen',
@@ -468,43 +551,49 @@ void _matrix({
       await _firstTabsLandInDetail(tester, shift: false);
     });
 
-    testWidgets('profile, open blocked users: Blocked users in Network', (
-      tester,
-    ) async {
-      await surface(tester);
-      final router = await _coldStart(
+    testWidgets(
+      'Profile navigation: a covered Home opens Blocked users above People',
+      (
         tester,
-        path: '$kPathProfileView/U2',
-        locale: locale,
-      );
+      ) async {
+        await surface(tester);
+        final router = await _coldStart(
+          tester,
+          path: '$kPathProfileView/U2',
+          locale: locale,
+        );
 
-      unawaited(router.openBlockedUsers());
-      await _settle(tester);
-      expect(tester.takeException(), isNull);
-      expect(find.byKey(_detailKey), findsNothing);
-      expect(find.text(_blockedUsers), findsOneWidget);
-      final shell = find.byType(HomeRailLayout);
-      expect(shell, findsOneWidget, reason: 'Home shell is built');
-      expect(tester.renderObject<RenderBox>(shell).hasSize, isTrue);
-      expect(
-        router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex,
-        HomeTabSpec.forTab(HomeTab.network).index,
-      );
-      expect(nav, navHiddenOnBranchDetail ? findsNothing : findsOneWidget);
+        unawaited(router.openBlockedUsers());
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(_detailKey), findsNothing);
+        expect(find.text(_blockedUsers), findsOneWidget);
+        final shell = find.byType(HomeRailLayout);
+        expect(shell, findsOneWidget, reason: 'Home shell is built');
+        expect(tester.renderObject<RenderBox>(shell).hasSize, isTrue);
+        expect(
+          router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex,
+          4,
+        );
+        expect(nav, navHiddenOnBranchDetail ? findsNothing : findsOneWidget);
 
-      // Back from Blocked users lands on Friends, bar and all.
-      await router.maybePopTop();
-      await _settle(tester);
-      expect(tester.takeException(), isNull);
-      _expectHomeShell(tester, nav);
-    });
+        // Back from Blocked users lands on nested People.
+        await router.maybePopTop();
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
+        await router.maybePopTop();
+        await _settle(tester);
+        expect(find.text('my profile'), findsOneWidget);
+      },
+    );
 
     testWidgets('in-app: Home stays built and laid out under the Graph', (
       tester,
     ) async {
       await surface(tester);
       final router = await _start(tester, path: kPathNetwork, locale: locale);
-      _expectHomeShell(tester, nav);
+      _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
 
       unawaited(router.push(GraphRoute(focus: 'U2')));
       await _settle(tester);
@@ -543,7 +632,7 @@ void _warmMatrix({
   ) async {
     await surface(tester);
     final router = await _start(tester, path: kPathNetwork, locale: locale);
-    _expectHomeShell(tester, nav);
+    _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
     for (final path in paths) {
       unawaited(router.pushPath(path));
       await _settle(tester);
@@ -551,6 +640,92 @@ void _warmMatrix({
     expect(tester.takeException(), isNull);
     expect(find.text('profile A'), findsOneWidget, reason: 'profile on top');
     return router;
+  }
+
+  for (final overlay in ['Home', 'profile and sheet', 'graph and sheet']) {
+    for (final target in [
+      'People',
+      'Invitations',
+      'People without accounts',
+      'Blocked users',
+    ]) {
+      testWidgets('Profile navigation: $target from $overlay at $name', (
+        tester,
+      ) async {
+        await surface(tester);
+        final router = await _start(tester, path: kPathMyWork, locale: locale);
+        if (overlay != 'Home') {
+          unawaited(
+            router.push(
+              overlay.startsWith('profile')
+                  ? ProfileViewRoute(id: 'U2')
+                  : GraphRoute(focus: 'U2'),
+            ),
+          );
+          await _settle(tester);
+          final detail = find.byKey(_detailKey);
+          expect(detail, findsOneWidget);
+          unawaited(
+            showModalBottomSheet<void>(
+              context: tester.element(detail),
+              builder: (_) => const Text('sheet'),
+            ),
+          );
+          await _settle(tester);
+          expect(find.text('sheet'), findsOneWidget);
+        }
+        final AppNavigator navigator = router;
+        unawaited(switch (target) {
+          'People' => navigator.openMyPeople(),
+          'Invitations' => navigator.openInvitations(),
+          'People without accounts' => navigator.openPeopleWithoutAccounts(),
+          _ => navigator.openBlockedUsers(),
+        });
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text('sheet', skipOffstage: false), findsNothing);
+        expect(find.byKey(_detailKey, skipOffstage: false), findsNothing);
+        expect(router.stackData.map((r) => r.name), [HomeRoute.name]);
+        final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
+        final blocked = target == 'Blocked users';
+        expect(tabs.activeIndex, 4);
+        expect(tabs.current.name, meTabShell.name);
+        List<String> stack() =>
+            tabs.stackRouterOfIndex(4)!.stackData.map((r) => r.name).toList();
+        expect(stack(), [
+          ProfileRoute.name,
+          FriendsRoute.name,
+          if (blocked) BlockedUsersRoute.name,
+        ]);
+        if (blocked) {
+          if (!navHiddenOnBranchDetail) {
+            expect(tester.widget<NavigationRail>(nav).selectedIndex, 4);
+          }
+          expect(find.text(_blockedUsers), findsOneWidget);
+          expect(nav, navHiddenOnBranchDetail ? findsNothing : findsOneWidget);
+          await router.maybePopTop();
+          await _settle(tester);
+        }
+        _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
+        final tab = switch (target) {
+          'Invitations' => 'invitations',
+          'People without accounts' => 'people-without-accounts',
+          _ => null,
+        };
+        expect(find.text('$_friendsTab: $tab'), findsOneWidget);
+        if (target == 'People') {
+          unawaited(navigator.openInvitations());
+          await _settle(tester);
+          expect(find.text('$_friendsTab: invitations'), findsOneWidget);
+          expect(stack(), [ProfileRoute.name, FriendsRoute.name]);
+        }
+        await router.maybePopTop();
+        await _settle(tester);
+        expect(stack(), [ProfileRoute.name]);
+        expect(find.text('my profile'), findsOneWidget);
+        expect(nav, findsOneWidget);
+      });
+    }
   }
 
   group('#942 in-app profile, $name', () {
@@ -573,16 +748,16 @@ void _warmMatrix({
           expect(router.stackData.map((r) => r.name), [HomeRoute.name]);
           expect(
             router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex,
-            HomeTabSpec.forTab(HomeTab.network).index,
+            4,
           );
           expect(nav, navHiddenOnBranchDetail ? findsNothing : findsOneWidget);
 
-          // Back from Blocked users lands on Friends, rail / bar and all.
+          // Back from Blocked users lands on nested People.
           await router.maybePopTop();
           await _settle(tester);
           expect(tester.takeException(), isNull);
           expect(find.text(_blockedUsers), findsNothing);
-          _expectHomeShell(tester, nav);
+          _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
         },
       );
     }
@@ -596,12 +771,12 @@ void _warmMatrix({
         unawaited((navigator as dynamic).openMyPeople() as Future<void>);
         await _settle(tester);
         expect(tester.takeException(), isNull);
-        _expectHomeShell(tester, nav);
+        _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
         expect(router.stackData.map((r) => r.name), [HomeRoute.name]);
         expect(find.text('$_friendsTab: null'), findsOneWidget);
         expect(
           router.activeHomeTabIndex,
-          HomeTabSpec.forTab(HomeTab.network).index,
+          4,
         );
       },
     );
@@ -614,7 +789,7 @@ void _warmMatrix({
       unawaited(router.openInvitations());
       await _settle(tester);
       expect(tester.takeException(), isNull);
-      _expectHomeShell(tester, nav);
+      _expectHomeShell(tester, nav, compact: navHiddenOnBranchDetail);
       expect(router.stackData.map((r) => r.name), [HomeRoute.name]);
       expect(find.text('$_friendsTab: $kHomeTabInvitations'), findsOneWidget);
     });
@@ -655,7 +830,10 @@ void main() {
             .initialTab,
       ),
     );
-    ProfileRoute.page = _page(ProfileRoute.name, empty);
+    ProfileRoute.page = _page(
+      ProfileRoute.name,
+      const Scaffold(body: Text('my profile')),
+    );
     GraphRoute.page = _page(GraphRoute.name, const _Detail('graph'));
     ProfileViewRoute.page = _page(
       ProfileViewRoute.name,

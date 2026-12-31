@@ -8,7 +8,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
-import 'package:tentura/features/home/ui/widget/friends_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 
 import '../../support/statement_app_harness.dart';
@@ -170,7 +170,7 @@ extension QuietOfferOnScreen on Viewer {
     await app.settle(rounds: 20);
   }
 
-  Future<void> toAnotherTab() => press(find.byType(FriendsNavbarItem));
+  Future<void> toAnotherTab() => press(find.byType(MyWorkNavbarItem));
   Future<void> toActivity() => press(find.byType(InboxNavbarItem));
 
   /// Everything that makes the app read the offers again.

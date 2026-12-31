@@ -162,22 +162,30 @@ final class ForwardCase {
     };
   }
 
+  ConstellationRepositoryPort? get _ownPeople =>
+      _ownPeopleOverride ??
+      (GetIt.I.isRegistered<ConstellationRepositoryPort>()
+          ? GetIt.I<ConstellationRepositoryPort>()
+          : null);
+
+  bool get supportsOwnPlaceholders => kPhantomsEnabled && _ownPeople != null;
+
   /// The viewer's own people without an account, by name. Those already sent
   /// [beaconId] are in the chain; the server treats a repeat as a no-op, so not
   /// knowing it only costs the mark.
   Future<List<ForwardCandidate>> fetchOwnPlaceholders({
     required String beaconId,
+    bool fresh = false,
   }) async {
-    final ownPeople =
-        _ownPeopleOverride ??
-        (GetIt.I.isRegistered<ConstellationRepositoryPort>()
-            ? GetIt.I<ConstellationRepositoryPort>()
-            : null);
+    final ownPeople = _ownPeople;
     if (!kPhantomsEnabled || ownPeople == null) return const [];
     final myId = await getCurrentAccountId();
     final (field, sent) = await (
-      ownPeople.fetch(),
-      _placeholdersSentBy(myId, beaconId: beaconId),
+      switch (ownPeople) {
+        final ConstellationFreshReadPort field when fresh => field.fetchFresh(),
+        _ => ownPeople.fetch(),
+      },
+      _placeholdersSentBy(myId, beaconId: beaconId, fresh: fresh),
     ).wait;
     return [
       for (final person in field.phantoms)
@@ -199,12 +207,15 @@ final class ForwardCase {
   Future<Set<String>> _placeholdersSentBy(
     String senderId, {
     required String beaconId,
+    required bool fresh,
   }) async {
     try {
-      final trail = await _forwardRepository.fetchTrailDetails(
-        beaconId: beaconId,
-        includePlaceholders: true,
-      );
+      final trail = fresh
+          ? await _forwardRepository.fetchFreshPlaceholderTrail(beaconId)
+          : await _forwardRepository.fetchTrailDetails(
+              beaconId: beaconId,
+              includePlaceholders: true,
+            );
       return {
         for (final forward in trail.placeholders)
           if (forward.senderId == senderId &&
@@ -212,6 +223,8 @@ final class ForwardCase {
             forward.phantomId,
       };
     } on Exception {
+      // Selecting a newly created person requires a confirmed trail.
+      if (fresh) rethrow;
       return const {};
     }
   }

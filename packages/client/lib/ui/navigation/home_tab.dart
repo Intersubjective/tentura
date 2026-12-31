@@ -23,45 +23,36 @@ final class HomeTabSpec {
   final String path;
 
   static const all = <HomeTabSpec>[
-    HomeTabSpec._(tab: HomeTab.work, index: 0, path: kPathMyWork),
     HomeTabSpec._(
       tab: HomeTab.conversations,
-      index: 1,
+      index: 0,
       path: kPathConversations,
     ),
-    HomeTabSpec._(tab: HomeTab.inbox, index: 2, path: kPathInbox),
+    HomeTabSpec._(tab: HomeTab.work, index: 1, path: kPathMyWork),
     HomeTabSpec._(
       tab: HomeTab.constellation,
-      index: 3,
+      index: 2,
       path: kPathConstellation,
     ),
-    HomeTabSpec._(tab: HomeTab.network, index: 4, path: kPathNetwork),
-    HomeTabSpec._(tab: HomeTab.me, index: 5, path: kPathProfile),
+    HomeTabSpec._(tab: HomeTab.inbox, index: 3, path: kPathInbox),
+    HomeTabSpec._(tab: HomeTab.me, index: 4, path: kPathProfile),
   ];
 
-  /// Whether the tab is a navigation destination. Me is not: it is opened
-  /// from the account avatar (rail bottom, compact top bar).
-  bool get isDestination => tab != HomeTab.me;
+  static const destinations = all;
 
-  /// Navigation destinations in display order. Me is last in [all], so a
-  /// destination's position equals its tab [index].
-  static final destinations = [
-    for (final spec in all)
-      if (spec.isDestination) spec,
-  ];
+  static const defaultTab = HomeTab.constellation;
 
-  /// The rail / bottom bar selection for the active tab [index]; null while
-  /// Me is open (the avatar shows that instead).
-  static int? destinationIndexFor(int index) {
-    final spec = fromIndex(index);
-    return spec == null || !spec.isDestination ? null : spec.index;
-  }
+  static HomeTabSpec get defaultSpec => forTab(defaultTab);
+
+  static int? destinationIndexFor(int index) => fromIndex(index)?.index;
 
   static HomeTabSpec forTab(HomeTab tab) {
-    if (tab == HomeTab.updates) {
-      return forTab(HomeTab.inbox);
-    }
-    return all.singleWhere((spec) => spec.tab == tab);
+    final owner = switch (tab) {
+      HomeTab.updates => HomeTab.inbox,
+      HomeTab.network => HomeTab.me,
+      _ => tab,
+    };
+    return all.singleWhere((spec) => spec.tab == owner);
   }
 
   static HomeTabSpec? fromIndex(int index) {

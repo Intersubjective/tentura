@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -11,7 +10,6 @@ import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.da
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
-import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura_root/domain/enums.dart';
@@ -244,9 +242,7 @@ class ProfileBody extends StatelessWidget {
                     onTap: () => showHowTenturaWorksSheet(
                       context,
                       onOpenTab: (tab) =>
-                          AutoTabsRouter.of(context).setActiveIndex(
-                            HomeTabSpec.forTab(tab).index,
-                          ),
+                          unawaited(GetIt.I<AppNavigator>().openHomeTab(tab)),
                     ),
                   ),
                   TenturaMenuTile(

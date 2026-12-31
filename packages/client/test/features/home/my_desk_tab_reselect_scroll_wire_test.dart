@@ -39,7 +39,7 @@ import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
-import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
@@ -52,6 +52,7 @@ import 'package:tentura/features/my_work/data/repository/my_work_repository.dart
 import 'package:tentura/features/my_work/domain/use_case/my_work_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -405,7 +406,7 @@ Future<void> _pumpHome(WidgetTester tester, MyWorkCase deskCase) async {
                       ? MyWorkRoute.page
                       : PageInfo(
                           spec.rootRoute().routeName,
-                          builder: (_) => const SizedBox.shrink(),
+                          builder: (_) => SizedBox(key: ValueKey(spec.tab)),
                         ),
                   path: '',
                   initial: true,
@@ -664,6 +665,174 @@ void main() {
 
   setUp(() => _attention = _Attention.dot);
 
+  testWidgets(
+    'Requests keeps its wire-loaded list, filter and sort across tab switches and window sizes',
+    (tester) async {
+      tester.view.physicalSize = kPhoneSurface;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _withHome(tester, () async {
+        await tester.pumpAndSettle();
+        final screen = find.byType(MyWorkScreen);
+        final state = tester.state(screen);
+        final cubit = tester.element(screen).read<MyWorkCubit>();
+        expect(find.text(_title(1)), findsOneWidget);
+        Future<void> choose(String label) async {
+          await tester.tap(find.byTooltip(l10n.myWorkFilterSortTitle));
+          await tester.pumpAndSettle();
+          final choice = find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text(label),
+          );
+          await tester.ensureVisible(choice);
+          await tester.pumpAndSettle();
+          await tester.tap(choice);
+          await tester.pumpAndSettle();
+        }
+
+        await choose(l10n.myWorkFilterAllRequests);
+        await choose(l10n.myWorkSortOldest);
+        _deskList(tester).jumpTo(80);
+        await tester.pumpAndSettle();
+        final offset = _deskList(tester).offset;
+        expect(offset, greaterThan(0));
+        final requestsPositions = <int?>[];
+        void expectRequests() {
+          expect(tester.state(screen), same(state));
+          expect(
+            _deskList(tester).position.maxScrollExtent,
+            greaterThanOrEqualTo(offset),
+            reason:
+                'wire data must fill the list even in the current window ${tester.view.physicalSize}',
+          );
+          expect(
+            _deskList(tester).offset,
+            closeTo(offset, 0.1),
+            reason:
+                'Requests should retain scroll at ${tester.view.physicalSize}',
+          );
+          expect(
+            (cubit.state.filter, cubit.state.sort),
+            (MyWorkFilter.all, MyWorkSort.oldest),
+          );
+          final tabs = AutoTabsRouter.of(tester.element(screen));
+          expect(tabs.activeIndex, HomeTabSpec.forTab(HomeTab.work).index);
+          expect(tabs.root.currentUrl, '/home/work');
+        }
+
+        final bar = find.byType(HomeBottomNavigationBar);
+        await tester.tap(_navLabel(l10n.constellationNavLabel));
+        await tester.pumpAndSettle();
+        expect(screen, findsNothing);
+        expect(
+          find.byKey(const ValueKey(HomeTab.constellation)),
+          findsOneWidget,
+        );
+        final fieldPosition = tester
+            .widget<HomeBottomNavigationBar>(bar)
+            .selectedIndex;
+        await tester.tap(_navLabel(l10n.myWork));
+        await tester.pumpAndSettle();
+        expectRequests();
+        requestsPositions.add(
+          tester.widget<HomeBottomNavigationBar>(bar).selectedIndex,
+        );
+        for (final (size, width) in const [
+          (Size(1024, 768), 88.0),
+          (Size(1440, 900), 220.0),
+          (kPhoneSurface, null),
+        ]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expectRequests();
+          final rail = find.byType(NavigationRail);
+          if (width == null) {
+            expect(rail, findsNothing);
+            requestsPositions.add(
+              tester.widget<HomeBottomNavigationBar>(bar).selectedIndex,
+            );
+          } else {
+            expect(bar, findsNothing);
+            expect(tester.getSize(rail).width, width);
+            requestsPositions.add(
+              tester.widget<NavigationRail>(rail).selectedIndex,
+            );
+          }
+        }
+        expect(fieldPosition, 2);
+        expect(requestsPositions, [1, 1, 1, 1]);
+      });
+    },
+  );
+
+  testWidgets(
+    'Profile navigation: each compact destination opens its own root and selects its position',
+    (tester) async {
+      await _usePhone(tester);
+      await _withHome(tester, () async {
+        final positions = <int?>[];
+        for (final (label, tab, path) in [
+          (
+            l10n.activityTabConversations,
+            HomeTab.conversations,
+            '/home/conversations',
+          ),
+          (l10n.myWork, HomeTab.work, '/home/work'),
+          (
+            l10n.constellationNavLabel,
+            HomeTab.constellation,
+            '/home/constellation',
+          ),
+          (l10n.inbox, HomeTab.inbox, '/home/inbox'),
+          (l10n.profile, HomeTab.me, '/home/profile'),
+        ]) {
+          await tester.tap(_navLabel(label));
+          await tester.pumpAndSettle();
+          final bar = find.byType(HomeBottomNavigationBar);
+          final tabs = AutoTabsRouter.of(tester.element(bar));
+          expect(tabs.root.currentUrl, path);
+          expect(
+            tab == HomeTab.work
+                ? find.byType(MyWorkScreen)
+                : find.byKey(ValueKey(tab)),
+            findsOneWidget,
+          );
+          final selectedIcon = switch (tab) {
+            HomeTab.conversations => Icons.forum,
+            HomeTab.work => Icons.work,
+            HomeTab.inbox => Icons.notifications,
+            _ => null,
+          };
+          if (selectedIcon != null || tab == HomeTab.me) {
+            final icon = find.descendant(
+              of: bar,
+              matching: selectedIcon == null
+                  ? find.byType(AccountNavBarAvatar)
+                  : find.byIcon(selectedIcon),
+            );
+            final center = tester.getCenter(icon) - tester.getTopLeft(bar);
+            expect(
+              bar,
+              paints..something((method, args) {
+                if (method != #drawRRect) return false;
+                final shape = args.first as RRect;
+                return (shape.outerRect.center - center).distance < 0.1 &&
+                    shape.width > shape.height &&
+                    (shape.tlRadiusX - shape.height / 2).abs() < 0.1;
+              }),
+              reason: '$label keeps the standard stadium selection indicator',
+            );
+          }
+          positions.add(
+            tester.widget<HomeBottomNavigationBar>(bar).selectedIndex,
+          );
+        }
+        expect(positions, [0, 1, 2, 3, 4]);
+      });
+    },
+  );
+
   group('Requests page title', () {
     for (final (label, size) in [
       ('phone', kPhoneSurface),
@@ -731,7 +900,7 @@ void main() {
     }
 
     testWidgets(
-      'filter and sort, create and account stay tappable while the list scrolls',
+      'filter and sort and create stay tappable while the list scrolls',
       (tester) async {
         await tester.runAsync(loadBundledBodyFont);
         useTitleTestViewport(tester, kPhoneSurface, 2);
@@ -798,14 +967,8 @@ void main() {
               [kPathBeaconNew],
             );
 
-            await tapAction(
-              inBar(find.byKey(HomeAccountAvatarButton.buttonKey)),
-            );
-            final accountMenu = find.text(l10n.accountMenuViewProfile);
-            expect(accountMenu.hitTestable(), findsOneWidget);
-            await tester.tapAt(const Offset(10, 450));
-            await tester.pumpAndSettle();
-            expect(accountMenu, findsNothing);
+            expect(inBar(find.byType(AccountNavBarAvatar)), findsNothing);
+            expect(inBar(find.byTooltip(l10n.profile)), findsNothing);
           }
           expect(titleCounts, [1, 1]);
           final context = tester.element(barTitle);

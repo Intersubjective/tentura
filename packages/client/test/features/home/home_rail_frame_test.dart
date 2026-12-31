@@ -1,5 +1,5 @@
 // Home's rail beside root routes: five destinations from the shared list, and
-// the account avatar at the rail's foot instead of a Profile destination.
+// the account avatar at the rail's foot in addition to the Profile destination.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -7,11 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/app/router/home_tab_branches.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/domain/util/availability_presets.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/features/home/ui/widget/account_nav_bar_avatar.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import 'ui/rail_expectations.dart' show expandedWindow, expectRailFab, railFab;
+import '../../support/fake_app_navigator.dart';
+import 'ui/rail_expectations.dart';
+import 'ui/rail_account_status_expectations.dart';
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -28,6 +33,12 @@ Future<void> _pump(
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
+      builder: (_, child) => GetIt.I.isRegistered<ProfileCubit>()
+          ? BlocProvider<ProfileCubit>.value(
+              value: GetIt.I<ProfileCubit>(),
+              child: child,
+            )
+          : child!,
       home: TenturaResponsiveScope(
         child: HomeRailFrame(
           selectedTab: selectedTab,
@@ -41,8 +52,16 @@ Future<void> _pump(
 NavigationRail _rail(WidgetTester tester) =>
     tester.widget<NavigationRail>(find.byType(NavigationRail));
 
-HomeRailAccountFooter _avatar(WidgetTester tester) =>
-    tester.widget<HomeRailAccountFooter>(find.byType(HomeRailAccountFooter));
+class _SignedIn extends Fake implements AuthCubit {
+  @override
+  AuthState get state => AuthState(
+    updatedAt: DateTime.utc(2026),
+    currentAccountId: 'Uviewer000001',
+  );
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
 
 /// The role Flutter's web engine gives [node]: the button flag, or a tappable
 /// node without children, is a button; any other node with children is a
@@ -54,9 +73,78 @@ String _webRole(SemanticsNode node) {
   return data.hasAction(SemanticsAction.tap) ? 'button' : 'generic';
 }
 
-const _destinationLabels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
+const _destinationLabels = [
+  'Posts',
+  'Requests',
+  'Field',
+  'Activity',
+  'Profile',
+];
 
 void main() {
+  for (final size in [regularWindow, expandedWindow, shortWindow]) {
+    testWidgets(
+      'the rail keeps pausing controls and one Profile entry at $size',
+      (tester) async {
+        final navigator = registerFakeAppNavigator();
+        final viewer = RailStatusProfile(availabilityTodayUtc());
+        GetIt.I
+          ..registerSingleton<AuthCubit>(_SignedIn())
+          ..registerSingleton<ProfileCubit>(viewer);
+        addTearDown(() async {
+          if (GetIt.I.isRegistered<ProfileCubit>()) {
+            await GetIt.I.unregister<ProfileCubit>();
+          }
+          await GetIt.I.unregister<AuthCubit>();
+          await viewer.close();
+        });
+        await _pump(tester, selectedTab: HomeTab.work, size: size);
+        await tester.pumpAndSettle();
+        await exerciseRailPausedStatus(tester, viewer, size, navigator);
+      },
+    );
+  }
+
+  for (final size in const [Size(760, 800), Size(1280, 800)]) {
+    testWidgets(
+      'Profile navigation: fifth avatar follows selection at ${size.width}',
+      (tester) async {
+        for (final tab in [HomeTab.work, HomeTab.me]) {
+          await _pump(tester, selectedTab: tab, size: size);
+          await tester.pumpAndSettle();
+          final nav = _rail(tester);
+          expect(
+            nav.destinations.map((d) => (d.label as Text).data),
+            _destinationLabels,
+          );
+          expectRailWidth(tester, extended: size.width == 1280);
+          for (final label in _destinationLabels) {
+            expectLabelInWindow(tester, railLabel(label), size);
+          }
+          expect(nav.selectedIndex, tab == HomeTab.me ? 4 : 1);
+          expectRailAvatar(tester, selected: tab == HomeTab.me);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
+  for (final size in [regularWindow, expandedWindow]) {
+    testWidgets(
+      'root route rail gives only Field a disk at ${size.width.toInt()} pixels',
+      (tester) async {
+        await _pump(tester, selectedTab: HomeTab.work, size: size);
+        expectRailWidth(tester, extended: size == expandedWindow);
+        expectLabelInWindow(tester, inRail(find.text('Field')), size);
+        final unselected = expectOnlyFieldRailDisk(tester);
+        await _pump(tester, selectedTab: HomeTab.constellation, size: size);
+        await tester.pumpAndSettle();
+        expect(_rail(tester).selectedIndex, 2);
+        expectLabelInWindow(tester, inRail(find.text('Field')), size);
+        expect(expectOnlyFieldRailDisk(tester), isNot(unselected));
+      },
+    );
+  }
+
   group('Root route rail composer accessibility', () {
     for (final (language, name) in [
       ('en', 'New request'),
@@ -105,84 +193,42 @@ void main() {
     });
   });
 
-  testWidgets('rail: Work, Conversations, Activity, Field, People', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.conversations);
+  testWidgets(
+    'Profile navigation: rail shows Posts, Requests, Field, Activity, Profile in order',
+    (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.conversations);
 
-    expect(
-      [
-        for (final d in _rail(tester).destinations) ((d.label as Text).data),
-      ],
-      ['Requests', 'Posts', 'Activity', 'Field', 'People'],
-    );
-    expect(_rail(tester).selectedIndex, 1);
-    expect(_avatar(tester).selected, isFalse);
-  });
+      expect(
+        [
+          for (final d in _rail(tester).destinations) (d.label as Text).data,
+        ],
+        ['Posts', 'Requests', 'Field', 'Activity', 'Profile'],
+      );
+      expect(_rail(tester).selectedIndex, 0);
+      expectRailAvatar(tester, selected: false);
+    },
+  );
 
-  testWidgets('the avatar sits at the rail foot, below every destination', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.work);
-
-    final avatar = tester.getRect(find.byType(HomeRailAccountFooter));
-    final people = tester.getRect(find.text('People'));
-    expect(avatar.top, greaterThan(people.bottom));
-    expect(avatar.bottom, greaterThan(800 - 100));
-  });
-
-  testWidgets('extended rail: a divider, then the avatar with a label', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.work);
-
-    final footer = find.byType(HomeRailAccountFooter);
-    expect(_avatar(tester).extended, isTrue);
-    expect(
-      find.descendant(of: footer, matching: find.byType(Divider)),
-      findsOneWidget,
-    );
-    // No profile loaded in this harness: the label falls back to «Profile».
-    expect(
-      find.descendant(of: footer, matching: find.text('Profile')),
-      findsOneWidget,
-    );
-    // The label starts where the destinations' labels do.
-    expect(
-      tester
-          .getTopLeft(
-            find.descendant(of: footer, matching: find.text('Profile')),
-          )
-          .dx,
-      closeTo(tester.getTopLeft(find.text('People')).dx, 1),
-    );
-  });
-
-  testWidgets('collapsed rail: the label sits under the avatar', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.work, size: const Size(760, 800));
-
-    expect(_avatar(tester).extended, isFalse);
-    final footer = find.byType(HomeRailAccountFooter);
-    final label = tester.getRect(
-      find.descendant(of: footer, matching: find.text('Profile')),
-    );
-    final glyph = tester.getRect(
-      find.descendant(of: footer, matching: find.byType(Icon)),
-    );
-    expect(label.top, greaterThan(glyph.bottom));
-    expect(label.center.dx, closeTo(glyph.center.dx, 1));
-  });
-
-  testWidgets('on a profile route no destination is selected; the avatar is', (
-    tester,
-  ) async {
-    await _pump(tester, selectedTab: HomeTab.me);
-
-    expect(_rail(tester).selectedIndex, isNull);
-    expect(_avatar(tester).selected, isTrue);
-  });
+  for (final size in [regularWindow, expandedWindow]) {
+    testWidgets('the one Profile avatar aligns with its rail label at $size', (
+      tester,
+    ) async {
+      await _pump(tester, selectedTab: HomeTab.me, size: size);
+      expect(_rail(tester).selectedIndex, 4);
+      expectRailAvatar(tester, selected: true);
+      final avatar = tester.getRect(inRail(find.byType(AccountNavBarAvatar)));
+      final label = tester.getRect(railLabel('Profile'));
+      if (size == expandedWindow) {
+        expect(avatar.right, lessThan(label.left));
+        expect(avatar.center.dy, closeTo(label.center.dy, 1));
+      } else {
+        expect(avatar.bottom, lessThanOrEqualTo(label.top));
+        expect(avatar.center.dx, closeTo(label.center.dx, 1));
+      }
+    });
+  }
 
   for (final tab in HomeTab.values) {
     testWidgets('a root route with $tab selected keeps the rail FAB', (
@@ -210,51 +256,31 @@ void main() {
     await _pump(tester, selectedTab: HomeTab.work);
 
     expect(
-      tester.getSemantics(find.byKey(HomeRailAccountFooter.footerKey)),
+      tester.getSemantics(railLabel('Profile')),
       isSemantics(isButton: true, isFocusable: true, hasTapAction: true),
     );
     semantics.dispose();
   });
 
-  testWidgets('semantic focus moves Flutter focus to the account entry', (
+  testWidgets('the fifth destination is the selectable Profile button', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await _pump(tester, selectedTab: HomeTab.work);
-    final entry = find.byKey(HomeRailAccountFooter.footerKey);
+    final entry = railLabel('Profile');
 
     final node = tester.getSemantics(entry);
     expect(
       node,
       isSemantics(
-        label: 'Profile',
         isButton: true,
-        isFocusable: true,
-        isFocused: false,
+        hasSelectedState: true,
+        isSelected: false,
         hasTapAction: true,
-        hasFocusAction: true,
       ),
     );
 
-    // What the web engine sends when Tab lands on the DOM node.
-    node.owner!.performAction(
-      node.id,
-      SemanticsAction.focus,
-    );
-    await tester.pump();
-
-    final focused = FocusManager.instance.primaryFocus!.context!;
-    expect(
-      find.descendant(
-        of: entry,
-        matching: find.byElementPredicate((e) => e == focused),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSemantics(entry),
-      isSemantics(label: 'Profile', isFocusable: true, isFocused: true),
-    );
+    expect(node.label, startsWith('Profile'));
     semantics.dispose();
   });
 
@@ -269,7 +295,7 @@ void main() {
       await _pump(tester, selectedTab: HomeTab.inbox, size: size);
 
       for (final label in _destinationLabels) {
-        final node = tester.getSemantics(find.text(label));
+        final node = tester.getSemantics(railLabel(label));
         expect(
           node,
           isSemantics(

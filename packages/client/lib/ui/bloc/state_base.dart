@@ -29,3 +29,9 @@ class StateIsSuccess extends StateStatus {
 class StateIsLoading extends StateStatus {
   const StateIsLoading();
 }
+
+class StateHasError extends StateStatus {
+  const StateHasError(this.error);
+
+  final Object error;
+}

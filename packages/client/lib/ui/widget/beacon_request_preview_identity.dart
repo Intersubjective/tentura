@@ -245,8 +245,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final bool statusAsEyebrow;
   final String? statusSemanticsIdentifier;
 
-  /// The number of new messages at the top end, before [trailing], on the
-  /// eyebrow line.
+  /// The number of new messages beside the eyebrow, or above it when tight.
   final Widget? counter;
 
   /// The dot after the title ([TenturaUnreadTitle]); null on cards that never
@@ -339,13 +338,15 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         else if (statusAsEyebrow &&
             (statusText != null || counter != null)) ...[
           reserveMenuWidth(
-            Row(
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: tt.iconTextGap,
+              overflowSpacing: tt.tightGap,
+              overflowAlignment: OverflowBarAlignment.end,
+              overflowDirection: VerticalDirection.up,
               children: [
-                Expanded(child: statusText ?? const SizedBox.shrink()),
-                if (counter case final counter?) ...[
-                  SizedBox(width: tt.iconTextGap),
-                  counter,
-                ],
+                statusText ?? const SizedBox.shrink(),
+                ?counter,
               ],
             ),
           ),

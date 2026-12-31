@@ -13,6 +13,8 @@ import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../support/phone_surface.dart';
+
 final class _FakeAuthCubit extends Fake implements AuthCubit {
   _FakeAuthCubit()
     : _state = AuthState(
@@ -136,7 +138,7 @@ void main() {
       _FakeAuthCubit(),
       _FakeSettingsCubit(),
       PostJoinNavigationCubit(),
-    );
+    )..fieldShellOverride = constellationTabShell.page;
   });
 
   tearDown(() => router.dispose());
@@ -202,37 +204,39 @@ void main() {
         'state': null,
       });
 
-  void expectOnRequests(WidgetTester tester) {
+  void expectOnField(WidgetTester tester) {
     expect(tester.takeException(), isNull);
-    expect(router.navigationHistory.urlState.url, '/home/work');
-    expect(find.text('work-root'), findsOneWidget);
+    expect(router.currentUrl, '/home/constellation');
+    expect(router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex, 2);
+    expect(find.text('${ConstellationRoute.name}-root'), findsOneWidget);
   }
 
-  testWidgets('warm unknown route information lands on Requests', (
-    tester,
-  ) async {
-    await pumpWithInitialPath(
-      tester,
-      initialPath: '/home/work',
-      locale: const Locale('en'),
+  for (final path in [
+    '/doesnotexist',
+    '/settings/zzz',
+    '/#/no-such-destination',
+  ]) {
+    testWidgets(
+      'warm unknown platform link $path lands on Field with one notice',
+      (tester) async {
+        await pumpWithInitialPath(
+          tester,
+          initialPath: '/home/work',
+          locale: const Locale('en'),
+        );
+        expect(router.currentUrl, '/home/work');
+        await pushRouteInformation(tester, path);
+        expectOnField(tester);
+        expect(snackBarText("This link isn't available"), findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+      },
     );
-    await pushRouteInformation(tester, '/doesnotexist');
-    expectOnRequests(tester);
-  });
+  }
 
-  testWidgets('warm unknown path under known prefix lands on Requests', (
-    tester,
-  ) async {
-    await pumpWithInitialPath(
-      tester,
-      initialPath: '/home/work',
-      locale: const Locale('en'),
-    );
-    await pushRouteInformation(tester, '/settings/zzz');
-    expectOnRequests(tester);
-  });
-
-  testWidgets('legacy pushRoute with unknown path lands on Requests', (
+  testWidgets('legacy pushRoute with unknown path lands on Field', (
     tester,
   ) async {
     await pumpWithInitialPath(
@@ -241,27 +245,116 @@ void main() {
       locale: const Locale('en'),
     );
     await dispatch(tester, 'pushRoute', '/doesnotexist');
-    expectOnRequests(tester);
+    expectOnField(tester);
   });
 
-  testWidgets('warm unknown link shows snackbar once per session', (
-    tester,
-  ) async {
-    await pumpWithInitialPath(
-      tester,
-      initialPath: '/home/work',
-      locale: const Locale('en'),
+  for (final (label, path) in [
+    ('empty Request link', '/#/beacon/view/'),
+    ('unknown hash link', '/#/nonexistent/route'),
+  ]) {
+    for (final (locale, compact) in [
+      ('en', false),
+      ('ru', false),
+      ('ru', true),
+    ]) {
+      testWidgets(
+        'A warm $label from Requests shows one Field notice ($locale, ${compact ? 'phone' : 'desktop'})',
+        (tester) async {
+          if (compact) {
+            await usePhoneSurface(tester);
+          } else {
+            tester.view
+              ..devicePixelRatio = 1
+              ..physicalSize = const Size(1440, 900);
+            addTearDown(tester.view.reset);
+          }
+          tester.platformDispatcher.textScaleFactorTestValue = 1;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await pumpWithInitialPath(
+            tester,
+            initialPath: '/home/work',
+            locale: Locale(locale),
+          );
+          expect(router.currentUrl, '/home/work');
+          expect(find.byType(SnackBar), findsNothing);
+          await pushRouteInformation(tester, path);
+          expectOnField(tester);
+          expect(find.byType(SnackBar), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text(
+                locale == 'ru'
+                    ? 'Эта ссылка недоступна'
+                    : "This link isn't available",
+                findRichText: true,
+              ),
+            ),
+            findsOneWidget,
+          );
+          snackbarKey.currentState!.hideCurrentSnackBar();
+          await tester.pumpAndSettle();
+          expect(find.byType(SnackBar), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  for (final (language, compact) in [('en', false), ('ru', true)]) {
+    testWidgets(
+      'Each bad link in one session shows one fresh notice on Field ($language)',
+      (tester) async {
+        if (compact) {
+          await usePhoneSurface(tester);
+        } else {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(1440, 900);
+          addTearDown(tester.view.reset);
+        }
+        tester.platformDispatcher.textScaleFactorTestValue = 1;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpWithInitialPath(
+          tester,
+          initialPath: '/home/work',
+          locale: Locale(language),
+        );
+        expect(router.currentUrl, '/home/work');
+        expect(find.byType(SnackBar), findsNothing);
+        for (final path in [
+          '/#/nonexistent/route',
+          '/#/beacon/view/',
+          '/#/nonexistent/route',
+        ]) {
+          await pushRouteInformation(tester, path);
+          expectOnField(tester);
+          expect(
+            find.byType(SnackBar),
+            findsOneWidget,
+            reason: 'Opening $path',
+          );
+          expect(
+            find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text(
+                compact ? 'Эта ссылка недоступна' : "This link isn't available",
+                findRichText: true,
+              ),
+            ),
+            findsOneWidget,
+          );
+          // Hide, rather than clear, so a second queued notice becomes visible.
+          snackbarKey.currentState!.hideCurrentSnackBar();
+          await tester.pumpAndSettle();
+          expect(
+            find.byType(SnackBar),
+            findsNothing,
+            reason: 'No duplicate for $path',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
     );
-    await pushRouteInformation(tester, '/doesnotexist');
-    expectOnRequests(tester);
-    expect(snackBarText("This link isn't available"), findsOneWidget);
-
-    snackbarKey.currentState!.clearSnackBars();
-    await tester.pumpAndSettle();
-    expect(snackBarText("This link isn't available"), findsNothing);
-
-    await pushRouteInformation(tester, '/another-unknown');
-    expectOnRequests(tester);
-    expect(snackBarText("This link isn't available"), findsNothing);
-  });
+  }
 }

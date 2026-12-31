@@ -9,20 +9,19 @@ import 'package:tentura/features/home/ui/widget/home_tab_transition_listener.dar
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
-/// One-shot snackbar after a hash URL falls back through the `*` redirect (#1106).
+/// Pending snackbar for a link that falls back through the `*` redirect.
 final class UnknownHashRouteNotice {
   UnknownHashRouteNotice._();
 
   static final instance = UnknownHashRouteNotice._();
 
   var _pending = false;
-  var _shownThisSession = false;
   final _scheduleListeners = <VoidCallback>{};
 
-  bool get hasPending => _pending && !_shownThisSession;
+  bool get hasPending => _pending;
 
   /// Notified when [schedule] sets a new pending notice (cold-start race /
-  /// in-app wildcard while already on Requests).
+  /// in-app wildcard while already on Field).
   void addScheduleListener(VoidCallback listener) {
     _scheduleListeners.add(listener);
   }
@@ -32,7 +31,6 @@ final class UnknownHashRouteNotice {
   }
 
   void schedule() {
-    if (_shownThisSession) return;
     final wasPending = _pending;
     _pending = true;
     if (!wasPending) {
@@ -43,19 +41,17 @@ final class UnknownHashRouteNotice {
   }
 
   bool takePending() {
-    if (!_pending || _shownThisSession) return false;
+    if (!_pending) return false;
     _pending = false;
-    _shownThisSession = true;
     return true;
   }
 
   void resetForTest() {
     _pending = false;
-    _shownThisSession = false;
   }
 }
 
-/// Shows [L10n.unknownHashRouteSnackBar] once on the Requests tab after a
+/// Shows [L10n.unknownHashRouteSnackBar] on the default Home tab after each
 /// wildcard fallback.
 class UnknownHashRouteNoticeListener extends StatefulWidget {
   const UnknownHashRouteNoticeListener({
@@ -74,7 +70,7 @@ class UnknownHashRouteNoticeListener extends StatefulWidget {
 
 class _UnknownHashRouteNoticeListenerState
     extends State<UnknownHashRouteNoticeListener> {
-  int get _workTabIndex => HomeTabSpec.forTab(HomeTab.work).index;
+  int get _defaultTabIndex => HomeTabSpec.defaultSpec.index;
 
   var _showQueued = false;
 
@@ -86,11 +82,11 @@ class _UnknownHashRouteNoticeListenerState
     );
     widget.tabsRouter.addListener(_onTabsRouterUpdated);
     if (UnknownHashRouteNotice.instance.hasPending) {
-      unawaited(_queueShowOnWorkTab());
+      unawaited(_queueShowOnDefaultTab());
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_queueShowOnWorkTab());
+        unawaited(_queueShowOnDefaultTab());
       }
     });
   }
@@ -104,16 +100,16 @@ class _UnknownHashRouteNoticeListenerState
     super.dispose();
   }
 
-  void _onNoticeScheduled() => unawaited(_queueShowOnWorkTab());
+  void _onNoticeScheduled() => unawaited(_queueShowOnDefaultTab());
 
   void _onTabsRouterUpdated() {
-    if (widget.tabsRouter.activeIndex == _workTabIndex) {
-      unawaited(_queueShowOnWorkTab());
+    if (widget.tabsRouter.activeIndex == _defaultTabIndex) {
+      unawaited(_queueShowOnDefaultTab());
     }
   }
 
   /// Survives [ClearSnackBarsOnPushObserver] on the Home initial push (#1106).
-  Future<void> _queueShowOnWorkTab() async {
+  Future<void> _queueShowOnDefaultTab() async {
     if (!UnknownHashRouteNotice.instance.hasPending) return;
     if (_showQueued) return;
     _showQueued = true;
@@ -121,7 +117,7 @@ class _UnknownHashRouteNoticeListenerState
       await SchedulerBinding.instance.endOfFrame;
       await SchedulerBinding.instance.endOfFrame;
       if (!mounted) return;
-      if (widget.tabsRouter.activeIndex != _workTabIndex) return;
+      if (widget.tabsRouter.activeIndex != _defaultTabIndex) return;
       await _showAfterNavigationClears();
     } finally {
       _showQueued = false;
@@ -154,8 +150,8 @@ class _UnknownHashRouteNoticeListenerState
   Widget build(BuildContext context) {
     return HomeTabTransitionListener(
       tabsRouter: widget.tabsRouter,
-      tab: HomeTab.work,
-      onEnter: () => unawaited(_queueShowOnWorkTab()),
+      tab: HomeTabSpec.defaultTab,
+      onEnter: () => unawaited(_queueShowOnDefaultTab()),
       child: widget.child,
     );
   }

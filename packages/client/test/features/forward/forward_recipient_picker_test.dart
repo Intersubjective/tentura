@@ -29,6 +29,7 @@ import '../../support/avatar_rating_paints.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'support/picker_add_person_driver.dart';
 import 'support/forward_send_form_driver.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
@@ -361,6 +362,43 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets(
+    'the embedded Request offers separate Add person and publication invitation actions',
+    (tester) async {
+      final l10n = lookupL10n(const Locale('en'));
+      final cubit = ForwardCubit(
+        beaconId: 'draft-1',
+        embedded: true,
+        debugSkipInitialLoad: true,
+        effects: FakeUiEffectPort(),
+        debugInitialState: ForwardState(
+          beaconId: 'draft-1',
+          beacon: Beacon.empty.copyWith(
+            id: 'draft-1',
+            title: 'Draft',
+            viewerCanForward: true,
+          ),
+          candidates: const [
+            ForwardCandidate(
+              profile: Profile(id: 'u1', displayName: 'Alex'),
+            ),
+          ],
+          candidatesLoad: const ForwardCandidatesReady(),
+        ),
+      );
+      addTearDown(cubit.close);
+      await _pumpPickerSurface(
+        tester,
+        cubit: cubit,
+        locale: const Locale('en'),
+        surfaceSize: const Size(800, 900),
+        profile: const ProfileState(profile: Profile(id: 'Uviewer000001')),
+      );
+      expect(pickerPublicationInvite(l10n).hitTestable(), findsWidgets);
+      expect(pickerAddPerson(l10n).hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('embedded ForwardRecipientPicker hides standalone send CTA', (
     tester,

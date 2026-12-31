@@ -32,6 +32,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/beacon_create_case_factory.dart';
@@ -340,7 +341,7 @@ void main() {
       expect(find.byKey(ForwardSendForm.sharedNoteKey), findsOneWidget);
       expect(find.text('Send to 2 people'), findsOneWidget);
       expect(
-        find.widgetWithText(FilledButton, 'Send to 2'),
+        find.widgetWithText(OutlinedButton, 'Send to 2'),
         findsOneWidget,
       );
       expect(find.text(L10nEn().forwardToCount(2)), findsNothing);
@@ -368,7 +369,7 @@ void main() {
       find.descendant(of: _sendButton, matching: find.text('Далее · 1 получатель')),
       findsOneWidget,
     );
-    expect(find.text('Переслать (1)'), findsNothing);
+    expect(find.text(L10nRu().forwardToCount(1)), findsNothing);
   });
 
   testWidgets('ru: author per-person note hint is translated and nameless', (

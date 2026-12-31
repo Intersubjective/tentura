@@ -2,6 +2,7 @@ import 'package:ferry/ferry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:gql_exec/gql_exec.dart' show Request, Response;
 
 import 'package:tentura/data/service/remote_api_client/remote_api_client_web.dart';
@@ -9,11 +10,19 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_threads_repository.dart';
+import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
+import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
 import 'package:tentura/features/post_view/ui/widget/post_participants_list.dart';
+import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../forward/support/forward_screen_wire_harness.dart';
+import '../forward/support/picker_add_person_driver.dart';
+import 'support/post_screen_harness.dart';
 
 class _FakeLink extends Link {
   _FakeLink(this.response);
@@ -52,6 +61,70 @@ const _viewerId = 'Uviewer719';
 const _inviterName = 'Q71VeryLongInviterNameFromWire';
 
 void main() {
+  testWidgets(
+    'Invite in Post People opens a Post link without adding a contact or opening Forward',
+    (tester) async {
+      final wire = ForwardScreenWire(people: []);
+      final mutations = <WireSent>[];
+      final l10n = lookupL10n(const Locale('en'));
+      await withRemoteWire(
+        {},
+        wire.sent,
+        (remote) async {
+          final h = await pumpPostScreen(
+            tester,
+            beacon: fixturePost(viewerCanForward: true),
+            viewer: postFixtureAuthor,
+            locale: const Locale('en'),
+            surface: const Size(375, 667),
+          );
+          GetIt.I.registerSingleton<InvitationRepository>(
+            InvitationRepository(remote),
+            dispose: (repo) => repo.dispose(),
+          );
+          Future<void> settle() async {
+            await tester.pumpAndSettle();
+          }
+
+          // On compact screens the Post title opens Details, which contains People.
+          await tapPickerAction(
+            tester,
+            find.text(l10n.postScreenTitle),
+            settle,
+          );
+          final invite = find.widgetWithText(
+            TextButton,
+            l10n.postParticipantsInvite,
+          );
+          expect(mutations, isEmpty);
+          await tapPickerAction(tester, invite, settle);
+          expect(find.byType(PostViewScreen), findsOneWidget);
+          expect(find.byType(ShareCodeDialog), findsOneWidget);
+          expect(find.text(l10n.forwardInviteDialogTitlePost), findsOneWidget);
+          expect(find.text(l10n.personCreateTitle), findsNothing);
+          expect(find.byType(ForwardBeaconScreen), findsNothing);
+          expect(h.navigator.intents, isEmpty);
+          expect(h.router.pushCount, 0);
+          expect(mutations.map((call) => call.operationName), [
+            'InvitationCreate',
+          ]);
+          expect(mutations.single.variables['beaconId'], postFixtureId);
+        },
+        responseFor: (call) async {
+          final response = await wire.respond(call);
+          if (call.operationName == 'InvitationCreate') {
+            (response['invitationCreate'] as Map)['beacon_id'] = postFixtureId;
+          }
+          return response;
+        },
+        onOperation: (call, document) {
+          if (document.trimLeft().startsWith('mutation ')) mutations.add(call);
+        },
+        deferClose: addTearDown,
+      );
+    },
+  );
+
   test('fetchParticipants maps invite attribution from the wire', () async {
     final client = Client(
       link: _FakeLink(

@@ -10,7 +10,7 @@ import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 
-/// Your own pause, shown beside your avatar outside the profile (#267):
+/// Your own pause, shown in Home navigation chrome (#267):
 /// "Paused until `<date>`" while you are not taking new requests; tapping it
 /// offers to resume. Nothing at all while you are open or only limited.
 class OwnPausedChip extends StatelessWidget {
@@ -21,6 +21,17 @@ class OwnPausedChip extends StatelessWidget {
     this.dense = false,
     super.key,
   });
+
+  /// Keep the short date in its own bounded slot beside the toolbar contents.
+  static Widget? compactToolbar(BuildContext context) =>
+      context.windowClass == WindowClass.compact
+      ? ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+          ),
+          child: const OwnPausedChip(dense: true),
+        )
+      : null;
 
   static const chipKey = Key('own-paused-chip');
 

@@ -39,7 +39,7 @@ Future<void> main() async {
     ) async {
       final email = '${uniqueRunId('people-reload')}@test.tentura.local';
       await launchRussianPhone(tester, email);
-      await goToPath(tester, kPathNetwork);
+      await goToPath(tester, '/home/profile/people');
 
       final icon = find.byKey(TestIds.key(TestIds.friendsAddPerson));
       await pumpUntilVisible(tester, icon, label: 'the People add-person icon');
@@ -90,7 +90,7 @@ Future<void> main() async {
 
       final location = Uri.parse(web.window.location.href).replace(
         queryParameters: {_inspectionTab: '1'},
-        fragment: kPathNetwork,
+        fragment: '/home/profile/people',
       );
       final tab = web.window.open(location.toString(), '_blank');
       expect(
@@ -114,13 +114,20 @@ Future<void> main() async {
       }
 
       try {
-        bool hasLabel(String label) =>
-            inspection.document.querySelector(
-              'flt-semantics[aria-label*="$label"]',
-            ) !=
-            null;
-        bool showsPeopleEntry() =>
-            hasLabel('Ещё не в Тентуре') && hasLabel(name);
+        bool showsPeopleEntry() {
+          final path = Uri.parse(
+            Uri.parse(inspection.location.href).fragment,
+          ).path;
+          if (path != '/home/profile/people') return false;
+          // Flutter renders the section header as native heading text and
+          // the person as a labelled button in that section.
+          final person = inspection.document.querySelector(
+            'flt-semantics[role="button"][aria-label*="$name"]',
+          );
+          final heading = person?.parentElement?.querySelector('h2');
+          return heading?.textContent?.contains('Ещё не в Тентуре') ?? false;
+        }
+
         await waitForInspection(
           showsPeopleEntry,
           label: 'the saved person on People before reload',
@@ -138,6 +145,20 @@ Future<void> main() async {
         );
 
         inspection.location.hash = kPathConstellation;
+        // A fresh Field opens its overview. Select Map here as
+        // openConstellation does in the driver document.
+        const mapSelector =
+            '[flt-semantics-identifier="${TestIds.constellationAppBarViewModeMap}"]';
+        await waitForInspection(
+          () => inspection.document.querySelector(mapSelector) != null,
+          label: 'the Field map switch',
+        );
+        inspection.document
+            .querySelector(mapSelector)
+            ?.callMethod<JSAny?>(
+              'click'.toJS,
+            );
+
         String? inspectedPlacement() {
           final hook = inspection.getProperty<JSFunction?>(
             _placementProbe.toJS,

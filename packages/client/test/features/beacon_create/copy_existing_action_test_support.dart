@@ -46,8 +46,10 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show snackbarKey;
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -505,11 +507,19 @@ Future<void> withCopyEditor(
   void Function()? registerMode,
   void Function(WireSent, String)? onOperation,
   bool phone = false,
+  Size? surface,
+  double textScale = 1,
+  bool showFeedback = false,
   void Function(RemoteApiService remote, BeaconRepository beacons)?
   registerRemote,
   Future<http.Response> Function(Uri uri)? downloadFor,
 }) async {
-  if (phone) {
+  if (surface != null) {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = surface;
+    addTearDown(tester.view.reset);
+  } else if (phone) {
     // Adaptive sheets consult MediaQuery, not just the layout constraints.
     tester.view
       ..devicePixelRatio = 1
@@ -524,6 +534,10 @@ Future<void> withCopyEditor(
     tester.view.physicalSize = const Size(1000, 1150);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
+  }
+  if (textScale != 1) {
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
   // Needed by [expectCopyActionOffered], which reads the semantics tree.
   final semantics = tester.ensureSemantics();
@@ -603,8 +617,12 @@ Future<void> withCopyEditor(
                     locale: locale,
                     localizationsDelegates: L10n.localizationsDelegates,
                     supportedLocales: L10n.supportedLocales,
-                    builder: (_, child) =>
-                        TenturaResponsiveScope(child: child!),
+                    scaffoldMessengerKey: showFeedback ? snackbarKey : null,
+                    builder: (_, child) => TenturaResponsiveScope(
+                      child: showFeedback
+                          ? UiEffectHandler(effects: effects, child: child!)
+                          : child!,
+                    ),
                   ),
                 ),
               );

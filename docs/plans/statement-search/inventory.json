@@ -2130,7 +2130,7 @@
       "symbol": "capability",
       "owner": "X01",
       "decision": "preserve",
-      "hits": 2
+      "hits": 3
     },
     {
       "category": "tests",
