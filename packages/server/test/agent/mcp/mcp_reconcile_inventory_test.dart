@@ -335,7 +335,11 @@ Future<void> main() async {
         for (final MapEntry(key: name, value: prior) in _prior.entries) {
           final input = live[name]!['inputSchema']! as JsonObject;
           for (final MapEntry(:key, :value) in prior.inputs.entries) {
-            expect(input['properties'], containsPair(key, value), reason: name);
+            expect(
+              input['properties'],
+              containsPair(key, {...value, 'description': isNotEmpty}),
+              reason: name,
+            );
           }
           expect(input['required'] ?? const [], prior.required, reason: name);
           final output = live[name]!['outputSchema']! as JsonObject;

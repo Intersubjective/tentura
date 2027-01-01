@@ -26,12 +26,56 @@ const retiredTaxonomyTools = {
   'tentura_seed_routing_attestation',
 };
 
+// The historical digests include the few descriptions present at the time.
+// Project only input parameter annotations back to that text, never a property
+// named "description", a constraint, an output or a recorded call. Live parity
+// still compares the complete, documented schema to the current snapshot.
+final _historicalTools =
+    (jsonDecode(
+              File(
+                'test/statement_search/previous_tool_contract.json',
+              ).readAsStringSync(),
+            )
+            as InventoryJson)['schemas']!
+        as InventoryJson;
+
+InventoryJson beforeToolHelp(InventoryJson tools) => {
+  for (final MapEntry(:key, :value) in tools.entries)
+    key: {
+      ...value! as InventoryJson,
+      'inputSchema': _historicalInputSchema(
+        (value as InventoryJson)['inputSchema']! as InventoryJson,
+        (_historicalTools[key] as InventoryJson?)?['inputSchema'],
+      ),
+    },
+};
+
+InventoryJson _historicalInputSchema(InventoryJson schema, Object? previous) {
+  final old = previous as InventoryJson?;
+  final fields = old?['properties'] as InventoryJson?;
+  return {
+    // Some historical digests hash jsonEncode directly, including key order.
+    for (final MapEntry(:key, :value) in schema.entries)
+      if (key != 'description')
+        key: value
+      else if (old?['description'] case final String text)
+        key: text,
+    if (schema['properties'] case final InventoryJson properties)
+      'properties': {
+        for (final MapEntry(:key, :value) in properties.entries)
+          key: _historicalInputSchema(value! as InventoryJson, fields?[key]),
+      },
+    for (final key in ['items', 'additionalProperties'])
+      if (schema[key] case final InventoryJson child)
+        key: _historicalInputSchema(child, old?[key]),
+  };
+}
+
 /// Validate the exact reviewed removals before comparing historical digests.
 /// Only return the old contracts for the tools affected by retirement.
-InventoryJson beforeTaxonomyRetirement(InventoryJson current) {
-  final file = File('test/statement_search/previous_tool_contract.json');
-  final before = jsonDecode(file.readAsStringSync()) as InventoryJson;
-  final original = before['schemas']! as InventoryJson;
+InventoryJson beforeTaxonomyRetirement(InventoryJson documented) {
+  final current = beforeToolHelp(documented);
+  final original = _historicalTools;
   final restored = {...current};
   for (final name in retiredTaxonomyTools) {
     expect(current, isNot(contains(name)));

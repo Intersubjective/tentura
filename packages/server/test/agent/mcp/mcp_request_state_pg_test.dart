@@ -300,7 +300,10 @@ VALUES (@id, @member, @role, @access)
         expect(get['inputSchema'], {
           'type': 'object',
           'properties': {
-            'request_id': {'type': 'string'},
+            'request_id': {
+              'type': 'string',
+              'description': contains('tentura_request_search'),
+            },
           },
           'required': ['request_id'],
         });

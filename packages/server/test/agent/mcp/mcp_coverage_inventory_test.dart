@@ -88,7 +88,7 @@ void main({bool auditLiveCoverage = false}) {
                 File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
               )
               as InventoryJson;
-      final tools = snapshot['tools']! as InventoryJson;
+      final tools = beforeToolHelp(snapshot['tools']! as InventoryJson);
       final close = tools['tentura_request_close']! as InventoryJson;
       beforeCloseConfirmation(close);
       expect(close['legacyCalls'], [
@@ -326,7 +326,8 @@ void main({bool auditLiveCoverage = false}) {
                 )
                 as InventoryJson;
         final schema =
-            (snapshot['tools']! as InventoryJson)[publish]! as InventoryJson;
+            beforeToolHelp(snapshot['tools']! as InventoryJson)[publish]!
+                as InventoryJson;
         Object? canonical(Object? value) => switch (value) {
           final InventoryJson map => {
             for (final key in map.keys.toList()..sort())
@@ -794,7 +795,7 @@ void main({bool auditLiveCoverage = false}) {
               File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
             )
             as InventoryJson;
-    final tools = snapshot['tools']! as InventoryJson;
+    final tools = beforeToolHelp(snapshot['tools']! as InventoryJson);
     expect(tools['tentura_request_get'], {
       'inputSchema': {
         'type': 'object',
@@ -982,7 +983,7 @@ void main({bool auditLiveCoverage = false}) {
                 File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
               )
               as InventoryJson;
-      final tools = snapshot['tools']! as InventoryJson;
+      final tools = beforeToolHelp(snapshot['tools']! as InventoryJson);
       expect(tools['tentura_person_get'], {
         'inputSchema': {
           'type': 'object',
