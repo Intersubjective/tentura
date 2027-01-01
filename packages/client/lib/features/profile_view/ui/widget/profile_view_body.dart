@@ -259,7 +259,12 @@ class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
           (cubit) =>
               (cubit.state.trustWritePending, cubit.state.preferLiveTrust),
         );
+    final tt = context.tt;
     return TenturaTechCard(
+      // Standard insets wrap the RU trust label at 375 beside the switch.
+      padding: context.windowClass == WindowClass.compact
+          ? tt.cardPadding.copyWith(left: tt.iconTextGap, right: tt.iconTextGap)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

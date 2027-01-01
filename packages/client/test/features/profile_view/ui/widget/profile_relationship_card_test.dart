@@ -62,40 +62,52 @@ Finder _inside(Finder of, Finder matching) =>
     find.descendant(of: of, matching: matching);
 
 void main() {
-  for (final trusts in [false, true]) {
-    testWidgets('320 RU: trust ($trusts) leaves room for both controls', (
-      tester,
-    ) async {
-      await tester.runAsync(loadBundledBodyFont);
-      await _ProfileScreen(
-        profile: _peer.copyWith(myVote: trusts ? 1 : 0),
-      ).open(
+  for (final width in [320.0, 375.0, 1440.0]) {
+    for (final trusts in [false, true]) {
+      testWidgets('$width RU: trust ($trusts) leaves room for both controls', (
         tester,
-        locale: const Locale('ru'),
-        size: const Size(320, 667),
-        verify: (screen) async {
-          final label = find.text(_trustLabel(screen.l10n, trusts));
-          final text = tester.renderObject<RenderParagraph>(label);
-          final icon = _inside(
-            _relationshipCard,
-            find.byIcon(
-              trusts ? Icons.handshake_outlined : Icons.person_outline,
-            ),
-          );
-          final inset =
-              tester.getTopLeft(icon).dx -
-              tester.getTopLeft(_relationshipCard).dx;
-          expect(inset, tester.element(icon).tt.cardPadding.horizontal / 2);
-          expect(text.didExceedMaxLines, isFalse);
-          expect(
-            tester.getTopRight(label).dx,
-            lessThanOrEqualTo(tester.getTopLeft(_switch).dx),
-          );
-          expect(tester.getSize(_switch).width, greaterThanOrEqualTo(48));
-          expect(tester.takeException(), isNull);
-        },
-      );
-    });
+      ) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await _ProfileScreen(
+          profile: _peer.copyWith(myVote: trusts ? 1 : 0),
+        ).open(
+          tester,
+          locale: const Locale('ru'),
+          size: Size(width, 667),
+          verify: (screen) async {
+            final label = find.text(_trustLabel(screen.l10n, trusts));
+            final text = tester.renderObject<RenderParagraph>(label);
+            final icon = _inside(
+              _relationshipCard,
+              find.byIcon(
+                trusts ? Icons.handshake_outlined : Icons.person_outline,
+              ),
+            );
+            final inset =
+                tester.getTopLeft(icon).dx -
+                tester.getTopLeft(_relationshipCard).dx;
+            final tt = tester.element(icon).tt;
+            expect(
+              inset,
+              width == 1440 ? tt.cardPadding.horizontal / 2 : tt.iconTextGap,
+            );
+            if (width == 375 && trusts) {
+              expect(
+                text.getMaxIntrinsicWidth(double.infinity),
+                lessThanOrEqualTo(text.size.width),
+              );
+            }
+            expect(text.didExceedMaxLines, isFalse);
+            expect(
+              tester.getTopRight(label).dx,
+              lessThanOrEqualTo(tester.getTopLeft(_switch).dx),
+            );
+            expect(tester.getSize(_switch).width, greaterThanOrEqualTo(48));
+            expect(tester.takeException(), isNull);
+          },
+        );
+      });
+    }
   }
 
   for (final size in [const Size(390, 844), const Size(1440, 900)]) {
