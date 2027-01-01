@@ -95,6 +95,9 @@ class _Router extends Fake implements StackRouter {
 
   @override
   String get currentUrl => '/post/new';
+  // The composer is mounted directly, with no matched route to rewrite on web.
+  @override
+  UrlState get urlState => UrlState(Uri.parse(currentUrl), const []);
   @override
   void markUrlStateForReplace() {}
   @override
