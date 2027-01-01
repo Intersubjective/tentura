@@ -35,9 +35,7 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
     ProfileStatementsCase? profileStatementsCase,
   }) : _case = profileStatementsCase ?? GetIt.I<ProfileStatementsCase>(),
        super(const ProfileStatementsState()) {
-    _writtenSub = _case
-        .writtenAbout(subjectId)
-        .listen((rows) => emit(state.copyWith(written: rows)));
+    _writtenSub = _case.writtenAbout(subjectId).listen(_onWritten);
     _projectionSub = _case
         .projectionChanges(subjectId)
         .listen((_) => _scheduleSilentFetch(), cancelOnError: false);
@@ -82,6 +80,26 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
       // Earlier statements go too: a refresh runs because access may have
       // changed, so they can no longer be vouched for.
       emit(ProfileStatementsState(written: state.written, loadError: e));
+    }
+  }
+
+  void _onWritten(List<OwnStatement> rows) {
+    // The decision notification can arrive without a profile hint. Check
+    // publication again when a pending revision becomes approved.
+    final pending = {
+      for (final row in state.written)
+        if (row.decision == null) row.revisionId,
+    };
+    emit(state.copyWith(written: rows));
+    if (rows.any(
+      (row) =>
+          row.decision == StatementDecision.approved &&
+          pending.contains(row.revisionId) &&
+          !state.statements.any(
+            (s) => s.statement.revisionId == row.revisionId,
+          ),
+    )) {
+      _scheduleSilentFetch();
     }
   }
 

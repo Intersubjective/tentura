@@ -7501,6 +7501,7 @@
   "statementsLoadFailed": "Не удалось загрузить ваши записи.",
   "statementsMine": "Моя запись",
   "statementsExpired": "Срок рассмотрения истёк",
+  "statementsNotOnProfile": "Не опубликовано в профиле",
   "statementsAccepted": "Одобрено",
   "statementsDeclined": "Отклонено",
   "statementsWaitingHint": "Мои записи об этом человеке ждут рассмотрения",

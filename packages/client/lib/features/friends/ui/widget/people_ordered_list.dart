@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/friend_context.dart';
@@ -8,6 +9,7 @@ import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
 import 'package:tentura/features/friends/domain/people_list_order.dart';
 import 'package:tentura/features/friends/ui/people_new_subtitle.dart';
 import 'package:tentura/features/statement/domain/entity/statement.dart';
+import 'package:tentura/features/statement/domain/use_case/statement_session_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -18,19 +20,24 @@ class PeopleOrderedList extends StatelessWidget {
     required this.friends,
     required this.friendContexts,
     required this.listMeta,
-    this.written = const [],
     this.optimisticListMeta = const {},
     super.key,
   });
 
-  final List<OwnStatement> written;
   final Map<String, Profile> friends;
   final Map<String, FriendContext> friendContexts;
   final Map<String, PersonListMeta> listMeta;
   final Map<String, PersonListMeta> optimisticListMeta;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: GetIt.I.isRegistered<StatementSessionCase>()
+        ? GetIt.I<StatementSessionCase>().written
+        : null,
+    builder: (context, snapshot) => _list(snapshot.data ?? const []),
+  );
+
+  Widget _list(List<OwnStatement> written) {
     final sections = buildPeopleListSections(
       friends: friends,
       listMeta: listMeta,

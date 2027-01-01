@@ -43,6 +43,17 @@ final class StatementSessionCase extends UseCaseBase {
                           realtime.changesFor(const {
                             RealtimeEntityKind.notification,
                           }),
+                          // Publication changes (including removal) can arrive
+                          // as profile hints alone. Ignore unrelated profiles.
+                          realtime
+                              .changesFor(const {
+                                RealtimeEntityKind.profile,
+                              })
+                              .where(
+                                (event) => _written.value.any(
+                                  (row) => row.subjectId == event.aggregateId,
+                                ),
+                              ),
                           realtime.catchUps,
                         ],
                       ])

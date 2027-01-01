@@ -13056,6 +13056,8 @@
   "@statementsMine": {},
   "statementsExpired": "Time to respond has passed",
   "@statementsExpired": {},
+  "statementsNotOnProfile": "Not on profile",
+  "@statementsNotOnProfile": {"description": "An earlier approval is no longer visible on this profile"},
   "statementsAccepted": "Approved",
   "@statementsAccepted": {},
   "statementsDeclined": "Declined",

@@ -42,6 +42,11 @@ class ProfileStatementsSliver extends StatelessWidget {
           final cubit = context.read<ProfileStatementsCubit>();
           final sections = <Widget>[];
           final ownIds = state.written.map((s) => s.statementId).toSet();
+          // ownList keeps the historical approval even after removal. Only a
+          // successful, current profile read can say what is still published.
+          final visibleRevisions = state.hasError || state.isLoading
+              ? null
+              : state.statements.map((row) => row.statement.revisionId).toSet();
           final published = state.statements
               .where((row) => !ownIds.contains(row.statement.statementId))
               .toList();
@@ -57,6 +62,7 @@ class ProfileStatementsSliver extends StatelessWidget {
                   subject: subject,
                   enabled: true,
                   onProfile: true,
+                  published: visibleRevisions?.contains(statement.revisionId),
                 ),
               );
             }
