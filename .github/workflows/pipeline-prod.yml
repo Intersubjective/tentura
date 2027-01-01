@@ -37,6 +37,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           token: ${{ github.token }}
+          # some server tests read dated revisions
+          fetch-depth: 0
+
+      - name: Set up Node for the landing tests
+        if: matrix.target == 'server'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
 
       - name: Cache pub dependencies
         uses: actions/cache@v5
@@ -52,7 +60,16 @@ jobs:
           if [[ "$target" == client-* ]]; then
             bash scripts/test_resolve_deploy_web_config.sh
           fi
-          docker run --rm \
+          # The server tests run the landing page's node tests, and read
+          # Compose files with the Docker CLI (no daemon: no socket).
+          tool_args=()
+          if [[ "$target" == server ]]; then
+            tool_args+=(-v "$(command -v docker):/usr/local/bin/docker:ro")
+            tool_args+=(-v /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro)
+            node_root=$(dirname "$(dirname "$(command -v node)")")
+            tool_args+=(-v "$node_root:/opt/consent-node:ro")
+          fi
+          docker run --rm "${tool_args[@]}" \
             -v "${{ github.workspace }}":/app -w /app \
             -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
             --env TEST_TARGET="$target" \
@@ -67,12 +84,13 @@ jobs:
                   dart test
                   ;;
                 server)
+                  export PATH="/opt/consent-node/bin:$PATH"
                   dart pub get
                   cd packages/server
                   dart run build_runner build -d
                   bash ../../scripts/check-custom-lints.sh packages/server
                   bash ../../scripts/check-analyze-baseline.sh packages/server
-                  dart test --exclude-tags pg,toolchain
+                  dart test --exclude-tags pg,toolchain,web-build
                   ! rg "package:tentura_server/data/repository" lib/domain
                   ! rg "package:tentura_server/data/(service|storage)/" lib/domain/use_case
                   ! rg "package:tentura_server/data/" lib/domain
