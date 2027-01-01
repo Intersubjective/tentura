@@ -689,7 +689,7 @@ void main() {
   );
 
   for (final (locale, query, label) in const [
-    (Locale('ru'), 'ui', 'Ваш отзыв'),
+    (Locale('ru'), 'ui', 'Ваша запись'),
     (_en, 'тестировка', 'Your statement'),
   ]) {
     testWidgets('Can help attributes the viewer’s own quote for $query', (

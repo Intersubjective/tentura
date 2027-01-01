@@ -1158,7 +1158,7 @@ void main() {
       await field.search(_query);
       final row = searchRow(FieldItem.person, alex.id);
       await field.bring(row);
-      expect(_textOf(row), contains('Ваш отзыв'));
+      expect(_textOf(row), contains('Ваша запись'));
       expect(_textOf(row), isNot(contains(accountA.displayName)));
       expect(_textOf(row), contains(_marias));
     },

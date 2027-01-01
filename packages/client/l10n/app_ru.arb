@@ -7459,7 +7459,7 @@
   "myFactsFromRequest": "Из запроса",
   "myFactsFromPost": "Из поста",
   "profileStatementsTitle": "Чем может помочь {name}",
-  "statementByViewer": "Ваш отзыв",
+  "statementByViewer": "Ваша запись",
   "profileStatementSelfDescription": "{name} · О себе",
   "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке.",
   "profileStatementsOwnTitle": "Чем я могу помочь",
