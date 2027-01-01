@@ -91,3 +91,26 @@ successful field data:
 | `1001` | An input exceeded a bound or a required value was blank. |
 | `1002` | The selection, continuation or undo receipt is unavailable (unknown, expired or belongs to a different account). The response does not distinguish these cases or expose Request IDs or event keys. |
 | `1102` | No valid access credentials. |
+
+## Friends participation
+
+Both queries use the session JWT only. They are independent of graph activity,
+create no events or read marks, and recompute Field population, accepted
+participation, hides, blocks and Request content access on every page.
+
+* `dashboardFriends(limit: Int, continuation: String)` returns `people` and
+  nullable `continuation`. The first page is capped at three people. Each row
+  contains `personId`, `displayName`, nullable `avatarImageId`, one
+  `representative` and `additionalCount` (other eligible Requests only).
+  People sort by latest acceptance descending, then person ID ascending.
+* `dashboardFriendRequests(personId: String!, limit: Int, continuation: String)`
+  returns `requests` (including the representative) and nullable `continuation`.
+  Unknown or inaccessible people have an empty list. Requests sort by latest
+  acceptance descending, then Request ID ascending. Each Request summary,
+  including `representative`, contains `beaconId`, `title`, `authorId`,
+  `authorName` and nullable `authorImageId`.
+
+Limits are 1–50, default 20 before the preview cap. Pass the opaque continuation
+unchanged to the same query for the same viewer and person. Invalid input,
+including a cursor outside its scope or over 1024 characters, returns 1001;
+missing credentials return 1102. A cursor is a position, not a read grant.

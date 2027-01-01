@@ -3,17 +3,13 @@ library;
 
 import 'dart:io';
 
-// The server VM supports mirrors; the Flutter workspace analyzer hides them.
-// ignore: uri_does_not_exist
-import 'dart:mirrors' as vm;
-
 import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/data/repository/field_population_sql.dart';
 import 'package:tentura_server/domain/port/dashboard_read_storage_port.dart';
-import 'package:tentura_server/domain/request_context.dart';
+import 'package:tentura_server/domain/port/dashboard_friend_participation_port.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -24,261 +20,35 @@ import '../../support/field_events_pg_fixture.dart';
 
 typedef _Admission = (String, DateTime);
 typedef _Friend = (String, _Admission, int);
-typedef _Page = ({List<_Admission> requests, Object? nextCursor});
+typedef _Page = ({
+  List<_Admission> requests,
+  DashboardAdmissionCursor? nextCursor,
+});
 
-// Temporary VM binding, like dashboard_event_source_pg_fixture.dart. Replace
-// with typed calls when the port exists. Discover the pair by shape, not by
-// prescribing names: a collection for the actor, and a page taking the same
-// scope plus a person, a page size and an opaque continuation.
-bool _returnsRows(vm.MethodMirror method, {bool page = false}) {
-  final result = method.returnType.typeArguments.single;
-  if (result.simpleName == #Record) return true;
-  final iterable = vm.reflectType(Iterable<Object?>);
-  if (result.isSubtypeOf(iterable)) return !page;
-  return result is vm.ClassMirror &&
-      result.instanceMembers.values.any(
-        (vm.MethodMirror m) => m.isGetter && m.returnType.isSubtypeOf(iterable),
-      );
-}
+_Admission _row(DashboardAdmission item) => (item.beaconId, item.acceptedAt);
 
-String _name(vm.DeclarationMirror member) =>
-    vm.MirrorSystem.getName(member.simpleName).toLowerCase();
-
-bool _context(vm.ParameterMirror p) =>
-    p.type.simpleName == #RequestContext ||
-    (p.type.simpleName == #String && _name(p).contains('context'));
-
-typedef _Inputs = ({Symbol person, Symbol size, Symbol continuation});
-
-// A continuation is the remaining argument, not necessarily a String. Keep
-// records and domain cursor objects opaque. Only use argument labels to
-// distinguish duplicate types or extra optional parameters.
-_Inputs? _pageInputs(vm.MethodMirror page, Set<Symbol> scope) {
-  final args = <Symbol, Symbol>{
-    for (final p in page.parameters)
-      if (!_context(p) && !scope.contains(p.simpleName))
-        p.simpleName: p.type.simpleName,
-  };
-  bool continuation(Symbol key) => RegExp(
-    'cursor|after|token|continuation',
-    caseSensitive: false,
-  ).hasMatch(vm.MirrorSystem.getName(key));
-  Symbol? take(Symbol type) {
-    final keys = args.keys.where((key) => args[key] == type);
-    if (keys.isEmpty) return null;
-    final key = keys.firstWhere(
-      (k) => !continuation(k),
-      orElse: () => keys.first,
-    );
-    args.remove(key);
-    return key;
-  }
-
-  final person = take(#String);
-  final size = take(#int);
-  if (person == null || size == null || args.isEmpty) return null;
-  final cursors = args.length == 1 ? args.keys : args.keys.where(continuation);
-  if (cursors.length != 1) return null;
-  return (person: person, size: size, continuation: cursors.single);
-}
-
-({Type port, vm.MethodMirror groups, vm.MethodMirror page, _Inputs inputs})
-_binding() {
-  for (final lib in vm.currentMirrorSystem().libraries.values) {
-    if (!lib.uri.toString().startsWith('package:tentura_server/domain/port/')) {
-      continue;
-    }
-    for (final port in lib.declarations.values.whereType<vm.ClassMirror>()) {
-      if (port.isPrivate ||
-          port.typeVariables.isNotEmpty ||
-          !getIt.isRegistered<Object>(type: port.reflectedType)) {
-        continue;
-      }
-      final methods = port.declarations.values
-          .whereType<vm.MethodMirror>()
-          .where(
-            (vm.MethodMirror m) =>
-                !m.isPrivate &&
-                !m.isStatic &&
-                m.isRegularMethod &&
-                m.returnType.simpleName == #Future,
-          );
-      for (final groups in methods) {
-        final scope = <Symbol>{
-          for (final p in groups.parameters)
-            if (!_context(p) && !p.hasDefaultValue) p.simpleName,
-        };
-        if (scope.length > 1 || !_returnsRows(groups)) continue;
-        for (final page in methods) {
-          if (page == groups) continue;
-          final inputs = _pageInputs(page, scope);
-          if (inputs != null && _returnsRows(page, page: true)) {
-            return (
-              port: port.reflectedType,
-              groups: groups,
-              page: page,
-              inputs: inputs,
-            );
-          }
-        }
-      }
-    }
-  }
-  fail(
-    'No server domain port registered for the Dashboard friends and per-person participation reads.',
-  );
-}
-
-Future<Object> _read(
-  String viewer, {
-  String? person,
-  int? limit,
-  Object? cursor,
-}) async {
-  final context = RequestContext(requestId: 'friends')..actor = viewer;
-  try {
-    return await context.run(() async {
-      final binding = _binding();
-      final method = person == null ? binding.groups : binding.page;
-      final arguments = <Symbol, Object?>{
-        for (final p in binding.groups.parameters)
-          if (!_context(p) && !p.hasDefaultValue) p.simpleName: viewer,
-        if (person != null) ...{
-          binding.inputs.person: person,
-          binding.inputs.size: limit,
-          binding.inputs.continuation: cursor,
-        },
-      };
-      final positional = <Object?>[];
-      final named = <Symbol, Object?>{};
-      for (final p in method.parameters) {
-        final Object? argument;
-        if (arguments.containsKey(p.simpleName)) {
-          argument = arguments[p.simpleName];
-        } else if (_context(p)) {
-          argument = p.type.simpleName == #RequestContext
-              ? context
-              : kConstellationContext;
-        } else {
-          continue; // Leave unrelated optional arguments at the port's defaults.
-        }
-        if (p.isNamed) {
-          named[p.simpleName] = argument;
-        } else {
-          positional.add(argument);
-        }
-      }
-      final port = getIt.get<Object>(type: binding.port);
-      return vm
-              .reflect(port)
-              .invoke(method.simpleName, positional, named)
-              .reflectee
-          as Future<Object>;
-    });
-  } finally {
-    context.dispose();
-  }
-}
-
-// Read the actual projected values, never deriving counts, timestamps,
-// representatives or the continuation from the fixture or the other read.
-Map<String, Object?> _fields(Object row, {Type? declared}) {
-  final mirror = vm.reflect(row);
-  if (row is Record) {
-    // Record getters aren't enumerated by instanceMembers. The VM exposes
-    // their labels on the record type; only read getters on this outer row.
-    final signature = row.runtimeType.toString();
-    var outer = signature.substring(1, signature.length - 1);
-    final inner = RegExp(r'\([^()]*\)|<[^<>]*>');
-    while (inner.hasMatch(outer)) {
-      outer = outer.replaceAll(inner, '_');
-    }
-    final fields = <String, Object?>{};
-    for (final part in outer.replaceAll(RegExp('[{}]'), '').split(', ')) {
-      final label = part.contains(' ')
-          ? part.split(' ').last
-          : '\$${fields.length + 1}';
-      fields[label.toLowerCase()] = mirror.getField(Symbol(label)).reflectee;
-    }
-    return fields;
-  }
-  return {
-    for (final m in mirror.type.instanceMembers.values)
-      if (m.isGetter &&
-          !m.isPrivate &&
-          m.simpleName != #hashCode &&
-          m.simpleName != #runtimeType &&
-          (declared == null ||
-              m.returnType.isSubtypeOf(vm.reflectType(declared))))
-        _name(m): mirror.getField(m.simpleName).reflectee,
-  };
-}
-
-// DTO getters expose their declared types. Dart records expose only the
-// instantiated field types. Neither timestamps nor counts have prescribed names.
-T _scalar<T>(Object row) =>
-    _fields(row, declared: T).values.whereType<T>().single;
-
-// Only disambiguate competing IDs or nested objects by role.
-T _value<T>(Map<String, Object?> fields, String role) {
-  final candidates = fields.entries.where((e) => e.value is T);
-  if (candidates.length == 1) return candidates.single.value as T;
-  final matches = candidates.where((e) => RegExp(role).hasMatch(e.key));
-  return matches.single.value as T;
-}
-
-_Admission _row(Object row) {
-  final fields = _fields(row);
-  return (
-    _value<String>(fields, r'(request|beacon).*id$|^id$'),
-    _scalar<DateTime>(row).toUtc(),
-  );
-}
-
-_Friend _friend(Object row) {
-  final fields = _fields(row);
-  final nested = {
-    for (final e in fields.entries)
-      if (e.value case final Object value
-          when value is! String &&
-              value is! num &&
-              value is! bool &&
-              value is! DateTime)
-        e.key: value,
-  };
-  final representative = fields.values.whereType<DateTime>().isNotEmpty
-      ? row
-      : _value<Object>(nested, 'representative|latest|first|request|beacon');
-  return (
-    _value<String>(fields, r'^(person|friend|helper|user|peer).*id$|^id$'),
-    _row(representative),
-    _scalar<int>(row),
-  );
-}
-
-Iterable<Object> _rows(Object result) => result is Iterable<Object>
-    ? result
-    : _fields(result).values.whereType<Iterable<Object>>().single;
-
-Future<List<_Friend>> _friends([String viewer = fieldViewer]) async =>
-    _rows(await _read(viewer)).map(_friend).toList();
+Future<List<_Friend>> _friends([String viewer = fieldViewer]) async => [
+  for (final p in await getIt<DashboardFriendParticipationPort>().readFriends(
+    viewerId: viewer,
+  ))
+    (p.personId, _row(p.representative), p.additionalCount),
+];
 
 Future<_Page> _requests(
   String person, {
   String viewer = fieldViewer,
   int limit = 10,
-  Object? cursor,
+  DashboardAdmissionCursor? cursor,
 }) async {
-  final page = await _read(
-    viewer,
-    person: person,
+  final page = await getIt<DashboardFriendParticipationPort>().readRequests(
+    viewerId: viewer,
+    personId: person,
     limit: limit,
     cursor: cursor,
   );
-  final fields = _fields(page)..removeWhere((_, v) => v is Iterable<Object>);
   return (
-    requests: _rows(page).map(_row).toList(),
-    nextCursor: _value<Object?>(fields, 'cursor|next|after|token|continuation'),
+    requests: page.requests.map(_row).toList(),
+    nextCursor: page.nextCursor,
   );
 }
 
@@ -1108,7 +878,7 @@ UPDATE public.inbox_item SET status = 2 WHERE user_id = '$viewer' AND beacon_id 
             }
             final rows = [for (final id in _four) (id, _time(567))];
             await _expectProjection({ann: rows});
-            Object? cursor;
+            DashboardAdmissionCursor? cursor;
             for (var start = 0; start < rows.length; start += size) {
               final page = await _requests(ann, limit: size, cursor: cursor);
               expect(page.requests, rows.sublist(start, start + size));

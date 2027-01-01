@@ -88,6 +88,10 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationFieldEvent,
   gqlTypeConstellationFieldEvents,
   gqlTypeDashboardEventSnapshot,
+  gqlTypeDashboardFriendsPage,
+  gqlTypeDashboardFriend,
+  gqlTypeDashboardFriendRequestsPage,
+  gqlTypeDashboardFriendRequest,
   gqlTypeDashboardResultsPage,
   gqlTypeDashboardResult,
   gqlTypeDashboardResultHelpers,
@@ -1435,6 +1439,44 @@ final gqlTypeDashboardResult = GraphQLObjectType('DashboardResult', null)
     field('authorImage', gqlTypeImagePublic),
     field('helpers', gqlTypeDashboardResultHelpers.nonNullable()),
   ]);
+
+final gqlTypeDashboardFriendRequest =
+    GraphQLObjectType('DashboardFriendRequest', null)
+      ..fields.addAll([
+        field('beaconId', graphQLString.nonNullable()),
+        field('title', graphQLString.nonNullable()),
+        field('authorId', graphQLString.nonNullable()),
+        field('authorName', graphQLString.nonNullable()),
+        field('authorImageId', graphQLString),
+      ]);
+final gqlTypeDashboardFriend = GraphQLObjectType('DashboardFriend', null)
+  ..fields.addAll([
+    field('personId', graphQLString.nonNullable()),
+    field('displayName', graphQLString.nonNullable()),
+    field('avatarImageId', graphQLString),
+    field('representative', gqlTypeDashboardFriendRequest.nonNullable()),
+    field('additionalCount', graphQLInt.nonNullable()),
+  ]);
+final gqlTypeDashboardFriendsPage =
+    GraphQLObjectType('DashboardFriendsPage', null)
+      ..fields.addAll([
+        field(
+          'people',
+          GraphQLListType(gqlTypeDashboardFriend.nonNullable()).nonNullable(),
+        ),
+        field('continuation', graphQLString),
+      ]);
+final gqlTypeDashboardFriendRequestsPage =
+    GraphQLObjectType('DashboardFriendRequestsPage', null)
+      ..fields.addAll([
+        field(
+          'requests',
+          GraphQLListType(
+            gqlTypeDashboardFriendRequest.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('continuation', graphQLString),
+      ]);
 
 final gqlTypeDashboardResultsPage =
     GraphQLObjectType('DashboardResultsPage', null)

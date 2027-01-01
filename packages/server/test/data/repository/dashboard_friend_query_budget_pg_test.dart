@@ -9,7 +9,6 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/main_db_pool.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/repository/dashboard_friend_participation_repository.dart';
-import 'package:tentura_server/domain/request_context.dart';
 
 import '../../support/field_events_pg_fixture.dart';
 import '../../support/query_counter.dart';
@@ -90,9 +89,8 @@ WHERE ${label == 'quiet' ? 'i % 19 = 0' : 'true'}
       );
       addTearDown(db.close);
       final repo = DashboardFriendParticipationRepository(db);
-      final context = RequestContext(requestId: 'budget')..actor = fieldViewer;
-      final rows = await context.run(
-        () => db.withConnectionScope(() => repo.readFriends(limit: 3)),
+      final rows = await db.withConnectionScope(
+        () => repo.readFriends(viewerId: fieldViewer, limit: 3),
       );
       expect(capture.count, 1);
       expect(rows, hasLength(size == 1 ? 1 : 3));
@@ -125,7 +123,7 @@ WHERE ${label == 'quiet' ? 'i % 19 = 0' : 'true'}
       if (Platform.environment['DASHBOARD_PLAN'] == '1') {
         final samples = <double>[];
         double ms(String p) => double.parse(
-          RegExp(r'Execution Time: ([0-9.]+)').firstMatch(p)!.group(1)!,
+          RegExp('Execution Time: ([0-9.]+)').firstMatch(p)!.group(1)!,
         );
         for (var i = 0; i < 20; i++) {
           samples.add(ms(await explain()));

@@ -3,9 +3,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
-import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/dashboard_friend_participation_port.dart';
-import 'package:tentura_server/domain/request_context.dart';
 
 import '../database/tentura_db.dart';
 import 'constellation_field_repository.dart' show readCustomSelectTimestamptz;
@@ -18,11 +16,12 @@ final class DashboardFriendParticipationRepository
 
   final TenturaDb _database;
 
-  String get _viewer =>
-      RequestContext.current?.actor ?? (throw const UnauthorizedException());
-
   @override
-  Future<List<DashboardFriendParticipation>> readFriends({int? limit}) async {
+  Future<List<DashboardFriendParticipation>> readFriends({
+    required String viewerId,
+    int? limit,
+    DashboardFriendCursor? after,
+  }) async {
     final rows = await _database
         .customSelect(
           '''
@@ -30,14 +29,24 @@ $_admissionsSql, ranked AS (
   SELECT *, count(*) OVER (PARTITION BY person_id) - 1 AS additional_count,
          row_number() OVER (PARTITION BY person_id ORDER BY accepted_at DESC, beacon_id) AS rn
   FROM admissions
+), page AS (
+  SELECT * FROM ranked WHERE rn = 1
+    AND (\$5::timestamptz IS NULL OR accepted_at < \$5::timestamptz
+         OR (accepted_at = \$5::timestamptz AND person_id > \$6))
+  ORDER BY accepted_at DESC, person_id LIMIT \$4
 )
-SELECT * FROM ranked WHERE rn = 1 ORDER BY accepted_at DESC, person_id LIMIT \$4
+SELECT p.*, u.display_name, u.image_id::text, $_requestColumns FROM page p
+JOIN public."user" u ON u.id = p.person_id
+$_requestJoins
+ORDER BY p.accepted_at DESC, p.person_id
 ''',
           variables: [
-            Variable.withString(_viewer),
+            Variable.withString(viewerId),
             Variable.withString(kConstellationContext),
             const Variable<String>(null),
             Variable<int>(limit),
+            Variable<String>(after?.acceptedAt.toUtc().toIso8601String()),
+            Variable<String>(after?.personId),
           ],
         )
         .get();
@@ -45,6 +54,8 @@ SELECT * FROM ranked WHERE rn = 1 ORDER BY accepted_at DESC, person_id LIMIT \$4
       for (final row in rows)
         (
           personId: row.read<String>('person_id'),
+          displayName: row.read<String>('display_name'),
+          avatarImageId: row.readNullable<String>('image_id'),
           representative: _admission(row),
           additionalCount: row.read<int>('additional_count'),
         ),
@@ -53,22 +64,27 @@ SELECT * FROM ranked WHERE rn = 1 ORDER BY accepted_at DESC, person_id LIMIT \$4
 
   @override
   Future<DashboardParticipationPage> readRequests({
+    required String viewerId,
     required String personId,
     required int limit,
-    DashboardAdmission? cursor,
+    DashboardAdmissionCursor? cursor,
   }) async {
     if (limit < 1) throw RangeError.range(limit, 1, null, 'limit');
     final rows = await _database
         .customSelect(
           '$_admissionsSql'
           r'''
-SELECT beacon_id, accepted_at FROM admissions
+, page AS (SELECT beacon_id, accepted_at FROM admissions
 WHERE $4::timestamptz IS NULL OR accepted_at < $4::timestamptz
    OR (accepted_at = $4::timestamptz AND beacon_id > $5)
-ORDER BY accepted_at DESC, beacon_id LIMIT $6
+ORDER BY accepted_at DESC, beacon_id LIMIT $6)
+'''
+          '''
+SELECT p.*, $_requestColumns FROM page p
+$_requestJoins ORDER BY p.accepted_at DESC, p.beacon_id
 ''',
           variables: [
-            Variable.withString(_viewer),
+            Variable.withString(viewerId),
             Variable.withString(kConstellationContext),
             Variable.withString(personId),
             Variable<String>(cursor?.acceptedAt.toUtc().toIso8601String()),
@@ -80,12 +96,28 @@ ORDER BY accepted_at DESC, beacon_id LIMIT $6
     final requests = rows.take(limit).map(_admission).toList(growable: false);
     return (
       requests: requests,
-      nextCursor: rows.length > limit ? requests.last : null,
+      nextCursor: rows.length > limit
+          ? (
+              acceptedAt: requests.last.acceptedAt,
+              beaconId: requests.last.beaconId,
+            )
+          : null,
     );
   }
 
+  static const _requestColumns =
+      'b.title, b.user_id AS author_id, a.display_name AS author_name, a.image_id::text AS author_image_id';
+  static const _requestJoins = '''
+JOIN public.beacon b ON b.id = p.beacon_id
+JOIN public."user" a ON a.id = b.user_id
+''';
+
   static DashboardAdmission _admission(QueryRow row) => (
     beaconId: row.read<String>('beacon_id'),
+    title: row.read<String>('title'),
+    authorId: row.read<String>('author_id'),
+    authorName: row.read<String>('author_name'),
+    authorImageId: row.readNullable<String>('author_image_id'),
     acceptedAt:
         readCustomSelectTimestamptz(row.data['accepted_at']) ??
         (throw const FormatException('Missing admission time')),

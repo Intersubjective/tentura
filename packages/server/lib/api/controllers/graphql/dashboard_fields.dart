@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_owner_summary.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/constellation_field_events_port.dart';
+import 'package:tentura_server/domain/port/dashboard_friend_participation_port.dart';
 import 'package:tentura_server/domain/port/dashboard_results_port.dart';
 import 'package:tentura_server/domain/use_case/dashboard_event_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/dashboard_read_commands_case.dart';
@@ -52,6 +53,108 @@ final class DashboardFields extends GqlNodeBase {
         },
       );
 
+  static final _personId = InputFieldString(fieldName: 'personId');
+
+  static int _pageSize(int limit) {
+    if (limit < 1 || limit > 50) {
+      throw const IdWrongException(description: 'Invalid Dashboard limit');
+    }
+    return limit;
+  }
+
+  // First page is always a preview. Subsequent reads use the same order.
+  GraphQLObjectField<dynamic, dynamic> get dashboardFriends =>
+      GraphQLObjectField(
+        'dashboardFriends',
+        gqlTypeDashboardFriendsPage.nonNullable(),
+        arguments: [_limit.fieldNullable, _continuation.fieldNullable],
+        resolve: (_, args) async {
+          final viewer = getCredentials(args).sub;
+          final scope = jsonEncode(['friends', viewer]);
+          final after = _position(_continuation.fromArgs(args), scope);
+          final size = _pageSize(_limit.fromArgs(args) ?? 20);
+          final limit = after == null && size > 3 ? 3 : size;
+          final rows = await GetIt.I<DashboardFriendParticipationPort>()
+              .readFriends(
+                viewerId: viewer,
+                limit: limit + 1,
+                after: after == null
+                    ? null
+                    : (acceptedAt: after.at, personId: after.id),
+              );
+          final people = rows.take(limit);
+          return {
+            'people': [
+              for (final p in people)
+                {
+                  'personId': p.personId,
+                  'displayName': p.displayName,
+                  'avatarImageId': p.avatarImageId,
+                  'representative': _requestMap(p.representative),
+                  'additionalCount': p.additionalCount,
+                },
+            ],
+            'continuation': rows.length > limit
+                ? _encode(
+                    scope,
+                    people.last.representative.acceptedAt
+                        .toUtc()
+                        .toIso8601String(),
+                    people.last.personId,
+                  )
+                : null,
+          };
+        },
+      );
+
+  GraphQLObjectField<dynamic, dynamic> get dashboardFriendRequests =>
+      GraphQLObjectField(
+        'dashboardFriendRequests',
+        gqlTypeDashboardFriendRequestsPage.nonNullable(),
+        arguments: [
+          _personId.field,
+          _limit.fieldNullable,
+          _continuation.fieldNullable,
+        ],
+        resolve: (_, args) async {
+          final viewer = getCredentials(args).sub;
+          final id = _bounded(_personId.fromArgsNonNullable(args));
+          if (id.contains('\x00')) {
+            throw const IdWrongException(description: 'Invalid person');
+          }
+          final scope = jsonEncode(['requests', viewer, id]);
+          final after = _position(_continuation.fromArgs(args), scope);
+          final page = await GetIt.I<DashboardFriendParticipationPort>()
+              .readRequests(
+                viewerId: viewer,
+                personId: id,
+                limit: _pageSize(_limit.fromArgs(args) ?? 20),
+                cursor: after == null
+                    ? null
+                    : (acceptedAt: after.at, beaconId: after.id),
+              );
+          final next = page.nextCursor;
+          return {
+            'requests': page.requests.map(_requestMap).toList(),
+            'continuation': next == null
+                ? null
+                : _encode(
+                    scope,
+                    next.acceptedAt.toUtc().toIso8601String(),
+                    next.beaconId,
+                  ),
+          };
+        },
+      );
+
+  static Map<String, Object?> _requestMap(DashboardAdmission r) => {
+    'beaconId': r.beaconId,
+    'title': r.title,
+    'authorId': r.authorId,
+    'authorName': r.authorName,
+    'authorImageId': r.authorImageId,
+  };
+
   GraphQLObjectField<dynamic, dynamic> get dashboardResults =>
       GraphQLObjectField(
         'dashboardResults',
@@ -62,7 +165,10 @@ final class DashboardFields extends GqlNodeBase {
           final page = await GetIt.I<DashboardResultsPort>().results(
             viewerId: viewer,
             limit: _limit.fromArgs(args) ?? 20,
-            after: _resultCursor(_continuation.fromArgs(args)),
+            after: switch (_position(_continuation.fromArgs(args), 'results')) {
+              null => null,
+              final pos => (closedAt: pos.at, beaconId: pos.id),
+            },
           );
           return {
             'results': [for (final result in page.results) _resultMap(result)],
@@ -159,14 +265,14 @@ final class DashboardFields extends GqlNodeBase {
     throw _invalidCursor;
   }
 
-  static DashboardResultCursor? _resultCursor(String? value) {
+  static ({DateTime at, String id})? _position(String? value, String scope) {
     if (value == null) return null;
-    final (at, id) = _decode('results', value);
+    final (at, id) = _decode(scope, value);
     final time = DateTime.tryParse(at);
     if (time == null || !time.isUtc || time.toIso8601String() != at) {
       throw _invalidCursor;
     }
-    return (closedAt: time, beaconId: id);
+    return (at: time, id: id);
   }
 
   List<GraphQLObjectField<dynamic, dynamic>> get commands => [
