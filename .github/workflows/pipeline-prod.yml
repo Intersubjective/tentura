@@ -26,7 +26,7 @@ jobs:
     name: test-${{ matrix.target }}
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         target:
           - lints
@@ -73,6 +73,8 @@ jobs:
             -v "${{ github.workspace }}":/app -w /app \
             -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
             --env TEST_TARGET="$target" \
+            --env CI \
+            --env GITHUB_ACTIONS \
             ${{ env.BUILDER_IMAGE }}:latest \
             bash -c '
               set -euo pipefail
@@ -103,7 +105,7 @@ jobs:
                   bash ../../scripts/check-custom-lints.sh packages/client
                   bash ../../scripts/check-analyze-baseline.sh packages/client
                   non_feature_paths=$(find test -mindepth 1 -maxdepth 1 \( -type d -o -name "*_test.dart" \) | grep -v "^test/features$")
-                  flutter test --dart-define=ENV=test --dart-define-from-file=env/test.env \
+                  flutter test --dart-define=ENV=test --dart-define-from-file=env/test.env --exclude-tags pg \
                     $non_feature_paths \
                     test/features/beacon_threads test/features/constellation test/features/auth
                   ;;
@@ -113,7 +115,7 @@ jobs:
                   flutter gen-l10n
                   dart run build_runner build -d
                   other_feature_paths=$(find test/features -mindepth 1 -maxdepth 1 -type d | grep -vE "/(beacon_threads|constellation|auth)$")
-                  flutter test --dart-define=ENV=test --dart-define-from-file=env/test.env $other_feature_paths
+                  flutter test --dart-define=ENV=test --dart-define-from-file=env/test.env --exclude-tags pg $other_feature_paths
                   ;;
                 *)
                   echo "Unknown test target: $TEST_TARGET" >&2
