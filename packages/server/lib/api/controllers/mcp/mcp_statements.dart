@@ -393,14 +393,13 @@ _Json _list(String name) => {
 
 /// A statement as every read tool shows it, with its Request only if the
 /// reader found that the viewer may read it.
-Map<String, Object?> visibleStatementJson(VisibleStatementRevision revision) =>
-    {
-      ..._ids(revision.statementId, revision.revisionId),
-      'authorId': revision.authorId,
-      'subjectId': revision.subjectId,
-      'text': _by(revision.authorId, revision.text),
-      'request': ?_request(revision.requestId, revision.requestTitle),
-    };
+Map<String, Object?> visibleStatementJson(SearchPassage revision) => {
+  ..._ids(revision.statementId, revision.revisionId),
+  'authorId': revision.authorId,
+  'subjectId': revision.subjectId,
+  'text': _by(revision.authorId, revision.text),
+  'request': ?_request(revision.requestId, revision.requestTitle),
+};
 
 _Json _ids(String statement, String revision) => {
   'statementId': statement,

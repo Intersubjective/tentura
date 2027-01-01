@@ -378,6 +378,7 @@ _Json _foundPerson(FieldSearchPersonMatch match) {
         ? null
         : {
             ...visibleStatementJson(quote.statement),
+            'source': quote.statement.source.name,
             'highlights': [
               for (final span in quote.highlights)
                 {'start': span.start, 'end': span.end, 'kind': span.kind},

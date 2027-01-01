@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
 import '../database/db_pipeline_trace.dart';
 import '../database/tentura_db.dart';
+import 'person_note_repository.dart';
 import 'statement_revision_projection.dart';
 
 /// Mutual IDs via symmetric `person_are_mutually_visible` (m0161 / D14);
@@ -115,6 +116,9 @@ $visibleStatementSelect
 JOIN public.statement_lexical l ON l.statement_id = s.id AND l.revision_id = r.id
   AND l.keys && (SELECT public.field_content_keys(\$2))
 $_currentStatement AND $_discoveryScope
+UNION ALL
+$_ownNotes
+  AND public.field_content_keys(n.body) && (SELECT public.field_content_keys(\$2))
 )
 $_beforePairs$_discoveryPairs$_afterPairs
 )
@@ -135,7 +139,15 @@ ORDER BY a.id
       return [
         for (final row in rows)
           (
-            statement: visibleStatementFromRow(row),
+            statement: row.readNullable<int>('revision_number') == null
+                ? OwnNotePassage(
+                    statementId: row.read<String>('id'),
+                    revisionId: row.read<String>('revision_id'),
+                    authorId: row.read<String>('author_id'),
+                    subjectId: row.read<String>('subject_id'),
+                    text: row.read<String>('body'),
+                  )
+                : visibleStatementFromRow(row),
             matchedTerms: row.read<int>('matched_terms'),
             totalTerms: row.read<int>('total_terms'),
             exactPhrase: row.read<bool>('exact_phrase'),
@@ -309,6 +321,20 @@ ORDER BY created_at DESC, id
         .get();
     return rows.map(visibleStatementFromRow).toList();
   }
+
+  // Same columns as visibleStatementSelect. A note has no revision_number,
+  // review or Request. Linked notes follow only an active owner-scoped merge.
+  static const _ownNotes = '''
+SELECT n.search_id AS id, n.owner_id AS author_id, NULL AS withdrawn_at,
+       n.search_id || ':' || n.revision AS revision_id,
+       coalesce(n.subject_user_id, m.user_id) AS subject_id, NULL AS revision_number,
+       n.body, n.updated_at AS created_at, NULL AS decision, NULL AS decided_at,
+       false AS removed, NULL AS request_id, NULL AS request_title
+FROM public.person_note n
+LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
+${PersonNoteRepository.activeMergeJoin}
+WHERE n.owner_id = \$1 AND coalesce(n.subject_user_id, m.user_id) <> \$1
+''';
 
   // Both preselected IDs and lexical candidates pass through this same wall.
   // Constants, not functions: raw_sql_prepare_pg_test only checks SQL it can
@@ -503,7 +529,8 @@ ORDER BY v.object LIMIT 20
 }
 
 const _published = "d.removed_at IS NULL AND d.decision = 'approved'";
-const _discoveryScope = '$_published AND s.subject_id <> \$1';
+const _discoveryScope =
+    '(s.author_id = \$1 OR ($_published)) AND s.subject_id <> \$1';
 const _discoveryPairs =
     r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)';
 

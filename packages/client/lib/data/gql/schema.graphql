@@ -10099,6 +10099,7 @@ type v2_FieldSearchHighlight {
 }
 
 type v2_FieldSearchQuote {
+  source: String
   statementId: String!
   revisionId: String!
   authorId: String!

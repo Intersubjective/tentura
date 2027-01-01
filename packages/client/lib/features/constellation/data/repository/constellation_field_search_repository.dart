@@ -57,6 +57,7 @@ final class ConstellationFieldSearchRepository
               null => null,
               final quote => ConstellationFieldSearchQuote(
                 authorId: quote.authorId,
+                source: SearchQuoteSource.fromWire(quote.source),
                 text: quote.text,
                 highlights: _ranges(quote.text, [
                   for (final range in quote.highlights)

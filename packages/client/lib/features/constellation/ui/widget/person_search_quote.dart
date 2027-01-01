@@ -26,6 +26,7 @@ class PersonSearchQuote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final l10n = L10n.of(context)!;
     final style = TenturaText.body(tt.text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -37,11 +38,16 @@ class PersonSearchQuote extends StatelessWidget {
           overflow: maxLines == null ? null : TextOverflow.ellipsis,
         ),
         Text(
-          isSelfDescription
-              ? L10n.of(context)!.profileStatementSelfDescription(name)
-              : quote.isByViewer
-              ? L10n.of(context)!.statementByViewer
-              : quote.authorName,
+          switch (quote.source) {
+            SearchQuoteSource.ownNote => l10n.searchOwnNote,
+            SearchQuoteSource.ownUnapproved => l10n.searchOwnUnapprovedReview,
+            SearchQuoteSource.published =>
+              isSelfDescription
+                  ? l10n.profileStatementSelfDescription(name)
+                  : quote.isByViewer
+                  ? l10n.statementByViewer
+                  : quote.authorName,
+          },
           style: TenturaText.meta(tt.textMuted),
         ),
       ],

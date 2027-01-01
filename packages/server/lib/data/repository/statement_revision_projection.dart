@@ -52,7 +52,7 @@ const statementRevisionSelect =
 /// the reader, bind 1, can read.
 const visibleStatementSelect =
     '''
-$_revisionColumns, $_visibleRequest
+$_revisionColumns, d.removed_at IS NOT NULL AS removed, $_visibleRequest
 ''';
 
 const ownStatementSelect =
@@ -72,6 +72,7 @@ VisibleStatementRevision visibleStatementFromRow(QueryRow row) =>
     VisibleStatementRevision(
       statementRevisionFromRow(row),
       statementRequestFromRow(row),
+      removed: row.read<bool>('removed'),
     );
 
 StatementRequest? statementRequestFromRow(QueryRow row) {

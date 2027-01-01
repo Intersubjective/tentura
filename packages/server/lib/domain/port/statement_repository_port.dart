@@ -46,26 +46,78 @@ final class StatementRevisionView {
   DateTime? get decidedAt => review?.at;
 }
 
+enum SearchQuoteSource { published, ownUnapproved, ownNote }
+
+/// The fields ranking and quotation need, without a review decision. For a
+/// note the two opaque search keys are namespaced, not editable statement IDs.
+abstract interface class SearchPassage {
+  String get statementId;
+  String get revisionId;
+  String get authorId;
+  String get subjectId;
+  String get text;
+  String? get requestId;
+  String? get requestTitle;
+  SearchQuoteSource get source;
+}
+
+final class OwnNotePassage implements SearchPassage {
+  const OwnNotePassage({
+    required this.statementId,
+    required this.revisionId,
+    required this.authorId,
+    required this.subjectId,
+    required this.text,
+  });
+
+  @override
+  final String statementId;
+  @override
+  final String revisionId;
+  @override
+  final String authorId;
+  @override
+  final String subjectId;
+  @override
+  final String text;
+  @override
+  String? get requestId => null;
+  @override
+  String? get requestTitle => null;
+  @override
+  SearchQuoteSource get source => SearchQuoteSource.ownNote;
+}
+
 /// Only an authorized reader projection can carry a Request title. The
 /// stored ID is never copied independently of the visible association.
-final class VisibleStatementRevision extends StatementRevisionView {
+final class VisibleStatementRevision extends StatementRevisionView
+    implements SearchPassage {
   VisibleStatementRevision(
     StatementRevisionView revision,
-    StatementRequest? request,
-  ) : requestTitle = request?.title,
-      super(
-        statementId: revision.statementId,
-        revisionId: revision.revisionId,
-        authorId: revision.authorId,
-        subjectId: revision.subjectId,
-        revisionNumber: revision.revisionNumber,
-        text: revision.text,
-        requestId: request?.beaconId,
-        withdrawnAt: revision.withdrawnAt,
-        review: revision.review,
-      );
+    StatementRequest? request, {
+    this.removed = false,
+  }) : requestTitle = request?.title,
+       super(
+         statementId: revision.statementId,
+         revisionId: revision.revisionId,
+         authorId: revision.authorId,
+         subjectId: revision.subjectId,
+         revisionNumber: revision.revisionNumber,
+         text: revision.text,
+         requestId: request?.beaconId,
+         withdrawnAt: revision.withdrawnAt,
+         review: revision.review,
+       );
 
+  @override
   final String? requestTitle;
+  final bool removed;
+
+  @override
+  SearchQuoteSource get source =>
+      !removed && review?.outcome == StatementOutcome.approved
+      ? SearchQuoteSource.published
+      : SearchQuoteSource.ownUnapproved;
 }
 
 /// A return note together with what it answers, for the statement's author

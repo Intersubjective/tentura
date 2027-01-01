@@ -12969,6 +12969,10 @@
     "description": "Profile: heading of what people wrote about this person",
     "placeholders": {"name": {"type": "String"}}
   },
+  "searchOwnNote": "Your private note",
+  "@searchOwnNote": {"description": "Attribution for a search match from the viewer's private note"},
+  "searchOwnUnapprovedReview": "Your review · Not approved",
+  "@searchOwnUnapprovedReview": {"description": "Search attribution without disclosing the subject's decision"},
   "statementByViewer": "Your statement",
   "@statementByViewer": {"description": "Attribution for a quote the viewer wrote about someone else"},
   "profileStatementSelfDescription": "{name} · Self-description",

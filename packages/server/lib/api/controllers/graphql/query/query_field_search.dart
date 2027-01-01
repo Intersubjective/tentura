@@ -80,6 +80,7 @@ Map<String, dynamic> fieldSearchPersonToGql(FieldSearchPersonMatch match) {
     'quote': quote == null
         ? null
         : {
+            'source': quote.statement.source.name,
             'statementId': quote.statement.statementId,
             'revisionId': quote.statement.revisionId,
             'authorId': quote.statement.authorId,

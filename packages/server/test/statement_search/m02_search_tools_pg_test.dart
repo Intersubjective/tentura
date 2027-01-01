@@ -146,6 +146,25 @@ void _withoutModel(McpPgFixture Function() mcp) {
       ]);
     });
 
+    test('only the author can search a pending review over MCP', () async {
+      final request = await s.request();
+      final before = await s.searchAsApp(rankedQuery);
+      final suggestions = await s.suggestAsApp(request);
+      await f.appSubmit(wholePhrase);
+      expect(await s.searchAsApp(rankedQuery), before);
+      expect(await s.suggestAsApp(request), suggestions);
+      await f.appSubmit(wholePhrase, from: f.viewer);
+      for (final result in [
+        await s.searchAsApp(rankedQuery),
+        await s.suggestAsApp(request),
+      ]) {
+        final row = hits(result, peopleGroup).single;
+        final quote = row['quote']! as JsonObject;
+        expect(quote['source'], 'ownUnapproved');
+        expect(quote['text'], readText(wholePhrase, by: 'self'));
+      }
+    });
+
     test(
       'quotes the caller’s stronger match as self in search and suggestions',
       () async {

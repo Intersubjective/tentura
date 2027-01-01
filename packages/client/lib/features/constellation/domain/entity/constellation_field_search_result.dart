@@ -24,6 +24,18 @@ final class ConstellationFieldSearchStaleException implements Exception {
   const ConstellationFieldSearchStaleException();
 }
 
+enum SearchQuoteSource {
+  published,
+  ownUnapproved,
+  ownNote;
+
+  static SearchQuoteSource fromWire(String? source) => switch (source) {
+    'ownNote' => ownNote,
+    'ownUnapproved' => ownUnapproved,
+    _ => published,
+  };
+}
+
 /// The words that explain a person hit.
 @immutable
 final class ConstellationFieldSearchQuote {
@@ -32,6 +44,7 @@ final class ConstellationFieldSearchQuote {
     required this.text,
     this.authorName = '',
     this.isByViewer = false,
+    this.source = SearchQuoteSource.published,
     this.highlights = const [],
   });
 
@@ -39,6 +52,7 @@ final class ConstellationFieldSearchQuote {
   final String text;
 
   final bool isByViewer;
+  final SearchQuoteSource source;
 
   /// Empty for the viewer's words, self-descriptions and unresolved authors.
   final String authorName;
@@ -54,6 +68,7 @@ final class ConstellationFieldSearchQuote {
     text: text,
     authorName: authorName,
     isByViewer: isByViewer,
+    source: source,
     highlights: highlights,
   );
 }

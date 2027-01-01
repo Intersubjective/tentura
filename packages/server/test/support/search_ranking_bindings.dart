@@ -20,7 +20,7 @@ import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
 /// `mean` is the passage's mean similarity to the background requests.
 typedef StatementVectorFixture = ({
-  VisibleStatementRevision statement,
+  SearchPassage statement,
   List<double> vector,
   double mean,
 });

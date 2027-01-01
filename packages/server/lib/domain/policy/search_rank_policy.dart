@@ -19,7 +19,7 @@ const _contentCosineFloor = 0.72;
 typedef QueryTermMatch = ({String term, bool exact});
 
 typedef StatementEmbedding = ({
-  VisibleStatementRevision statement,
+  SearchPassage statement,
   List<double> vector,
   double mean,
 });
@@ -48,7 +48,7 @@ typedef ContentSearchInput = ({
 enum SearchMatchReason { direct, wholeQuery, keyword, semantic }
 
 typedef SearchQuote = ({
-  VisibleStatementRevision statement,
+  SearchPassage statement,
   List<StatementHighlight> highlights,
 });
 typedef RankedSearchHit = ({
@@ -294,7 +294,7 @@ int _compareKeyword(_Keyword a, _Keyword b) {
 typedef _Evidence<T> = ({
   String id,
   T quality,
-  VisibleStatementRevision? statement,
+  SearchPassage? statement,
 });
 typedef _Winner<T> = ({int rank, _Evidence<T> hit});
 

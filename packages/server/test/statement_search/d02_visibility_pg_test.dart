@@ -37,7 +37,7 @@ void main() {
   registerStatementRevocations(() => f);
 
   test(
-    'discovery returns only current approved, unwithdrawn revisions',
+    'discovery returns current unwithdrawn revisions to the author and only approved ones to others',
     () async {
       final ab = await f.submit(a, b);
       final db = await f.submit(d, b);
@@ -66,9 +66,15 @@ void main() {
         old,
         (authorId: a, subjectId: b, revisionId: edit.revisionId),
       ];
-      for (final viewer in [a, c]) {
-        await f.expectRead(viewer, batch, [ab, db]);
-      }
+      await f.expectRead(c, batch, [ab, db]);
+      await f.expectRead(a, batch, [
+        ab,
+        db,
+        pending,
+        declined,
+        removed,
+        batch.last,
+      ]);
     },
   );
 

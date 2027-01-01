@@ -206,6 +206,42 @@ class _Search {
 }
 
 void main() {
+  _searchTest(
+    'private passages label the viewer’s note and unapproved review separately',
+    (search) async {
+      search.server.answer(
+        _query,
+        () => searchAnswer(
+          people: [
+            searchPerson(
+              alex,
+              quote: {
+                ...searchQuote(accountA, 'Консультация PostgreSQL'),
+                'source': 'ownNote',
+              },
+            ),
+            searchPerson(
+              _boris,
+              quote: {
+                ...searchQuote(accountA, 'Настроил PostgreSQL'),
+                'source': 'ownUnapproved',
+              },
+            ),
+          ],
+        ),
+      );
+      await search.type(_query);
+      expect(search.textOf(_person(alex)), contains('Ваша личная заметка'));
+      expect(
+        search.textOf(_person(_boris)),
+        contains('Ваш отзыв · Не одобрен'),
+      );
+      expect(search.tester.takeException(), isNull);
+    },
+    locale: _ru,
+    surface: smallPhone,
+  );
+
   group('A statement match', () {
     for (final (language, query, quote, ranges, emphasized) in const [
       ('an English', 'PostgreSQL', _marias, [(22, 32)], ['PostgreSQL']),

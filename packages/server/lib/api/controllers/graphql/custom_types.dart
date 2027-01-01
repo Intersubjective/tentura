@@ -2891,6 +2891,7 @@ final gqlTypeFieldSearchHighlight =
 
 final gqlTypeFieldSearchQuote = GraphQLObjectType('FieldSearchQuote', null)
   ..fields.addAll([
+    field('source', graphQLString),
     field('statementId', graphQLString.nonNullable()),
     field('revisionId', graphQLString.nonNullable()),
     field('authorId', graphQLString.nonNullable()),
