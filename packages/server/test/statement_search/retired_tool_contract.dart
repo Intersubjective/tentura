@@ -37,7 +37,9 @@ void _artifacts() {
     () {
       final frozen = _json(audit.legacySchemaSnapshot);
       expect(frozen['revision'], legacyRevision);
-      final tools = beforeFieldHideDuration(frozen['tools']! as JsonObject);
+      final tools = beforeHideAndTrustOptions(
+        beforeToolHelp(frozen['tools']! as JsonObject),
+      );
       const close = 'tentura_request_close';
       tools[close] = beforeCloseConfirmation(tools[close]! as JsonObject);
       final payloads = _json('test/agent/mcp/legacy_payload_contract.json');

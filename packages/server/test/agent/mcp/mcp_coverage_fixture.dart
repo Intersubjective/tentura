@@ -26,41 +26,91 @@ const retiredTaxonomyTools = {
   'tentura_seed_routing_attestation',
 };
 
-/// Validate the only addition to field_hide, then compare historical contracts
-/// with their original required fields, outputs and replay calls intact.
-InventoryJson beforeFieldHideDuration(InventoryJson tools) {
-  const name = 'tentura_field_hide';
-  if (tools[name]
-      case final InventoryJson tool &&
-          {
-            'inputSchema':
-                final InventoryJson input &&
-                {'properties': final InventoryJson fields},
-          }) {
-    final properties = {...fields};
-    expect(properties.remove('duration'), {
-      'type': 'string',
-      'enum': ['DAY', 'WEEK', 'FOREVER'],
-    });
-    expect(input['required'], isNot(contains('duration')));
-    return {
-      ...tools,
-      name: {
-        ...tool,
-        'inputSchema': {...input, 'properties': properties},
-      },
+/// Verify each optional input before comparing historical contracts, keeping
+/// original required fields, outputs and replay calls intact.
+InventoryJson beforeHideAndTrustOptions(InventoryJson tools) {
+  final restored = {...tools};
+  for (final name in const [
+    'tentura_field_hide',
+    'tentura_disconnect',
+    'tentura_block',
+    'tentura_phantom_unmerge',
+  ]) {
+    final tool = tools[name]! as InventoryJson;
+    final input = tool['inputSchema']! as InventoryJson;
+    final properties = {...input['properties']! as InventoryJson};
+    final hide = name == 'tentura_field_hide';
+    final key = hide ? 'duration' : 'confirm_trust_loss';
+    expect(
+      properties.remove(key),
+      hide
+          ? {
+              'type': 'string',
+              'enum': ['DAY', 'WEEK', 'FOREVER'],
+            }
+          : {'type': 'boolean'},
+      reason: name,
+    );
+    expect(input['required'], isNot(contains(key)), reason: name);
+    restored[name] = {
+      ...tool,
+      'inputSchema': {...input, 'properties': properties},
     };
   }
-  fail('Missing $name input schema');
+  return restored;
+}
+
+// The historical digests include the few descriptions present at the time.
+// Project only input parameter annotations back to that text, never a property
+// named "description", a constraint, an output or a recorded call. Live parity
+// still compares the complete, documented schema to the current snapshot.
+final _historicalTools =
+    (jsonDecode(
+              File(
+                'test/statement_search/previous_tool_contract.json',
+              ).readAsStringSync(),
+            )
+            as InventoryJson)['schemas']!
+        as InventoryJson;
+
+InventoryJson beforeToolHelp(InventoryJson tools) => {
+  for (final MapEntry(:key, :value) in tools.entries)
+    key: {
+      ...value! as InventoryJson,
+      'inputSchema': _historicalInputSchema(
+        (value as InventoryJson)['inputSchema']! as InventoryJson,
+        (_historicalTools[key] as InventoryJson?)?['inputSchema'],
+      ),
+    },
+};
+
+InventoryJson _historicalInputSchema(InventoryJson schema, Object? previous) {
+  final old = previous as InventoryJson?;
+  final fields = old?['properties'] as InventoryJson?;
+  return {
+    // Some historical digests hash jsonEncode directly, including key order.
+    for (final MapEntry(:key, :value) in schema.entries)
+      if (key != 'description')
+        key: value
+      else if (old?['description'] case final String text)
+        key: text,
+    if (schema['properties'] case final InventoryJson properties)
+      'properties': {
+        for (final MapEntry(:key, :value) in properties.entries)
+          key: _historicalInputSchema(value! as InventoryJson, fields?[key]),
+      },
+    for (final key in ['items', 'additionalProperties'])
+      if (schema[key] case final InventoryJson child)
+        key: _historicalInputSchema(child, old?[key]),
+  };
 }
 
 /// Validate the exact reviewed removals before comparing historical digests.
 /// Only return the old contracts for the tools affected by retirement.
-InventoryJson beforeTaxonomyRetirement(InventoryJson current) {
-  final file = File('test/statement_search/previous_tool_contract.json');
-  final before = jsonDecode(file.readAsStringSync()) as InventoryJson;
-  final original = before['schemas']! as InventoryJson;
-  final restored = beforeFieldHideDuration(current);
+InventoryJson beforeTaxonomyRetirement(InventoryJson documented) {
+  final current = beforeToolHelp(documented);
+  final original = _historicalTools;
+  final restored = beforeHideAndTrustOptions(current);
   for (final name in retiredTaxonomyTools) {
     expect(current, isNot(contains(name)));
     expect(original, contains(name));

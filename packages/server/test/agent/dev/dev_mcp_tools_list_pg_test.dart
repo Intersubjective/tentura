@@ -23,6 +23,17 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
     router = await DevMcpRouterFixture.start();
   });
 
+  test('every listed tool and nested input has guidance', () async {
+    final token = (await fixture().issue(scopes: authorizeScopes)).access;
+    for (final revision in ['2025-11-25', '2026-07-28']) {
+      final tools = listedMcpTools(
+        await listMcpTools(router.production, token, revision: revision),
+      );
+      _expectDescriptions(tools);
+    }
+    _expectDescriptions(listedMcpTools(await router.post('tools/list')));
+  });
+
   test(
     'only QA discovery advertises a dedicated Blocked participant fixture',
     () async {
@@ -183,6 +194,7 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
         expect(public, isNot(contains(name)));
       }
       final developer = listedMcpTools(await evidenceRouter.post('tools/list'));
+      _expectDescriptions(developer);
       expect(
         developer
             .where((tool) => names.contains(tool['name']))
@@ -252,3 +264,48 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
     },
   );
 });
+
+void _expectDescriptions(List<Map<String, Object?>> tools) {
+  void check(Map<String, Object?> entry, String path) {
+    expect(
+      entry['description'],
+      isA<String>().having((s) => s.trim(), 'text', isNotEmpty),
+      reason: path,
+    );
+  }
+
+  void visit(Map<String, Object?> schema, String path) {
+    if (schema['properties'] case final Map<String, Object?> properties) {
+      for (final MapEntry(key: key, value: value) in properties.entries) {
+        final parameter = requireJsonMap(value);
+        check(parameter, '$path.$key');
+        final items = parameter['items'];
+        final choices =
+            parameter['enum'] ??
+            (items is Map<String, Object?> ? items['enum'] : null);
+        if (choices is List<Object?>) {
+          for (final choice in choices) {
+            expect(
+              parameter['description'],
+              contains('$choice'),
+              reason: '$path.$key must explain $choice',
+            );
+          }
+        }
+        visit(parameter, '$path.$key');
+      }
+    }
+    for (final key in ['items', 'additionalProperties']) {
+      if (schema[key] case final Map<String, Object?> nested) {
+        visit(nested, '$path.$key');
+      }
+    }
+  }
+
+  expect(tools, isNotEmpty);
+  for (final tool in tools) {
+    final name = tool['name']! as String;
+    check(tool, name);
+    visit(requireJsonMap(tool['inputSchema']), name);
+  }
+}

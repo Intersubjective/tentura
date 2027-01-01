@@ -23,6 +23,7 @@ import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_request_writes.dart';
 import 'mcp_tool_call.dart';
+import 'mcp_tool_help.dart';
 
 typedef _ScopedMethod = ({
   List<String> requiredScopes,
@@ -489,7 +490,11 @@ final class McpStubController {
         ? 'outward'
         : 'private',
     'scopes': tool.requiredScopes,
-    'inputSchema': _inputSchema(name, tool.inputSchema, modern, requiresActor),
+    ...mcpToolHelp(
+      name,
+      tool,
+      _inputSchema(name, tool.inputSchema, modern, requiresActor),
+    ),
     'outputSchema': tool.outputSchema,
     if (tool.requiredScopes.isNotEmpty)
       'securitySchemes': [

@@ -341,7 +341,10 @@ Future<void> main() async {
         for (final MapEntry(key: name, value: prior) in _priorSchemas.entries) {
           final tool = live.singleWhere((t) => t['name'] == name);
           final input = tool['inputSchema']! as JsonObject;
-          _expectKept(input['properties'], prior.inputs);
+          _expectKept(input['properties'], {
+            for (final MapEntry(:key, :value) in prior.inputs.entries)
+              key: {...value! as JsonObject, 'description': isNotEmpty},
+          });
           if (name == stateTool) {
             for (final field in ['requirements_cursor', 'requirements_limit']) {
               expect(input['properties'], isNot(contains(field)));
