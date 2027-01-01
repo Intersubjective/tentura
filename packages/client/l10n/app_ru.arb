@@ -1569,6 +1569,8 @@
     }
   },
   "dashboardResults": "Сделано вместе",
+  "dashboardNoResults": "Пока нет результатов",
+  "dashboardMoreHelpers": "Показать ещё участников",
   "dashboardNetwork": "Запросы",
   "dashboardOpen": "Открыто",
   "dashboardWeek": "На неделе",

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../../domain/entity/field_dashboard.dart';
@@ -91,23 +92,73 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     _refresh();
   }
 
-  Future<void> refreshResults() async {
+  Future<void> refreshResults() => _loadResults(null);
+
+  Future<void> moreResults() async {
+    if (!_results.loading) await _loadResults(_results.continuation);
+  }
+
+  Future<void> _loadResults(String? after) async {
     if (_field == null || isClosed) return;
-    final generation = ++_resultsGeneration;
-    _results = const DashboardSection(loading: true);
+    if (after == null) {
+      _resultsGeneration++;
+      _results = const DashboardSection();
+    }
+    final generation = _resultsGeneration;
+    _results = _results.update(_results.items, loading: true);
     _refresh();
     try {
-      final page = await _case.fetchResults();
+      final page = await _case.fetchResults(after);
       if (isClosed || generation != _resultsGeneration) return;
-      _results = DashboardSection(
-        items: page.items,
-        continuation: page.continuation,
-      );
+      _results = _results.append(page, (r) => r.beaconId);
     } on Object {
       if (isClosed || generation != _resultsGeneration) return;
-      _results = const DashboardSection(failed: true);
+      _results = _results.update(_results.items, failed: true);
     }
     _refresh();
+  }
+
+  Future<void> moreHelpers(DashboardResult result) async {
+    final roster = result.helpers;
+    final cursor = roster.continuation;
+    if (isClosed ||
+        cursor == null ||
+        roster.loading ||
+        !_results.items.contains(result))
+      return;
+    final generation = _resultsGeneration;
+    void replace(DashboardSection<Profile>? helpers) {
+      if (isClosed || generation != _resultsGeneration) return;
+      _results = _results.update(
+        [
+          for (final row in _results.items)
+            if (row.beaconId != result.beaconId)
+              row
+            else if (helpers != null)
+              (
+                beaconId: row.beaconId,
+                title: row.title,
+                author: row.author,
+                closedAt: row.closedAt,
+                total: helpers.continuation == null
+                    ? helpers.items.length
+                    : row.total,
+                helpers: helpers,
+              ),
+        ],
+        loading: _results.loading,
+        failed: _results.failed,
+      );
+      _refresh();
+    }
+
+    replace(roster.update(roster.items, loading: true));
+    try {
+      final page = await _case.fetchHelpers(result.beaconId, cursor);
+      replace(page == null ? null : roster.append(page, (p) => p.id));
+    } on Object {
+      replace(roster.update(roster.items, failed: true));
+    }
   }
 
   Future<void> _refreshEvents() async {

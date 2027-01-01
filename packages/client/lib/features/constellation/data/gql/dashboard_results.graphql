@@ -18,3 +18,10 @@ query DashboardResults($limit: Int!, $continuation: String) {
     continuation
   }
 }
+
+query DashboardResultHelpers($beaconId: String!, $continuation: String!) {
+  dashboardResultHelpers(beaconId: $beaconId, continuation: $continuation) {
+    people { id displayName avatarImageId }
+    continuation
+  }
+}

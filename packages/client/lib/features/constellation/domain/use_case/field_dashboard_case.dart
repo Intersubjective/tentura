@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../entity/constellation_field.dart';
@@ -23,9 +24,17 @@ final class FieldDashboardCase {
   final DashboardReadPort _marks;
   final DashboardResultsPort? _results;
 
-  Future<DashboardSlice<DashboardResult>> fetchResults() async =>
-      await _results?.results(limit: 2) ??
+  Future<DashboardSlice<DashboardResult>> fetchResults([String? after]) async =>
+      await _results?.results(
+        limit: after == null ? 2 : 20,
+        continuation: after,
+      ) ??
       (items: const <DashboardResult>[], continuation: null);
+  Future<DashboardSlice<Profile>?> fetchHelpers(
+    String id,
+    String after,
+  ) async => _results?.helpers(id, after);
+
   final ConstellationFieldEventsPort? _events;
 
   Future<ConstellationFieldEvents<ImageEntity>> fetchEvents() async =>

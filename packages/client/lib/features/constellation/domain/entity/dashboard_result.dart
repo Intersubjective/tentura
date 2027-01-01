@@ -9,7 +9,7 @@ typedef DashboardResult = ({
   DateTime closedAt,
   Profile author,
   int total,
-  DashboardSlice<Profile> helpers,
+  DashboardSection<Profile> helpers,
 });
 
 final class DashboardSection<T> {
@@ -23,5 +23,30 @@ final class DashboardSection<T> {
   final String? continuation;
   final bool loading;
   final bool failed;
+  DashboardSection<T> update(
+    List<T> rows, {
+    bool loading = false,
+    bool failed = false,
+  }) => DashboardSection(
+    items: rows,
+    continuation: continuation,
+    loading: loading,
+    failed: failed,
+  );
+
+  DashboardSection<T> append(DashboardSlice<T> next, String Function(T) key) {
+    final seen = items.map(key).toSet();
+    return DashboardSection(
+      items: [
+        ...items,
+        for (final item in next.items)
+          if (seen.add(key(item))) item,
+      ],
+      continuation: next.continuation == continuation
+          ? null
+          : next.continuation,
+    );
+  }
+
   bool get visible => loading || failed || items.isNotEmpty;
 }

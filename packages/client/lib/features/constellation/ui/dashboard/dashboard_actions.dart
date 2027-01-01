@@ -4,7 +4,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import '../bloc/field_dashboard_cubit.dart';
 
-enum DashboardPage { news, network, month }
+enum DashboardPage { news, network, month, results }
 
 /// Shared navigation only. Browsing a section does not mark its requests.
 final class DashboardActions {

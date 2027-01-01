@@ -12,7 +12,7 @@ const phone = Size(375, 667);
 const desktop = Size(1440, 900);
 final results = find.byType(DashboardResults);
 FieldDashboardCubit dashboard(FieldJourney field) =>
-    field.tester.widget<DashboardResults>(results).actions.cubit;
+    field.tester.widget<DashboardResults>(results.last).actions.cubit;
 
 Map<String, Object?> person(int n) => {
   '__typename': 'v2_BeaconHierarchyOwnerSummary',

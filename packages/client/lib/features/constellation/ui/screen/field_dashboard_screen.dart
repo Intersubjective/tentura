@@ -8,6 +8,7 @@ import '../dashboard/dashboard_actions.dart';
 import '../dashboard/network/dashboard_network.dart';
 import '../dashboard/news/dashboard_news.dart';
 import '../dashboard/field_overview.dart';
+import '../dashboard/results/dashboard_results.dart';
 
 /// Route adapter: the inline FieldOverview cannot own a pushed page.
 @RoutePage()
@@ -30,6 +31,11 @@ class FieldDashboardScreen extends StatelessWidget {
             fullPage: true,
           ),
           DashboardPage.network => DashboardNetwork(
+            state: state,
+            actions: actions,
+            fullPage: true,
+          ),
+          DashboardPage.results => DashboardResults(
             state: state,
             actions: actions,
             fullPage: true,

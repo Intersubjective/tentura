@@ -3,6 +3,7 @@ import 'package:tentura/data/model/image_model_v2.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 
 import '../../domain/entity/dashboard_result.dart';
 import '../../domain/port/dashboard_results_port.dart';
@@ -12,6 +13,43 @@ import '../gql/_g/dashboard_results.req.gql.dart';
 final class DashboardResultsRepository implements DashboardResultsPort {
   DashboardResultsRepository(this._api);
   final RemoteApiService _api;
+
+  @override
+  Future<DashboardSlice<Profile>?> helpers(
+    String beaconId,
+    String continuation,
+  ) async {
+    const label = 'DashboardResultHelpers';
+    try {
+      final response = await _api
+          .request(
+            GDashboardResultHelpersReq((b) {
+              b
+                ..fetchPolicy = FetchPolicy.NoCache
+                ..vars.beaconId = beaconId
+                ..vars.continuation = continuation;
+            }),
+          )
+          .firstLinkResponse(label: label);
+      final page = response.dataOrThrow(label: label).dashboardResultHelpers;
+      return (
+        continuation: page.continuation,
+        items: [
+          for (final person in page.people)
+            _profile(person.id, person.displayName, person.avatarImageId),
+        ],
+      );
+    } on RemoteApiException catch (error) {
+      if (error.code == '1002') return null;
+      rethrow;
+    }
+  }
+
+  Profile _profile(String id, String name, String? avatar) => Profile(
+    id: id,
+    displayName: name,
+    image: avatar == null ? null : ImageEntity(id: avatar),
+  );
 
   @override
   Future<DashboardSlice<DashboardResult>> results({
@@ -46,17 +84,11 @@ final class DashboardResultsRepository implements DashboardResultsPort {
                   : ImageModelV2(row.authorImage!).asEntity,
             ),
             total: row.helpers.total,
-            helpers: (
+            helpers: DashboardSection(
               continuation: row.helpers.continuation,
               items: [
                 for (final person in row.helpers.people)
-                  Profile(
-                    id: person.id,
-                    displayName: person.displayName,
-                    image: person.avatarImageId == null
-                        ? null
-                        : ImageEntity(id: person.avatarImageId!),
-                  ),
+                  _profile(person.id, person.displayName, person.avatarImageId),
               ],
             ),
           ),

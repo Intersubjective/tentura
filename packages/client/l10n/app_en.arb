@@ -1801,6 +1801,8 @@
     }
   },
   "dashboardResults": "Done together",
+  "dashboardNoResults": "No results yet",
+  "dashboardMoreHelpers": "Show more helpers",
   "dashboardNetwork": "Requests",
   "dashboardOpen": "Open",
   "dashboardWeek": "This week",

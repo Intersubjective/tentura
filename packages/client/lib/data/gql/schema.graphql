@@ -5267,6 +5267,7 @@ type query_root {
   constellationLayoutSnapshots: [v2_ConstellationLayoutSnapshot!]!
   constellationTagMagnets: [v2_ConstellationTagMagnet!]!
   dashboardResults(limit: Int, continuation: String): v2_DashboardResultsPage!
+  dashboardResultHelpers(beaconId: String!, continuation: String!): v2_DashboardHelpersPage!
   constellationFieldEvents: v2_ConstellationFieldEvents!
   constellationFieldRequests(ids: [String!], participatedOnly: Boolean! = false, showClosed: Boolean! = false): [v2_ConstellationRequest!]!
   constellationMutualTrust(personId: String!): [String!]!
@@ -8528,6 +8529,11 @@ type v2_DashboardResult {
   authorName: String!
   authorImage: v2_image
   helpers: v2_DashboardResultHelpers!
+}
+
+type v2_DashboardHelpersPage {
+  people: [v2_BeaconHierarchyOwnerSummary!]!
+  continuation: String
 }
 
 type v2_DashboardResultHelpers {
