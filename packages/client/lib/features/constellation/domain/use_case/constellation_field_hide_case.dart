@@ -83,10 +83,10 @@ final class ConstellationFieldHideCase {
   }
 
   void _publish() {
-    _store.bindHiddenBeacons({
+    _store.hiddenBeacons = {
       for (final (kind, id) in _keys)
         if (kind != 2) id,
-    });
+    };
     _changes.add(null);
   }
 
@@ -139,7 +139,7 @@ final class ConstellationFieldHideCase {
 
   void _schedule({bool retry = false}) {
     _timer?.cancel();
-    Duration? delay = retry ? const Duration(seconds: 30) : null;
+    var delay = retry ? const Duration(seconds: 30) : null;
     for (final item in _rows.values) {
       final remaining = item.expiresAt?.difference(now);
       if (remaining == null) continue;
@@ -149,8 +149,9 @@ final class ConstellationFieldHideCase {
           : const Duration(seconds: 30);
       if (delay == null || wait < delay) delay = wait;
     }
-    if (delay != null)
+    if (delay != null) {
       _timer = _store.scheduleHideRefresh(delay, () => unawaited(refresh()));
+    }
   }
 
   void _reloadField() {
@@ -204,7 +205,7 @@ final class ConstellationFieldHideCase {
       success = true;
     } finally {
       if (viewer == generation && !_changes.isClosed) {
-        _pending.remove(key);
+        unawaited(_pending.remove(key));
         _adding.remove(key);
         if (success && hide) {
           // Replaced with the authoritative title and server dates on read.
@@ -240,8 +241,9 @@ final class ConstellationFieldHideCase {
     if (request != null && !request.canHide) return null;
     final viewer = generation;
     return () async {
-      if (viewer == generation)
+      if (viewer == generation) {
         await hide(targetKind: request == null ? 1 : 0, targetId: beaconId);
+      }
     };
   }
 

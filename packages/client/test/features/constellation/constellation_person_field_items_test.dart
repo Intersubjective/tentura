@@ -96,9 +96,9 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
 
   @override
   Future<void> hide({
-    String? duration,
     required int targetKind,
     required String targetId,
+    String? duration,
   }) async {
     hideCalls.add((targetKind: targetKind, targetId: targetId));
   }

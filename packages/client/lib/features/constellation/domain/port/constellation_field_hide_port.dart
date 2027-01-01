@@ -2,9 +2,9 @@ import '../entity/constellation_field_hidden_item.dart';
 
 abstract interface class ConstellationFieldHidePort {
   Future<void> hide({
-    String? duration,
     required int targetKind,
     required String targetId,
+    String? duration,
   });
 
   Future<void> unhide({

@@ -14,9 +14,9 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   FieldDashboardCubit({
     required FieldDashboardCase dashboardCase,
     required this.viewerId,
-    this.hideCase,
     required ConstellationField? initial,
     required DateTime Function() now,
+    this.hideCase,
   }) : _case = dashboardCase,
        _field = initial,
        _now = now,

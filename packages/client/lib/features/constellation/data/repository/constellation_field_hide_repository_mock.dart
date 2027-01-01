@@ -8,7 +8,7 @@ import '../../domain/port/constellation_field_hide_port.dart';
 class ConstellationFieldHideRepositoryMock extends Mock
     implements ConstellationFieldHidePort {
   @override
-  Future<void> hide({String? duration, required int targetKind, required String targetId}) async {}
+  Future<void> hide({required int targetKind, required String targetId, String? duration}) async {}
   @override
   Future<void> unhide({required int targetKind, required String targetId}) async {}
   @override

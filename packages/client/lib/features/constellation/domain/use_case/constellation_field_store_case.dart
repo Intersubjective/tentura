@@ -147,7 +147,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
       _wakeUp.schedule(delay, refresh);
   bool get hasViewer => _accountId.isNotEmpty;
   Set<String> _hiddenBeacons = const {};
-  void bindHiddenBeacons(Set<String> ids) => _hiddenBeacons = ids;
+  set hiddenBeacons(Set<String> ids) => _hiddenBeacons = ids;
 
   final _visibilityChanges = StreamController<bool>.broadcast();
   final _leases = <_StoreLease>{};

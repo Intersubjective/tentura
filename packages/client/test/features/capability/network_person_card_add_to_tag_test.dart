@@ -367,7 +367,7 @@ final class _MenuHidePort extends Fake implements ConstellationFieldHidePort {
   bool refuse = false;
 
   @override
-  Future<void> hide({String? duration, required int targetKind, required String targetId}) async {
+  Future<void> hide({required int targetKind, required String targetId, String? duration}) async {
     if (refuse) throw StateError('refused');
     calls.add('hide $targetKind $targetId');
   }

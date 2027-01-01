@@ -147,9 +147,9 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
 
   @override
   Future<void> hide({
-    String? duration,
     required int targetKind,
     required String targetId,
+    String? duration,
   }) async {
     item = ConstellationFieldHiddenItem(
       targetKind: ConstellationFieldTargetKind.fromWireValue(targetKind),

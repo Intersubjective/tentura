@@ -21,9 +21,9 @@ final class ConstellationFieldHideRepository
 
   @override
   Future<void> hide({
-    String? duration,
     required int targetKind,
     required String targetId,
+    String? duration,
   }) async {
     await _remoteApiService
         .request(

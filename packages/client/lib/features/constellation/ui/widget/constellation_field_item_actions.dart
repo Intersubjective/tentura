@@ -40,8 +40,9 @@ class ConstellationFieldItemFooterActions extends StatelessWidget {
     if (!canHide &&
         !context.read<ConstellationCubit>().isSearchRevealedHiddenBeacon(
           beaconId,
-        ))
+        )) {
       return pin;
+    }
     final hide = ConstellationFieldHideButton(
       targetKind: targetKind,
       beaconId: beaconId,
@@ -114,8 +115,9 @@ class ConstellationFieldHideButton extends StatelessWidget {
           );
         }
         final request = targetKind == ConstellationFieldTargetKind.request;
-        if (request && !cubit.canHideRequest(beaconId))
+        if (request && !cubit.canHideRequest(beaconId)) {
           return const SizedBox.shrink();
+        }
         final label = request
             ? l10n.hideRequest
             : l10n.constellationHideFromField;
@@ -200,8 +202,9 @@ Future<void> hideFieldItem(
     );
     if (duration == null ||
         hideCase.generation != viewer ||
-        hideCase.pending(kind, beaconId))
+        hideCase.pending(kind, beaconId)) {
       return;
+    }
   }
   void error() =>
       showSnackBarOn(messenger, text: l10n.errorGenericAction, isError: true);
