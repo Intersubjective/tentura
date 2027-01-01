@@ -64,6 +64,8 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -623,6 +625,18 @@ class StatementApp {
 
   /// The path of the page that [openAt] has led to.
   String get address => Uri.parse(GetIt.I<RootRouter>().currentUrl).path;
+
+  Future<void> openPeople(Widget list, {required Locale locale}) => _open(
+    (_) => MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => ScreenCubit.local()),
+        BlocProvider.value(value: GetIt.I<PresenceCubit>()),
+      ],
+      child: Scaffold(body: SingleChildScrollView(child: list)),
+    ),
+    shown: alex,
+    locale: locale,
+  );
 
   /// Opens the production screen of another person's profile.
   Future<void> openProfile({

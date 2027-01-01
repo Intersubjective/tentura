@@ -905,7 +905,7 @@ void _withEncoder(McpPgFixture Function() mcp, SwitchableEncoder encoder) {
     final request = await s.request(title: 'Weekend plan');
     final post = await s.content.post(FieldContentFixture.lateRoot(_bicycle));
     for (final id in [ids.statementId, request, post]) {
-      await s.index.embed(id, 0.7);
+      await s.index.embed(id, 0.8);
     }
     final quoted = isQuotedRow(
       f.subject,
@@ -945,8 +945,8 @@ void _withEncoder(McpPgFixture Function() mcp, SwitchableEncoder encoder) {
       return ids;
     }
 
-    final middling = await add(_bicycle, 0.7, by: other, about: control);
-    final weaker = await add('Planned the garden party', 0.6, by: other);
+    final middling = await add(_bicycle, 0.8, by: other, about: control);
+    final weaker = await add('Planned the garden party', 0.75, by: other);
     final request = await s.request(title: 'Weekend plan');
     await f.disconnect(f.viewer, f.author);
     await s.expectSeeEachOther(f.viewer, f.subject, seen: true);

@@ -461,7 +461,7 @@ Future<void> expectHiddenAuthorLeavesNoTrace(
     middling,
     by: subjectId,
     about: otherAuthorId,
-    similarity: 0.6,
+    similarity: 0.75,
   );
   // Near to every query, so its distance above its own mean is small.
   final shown = await add(

@@ -350,14 +350,21 @@ Map<String, McpPrincipalTool> mcpStatements({
       'Statements on the profile of a person',
       fields: const {'person_id': _id},
       output: _list('statements'),
-      answer: (user, args) async => {
-        'statements': [
-          for (final statement in await reviews.listProfile(
-            viewerId: user,
-            subjectId: _idIn(args, 'person_id'),
-          ))
-            visibleStatementJson(statement),
-        ],
+      answer: (user, args) async {
+        final visible = await reviews.listProfile(
+          viewerId: user,
+          subjectId: _idIn(args, 'person_id'),
+        );
+        // Match the profile's two sections without widening visibility or
+        // changing newest-first order within either section.
+        return {
+          'statements': [
+            for (final own in [true, false])
+              for (final statement in visible)
+                if ((statement.authorId == user) == own)
+                  visibleStatementJson(statement),
+          ],
+        };
       },
     ),
     'tentura_feedback_prompt': read(

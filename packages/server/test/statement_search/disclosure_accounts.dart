@@ -120,8 +120,8 @@ final class DisclosureAccounts {
     middle = await api.approved(middleText, by: b, about: d);
     if (alternative) weak = await api.approved(weakText, by: d);
     if (mode.usesVectors) {
-      await api.embed(middle.statementId, .6);
-      if (alternative) await api.embed(weak.statementId, .3);
+      await api.embed(middle.statementId, .8);
+      if (alternative) await api.embed(weak.statementId, .75);
       await api.embedRemaining();
     }
   }

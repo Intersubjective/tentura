@@ -11,6 +11,8 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
+import 'package:tentura/features/constellation/ui/widget/person_search_quote.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
@@ -1631,6 +1633,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     required ForwardState state,
     required ForwardCandidate candidate,
     required ForwardRecipientRowHost host,
+    required ConstellationFieldSearchPersonHit? hit,
     required bool checkboxFirst,
     VoidCallback? onBuild,
   }) {
@@ -1640,6 +1643,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
       key: ValueKey('forward-picker-entry-$id'),
       candidate: candidate,
       host: host,
+      match: switch (hit?.quote) {
+        null => null,
+        final quote => PersonSearchQuote(
+          quote: quote,
+          isSelfDescription: hit!.isSelfDescription,
+          name: candidate.profile.shownName,
+          maxLines: 2,
+        ),
+      },
       profile: profile,
       checkboxFirst: checkboxFirst,
       expandedPersonalNoteRecipientId: _expandedPersonalNoteRecipientId,
@@ -1711,12 +1723,20 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
               if (!c.canForwardToOn(today)) c,
           ];
 
+    final hits = {for (final hit in state.suggestions) hit.id: hit};
     void addRows(
       Iterable<ForwardCandidate> people, {
+      bool canHelp = false,
       ForwardRecipientRowHost host = ForwardRecipientRowHost.pickerStandard,
     }) {
       for (final candidate in availableFirst(people)) {
-        slots.add(_RecipientListRow(candidate, host));
+        slots.add(
+          _RecipientListRow(
+            candidate,
+            host,
+            canHelp ? hits[candidate.id] : null,
+          ),
+        );
         if (state.editingRecipientId == candidate.id) {
           slots.add(const _RecipientListEditPanel());
         }
@@ -1726,7 +1746,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     void addSection(Key key, String label, List<ForwardCandidate> people) {
       if (people.isEmpty) return;
       slots.add(_RecipientListHeader(key, label, people));
-      addRows(people);
+      addRows(people, canHelp: key == ForwardRecipientPicker.canHelpSectionKey);
     }
 
     if (state.hasTagFilter || state.showsChain) {
@@ -1756,7 +1776,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         addRows(_filterInPlace(visible, query));
         return slots;
       }
-      final found = {for (final hit in state.suggestions) hit.id};
       addSection(
         ForwardRecipientPicker.byNameSectionKey,
         l10n.forwardSectionByName,
@@ -1770,9 +1789,11 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
         l10n.forwardSectionCanHelp,
         [
           for (final c in suggested)
-            if (found.contains(c.id) && !ForwardState.matchesName(c, query)) c,
+            if (hits.containsKey(c.id) && !ForwardState.matchesName(c, query))
+              c,
           for (final c in matches)
-            if (!found.contains(c.id) && !ForwardState.matchesName(c, query)) c,
+            if (!hits.containsKey(c.id) && !ForwardState.matchesName(c, query))
+              c,
         ],
       );
       return slots;
@@ -1787,7 +1808,11 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
           canBeCleared: state.lineageSuggestions.isNotEmpty,
         ),
       );
-      addRows(suggested, host: ForwardRecipientRowHost.pickerLineage);
+      addRows(
+        suggested,
+        canHelp: true,
+        host: ForwardRecipientRowHost.pickerLineage,
+      );
     }
 
     final offered = [
@@ -1914,14 +1939,16 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
       onSave: () => unawaited(cubit.saveForwardEdit()),
       onCancel: cubit.cancelEditForward,
     ),
-    _RecipientListRow(:final candidate, :final host) => _pickerEntry(
-      context: context,
-      cubit: cubit,
-      state: state,
-      candidate: candidate,
-      host: host,
-      checkboxFirst: checkboxFirst,
-    ),
+    _RecipientListRow(:final candidate, :final host, :final hit) =>
+      _pickerEntry(
+        hit: hit,
+        context: context,
+        cubit: cubit,
+        state: state,
+        candidate: candidate,
+        host: host,
+        checkboxFirst: checkboxFirst,
+      ),
   };
 
   static DateTime _today(ForwardCubit cubit) =>
@@ -2108,7 +2135,9 @@ final class _RecipientListEditPanel extends _RecipientListSlot {
 }
 
 final class _RecipientListRow extends _RecipientListSlot {
-  const _RecipientListRow(this.candidate, this.host);
+  const _RecipientListRow(this.candidate, this.host, this.hit);
+
+  final ConstellationFieldSearchPersonHit? hit;
 
   final ForwardCandidate candidate;
   final ForwardRecipientRowHost host;

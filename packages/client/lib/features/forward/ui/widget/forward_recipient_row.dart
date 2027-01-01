@@ -33,6 +33,7 @@ class ForwardRecipientRow extends StatelessWidget {
     this.onOpenPersonalNote,
     this.todayUtc,
     this.isPost = false,
+    this.match,
     this.checkboxFirst = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     super.key,
@@ -51,6 +52,7 @@ class ForwardRecipientRow extends StatelessWidget {
   /// The checkbox before the avatar, in one column with those of the section
   /// headers; a row without a checkbox keeps its place.
   final bool checkboxFirst;
+  final Widget? match;
 
   final ForwardCandidate candidate;
   final ForwardRecipientRowHost host;
@@ -158,10 +160,16 @@ class ForwardRecipientRow extends StatelessWidget {
           : avatar,
       title: name,
       subtitle: caption == null
-          ? null
-          : ForwardRecipientCaptionText(
-              caption,
-              wrap: caption.wrap || largeText,
+          ? match
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ForwardRecipientCaptionText(
+                  caption,
+                  wrap: caption.wrap || largeText,
+                ),
+                ?match,
+              ],
             ),
       trailing: checkboxFirst
           ? note

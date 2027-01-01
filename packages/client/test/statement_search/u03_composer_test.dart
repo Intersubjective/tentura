@@ -1237,8 +1237,19 @@ void main() {
               }
             }
 
+            final accepted = app.peer.answers[kind.write]!;
+            app.peer.answers[kind.write] = (_) =>
+                throw const PeerRejection(_rateLimited);
+            final limited = await writer.sendAndRead();
+            expectLocalized(limited);
+            expect(
+              limited.join(' '),
+              contains(locale == _ru ? 'Достигнут лимит' : 'reached the limit'),
+            );
+            expect(writer.draft, longDraft);
+            expect(tester.takeException(), isNull);
+            app.peer.answers[kind.write] = accepted;
             if (kind == _Kind.named) {
-              final accepted = app.peer.answers[kind.write]!;
               app.peer.answers[kind.write] = (_) =>
                   throw const PeerRejection(_refusedLink);
               expectLocalized(await writer.sendAndRead());

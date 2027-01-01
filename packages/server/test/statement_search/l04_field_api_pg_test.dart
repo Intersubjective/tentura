@@ -718,6 +718,32 @@ void main() {
       admit: admit,
     );
 
+    test('Weak neighbours cannot fill empty groups or hide keywords', () async {
+      await everyoneConnected();
+      final weak = await api.approved('Zuurdesembrood');
+      final request = await api.content.request(
+        'Bread making',
+        author: subjectId,
+      );
+      final article = await post('Kitchen plumbing');
+      await api.embed(weak.statementId, 0.714, mean: 0.65);
+      await api.embed(request, 0.695);
+      await api.embed(article, 0.684);
+      await api.embedRemaining();
+      final unrelated = await api.search('quantum teleportation unicorn 9999');
+      expect(unrelated, containsPair('availability', 'ready'));
+      for (final group in [peopleGroup, requestsGroup, postsGroup]) {
+        expect(hits(unrelated, group), isEmpty, reason: group);
+      }
+      for (final (word, group) in [
+        ('Zuurdesembrood', peopleGroup),
+        ('Bread', requestsGroup),
+        ('plumbing', postsGroup),
+      ]) {
+        expect(hits(await api.search(word), group), hasLength(1));
+      }
+    });
+
     test('finds people, Requests and Posts that share no word with the query, '
         'and quotes the original words without highlights', () async {
       await everyoneConnected();
@@ -725,7 +751,7 @@ void main() {
       final request = await api.content.request(_unrelated, author: subjectId);
       final root = await post(_unrelated);
       for (final id in [ids.statementId, request, root]) {
-        await api.embed(id, 0.7);
+        await api.embed(id, 0.8);
       }
       final result = await api.search(_term);
       expect(hits(result, peopleGroup), [
@@ -752,7 +778,7 @@ void main() {
       ];
       final posts = [await post(oneTerm), await post(oneTerm)];
       for (final id in [both.statementId, requests.first, posts.first]) {
-        await api.embed(id, 0.7);
+        await api.embed(id, 0.8);
       }
       final result = await api.search(_term);
       expect(
@@ -794,8 +820,8 @@ void main() {
       ]) {
         final ids = await pair(create);
         // Similarity contradicts the order of the IDs.
-        await api.embed(ids.first, 0.4);
-        await api.embed(ids.last, 0.6);
+        await api.embed(ids.first, 0.75);
+        await api.embed(ids.last, 0.8);
         expected[group] = ids.reversed.toList();
       }
       final before = await api.search(_term);
@@ -839,7 +865,7 @@ void main() {
         }
         keywordsOnly = hitsOnly(result);
         for (final id in [related.statementId, request, root]) {
-          await api.embed(id, 0.7);
+          await api.embed(id, 0.8);
         }
       });
 

@@ -75,6 +75,8 @@ class _StatementComposer extends StatelessWidget {
       },
       builder: (context, state) {
         final error = switch (state.stage) {
+          StatementComposerStage.limitReached =>
+            l10n.statementComposerLimitReached,
           StatementComposerStage.failed => l10n.statementComposerFailed,
           StatementComposerStage.linkRefused =>
             l10n.statementComposerLinkRefused,

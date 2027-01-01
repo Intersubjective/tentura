@@ -183,7 +183,7 @@ Future<void> expectHiddenAuthorLeavesNoTraceInSuggestions(
     middling,
     by: subjectId,
     about: otherAuthorId,
-    similarity: 0.6,
+    similarity: 0.8,
   );
   final otherHit = isQuoted(
     otherAuthorId,
@@ -195,7 +195,7 @@ Future<void> expectHiddenAuthorLeavesNoTraceInSuggestions(
           weak,
           by: otherAuthorId,
           about: subjectId,
-          similarity: 0.3,
+          similarity: 0.75,
         )
       : null;
   final without = await s.suggest(request);

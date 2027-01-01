@@ -504,8 +504,8 @@ void main() {
       await w.open(t, () async {
         await _type(t, 'bike');
         _sections(t, [_name, _bond, _alex, _help, _dina, _boris, _lena]);
-        expect(_text(_quote), findsNothing);
-        expect(_text(_author.displayName), findsNothing);
+        expect(_text(_quote), findsOneWidget);
+        expect(_text(_author.displayName), findsOneWidget);
         expect(_text('semantic'), findsNothing);
         expect(_text('Related'), findsNothing);
       });
@@ -627,7 +627,7 @@ void main() {
     });
   });
   testWidgets(
-    'a match has no inline or hover explanation; the avatar opens one attributed card',
+    'Can help shows attributed words inline; only the avatar opens details',
     (t) async {
       final w = _withAlex();
       w.people[1] = wireForwardPerson(
@@ -643,9 +643,10 @@ void main() {
           matching: find.text('Alex Green'),
         );
         expect(name, findsOneWidget);
+        for (final s in [_quote, _author.displayName]) {
+          expect(find.descendant(of: row, matching: _text(s)), findsOneWidget);
+        }
         for (final s in [
-          _quote,
-          _author.displayName,
           'semantic',
           'Related',
           'Closest statements',
@@ -705,9 +706,16 @@ void main() {
           await t.enterText(_search, query);
           await _pause(t);
           _sections(t, [_help, _alex]);
+          for (final item in [_text(text), find.text(label)]) {
+            expect(
+              find.descendant(of: forwardRow(_alex), matching: item),
+              findsOneWidget,
+            );
+          }
           await _tap(t, _avatar(_alex));
-          expect(_text(text), findsOneWidget);
-          expect(find.text(label), findsOneWidget);
+          for (final item in [_text(text), find.text(label)]) {
+            expect(find.descendant(of: _sheet, matching: item), findsOneWidget);
+          }
           expect(
             find.descendant(
               of: _sheet,
@@ -732,17 +740,29 @@ void main() {
         _quote,
       );
       await w.open(t, () async {
-        expect(_text(_quote), findsNothing);
+        expect(_text(_quote), findsOneWidget);
         await _tap(t, _avatar(_alex));
         expect(w.cubit.state.selectedIds, isEmpty);
-        expect(_text(_quote), findsOneWidget);
-        expect(_text('Self-description'), findsOneWidget);
+        expect(
+          find.descendant(of: _sheet, matching: _text(_quote)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: _sheet, matching: _text('Self-description')),
+          findsOneWidget,
+        );
         Navigator.of(t.element(_sheet)).pop();
         await t.pumpAndSettle();
         await _tap(t, _avatar(_dina));
         expect(_sheet, findsOneWidget);
-        expect(_text('Self-description'), findsNothing);
-        expect(_text(_quote), findsNothing);
+        expect(
+          find.descendant(of: _sheet, matching: _text('Self-description')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: _sheet, matching: _text(_quote)),
+          findsNothing,
+        );
         expect(_text('keyword'), findsNothing);
         expect(_text('Statement'), findsNothing);
         expect(_text('No statement'), findsNothing);
@@ -766,8 +786,14 @@ void main() {
           await _writeNote(t, _alex);
           await _tap(t, _avatar(_alex));
           expect(_sheet, findsOneWidget);
-          expect(_text(_quote), findsOneWidget);
-          expect(_text(_author.displayName), findsOneWidget);
+          expect(
+            find.descendant(of: _sheet, matching: _text(_quote)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: _sheet, matching: _text(_author.displayName)),
+            findsOneWidget,
+          );
           // The server announces a withdrawal as a change of the profile.
           final withdrawn = loss == 'statement withdrawn';
           if (loss == 'quote removed' || withdrawn) w.quotes.clear();
@@ -920,8 +946,14 @@ void main() {
             await revealInForwardList(t, _avatar(_alex));
             await _tap(t, _avatar(_alex));
             expect(w.cubit.state.selectedIds, isEmpty);
-            expect(_text(statement), findsOneWidget);
-            expect(_text(_author.displayName), findsOneWidget);
+            expect(
+              find.descendant(of: _sheet, matching: _text(statement)),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(of: _sheet, matching: _text(_author.displayName)),
+              findsOneWidget,
+            );
             expect(t.takeException(), isNull);
             final select = find.descendant(
               of: _sheet,

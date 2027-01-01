@@ -43,6 +43,17 @@ final class StatementSessionCase extends UseCaseBase {
                           realtime.changesFor(const {
                             RealtimeEntityKind.notification,
                           }),
+                          // Publication changes (including removal) can arrive
+                          // as profile hints alone. Ignore unrelated profiles.
+                          realtime
+                              .changesFor(const {
+                                RealtimeEntityKind.profile,
+                              })
+                              .where(
+                                (event) => _written.value.any(
+                                  (row) => row.subjectId == event.aggregateId,
+                                ),
+                              ),
                           realtime.catchUps,
                         ],
                       ])
@@ -271,6 +282,12 @@ final class StatementSessionCase extends UseCaseBase {
       _announceChange(accountId);
       rethrow;
     } on RemoteApiException catch (error, stackTrace) {
+      if (error.code == StatementLimitReachedException.code) {
+        Error.throwWithStackTrace(
+          const StatementLimitReachedException(),
+          stackTrace,
+        );
+      }
       if (submission.requestId != null &&
           error.code == StatementLinkRefusedException.code) {
         Error.throwWithStackTrace(

@@ -27,6 +27,7 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
     required this.onRecipientNoteChanged,
     this.getRecipientNoteController,
     this.recipientNoteHint,
+    this.match,
     this.checkboxFirst = false,
     this.onBuild,
     super.key,
@@ -49,6 +50,7 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
 
   /// See [ForwardRecipientRow.checkboxFirst].
   final bool checkboxFirst;
+  final Widget? match;
 
   /// Test hook: called on every row build.
   final VoidCallback? onBuild;
@@ -68,6 +70,7 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
         Widget row({required bool isPersonalNoteExpanded}) =>
             ForwardRecipientRow(
               host: host,
+              match: match,
               isPost: profile == ForwardTargetProfile.post,
               candidate: candidate,
               isSelected: view.isSelected,

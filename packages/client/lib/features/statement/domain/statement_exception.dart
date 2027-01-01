@@ -2,6 +2,13 @@ import 'package:tentura_root/domain/entity/localizable.dart';
 
 import 'package:tentura/domain/exception/generic_exception.dart';
 
+/// Submissions and edits share a daily and (for peers) per-pair quota.
+final class StatementLimitReachedException implements Exception {
+  const StatementLimitReachedException();
+
+  static const code = '1005';
+}
+
 /// The linked Request is not, or no longer, one that the author and the
 /// subject share. Nothing was saved.
 final class StatementLinkRefusedException implements Exception {

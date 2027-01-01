@@ -521,8 +521,8 @@ void main() {
             }
             w.unsent(_both);
             await _inspect(t);
-            expect(_text(_quote), findsOneWidget);
-            expect(_text(_author.displayName), findsOneWidget);
+            expect(_in(_card, _text(_quote)), findsOneWidget);
+            expect(_in(_card, _text(_author.displayName)), findsOneWidget);
             w.unsent(_both);
             await _closeCard(t);
             if (!tag) {
@@ -689,8 +689,8 @@ void main() {
       await w.open(t, () async {
         await _pick(t, _both);
         await _inspect(t);
-        expect(_text(_quote), findsOneWidget);
-        expect(_text(_author.displayName), findsOneWidget);
+        expect(_in(_card, _text(_quote)), findsOneWidget);
+        expect(_in(_card, _text(_author.displayName)), findsOneWidget);
         w.unsent(_both);
         await _closeCard(t);
         await t.enterText(find.byType(TenturaSearchField), 'Dina');
@@ -910,8 +910,8 @@ void _evidence() {
           final actions = _actions();
           if (!wide) await _tap(t, find.byType(TenturaDismissButton));
           await _inspect(t);
-          expect(_text(_quote), findsOneWidget);
-          expect(_text(_author.displayName), findsOneWidget);
+          expect(_in(_card, _text(_quote)), findsOneWidget);
+          expect(_in(_card, _text(_author.displayName)), findsOneWidget);
           final action = _in(_card, find.text('View full profile'));
           if (inCard) {
             expect(action, findsOneWidget);

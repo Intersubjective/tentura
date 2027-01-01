@@ -15,6 +15,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/features/friends/ui/widget/people_ordered_list.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../support/a11y_spoken.dart';
@@ -134,10 +135,12 @@ void main() {
       (tester, app) async {
         final row = ownRow('1', text: 'Bike repair');
         app.peer.answers['statementOwnList'] = (_) => [row];
-        await _open(tester, app, [], locale: locale);
+        final published = <Map<String, Object?>>[];
+        await _open(tester, app, published, locale: locale);
         final edit = find.text(locale == _ru ? 'Изменить' : 'Edit');
         expect(edit, findsOneWidget);
         row['decision'] = 'approved';
+        published.add(profileRow('1', author: accountA, text: 'Bike repair'));
         app.realtime.emitChange(
           const RealtimeEntityChange(
             kind: RealtimeEntityKind.notification,
@@ -154,6 +157,87 @@ void main() {
         expect(edit, findsNothing);
       },
     );
+    for (final approved in [true, false]) {
+      for (final people in [true, false]) {
+        statementTest(
+          'Live ${approved ? "approval and removal" : "decline"} on ${people ? "People" : "profile"} ($locale)',
+          (tester, app) async {
+            tester.view.physicalSize = const Size(375, 667);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.resetPhysicalSize);
+            addTearDown(tester.view.resetDevicePixelRatio);
+            final ru = locale == _ru;
+            final row = ownRow('1', text: 'Bike repair');
+            final published = <Map<String, Object?>>[];
+            app.peer.answers['statementOwnList'] = (_) => [row];
+            if (people) {
+              await app.openPeople(
+                PeopleOrderedList(
+                  friends: {alex.id: alex},
+                  friendContexts: const {},
+                  listMeta: const {},
+                ),
+                locale: locale,
+              );
+            } else {
+              await _open(tester, app, published, locale: locale);
+            }
+            Finder label(String text) => find.text(text, skipOffstage: false);
+            final pending = people
+                ? find.byIcon(Icons.pending_actions_outlined)
+                : label(ru ? 'На рассмотрении' : 'Pending review');
+            expect(pending, findsOneWidget);
+            row['decision'] = approved ? 'approved' : 'declined';
+            if (approved) {
+              published.add(
+                profileRow('1', author: accountA, text: 'Bike repair'),
+              );
+            }
+            final hint = RealtimeEntityChange(
+              kind: approved
+                  ? RealtimeEntityKind.profile
+                  : RealtimeEntityKind.notification,
+              aggregateId: approved ? alex.id : 'Ndecision0001',
+              operation: approved
+                  ? RealtimeOperation.update
+                  : RealtimeOperation.insert,
+              source: RealtimeChangeSource.serverInvalidation,
+            );
+            app.realtime.emitChange(hint);
+            await app.settle();
+            expect(pending, findsNothing);
+            final accepted = label(ru ? 'Одобрено' : 'Approved');
+            if (!people) {
+              expect(
+                approved ? accepted : label(ru ? 'Отклонено' : 'Declined'),
+                findsOneWidget,
+              );
+              expect(
+                label(ru ? 'Изменить' : 'Edit'),
+                approved ? findsNothing : findsOneWidget,
+              );
+            }
+            if (approved) {
+              published.clear(); // The private answer is still approved.
+              app.realtime.emitChange(hint);
+              await app.settle();
+              expect(pending, findsNothing);
+              expect(accepted, findsNothing);
+              if (!people) {
+                expect(
+                  label(
+                    ru ? 'Не опубликовано в профиле' : 'Not on profile',
+                  ),
+                  findsOneWidget,
+                );
+                expect(label('Bike repair'), findsOneWidget);
+              }
+            }
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
     statementTest(
       'Failed private refresh keeps my cards until a successful empty read ($locale)',
       (tester, app) async {
@@ -192,7 +276,9 @@ void main() {
           ownRow('3', text: 'Approved text')..['decision'] = 'approved',
           ownRow('4', text: 'Other person', subject: maria),
         ];
-        await _open(tester, app, [], locale: locale);
+        await _open(tester, app, [
+          profileRow('3', author: accountA, text: 'Approved text'),
+        ], locale: locale);
         final ru = locale == _ru;
         for (final label in [
           'Pending text',

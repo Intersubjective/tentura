@@ -36,6 +36,7 @@ class ManagedStatementCard extends StatelessWidget {
     required Profile subject,
     required bool enabled,
     bool onProfile = false,
+    bool? published,
     List<ManagedStatementAction> actions = const [],
   }) {
     final l10n = L10n.of(context)!;
@@ -45,6 +46,8 @@ class ManagedStatementCard extends StatelessWidget {
       text: statement.text,
       requestTitle: statement.requestTitle,
       status: switch (statement.decision) {
+        StatementDecision.approved when published == false =>
+          l10n.statementsNotOnProfile,
         StatementDecision.approved => l10n.statementsAccepted,
         StatementDecision.declined => l10n.statementsDeclined,
         _ =>
