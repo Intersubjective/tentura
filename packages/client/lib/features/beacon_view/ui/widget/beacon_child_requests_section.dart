@@ -73,6 +73,7 @@ class BeaconChildRequestsSection extends StatelessWidget {
               inset: TenturaListRowInset.none,
               title: Text(
                 '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+                style: theme.textTheme.titleSmall,
               ),
               trailing: TenturaTextAction(
                 key: TestIds.key(TestIds.childRequestCreate),

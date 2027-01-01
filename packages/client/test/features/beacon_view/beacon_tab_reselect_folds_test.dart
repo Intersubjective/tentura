@@ -194,8 +194,8 @@ void main() {
     final defaultOpen = find.text('Offers to review');
     expect(defaultOpen, findsWidgets);
 
-    await tester.ensureVisible(find.text('Declined offers (1)'));
-    await tester.tap(find.text('Declined offers (1)'));
+    await tester.ensureVisible(find.text('Declined offers'));
+    await tester.tap(find.text('Declined offers'));
     await tester.pumpAndSettle();
     expect(find.text('Rejected'), findsOneWidget);
 

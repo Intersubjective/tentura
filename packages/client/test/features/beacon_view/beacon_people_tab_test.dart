@@ -486,6 +486,17 @@ void main() {
     _expectSectionCount(tester, 'Offers to review', 1, attention: true);
     expect(find.textContaining('Declined offers'), findsNothing);
 
+    final heading = peopleSectionHeader('Offers to review');
+    final tile = find.ancestor(of: heading, matching: find.byType(ListTile));
+    final arrow = find.descendant(
+      of: tile,
+      matching: find.byIcon(Icons.expand_more),
+    );
+    expect(
+      tester.getCenter(arrow).dy,
+      closeTo(tester.getCenter(find.text('Offers to review')).dy, 1),
+    );
+
     final offersTop = tester
         .getTopLeft(peopleSectionHeader('Offers to review'))
         .dy;
@@ -653,8 +664,8 @@ void main() {
           );
           await tester.pumpAndSettle();
           if (bucket == 'not fitting') {
-            await tester.ensureVisible(find.text('Declined offers (1)'));
-            await tester.tap(find.text('Declined offers (1)'));
+            await tester.ensureVisible(find.text('Declined offers'));
+            await tester.tap(find.text('Declined offers'));
             await tester.pumpAndSettle();
           }
           // People sections stay exclusive: one card. Forwards is the
@@ -1044,10 +1055,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Declined offers (1)'), findsOneWidget);
+    _expectSectionCount(tester, 'Declined offers', 1);
     expect(find.text('Rejected'), findsNothing);
-    await tester.ensureVisible(find.text('Declined offers (1)'));
-    await tester.tap(find.text('Declined offers (1)'));
+    await tester.ensureVisible(find.text('Declined offers'));
+    await tester.tap(find.text('Declined offers'));
     await tester.pumpAndSettle();
     expect(find.text('Rejected'), findsOneWidget);
   });
@@ -1098,8 +1109,8 @@ void main() {
       // The pending section and the separate author are not history folds.
       expect(find.text('Helper'), findsOneWidget);
       expect(find.text('You · Author'), findsOneWidget);
-      await tester.ensureVisible(find.text('Declined offers (1)'));
-      await tester.tap(find.text('Declined offers (1)'));
+      await tester.ensureVisible(find.text('Declined offers'));
+      await tester.tap(find.text('Declined offers'));
       await tester.pumpAndSettle();
 
       expect(find.text('Rejected'), findsOneWidget);
@@ -1464,7 +1475,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Backup offers (2)'), findsOneWidget);
+      _expectSectionCount(tester, 'Backup offers', 2);
       expect(find.text(l10n.helpOffersBackupGroupHint), findsOneWidget);
       expect(find.text(l10n.helpOfferBackupBadge), findsNWidgets(2));
       expect(find.text(l10n.helpOfferBackupHint), findsNothing);
@@ -1880,8 +1891,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Declined offers'), findsNothing);
-    expect(find.text('Participation ended (1)'), findsOneWidget);
-    await tester.tap(find.text('Participation ended (1)'));
+    _expectSectionCount(tester, 'Participation ended', 1);
+    await tester.tap(find.text('Participation ended'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(
