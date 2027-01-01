@@ -318,54 +318,77 @@ void main() {
     }
   });
 
-  testWidgets('compact Russian card shows the full picked day after closing', (
-    tester,
-  ) async {
-    await usePhoneSurface(tester);
-    final beacon = await _loadRequest(tester, _closedRequest());
+  for (final withPlace in [false, true]) {
+    final variant = withPlace ? ' with location at large text' : '';
+    testWidgets(
+      'compact Russian card shows the full picked day after closing$variant',
+      (tester) async {
+        await usePhoneSurface(tester);
+        if (withPlace) {
+          tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        }
+        final beacon = await _loadRequest(tester, {
+          ..._closedRequest(),
+          if (withPlace) ...{
+            'lat': 52.52,
+            'long': 13.4,
+            'address_label': 'Берлин',
+          },
+        });
 
-    final pickedDay = DateTime.utc(2026, 6, 15);
-    expect(beacon?.id, _requestId);
-    expect(beacon?.deadlineDate, pickedDay);
+        final pickedDay = DateTime.utc(2026, 6, 15);
+        expect(beacon?.id, _requestId);
+        expect(beacon?.deadlineDate, pickedDay);
 
-    // A previous-year deadline includes the year even on a narrow phone.
-    await withClock(Clock.fixed(DateTime(2027)), () async {
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('ru'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: TenturaResponsiveScope(
-            child: Scaffold(
-              body: BeaconCompactMetadataStrip(
-                beacon: beacon!,
-                involvedProfiles: const [],
-                currentUserId: _viewer.id,
+        // A previous-year deadline includes the year even on a narrow phone.
+        await withClock(Clock.fixed(DateTime(2027)), () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('ru'),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              theme: TenturaTheme.light(),
+              home: TenturaResponsiveScope(
+                child: Scaffold(
+                  body: BeaconCompactMetadataStrip(
+                    beacon: beacon!,
+                    involvedProfiles: const [],
+                    currentUserId: _viewer.id,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    });
-    expect(tester.takeException(), isNull);
+          );
+          await tester.pumpAndSettle();
+        });
+        expect(tester.takeException(), isNull);
 
-    final format = DateFormat.yMMMd('ru');
-    final strip = find.byType(BeaconCompactMetadataStrip);
-    final visibleText = tester.widgetList<Text>(
-      find.descendant(of: strip, matching: find.byType(Text)),
+        final format = DateFormat.yMMMd('ru');
+        final strip = find.byType(BeaconCompactMetadataStrip);
+        final visibleText = tester.widgetList<Text>(
+          find.descendant(of: strip, matching: find.byType(Text)),
+        );
+        final pickedDayLabel = format.format(pickedDay);
+        expect(visibleText.map((text) => text.data), contains(pickedDayLabel));
+        final schedule = find.descendant(
+          of: strip,
+          matching: find.text(pickedDayLabel),
+        );
+        expect(schedule, findsOneWidget);
+        if (withPlace) {
+          final pin = find.byIcon(TenturaIcons.location);
+          expect(pin, findsOneWidget);
+          expect(
+            tester.getRect(schedule).right,
+            lessThan(tester.getRect(pin).left),
+          );
+        }
+        expect(
+          tester.renderObject<RenderParagraph>(schedule).didExceedMaxLines,
+          isFalse,
+        );
+      },
     );
-    final pickedDayLabel = format.format(pickedDay);
-    expect(visibleText.map((text) => text.data), contains(pickedDayLabel));
-    final schedule = find.descendant(
-      of: strip,
-      matching: find.text(pickedDayLabel),
-    );
-    expect(schedule, findsOneWidget);
-    expect(
-      tester.renderObject<RenderParagraph>(schedule).didExceedMaxLines,
-      isFalse,
-    );
-  });
+  }
 }

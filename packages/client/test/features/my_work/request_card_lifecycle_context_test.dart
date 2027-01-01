@@ -34,6 +34,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -181,6 +182,9 @@ Future<void> _withCard(
   double textScale = 1,
   bool helping = false,
 }) async {
+  // withClock drives the card, but the latest message follows the live ticker.
+  RelativeTimestampTicker.debugClock = () => now;
+  addTearDown(() => RelativeTimestampTicker.debugClock = null);
   final sent = <WireSent>[];
   final realtime = buildTestRealtimeSync();
   final attentionCase = buildStubAttentionCase(
@@ -974,6 +978,7 @@ void main() {
           _expectFullyShown(tester, _statusText(card));
           final line = _in(card, find.byType(MyWorkLatestMessageLine));
           expect(line, findsOneWidget);
+          expect(_textContaining(line, '${at.year}'), findsOneWidget);
           _expectFullyShown(
             tester,
             _textContaining(line, l10n.myWorkLatestFile),

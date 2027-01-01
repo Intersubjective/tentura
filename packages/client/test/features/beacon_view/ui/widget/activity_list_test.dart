@@ -15,7 +15,7 @@ void main() {
   group('Semantic colors', () {
     const helper = Profile(id: 'helper', displayName: 'Олег');
     const author = Profile(id: 'author', displayName: 'Анна');
-    final at = DateTime.utc(2026, 6, 30, 12);
+    final at = DateTime.utc(DateTime.now().year - 1, 6, 30, 12);
     final beacon = Beacon(id: 'request', createdAt: at, updatedAt: at);
     final activity = BeaconActivityList(
       beacon: beacon,
@@ -34,6 +34,27 @@ void main() {
         ),
       ],
     );
+
+    testWidgets('older timestamps leave the Russian event its full width', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpSemanticColorSurface(
+        tester,
+        TenturaTheme.light(),
+        TenturaSheetBody(child: activity),
+      );
+      final l10n = lookupL10n(const Locale('ru'));
+      final event = tester.getRect(find.text(l10n.timelineHelpOffered('Олег')));
+      final dates = find.textContaining('${at.year}');
+      expect(dates, findsNWidgets(2));
+      final date = tester.getRect(dates.last);
+      expect(date.top, greaterThanOrEqualTo(event.bottom));
+      expect(date.left, event.left);
+      expect(tester.takeException(), isNull);
+    });
 
     for (final (label, icon, lightColor, darkColor) in [
       ('help offer', Icons.handshake, 0xFF047857, 0xFF7DDB9E),
