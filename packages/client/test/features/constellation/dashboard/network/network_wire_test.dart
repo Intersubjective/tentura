@@ -15,6 +15,100 @@ import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
 
 void main() {
+  for (final (page, phone, choice, term) in [
+    (false, true, 'На 1 день', 'DAY'),
+    (false, false, 'На неделю', 'WEEK'),
+    (false, true, 'Навсегда', 'FOREVER'),
+    (true, true, 'На неделю', 'WEEK'),
+    (true, false, 'На 1 день', 'DAY'),
+  ]) {
+    fieldTest(
+      'Hide from network, cancel and undo: list=$page phone=$phone $term',
+      (field) async {
+        final tester = field.tester;
+        final writes = <Map<String, dynamic>>[];
+        var hidden = false;
+        field.app.peer.surroundings.addAll({
+          'fieldHide': (PeerRequest req) {
+            writes.add(req.variables);
+            hidden = true;
+            return true;
+          },
+          'fieldUnhide': (PeerRequest req) {
+            writes.add(req.variables);
+            hidden = false;
+            return true;
+          },
+          'fieldHiddenItems': (PeerRequest _) => [
+            if (hidden)
+              {
+                'targetKind': 0,
+                'targetId': 'B-hide',
+                'title': 'Сад',
+                'authorId': alex.id,
+                'hiddenAt': DateTime.now().toUtc().toIso8601String(),
+                'expiresAt': term == 'FOREVER'
+                    ? null
+                    : DateTime.now()
+                          .toUtc()
+                          .add(const Duration(days: 1))
+                          .toIso8601String(),
+              },
+          ],
+        });
+        await field.showOverview();
+        final network = find.byType(DashboardNetwork);
+        final cubit = tester.element(network).read<FieldDashboardCubit>();
+        if (page) await field.choose(find.text('Все 1'));
+        Future<void> start() async {
+          if (page && phone) {
+            await tester.drag(find.text('Сад'), const Offset(-290, 0));
+            await field.app.settle();
+          } else {
+            final cross = find.byTooltip('Скрыть запрос');
+            await field.bring(cross);
+            expect(
+              tester.getSize(cross).shortestSide,
+              greaterThanOrEqualTo(48),
+            );
+            if (!page) {
+              final pager = tester.getRect(find.byType(PageView));
+              final rect = tester.getRect(cross);
+              expect(rect.right, closeTo(pager.right, 2));
+              expect(rect.bottom, closeTo(pager.bottom, 12));
+            }
+            await field.choose(cross);
+          }
+          for (final text in ['На 1 день', 'На неделю', 'Навсегда']) {
+            expect(find.text(text), findsOneWidget);
+          }
+        }
+
+        await start();
+        Navigator.of(tester.element(find.text(choice))).pop();
+        await field.app.settle();
+        expect(writes, isEmpty);
+        await start();
+        await field.choose(find.text(choice));
+        expect(writes.single, containsPair('duration', term));
+        expect(cubit.state.all, isEmpty);
+        expect(cubit.state.news, isEmpty);
+        expect(find.text('Сад'), findsNothing);
+        await field.choose(find.text('Отменить'));
+        expect(writes, hasLength(2));
+        expect(writes.last['targetId'], 'B-hide');
+        expect(cubit.state.newCount, 1);
+        expect(find.text('Сад'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+      locale: const Locale('ru'),
+      window: phone ? const Size(375, 667) : const Size(1440, 900),
+      arrange: (server) => server.parts = {
+        'requests': [fieldRequest('B-hide', 'Сад')],
+      },
+    );
+  }
+
   testWidgets(
     'RU phone: the Requests section keeps card details and capped counts',
     (tester) async {
