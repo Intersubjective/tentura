@@ -49,7 +49,8 @@ Future<void> showMutualFriendsSheet(
                       status: profile.presenceStatus,
                       lastSeenAt: profile.presenceLastSeenAt,
                     );
-                    return ListTile(
+                    return TenturaListRow.person(
+                      verticalPadding: tt.iconTextGap,
                       leading: SelfAwareAvatar(profile: profile),
                       title: BlocBuilder<ProfileCubit, ProfileState>(
                         buildWhen: (p, c) => p.profile.id != c.profile.id,

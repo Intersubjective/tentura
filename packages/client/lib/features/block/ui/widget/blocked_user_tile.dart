@@ -22,8 +22,7 @@ class BlockedUserTile extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
 
-    return TenturaListRow(
-      inset: TenturaListRowInset.material,
+    return TenturaListRow.person(
       onTap: onTap,
       leading: TenturaAvatar.medium(profile: intent.blocked),
       title: Text(

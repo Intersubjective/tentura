@@ -28,7 +28,7 @@ class PeopleTagPersonRow extends StatelessWidget {
     final tt = context.tt;
     final name = this.profile == null ? id : profile.shownName;
     final inheritedLabel = inheritedSemanticsLabel;
-    return TenturaListRow(
+    return TenturaListRow.person(
       key: Key('people-tag-person-$id'),
       inset: TenturaListRowInset.card,
       verticalPadding: tt.iconTextGap,
@@ -40,7 +40,7 @@ class PeopleTagPersonRow extends StatelessWidget {
         spacing: tt.iconTextGap,
         children: [
           Expanded(
-            child: Text(name, style: TenturaText.titleSmall(tt.text)),
+            child: Text(name),
           ),
           if (showInheritedMarker) InheritedTagMarker(color: tt.text),
         ],
