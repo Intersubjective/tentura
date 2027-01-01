@@ -18,36 +18,40 @@ void main() {
       case_ = BlockCase(repository);
     });
 
-    test('block calls repository with cascade mode and triggers invalidation',
-        () async {
-      final events = <RepositoryEvent<BlockIntent>>[];
-      final sub = repository.changes.listen(events.add);
+    test(
+      'block calls repository with cascade mode and triggers invalidation',
+      () async {
+        final events = <RepositoryEvent<BlockIntent>>[];
+        final sub = repository.changes.listen(events.add);
 
-      await case_.block(objectId: 'user-blocked', cascadeMode: 1);
+        await case_.block(objectId: 'user-blocked', cascadeMode: 1);
 
-      expect(
-        repository.lastBlock,
-        (objectId: 'user-blocked', cascadeMode: 1),
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(events, hasLength(1));
-      expect(events.single, isA<RepositoryEventCreate<BlockIntent>>());
-      expect(events.single.id, 'user-blocked');
-      await sub.cancel();
-    });
+        expect(
+          repository.lastBlock,
+          (objectId: 'user-blocked', cascadeMode: 1),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(events, hasLength(1));
+        expect(events.single, isA<RepositoryEventCreate<BlockIntent>>());
+        expect(events.single.id, 'user-blocked');
+        await sub.cancel();
+      },
+    );
   });
 }
 
 class FakeBlockRepository implements BlockRepository {
   ({String objectId, int cascadeMode})? lastBlock;
 
-  final _controller = StreamController<RepositoryEvent<BlockIntent>>.broadcast();
+  final _controller =
+      StreamController<RepositoryEvent<BlockIntent>>.broadcast();
 
   @override
   Stream<RepositoryEvent<BlockIntent>> get changes => _controller.stream;
 
   @override
   Future<void> block({
+    bool confirmTrustLoss = false,
     required String objectId,
     required int cascadeMode,
   }) async {

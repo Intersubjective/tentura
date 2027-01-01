@@ -439,6 +439,7 @@ class FakeBlockCase implements BlockCase {
 
   @override
   Future<void> block({
+    bool confirmTrustLoss = false,
     required String objectId,
     required int cascadeMode,
   }) async {

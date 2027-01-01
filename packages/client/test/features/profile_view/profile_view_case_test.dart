@@ -344,7 +344,11 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
   Stream<RepositoryEvent<Likable>> get changes => _changes.stream;
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
     amounts.add(amount);
     profiles.authoritativeOnNextFetch = true;
     return mutationResult as T;

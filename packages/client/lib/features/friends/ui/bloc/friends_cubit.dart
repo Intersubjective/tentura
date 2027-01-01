@@ -105,7 +105,8 @@ class FriendsCubit extends Cubit<FriendsState> {
 
   Future<void> addFriend(Profile user) => _case.addFriend(user);
 
-  Future<void> removeFriend(Profile user) => _case.removeFriend(user);
+  Future<void> removeFriend(Profile user, {bool confirmTrustLoss = false}) =>
+      _case.removeFriend(user, confirmTrustLoss: confirmTrustLoss);
 
   Future<void> acceptInvitation(String id) => _case.acceptInvitation(id);
 

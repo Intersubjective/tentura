@@ -396,7 +396,11 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
   Stream<RepositoryEvent<Likable>> get changes => _changes.stream;
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
     profiles.authoritativeOnNextFetch = true;
     return entity;
   }
@@ -415,8 +419,11 @@ final class _WireLikeRepository implements LikeRemoteRepository {
   Stream<RepositoryEvent<Likable>> get changes => _changes.stream;
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async =>
-      entity;
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async => entity;
 
   @override
   Future<void> dispose() => _changes.close();

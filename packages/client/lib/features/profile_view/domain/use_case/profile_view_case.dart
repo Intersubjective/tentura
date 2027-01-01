@@ -91,14 +91,22 @@ final class ProfileViewCase extends UseCaseBase {
   Future<Profile> addFriend(Profile profile) =>
       _setRelationship(profile, amount: 1);
 
-  Future<Profile> removeFriend(Profile profile) =>
-      _setRelationship(profile, amount: 0);
+  Future<Profile> removeFriend(
+    Profile profile, {
+    bool confirmTrustLoss = false,
+  }) =>
+      _setRelationship(profile, amount: 0, confirmTrustLoss: confirmTrustLoss);
 
   Future<Profile> _setRelationship(
     Profile profile, {
     required int amount,
+    bool confirmTrustLoss = false,
   }) async {
-    await _likes.setLike(profile, amount: amount);
+    await _likes.setLike(
+      profile,
+      amount: amount,
+      confirmTrustLoss: confirmTrustLoss,
+    );
     final refetched = await _profiles.fetchById(profile.id);
     return applyContactOverlay(
       reconcileAfterViewerTrustWrite(

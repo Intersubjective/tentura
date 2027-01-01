@@ -129,10 +129,16 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
   }
 
   @override
-  Future<void> undoOperation(String id) async {
+  Future<void> undoOperation(String id, {bool confirmTrustLoss = false}) async {
     const label = 'AgentOperationUndo';
     final response = await _remote
-        .request(GAgentOperationUndoReq((request) => request.vars.id = id))
+        .request(
+          GAgentOperationUndoReq(
+            (request) => request.vars
+              ..confirmTrustLoss = confirmTrustLoss ? true : null
+              ..id = id,
+          ),
+        )
         .firstLinkResponse(label: label);
     if (!response.dataOrThrow(label: label).agentOperationUndo) {
       throw const ServerUnknownException();

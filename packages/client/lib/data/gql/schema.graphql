@@ -4023,7 +4023,7 @@ type mutation_root {
   emailSendTest: v2_EmailTestSendResult!
   agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!, version: String!): Boolean!
   agentGrantRevoke(id: String!): Boolean!
-  agentOperationUndo(id: String!): Boolean!
+  agentOperationUndo(confirmTrustLoss: Boolean, id: String!): Boolean!
   emailDiscoverabilityExplainerDismiss: Boolean!
   emailDiscoverabilitySet(enabled: Boolean!): Boolean!
   evaluationDraftDelete(evaluatedUserId: String!, id: String!): Boolean!
@@ -4194,7 +4194,7 @@ type mutation_root {
   joinerReviewAcknowledge(proposalIds: [String!], ownerIds: [String!]): Boolean!
   phantomLinkProposalRemoveMe: Boolean!
   phantomForwardCancel(id: String!, mergeId: String!): Boolean!
-  phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
+  phantomUnmerge(confirmTrustLoss: Boolean, mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
   phantomTieDelete(id: String!): Boolean!
   phantomTieCreate(fromId: String!, toId: String!, kind: String!): String!
@@ -4329,15 +4329,15 @@ type mutation_root {
   userAvailabilityPause(resumeOn: String!): Boolean!
   userAvailabilityResume: Boolean!
   userAvailabilitySetLimited(isLimited: Boolean!): Boolean!
-  userBlock(cascadeMode: Int, objectId: String!): Boolean!
+  userBlock(confirmTrustLoss: Boolean, cascadeMode: Int, objectId: String!): Boolean!
   userBlockPromote(objectId: String!): Boolean!
   userDelete: Boolean!
   userRecalculateBookkeeping: v2_UserRecalculateBookkeepingResult!
   userSubscribe(objectId: String!): Int!
   userUnblock(objectId: String!): Boolean!
-  userUnsubscribe(objectId: String!): Int!
+  userUnsubscribe(confirmTrustLoss: Boolean, objectId: String!): Int!
   userUpdate(description: String, displayName: String, dropImage: Boolean, handle: String, image: v2_Upload = {}): v2_User!
-  userVote(amount: Int, objectId: String!): Int!
+  userVote(confirmTrustLoss: Boolean, amount: Int, objectId: String!): Int!
 }
 
 """

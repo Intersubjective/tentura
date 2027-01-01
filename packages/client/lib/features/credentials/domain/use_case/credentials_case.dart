@@ -44,8 +44,8 @@ final class CredentialsCase {
     String? cursor,
   }) => _grantRepository.fetchOperations(grantId, cursor: cursor);
 
-  Future<void> undoAgentOperation(String id) =>
-      _grantRepository.undoOperation(id);
+  Future<void> undoAgentOperation(String id, {bool confirmTrustLoss = false}) =>
+      _grantRepository.undoOperation(id, confirmTrustLoss: confirmTrustLoss);
 
   AgentGrantRepositoryPort get _grantRepository =>
       _agentGrants ?? (throw StateError('Assistant access is unavailable'));

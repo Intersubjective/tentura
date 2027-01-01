@@ -39,7 +39,11 @@ class LikeRemoteRepository extends RemoteRepository
   Future<void> dispose() => _controller.close();
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
     switch (entity) {
       case final Beacon e:
         final result = e.copyWith(
@@ -50,7 +54,11 @@ class LikeRemoteRepository extends RemoteRepository
 
       case final Profile e:
         final result = e.copyWith(
-          myVote: await _likeUser(userId: e.id, amount: amount),
+          myVote: await _likeUser(
+            userId: e.id,
+            amount: amount,
+            confirmTrustLoss: confirmTrustLoss,
+          ),
         );
         _controller.add(RepositoryEventUpdate<Profile>(result));
         return result as T;
@@ -77,10 +85,15 @@ class LikeRemoteRepository extends RemoteRepository
     return result;
   }
 
-  Future<int> _likeUser({required String userId, required int amount}) async {
+  Future<int> _likeUser({
+    required String userId,
+    required int amount,
+    required bool confirmTrustLoss,
+  }) async {
     final data = await requestDataOnlineOrThrow(
       GUserVoteReq(
         (b) => b.vars
+          ..confirmTrustLoss = confirmTrustLoss ? true : null
           ..objectId = userId
           ..amount = amount,
       ),

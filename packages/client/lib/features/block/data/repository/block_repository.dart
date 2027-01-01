@@ -32,6 +32,7 @@ class BlockRepository {
   Future<void> dispose() => _controller.close();
 
   Future<void> block({
+    bool confirmTrustLoss = false,
     required String objectId,
     required int cascadeMode,
   }) async {
@@ -39,6 +40,7 @@ class BlockRepository {
         .request(
           GUserBlockReq(
             (r) => r
+              ..vars.confirmTrustLoss = confirmTrustLoss ? true : null
               ..vars.objectId = objectId
               ..vars.cascadeMode = cascadeMode,
           ),

@@ -50,7 +50,11 @@ final class TrustLikeRepository implements LikeRemoteRepository {
   Stream<RepositoryEvent<Likable>> get changes => const Stream.empty();
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
     final call = TrustLikeCall(entity.id, amount);
     calls.add(call);
     if (autoAck) {

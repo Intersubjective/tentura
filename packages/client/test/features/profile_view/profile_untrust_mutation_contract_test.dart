@@ -268,10 +268,18 @@ final class _RecordingLikes extends LikeRemoteRepository {
   final calls = <(String, int)>[];
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) {
     expect(entity, isA<Profile>());
     calls.add((entity.id, amount));
-    return super.setLike(entity, amount: amount);
+    return super.setLike(
+      entity,
+      amount: amount,
+      confirmTrustLoss: confirmTrustLoss,
+    );
   }
 }
 
