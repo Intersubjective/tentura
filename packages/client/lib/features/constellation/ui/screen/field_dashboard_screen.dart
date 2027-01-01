@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import '../bloc/field_dashboard_cubit.dart';
 import '../dashboard/calendar/dashboard_calendar.dart';
 import '../dashboard/dashboard_actions.dart';
+import '../dashboard/friends/dashboard_friends.dart';
 import '../dashboard/network/dashboard_network.dart';
 import '../dashboard/news/dashboard_news.dart';
 import '../dashboard/field_overview.dart';
@@ -34,6 +35,13 @@ class FieldDashboardScreen extends StatelessWidget {
             state: state,
             actions: actions,
             fullPage: true,
+          ),
+          DashboardPage.friends ||
+          DashboardPage.friendRequests => DashboardFriends(
+            state: state,
+            actions: actions,
+            fullPage: true,
+            individual: section == DashboardPage.friendRequests.name,
           ),
           DashboardPage.results => DashboardResults(
             state: state,

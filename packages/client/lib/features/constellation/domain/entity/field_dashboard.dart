@@ -1,8 +1,10 @@
 import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'constellation_field.dart';
+import 'dashboard_friend.dart';
 import 'dashboard_result.dart';
 
 enum DashboardFilter { all, week, weekend }
@@ -104,6 +106,9 @@ final class FieldDashboard {
     required this.cardIndex,
     required this.ready,
     this.results = const DashboardSection(),
+    this.friends = const DashboardSection(),
+    this.friendRequests = const DashboardSection(),
+    this.selectedFriend,
   }) : all = List.unmodifiable(entries),
        _transitions = List.unmodifiable(events.events),
        _readIds = readIds == null ? null : Set.unmodifiable(readIds),
@@ -112,6 +117,9 @@ final class FieldDashboard {
 
   final bool ready;
   final DashboardSection<DashboardResult> results;
+  final DashboardSection<DashboardFriend> friends;
+  final DashboardSection<DashboardFriendRequest> friendRequests;
+  final Profile? selectedFriend;
   final bool capped;
   final List<DashboardEntry> all;
   final List<ConstellationFieldEvent<ImageEntity>> _transitions;

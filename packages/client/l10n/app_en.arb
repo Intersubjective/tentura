@@ -1800,6 +1800,10 @@
       }
     }
   },
+  "dashboardFriends": "Friends’ activity",
+  "dashboardNoFriends": "No recent participation",
+  "dashboardFriendMore": "{count, plural, one{1 more Request} other{{count} more Requests}}",
+  "@dashboardFriendMore": {"placeholders":{"count":{"type":"int"}}},
   "dashboardResults": "Done together",
   "dashboardNoResults": "No results yet",
   "dashboardMoreHelpers": "Show more helpers",

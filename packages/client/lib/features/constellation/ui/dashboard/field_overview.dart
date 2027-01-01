@@ -5,6 +5,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../bloc/field_dashboard_cubit.dart';
 import 'calendar/dashboard_calendar.dart';
 import 'dashboard_actions.dart';
+import 'friends/dashboard_friends.dart';
 import 'network/dashboard_network.dart';
 import 'news/dashboard_news.dart';
 import 'results/dashboard_results.dart';
@@ -22,10 +23,16 @@ class FieldOverview extends StatelessWidget {
     return BlocBuilder<FieldDashboardCubit, FieldDashboard>(
       builder: (context, state) {
         if (!state.ready) return const Center(child: TenturaCircularProgress());
+        final friends = state.friends.visible
+            ? DashboardFriends(state: state, actions: actions)
+            : null;
         final results = state.results.visible
             ? DashboardResults(state: state, actions: actions)
             : null;
-        if (state.all.isEmpty && state.news.isEmpty && results == null) {
+        if (state.all.isEmpty &&
+            state.news.isEmpty &&
+            results == null &&
+            friends == null) {
           return TenturaEmptyState(
             icon: Icons.grid_view_outlined,
             title: L10n.of(context)!.dashboardEmpty,
@@ -63,7 +70,13 @@ class FieldOverview extends StatelessWidget {
                       children: [
                         Expanded(child: left),
                         SizedBox(width: tt.sectionGap),
-                        Expanded(child: calendar),
+                        Expanded(
+                          child: Column(
+                            spacing: tt.cardGap,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [calendar, ?friends],
+                          ),
+                        ),
                       ],
                     )
                   : Column(
@@ -72,7 +85,8 @@ class FieldOverview extends StatelessWidget {
                       children: [
                         left,
                         calendar,
-                        if (!wide && results != null) results,
+                        ?friends,
+                        ?results,
                       ],
                     ),
             ),

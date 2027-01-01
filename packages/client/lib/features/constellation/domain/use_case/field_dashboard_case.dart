@@ -4,25 +4,45 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../entity/constellation_field.dart';
+import '../entity/dashboard_friend.dart';
+import '../entity/dashboard_result.dart';
 import '../entity/field_dashboard.dart';
 import '../port/constellation_field_events_port.dart';
+import '../port/dashboard_friends_port.dart';
 import '../port/dashboard_read_port.dart';
-import '../entity/dashboard_result.dart';
 import '../port/dashboard_results_port.dart';
 
 @lazySingleton
 final class FieldDashboardCase {
-  const FieldDashboardCase(this._marks) : _events = null, _results = null;
+  const FieldDashboardCase(this._marks)
+    : _events = null,
+      _results = null,
+      _friends = null;
 
   @factoryMethod
   const FieldDashboardCase.withEvents(
     this._marks,
     ConstellationFieldEventsPort events,
     this._results,
+    this._friends,
   ) : _events = events;
 
   final DashboardReadPort _marks;
   final DashboardResultsPort? _results;
+  final DashboardFriendsPort? _friends;
+
+  Future<DashboardSlice<DashboardFriend>> fetchFriends(String? after) async =>
+      await _friends?.friends(
+        limit: after == null ? 3 : 20,
+        continuation: after,
+      ) ??
+      (items: const <DashboardFriend>[], continuation: null);
+  Future<DashboardSlice<DashboardFriendRequest>> fetchFriendRequests(
+    String id,
+    String? after,
+  ) async =>
+      await _friends?.requests(id, continuation: after) ??
+      (items: const <DashboardFriendRequest>[], continuation: null);
 
   Future<DashboardSlice<DashboardResult>> fetchResults([String? after]) async =>
       await _results?.results(
@@ -52,6 +72,10 @@ final class FieldDashboardCase {
     required DateTime selectedDay,
     DashboardFilter filter = DashboardFilter.all,
     int cardIndex = 0,
+    DashboardSection<DashboardFriend> friends = const DashboardSection(),
+    DashboardSection<DashboardFriendRequest> friendRequests =
+        const DashboardSection(),
+    Profile? selectedFriend,
     DashboardSection<DashboardResult> results = const DashboardSection(),
     ConstellationFieldEvents<ImageEntity> events = (
       events: const [],
@@ -80,6 +104,9 @@ final class FieldDashboardCase {
     return FieldDashboard(
       entries: entries,
       results: results,
+      friends: friends,
+      friendRequests: friendRequests,
+      selectedFriend: selectedFriend,
       events: events,
       readIds: readIds,
       undoIds: undoIds,

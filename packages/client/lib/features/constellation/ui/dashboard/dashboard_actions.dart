@@ -4,7 +4,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import '../bloc/field_dashboard_cubit.dart';
 
-enum DashboardPage { news, network, month, results }
+enum DashboardPage { news, network, month, results, friends, friendRequests }
 
 /// Shared navigation only. Browsing a section does not mark its requests.
 final class DashboardActions {
@@ -18,6 +18,21 @@ final class DashboardActions {
   void open(DashboardEntry entry) {
     if (cubit.isClosed || !cubit.state.all.any((e) => e.id == entry.id)) return;
     _open(entry.id, entry.id);
+  }
+
+  void openFriendRequest(String id) {
+    if (cubit.isClosed) return;
+    final state = cubit.state;
+    if (!state.friends.items.any((p) => p.representative.beaconId == id) &&
+        !state.friendRequests.items.any((r) => r.beaconId == id)) {
+      return;
+    }
+    final entry = state.all.where((e) => e.id == id).firstOrNull;
+    if (entry == null) {
+      unawaited(GetIt.I<AppNavigator>().openBeacon(id));
+    } else {
+      open(entry);
+    }
   }
 
   void openResult(String id) {

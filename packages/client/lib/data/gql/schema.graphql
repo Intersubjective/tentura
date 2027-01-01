@@ -5266,6 +5266,8 @@ type query_root {
   constellationField(participatedOnly: Boolean! = false, projection: v2_ConstellationProjection! = FULL, showClosed: Boolean! = false): v2_ConstellationField!
   constellationLayoutSnapshots: [v2_ConstellationLayoutSnapshot!]!
   constellationTagMagnets: [v2_ConstellationTagMagnet!]!
+  dashboardFriends(limit: Int, continuation: String): v2_DashboardFriendsPage!
+  dashboardFriendRequests(personId: String!, limit: Int, continuation: String): v2_DashboardFriendRequestsPage!
   dashboardResults(limit: Int, continuation: String): v2_DashboardResultsPage!
   dashboardResultHelpers(beaconId: String!, continuation: String!): v2_DashboardHelpersPage!
   constellationFieldEvents: v2_ConstellationFieldEvents!
@@ -8529,6 +8531,32 @@ type v2_DashboardResult {
   authorName: String!
   authorImage: v2_image
   helpers: v2_DashboardResultHelpers!
+}
+
+type v2_DashboardFriendRequest {
+  beaconId: String!
+  title: String!
+  authorId: String!
+  authorName: String!
+  authorImageId: String
+}
+
+type v2_DashboardFriend {
+  personId: String!
+  displayName: String!
+  avatarImageId: String
+  additionalCount: Int!
+  representative: v2_DashboardFriendRequest!
+}
+
+type v2_DashboardFriendsPage {
+  people: [v2_DashboardFriend!]!
+  continuation: String
+}
+
+type v2_DashboardFriendRequestsPage {
+  requests: [v2_DashboardFriendRequest!]!
+  continuation: String
 }
 
 type v2_DashboardHelpersPage {

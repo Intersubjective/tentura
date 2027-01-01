@@ -1,0 +1,27 @@
+fragment FriendRequestSummary on v2_DashboardFriendRequest {
+  beaconId
+  title
+  authorId
+  authorName
+  authorImageId
+}
+
+query DashboardFriends($limit: Int, $continuation: String) {
+  dashboardFriends(limit: $limit, continuation: $continuation) {
+    people {
+      personId
+      displayName
+      avatarImageId
+      additionalCount
+      representative { ...FriendRequestSummary }
+    }
+    continuation
+  }
+}
+
+query DashboardFriendRequests($personId: String!, $limit: Int, $continuation: String) {
+  dashboardFriendRequests(personId: $personId, limit: $limit, continuation: $continuation) {
+    requests { ...FriendRequestSummary }
+    continuation
+  }
+}
