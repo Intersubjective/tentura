@@ -124,8 +124,9 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     if (isClosed ||
         cursor == null ||
         roster.loading ||
-        !_results.items.contains(result))
+        !_results.items.contains(result)) {
       return;
+    }
     final generation = _resultsGeneration;
     void replace(DashboardSection<Profile>? helpers) {
       if (isClosed || generation != _resultsGeneration) return;

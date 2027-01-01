@@ -78,7 +78,7 @@ void main() {
           cubit.state.results.loading,
           isTrue,
           reason:
-              "attempts=$attempts continuation=${cubit.state.results.continuation} failed=${cubit.state.results.failed} closed=${cubit.isClosed}",
+              'attempts=$attempts continuation=${cubit.state.results.continuation} failed=${cubit.state.results.failed} closed=${cubit.isClosed}',
         );
         wire.count = 1;
         await field.app.valueOf(cubit.refreshResults);
@@ -89,8 +89,8 @@ void main() {
         });
         await field.app.settle();
         expect(cubit.state.results.items.single.beaconId, 'done0');
-        field.app.peer.surroundings['dashboardResultHelpers'] =
-            (PeerRequest request) => throw const PeerRejection(1002);
+        Never revoked(PeerRequest request) => throw const PeerRejection(1002);
+        field.app.peer.surroundings['dashboardResultHelpers'] = revoked;
         await press(field, find.text('Показать ещё участников'));
         expect(find.text('Пока нет результатов'), findsOneWidget);
         await press(field, find.text('Вернуться к обзору'));
@@ -100,9 +100,10 @@ void main() {
       },
       before: (app) {
         wire.withEvents(app);
-        app.peer.surroundings['dashboardResults'] = (PeerRequest request) {
-          if (request.variables['continuation'] == null)
+        Object? page(PeerRequest request) {
+          if (request.variables['continuation'] == null) {
             return wire.page(request);
+          }
           expect(request.variables['continuation'], 'next');
           if (++attempts == 1) throw const PeerRejection(1001);
           if (latePage != null) return latePage!.future;
@@ -111,16 +112,21 @@ void main() {
             'results': [for (var i = 1; i < 8; i++) wire.row(i)],
             'continuation': null,
           };
-        };
-        app.peer.surroundings['dashboardResultHelpers'] =
-            (PeerRequest request) {
-              expect(request.variables['continuation'], 'more0');
-              return {
-                '__typename': 'v2_DashboardHelpersPage',
-                'people': [person(3), person(4), person(6)],
-                'continuation': null,
-              };
-            };
+        }
+
+        Object helpers(PeerRequest request) {
+          expect(request.variables['continuation'], 'more0');
+          return {
+            '__typename': 'v2_DashboardHelpersPage',
+            'people': [person(3), person(4), person(6)],
+            'continuation': null,
+          };
+        }
+
+        app.peer.surroundings.addAll({
+          'dashboardResults': page,
+          'dashboardResultHelpers': helpers,
+        });
       },
       arrange: noOpen,
       window: size,
