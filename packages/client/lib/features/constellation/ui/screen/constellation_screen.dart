@@ -145,6 +145,7 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
                   final field = context.read<ConstellationCubit>();
                   return FieldDashboardCubit(
                     dashboardCase: GetIt.I<FieldDashboardCase>(),
+                    hideCase: field.fieldHideCase,
                     viewerId: viewer.id,
                     initial: field.state.field,
                     now: GetIt.I<ClockPort>().now,

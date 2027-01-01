@@ -1,8 +1,42 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/entity/field_dashboard.dart';
+import 'package:tentura/features/constellation/domain/use_case/field_dashboard_case.dart';
 import 'dashboard_fixture.dart';
 
 void main() {
+  test(
+    'hidden ranges leave every calendar day, queue and carousel before counting',
+    () {
+      final marks = DashboardMemoryStore();
+      final state = FieldDashboardCase(marks).project(
+        field: dashboardField(
+          capped: true,
+          requests: [
+            dashboardRequest(
+              'range',
+              start: dashboardMonday,
+            ).copyWith(endAt: DateTime(2028, 9, 16)),
+            dashboardRequest('read'),
+          ],
+        ),
+        today: dashboardMonday,
+        selectedDay: dashboardMonday,
+        hiddenRequestIds: {'range'},
+        readIds: {'read'},
+        cardIndex: 1,
+      );
+      expect(state.newCount, 0);
+      expect(state.news, isEmpty);
+      expect(state.carousel.single.id, 'read');
+      expect(state.cardIndex, 0);
+      expect(state.filtered(DashboardFilter.week), isEmpty);
+      expect(state.eventCount, '0+');
+      for (final day in state.week) {
+        expect(state.onDay(day), isEmpty);
+      }
+      expect(marks.accounts, isEmpty);
+    },
+  );
   test(
     'Calendar ranges and current-week filters stay chronological when browsing another week',
     () async {
