@@ -54,7 +54,7 @@ void main() {
       await field.showOverview();
       final overview = find.byType(FieldOverview);
       final cubit = tester.element(overview).read<FieldDashboardCubit>();
-      expect(cubit.state.news.single.id, 'B-move');
+      expect(cubit.state.news.single.id, 'B-move:newRequest');
       for (final section in DashboardPage.values) {
         DashboardActions(cubit).show(section);
         final page = find.byType(FieldDashboardScreen);
@@ -69,7 +69,7 @@ void main() {
           tester.element(overview).read<FieldDashboardCubit>(),
           same(cubit),
         );
-        expect(cubit.state.news.single.id, 'B-move');
+        expect(cubit.state.news.single.id, 'B-move:newRequest');
       }
     },
     arrange: (server) {

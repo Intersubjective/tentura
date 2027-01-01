@@ -1,4 +1,5 @@
 import 'package:get_it/get_it.dart';
+import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura/domain/port/clock_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/dashboard_read_port.dart';
@@ -64,9 +65,59 @@ ConstellationField dashboardField({
 class DashboardMemoryStore implements DashboardReadPort {
   final accounts = <String, Set<String>>{};
   bool fail = false;
+  Future<Set<String>> read(String viewer) async => accounts[viewer] ?? {};
+  final _batches = <String, Set<String>>{};
+
   @override
-  Future<Set<String>> read(String viewerId) async => {...?accounts[viewerId]};
+  Future<DashboardSnapshot> fetch({
+    required List<DashboardEntry> displayed,
+    String? viewerId,
+    String? continuation,
+  }) async {
+    final unread = displayed
+        .where((e) => accounts[viewerId]?.contains(e.id) != true)
+        .toList();
+    final ids = unread.map((e) => e.id).toSet();
+    final selection = 'scope:${_batches.length}';
+    _batches[selection] = ids;
+    return DashboardSnapshot(
+      events: [
+        for (final entry in unread)
+          ConstellationFieldEvent(
+            key: entry.id,
+            type: ConstellationFieldEventType.newRequest,
+            beaconId: entry.id,
+            title: entry.request.title,
+            occurredAt: dashboardMonday,
+            authorId: entry.request.authorId,
+            authorName: entry.author?.displayName ?? '',
+            authorImage: entry.author?.image,
+          ),
+      ],
+      totalUnread: ids.length,
+      openNew: ids.length,
+      unreadRequestIds: ids,
+      selection: selection,
+    );
+  }
+
   @override
+  Future<DashboardReceipt> apply(
+    String viewerId,
+    DashboardCommand command,
+    String operationId,
+  ) async {
+    final ids = switch (command) {
+      ReadEvent(:final eventKey) => {eventKey},
+      OpenDashboardRequest(:final beaconId) => {beaconId},
+      ReadSelection(:final selection) => _batches[selection]!,
+      UndoDashboardRead(:final receipt) => _batches[receipt]!,
+    };
+    await update(viewerId, ids, read: command is! UndoDashboardRead);
+    _batches[operationId] = ids;
+    return (receipt: operationId, revision: _batches.length);
+  }
+
   Future<void> update(
     String viewerId,
     Set<String> ids, {
@@ -122,7 +173,7 @@ Map<String, dynamic> dashboardWire({
       'hasCoordinates': false,
       'isMine': false,
       'viewerHasActiveHelpOffer': false,
-      'viewerIsRoomParticipant': true,
+      'viewerIsRoomParticipant': false,
       'viewerHasForwardEdge': false,
       'helpOfferCount': 0,
       'coverSource': 0,

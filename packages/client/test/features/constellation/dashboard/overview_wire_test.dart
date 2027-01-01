@@ -558,7 +558,7 @@ void main() {
           expect(entry.isNew, isTrue);
           expect(entry.author?.displayName, 'Ann');
           expect(entry.request.addressLabel, 'Orchard');
-          expect(entry.request.viewerIsRoomParticipant, isTrue);
+          expect(entry.request.viewerIsRoomParticipant, isFalse);
           final news = find.byType(DashboardNews);
           final network = find.byType(DashboardNetwork);
           final calendar = find.byType(DashboardCalendar);

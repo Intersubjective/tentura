@@ -84,7 +84,7 @@ void main() {
       final cubit = await _mount(tester, field: dashboardField(capped: true));
       final pager = find.byType(PageView);
       expect(find.text('Все 9+'), findsOneWidget);
-      expect(find.text('Новых: 9+'), findsOneWidget);
+      expect(find.text('Новых: 9'), findsOneWidget);
       expect(find.byTooltip('Следующий запрос'), findsNothing);
       final cards = find.descendant(
         of: pager,
@@ -101,7 +101,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(cubit.state.cardIndex, 1);
       expect(nav.intents, isEmpty);
-      await _tap(tester, find.text('Новых: 9+'));
+      await _tap(tester, find.text('Новых: 9'));
       expect(
         nav.named('openPath').single.args['path'],
         endsWith('/overview/network'),

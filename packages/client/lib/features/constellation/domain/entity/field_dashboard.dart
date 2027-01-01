@@ -32,51 +32,55 @@ final class DashboardEntry {
 
 enum DashboardEventType { created, closure, enoughHelp }
 
-/// The identity used for the read mark is independent of its destination.
-final class DashboardEvent {
-  const DashboardEvent._({
-    required this.id,
-    required this.beaconId,
-    required this.type,
-    required this.title,
-    required this.authorId,
-    this.authorName,
-    this.authorImage,
+/// Membership, order, totals and badges all come from one server selection.
+final class DashboardSnapshot {
+  const DashboardSnapshot({
+    required this.events,
+    required this.totalUnread,
+    required this.openNew,
+    required this.unreadRequestIds,
+    required this.selection,
+    this.continuation,
   });
 
-  DashboardEvent.created(DashboardEntry entry)
-    : this._(
-        id: entry.id, // Retain the on-device marks from the new-only queue.
-        beaconId: entry.id,
-        type: DashboardEventType.created,
-        title: entry.request.title,
-        authorId: entry.request.authorId,
-        authorName: entry.author?.displayName,
-        authorImage: entry.author?.image,
-      );
+  final List<ConstellationFieldEvent<ImageEntity>> events;
+  final int totalUnread;
+  final int openNew;
+  final Set<String> unreadRequestIds;
+  final String selection;
+  final String? continuation;
 
-  static DashboardEvent? transition(
-    ConstellationFieldEvent<ImageEntity> event,
-  ) {
-    final type = switch (event.type) {
-      ConstellationFieldEventType.closure => DashboardEventType.closure,
-      ConstellationFieldEventType.enoughHelp => DashboardEventType.enoughHelp,
-      // Publications are for Dashboard V2. Field already projects them from
-      // its Requests with the original on-device read IDs.
-      ConstellationFieldEventType.newRequest => null,
-    };
-    if (type == null) return null;
-    return DashboardEvent._(
-      id: event.key,
-      beaconId: event.beaconId,
-      type: type,
-      title: event.title,
-      authorId: event.authorId,
-      authorName: event.authorName,
-      authorImage: event.authorImage,
+  DashboardSnapshot append(DashboardSnapshot page) {
+    if (selection != page.selection) {
+      throw StateError('Dashboard selection changed');
+    }
+    return DashboardSnapshot(
+      events: [...events, ...page.events],
+      totalUnread: page.totalUnread,
+      openNew: page.openNew,
+      unreadRequestIds: page.unreadRequestIds,
+      selection: selection,
+      continuation: page.continuation,
     );
   }
+}
 
+/// Identity and selection are captured together so retry never targets arrivals.
+final class DashboardEvent {
+  DashboardEvent(ConstellationFieldEvent<ImageEntity> event, this.selection)
+    : id = event.key,
+      beaconId = event.beaconId,
+      type = switch (event.type) {
+        ConstellationFieldEventType.closure => DashboardEventType.closure,
+        ConstellationFieldEventType.enoughHelp => DashboardEventType.enoughHelp,
+        ConstellationFieldEventType.newRequest => DashboardEventType.created,
+      },
+      title = event.title,
+      authorId = event.authorId,
+      authorName = event.authorName,
+      authorImage = event.authorImage;
+
+  final String selection;
   final String id;
   final String beaconId;
   final DashboardEventType type;
@@ -86,13 +90,14 @@ final class DashboardEvent {
   final ImageEntity? authorImage;
 }
 
-/// A projection of the Field and its authorized transition events.
+/// A projection of the Field and its authorized unread events.
 final class FieldDashboard {
   FieldDashboard({
     required Iterable<DashboardEntry> entries,
-    required ConstellationFieldEvents<ImageEntity> events,
-    required Set<String>? readIds,
-    required Set<String> undoIds,
+    required Iterable<DashboardEvent> news,
+    required this.totalUnread,
+    required this.newCount,
+    required this.canUndo,
     required this.capped,
     required this.today,
     required this.selectedDay,
@@ -100,58 +105,21 @@ final class FieldDashboard {
     required this.cardIndex,
     required this.ready,
   }) : all = List.unmodifiable(entries),
-       _transitions = List.unmodifiable(events.events),
-       _readIds = readIds == null ? null : Set.unmodifiable(readIds),
-       _undoIds = Set.unmodifiable(undoIds),
-       _eventsCapped = events.capped;
+       news = List.unmodifiable(news);
 
   final bool ready;
   final bool capped;
   final List<DashboardEntry> all;
-  final List<ConstellationFieldEvent<ImageEntity>> _transitions;
-  final Set<String>? _readIds;
-  final Set<String> _undoIds;
-  final bool _eventsCapped;
+  final List<DashboardEvent> news;
+  final int totalUnread;
+  final int newCount;
+  final bool canUndo;
   final DateTime today;
   final DateTime selectedDay;
   final DashboardFilter filter;
   final int cardIndex;
   String count(int n) => capped ? '$n+' : '$n';
-  String get eventCount =>
-      capped || _eventsCapped ? '${news.length}+' : '${news.length}';
-  late final int newCount = all.where((e) => e.isNew).length;
-
-  late final Set<String> undoableIds = Set.unmodifiable(
-    _queue.map((e) => e.id).where(_undoIds.contains),
-  );
-  bool get canUndo => undoableIds.isNotEmpty;
-
-  late final List<DashboardEvent> _queue = _alternate();
-  late final List<DashboardEvent> news = List.unmodifiable(
-    _queue.where((e) => _readIds?.contains(e.id) == false),
-  );
-
-  List<DashboardEvent> _alternate() {
-    final groups = [
-      for (final _ in DashboardEventType.values) <DashboardEvent>[],
-    ];
-    groups.first.addAll(all.map(DashboardEvent.created));
-    for (final transition in _transitions) {
-      final event = DashboardEvent.transition(transition);
-      if (event != null) groups[event.type.index].add(event);
-    }
-    final longest = groups.fold(
-      0,
-      (n, group) => group.length > n ? group.length : n,
-    );
-    // Alternate before filtering read rows: dismissing an event must not
-    // reorder the siblings that were already in the queue.
-    return [
-      for (var i = 0; i < longest; i++)
-        for (final group in groups)
-          if (i < group.length) group[i],
-    ];
-  }
+  String get eventCount => '$totalUnread';
 
   late final List<DashboardEntry> carousel = List.unmodifiable(all.take(5));
   List<DateTime> get week => dashboardWeek(selectedDay);

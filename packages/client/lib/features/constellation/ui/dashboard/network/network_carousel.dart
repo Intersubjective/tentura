@@ -60,7 +60,7 @@ class _NetworkCarouselState extends State<_NetworkCarousel> {
     final index = state.cardIndex;
     final length = state.carousel.length;
     final total = l10n.dashboardAllCount(state.count(state.all.length));
-    final fresh = l10n.dashboardNewCount(state.count(state.newCount));
+    final fresh = l10n.dashboardNewCount('${state.newCount}');
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,

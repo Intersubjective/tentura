@@ -168,6 +168,8 @@ RoomMessage _schedule({
 
 void _testScheduleLines() {
   final timedEnd = DateTime.utc(2099, 9, 20, 12);
+  // Only dates outside the current year include the year in the label.
+  final pickedYear = DateTime.now().year + 2;
   // Call after the pump: the app's delegates load the locale's date symbols.
   String date(Locale locale, DateTime value, {bool dateOnly = false}) =>
       formatScheduleDate(
@@ -211,26 +213,28 @@ void _testScheduleLines() {
     // Neither instant falls on the 12th in any time zone, so a line built
     // from endAt shows a wrong day wherever the test runs.
     for (final (side, endAt) in [
-      ('before', DateTime.utc(2027, 9, 11, 9, 59, 59)),
-      ('after', DateTime.utc(2027, 9, 13, 12, 30)),
+      ('before', DateTime.utc(pickedYear, 9, 11, 9, 59, 59)),
+      ('after', DateTime.utc(pickedYear, 9, 13, 12, 30)),
     ]) {
       testWidgets(
         'shows the picked day when the cutoff falls $side it ($language)',
         (tester) async {
           await _pumpTile(
             tester,
-            _schedule(endAt: endAt, deadlineDate: '2027-09-12'),
+            _schedule(endAt: endAt, deadlineDate: '$pickedYear-09-12'),
             locale: locale,
           );
           expect(tester.takeException(), isNull);
           final picked = date(
             locale,
-            DateTime.utc(2027, 9, 12),
+            DateTime.utc(pickedYear, 9, 12),
             dateOnly: true,
           );
           expect(
             picked,
-            language == 'ru' ? '12 сент. 2027\u202Fг.' : 'Sep 12, 2027',
+            language == 'ru'
+                ? '12 сент. $pickedYear\u202Fг.'
+                : 'Sep 12, $pickedYear',
           );
           _expectSharedLine(tester, moved(picked), icon: null);
         },

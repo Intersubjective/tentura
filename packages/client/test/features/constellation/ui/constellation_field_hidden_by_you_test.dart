@@ -373,7 +373,8 @@ void main() {
   });
 }
 
-final _hiddenDate = DateTime.utc(2026, 11, 3);
+// The reference bounds use the current-year date (no extra year line).
+final _hiddenDate = DateTime.utc(DateTime.now().year, 11, 3);
 
 Map<String, dynamic> hiddenFieldRow(int index) => {
   '__typename': 'v2_FieldHiddenItem',

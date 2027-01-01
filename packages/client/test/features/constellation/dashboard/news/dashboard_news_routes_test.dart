@@ -182,7 +182,9 @@ void main() {
           const Offset(-130, 0),
         );
         await field.app.settle();
-        expect(cubit.state.news.map((entry) => entry.id), ['req-without-peer']);
+        expect(cubit.state.news.map((entry) => entry.id), [
+          'req-without-peer:newRequest',
+        ]);
         await tester.tap(find.text('Отменить'));
         await field.app.settle();
         expect(eventRow(news, _longTitle), findsOneWidget);
@@ -222,7 +224,7 @@ void main() {
       final page = find.byType(FieldDashboardScreen);
       await field.app.until('All news', () => page.evaluate().isNotEmpty);
       await field.app.settle();
-      expect(cubit.state.news.single.id, 'B-move');
+      expect(cubit.state.news.single.id, 'B-move:newRequest');
       await tester.drag(find.text('Move'), const Offset(120, 0));
       await field.app.settle();
       expect(cubit.state.news, isEmpty);

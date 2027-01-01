@@ -26,7 +26,6 @@ import 'package:tentura/domain/port/beacon_write_port.dart';
 import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_targeted_read_repository.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_field_events_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_targeted_read_port.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/like/domain/port/like_write_port.dart';
@@ -39,11 +38,6 @@ abstract class RegisterModule {
   ConstellationTargetedReadPort constellationTargetedReads(
     ConstellationTargetedReadRepository repository,
   ) => repository;
-
-  @lazySingleton
-  ConstellationFieldEventsPort constellationFieldEvents(
-    ConstellationTargetedReadRepository repository,
-  ) => ConstellationFieldEventsPort(repository.fetchFieldEvents);
 
   @singleton
   LikeWritePort likeWritePort(LikeRemoteRepository repository) => repository;

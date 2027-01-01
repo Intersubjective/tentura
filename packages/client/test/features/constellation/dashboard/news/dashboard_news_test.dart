@@ -181,7 +181,7 @@ void registerFieldNewsContrast() {
               final news = find.byType(DashboardNews);
               final owner = inCarousel ? find.byType(DashboardNetwork) : news;
               final l10n = L10n.of(session.context)!;
-              final label = inCarousel ? l10n.dashboardNewCount('1+') : '1+';
+              final label = inCarousel ? l10n.dashboardNewCount('1') : '1';
               final badge = find.descendant(
                 of: owner,
                 matching: countBadgeWithLabel(label),
@@ -218,7 +218,7 @@ void main() {
         final cubit = session.context.read<FieldDashboardCubit>();
         final news = find.byType(DashboardNews);
         expect(
-          find.descendant(of: news, matching: find.text('1+')),
+          find.descendant(of: news, matching: find.text('1')),
           findsOneWidget,
         );
         expect(
@@ -282,7 +282,7 @@ void main() {
             cubit.state.news.map((entry) => entry.id).toList();
         expect(ids(), original);
         if (!fullPage) {
-          expect(inSurface(news, find.text('9+')), findsOneWidget);
+          expect(inSurface(news, find.text('9')), findsOneWidget);
           _expectTitleOrder(tester, [0, 1, 2]);
           expect(_title(3), findsNothing);
         }
@@ -298,8 +298,8 @@ void main() {
           expect(_title(1), findsNothing);
           _expectTitleOrder(tester, [0, 2, 3]);
           if (!fullPage) {
-            expect(inSurface(news, find.text('9+')), findsNothing);
-            expect(inSurface(news, find.text('8+')), findsOneWidget);
+            expect(inSurface(news, find.text('9')), findsNothing);
+            expect(inSurface(news, find.text('8')), findsOneWidget);
           }
           await tester.tap(find.text(_undo));
           await tester.pumpAndSettle();
@@ -307,7 +307,7 @@ void main() {
           expect(ids(), original);
           _expectTitleOrder(tester, [0, 1, 2]);
           if (!fullPage) {
-            expect(inSurface(news, find.text('9+')), findsOneWidget);
+            expect(inSurface(news, find.text('9')), findsOneWidget);
             expect(_title(3), findsNothing);
           }
         }
@@ -356,7 +356,7 @@ void main() {
         final mark = inSurface(news, find.byTooltip(_markAll));
         expect(cubit.state.news.map((entry) => entry.id), original);
         expect(header, findsOneWidget);
-        expect(inSurface(header, find.text('9+')), findsOneWidget);
+        expect(inSurface(header, find.text('9')), findsOneWidget);
         expect(inSurface(news, _title(3)), findsNothing);
         await tester.tap(mark.hitTestable());
         await session.pump();
@@ -370,7 +370,7 @@ void main() {
         expect(cubit.state.news.map((entry) => entry.id), original);
         _expectTitleOrder(tester, [0, 1, 2], within: news);
         expect(inSurface(news, _title(3)), findsNothing);
-        expect(inSurface(header, find.text('9+')), findsOneWidget);
+        expect(inSurface(header, find.text('9')), findsOneWidget);
         expect(inSurface(header, find.text('События')), findsOneWidget);
       }, compact: true);
     },
@@ -412,7 +412,7 @@ void main() {
     (tester) async {
       final nav = registerFakeAppNavigator();
       final cubit = await _pumpNews(tester, size: const Size(1440, 900));
-      expect(find.text('9+'), findsOneWidget);
+      expect(find.text('9'), findsOneWidget);
       expect(find.byType(TenturaDismissButton), findsNWidgets(3));
       expect(
         tester.getTopLeft(_title(0)).dy,
@@ -461,7 +461,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(_title(1), findsNothing);
-        expect(find.text('8+'), findsOneWidget);
+        expect(find.text('8'), findsOneWidget);
         if (!reduced) {
           await tester.pump(const Duration(milliseconds: 120));
           expect(

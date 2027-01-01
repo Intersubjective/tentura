@@ -17,18 +17,15 @@ final class DashboardActions {
   );
   void open(DashboardEntry entry) {
     if (cubit.isClosed || !cubit.state.all.any((e) => e.id == entry.id)) return;
-    _open(entry.id, entry.id);
+    unawaited(cubit.openRequest(entry.id));
+    unawaited(GetIt.I<AppNavigator>().openBeacon(entry.id));
   }
 
   void openEvent(DashboardEvent event) {
     if (cubit.isClosed || !cubit.state.news.any((e) => e.id == event.id)) {
       return;
     }
-    _open(event.beaconId, event.id);
-  }
-
-  void _open(String beaconId, String eventId) {
-    unawaited(cubit.markRead(eventId, undoable: false));
-    unawaited(GetIt.I<AppNavigator>().openBeacon(beaconId));
+    unawaited(cubit.markRead(event.id, undoable: false));
+    unawaited(GetIt.I<AppNavigator>().openBeacon(event.beaconId));
   }
 }

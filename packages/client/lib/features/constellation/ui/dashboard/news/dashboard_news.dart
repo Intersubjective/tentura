@@ -86,7 +86,7 @@ class _DashboardNewsState extends State<DashboardNews>
             mainAxisSize: MainAxisSize.min,
             children: [
               _markAll(context),
-              TenturaCountBadge.unread(count: news.length, text: count),
+              TenturaCountBadge.unread(count: state.totalUnread, text: count),
               TextButton(
                 onPressed: () => widget.actions.show(DashboardPage.news),
                 style: TextButton.styleFrom(
@@ -159,7 +159,12 @@ class _DashboardNewsState extends State<DashboardNews>
                   itemCount: news.length,
                   findChildIndexCallback: (key) =>
                       indices[(key as ValueKey<String>).value],
-                  itemBuilder: (context, i) => _row(context, i, news[i]),
+                  itemBuilder: (context, i) {
+                    if (i == news.length - 1) {
+                      unawaited(widget.actions.cubit.loadMore());
+                    }
+                    return _row(context, i, news[i]);
+                  },
                 ),
         ),
       ),

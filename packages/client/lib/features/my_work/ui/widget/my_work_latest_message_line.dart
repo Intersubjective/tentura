@@ -110,7 +110,9 @@ class MyWorkLatestMessageLine extends StatelessWidget {
         child: ExcludeSemantics(
           child: Text(
             '${l10n.myWorkLatestMessage(name, text)}$age',
-            maxLines: maxLines,
+            // A generated attachment label and its date are not an excerpt.
+            // Allow the year to wrap, except on single-line decision cards.
+            maxLines: caption.isEmpty && maxLines > 1 ? maxLines + 1 : maxLines,
             overflow: TextOverflow.ellipsis,
             style: style,
           ),

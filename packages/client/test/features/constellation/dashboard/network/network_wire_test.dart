@@ -37,7 +37,7 @@ void main() {
         for (final label in [
           'Запросы',
           'Все 1+',
-          'Новых: 1+',
+          'Новых: 1',
           'Need tools',
           'Ann',
           'автор',
@@ -55,8 +55,8 @@ void main() {
   );
 
   for (final (language, title, oldTitle, chip, all, fresh) in [
-    ('ru', 'Запросы', 'В моей сети', 'Новое', 'Все 1+', 'Новых: 1+'),
-    ('en', 'Requests', 'In my network', 'New', 'All 1+', '1+ new'),
+    ('ru', 'Запросы', 'В моей сети', 'Новое', 'Все 1+', 'Новых: 1'),
+    ('en', 'Requests', 'In my network', 'New', 'All 1+', '1 new'),
   ]) {
     fieldTest(
       '$language Overview and All use the Requests heading without renaming the new chip',
@@ -316,7 +316,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(inSection(network, 'Новых: 2'), findsOneWidget);
+      expect(inSection(network, 'Новых: 1'), findsOneWidget);
       final agendaEnough = inSection(
         find.byType(CalendarAgenda),
         enoughTitle,
