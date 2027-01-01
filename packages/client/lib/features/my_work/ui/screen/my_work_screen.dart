@@ -1068,7 +1068,9 @@ List<Widget> _myWorkRedesignSlivers({
             count: group.cards.length,
             attentionCount: group.section == MyWorkDeskSection.needsYou,
             helperText: helper,
-            flushTop: index == 0 && tightTop,
+            spacing: index == 0 && tightTop
+                ? SectionSpacing.flushTop
+                : SectionSpacing.separated,
           ),
         ),
       );

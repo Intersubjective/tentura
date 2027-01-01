@@ -335,6 +335,7 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
       for (final item in items)
         switch (item) {
           PlanListDay(:final day) => TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             label: planDayLabel(day, l10n.localeName),
             inset: true,
           ),

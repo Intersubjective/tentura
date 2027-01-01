@@ -49,6 +49,7 @@ class ChatBackgroundScreen extends StatelessWidget {
                         children: [
                           _Preview(style: style),
                           TenturaSectionHeader(
+                            spacing: SectionSpacing.separated,
                             label: l10n.chatBackgroundTintHeading,
                             helperText: chatTintLabel(l10n, style.tint),
                           ),
@@ -69,6 +70,7 @@ class ChatBackgroundScreen extends StatelessWidget {
                             ],
                           ),
                           TenturaSectionHeader(
+                            spacing: SectionSpacing.separated,
                             label: l10n.chatBackgroundPatternHeading,
                             helperText: chatPatternLabel(l10n, style.pattern),
                           ),

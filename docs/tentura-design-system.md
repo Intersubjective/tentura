@@ -227,6 +227,18 @@ Do **not** scale the whole UI proportionally from screen width (no `fontSize: 14
 
 **Compact width:** reflow actions (e.g. second row for tertiary) and use ellipsis on tabs — do **not** visually shrink tab or action text with `FittedBox` / proportional font hacks.
 
+### Metadata roles outside Field and Graph
+
+| Content | Role |
+|---|---|
+| Profile secondary identity, Forward tag hint, draft attribution, departure and thread status | `meta` / `bodySmall` (14); muted unless the status carries a tone |
+| Discussion author, reply preview, time, edited mark, lifecycle label and time | `bodySmall` (14). Use the same role and text scaler when measuring the bubble and painting it. |
+| Thread, poll, composer, unread, gallery and people counts; chart ticks and overflow counts | Compact numeric `labelSmall`. Measure the thread count independently of its timestamp. |
+| Parent and preview kickers, review, plan and discussion eyebrows, matrix headings, pause chip | `eyebrow` or `labelSmall`, not a substitute for readable descriptions |
+
+`labelSmall` defaults to `onSurfaceVariant`; use the corresponding foreground
+on coloured containers. Do not reapply a blanket body colour to the text theme.
+
 ## Beacon detail — type hierarchy
 
 On **Beacon view** (`features/beacon_view`), tabs are **Overview**, **Plan**, **Discussion**, **People**. Keep a clear ladder:
@@ -252,7 +264,7 @@ On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecip
 
 | Element | Role |
 |--------|------|
-| Screen title (top bar) | `TenturaText.title` / `titleMedium` (18 / 700) — same as other modal-style titles |
+| Screen title (top bar) | `TenturaText.title` / `titleMedium` (18 / 600) — same as other modal-style titles |
 | Subtitle (beacon title · lifecycle) | `bodySmall` muted |
 | Recipient display name | `titleSmall` (16 / 600), not `title` — use `SelfUserHighlight.nameStyle` with `TenturaText.titleSmall` as base |
 | Caption, one line at most | `ForwardRecipientCaptionText`: the status in its `TenturaTone`, then a muted `bodySmall` detail. Absent for a direct contact |
@@ -323,6 +335,18 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
 | Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. The Posts list (title, filters, cards, empty state) and an opened Post (text and replies) read as running text: `TenturaReadingScope` caps their column and app bar at `TenturaSpacing.readingMaxWidth` 600. `listPaneWidth` 360. Use available pane width to admit a split. A wide opened Post and Request share one centred frame, `chatPanesMaxWidth` 1008, with the top bar on its edges: the chat (`BeaconChatPane`) leads, a 12 px gap, then the details. In a Request the details open at their minimum, 440, and the handle gives them more; in a Post they are 360. Both split from the same body width, `TenturaSpacing.cardPanesMinWidth`; below it both are one column. A viewer who is not a participant yet gets the Request’s Questions in the same pane; the Questions card then leaves the details. Every chat bubble (text, photo, file, poll, fact, baton) is capped at `chatBubbleMaxWidth` 480, system lines stay centred. |
 
+### Section spacing
+
+Choose one owner for each gap. `TenturaSectionHeader` requires `spacing`:
+`SectionSpacing.separated` supplies `sectionGap` before and `headingGap`
+after. Use `flushTop` when the parent already supplies the top space (first
+heading inside a padded card or list); use `embedded` when the parent owns
+both edges, e.g. an accordion with its own tap target. `inset` affects only
+the horizontal gutter. `TenturaMenuGroup.section` starts a separated section;
+never add another spacer, top padding or `Column.spacing` before it.
+`TenturaMenuGroup` without a title is just a surface. Keep inline field
+labels and nested subgroup labels local, not full section headings.
+
 ### Photo treatment
 
 Use `TenturaPhoto` for tokenized clipping, a 1 px inset `photoHairline` and
@@ -346,7 +370,8 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. `leadingIcons: false` for rows without an icon, so the dividers start at the titles. Replaces `CreateDetailsRow` and `_OrientNavRow`. A row with a current value and a menu of choices is `SettingsValueTile` (`features/settings/ui/widget/settings_value_tile.dart`). |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
-| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, focus node, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
+| Person | `TenturaListRow.person` (DS) | Medium avatar (40), `avatarTextGap`, inherited `titleSmall` name, screen gutter (card inset inside cards), `rowGap` vertically. Compact lists may use `iconTextGap` vertically. Keep the name flexible beside trailing actions. |
+| Plain list row | `TenturaListRow` (DS) | Default `bodyMedium`, optional leading, secondary text, trailing controls, focus node and selection. `ForwardRecipientRow` adapts it for recipients. An accepted invite is a compact history entry with a small avatar, not a directory row. |
 | Narrow a list of people by tags | `ForwardTagCloud` (forward); behind `ForwardTagsButton` on compact and low windows | Draws the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
 | All tags at once | `AllTagsView` (people_tags) | Title, «Clear all» / «Select all», the caller's chips, «Manage tags». A sheet on the Field; with `onDone` it fills the screen and pins «Done» |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |

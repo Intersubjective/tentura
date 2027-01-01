@@ -178,12 +178,12 @@ void main() {
 
     expect(find.textContaining('closed offer'), findsNothing);
     expect(find.text(en.labelWithdrawn), findsNothing);
-    expect(find.text('Participation ended (1)'), findsOneWidget);
-    expect(find.text('Declined offers (1)'), findsOneWidget);
+    expect(find.text('Participation ended'), findsOneWidget);
+    expect(find.text('Declined offers'), findsOneWidget);
 
-    await tester.tap(find.text('Participation ended (1)'));
+    await tester.tap(find.text('Participation ended'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Declined offers (1)'));
+    await tester.tap(find.text('Declined offers'));
     await tester.pumpAndSettle();
 
     expect(find.text('Dave'), findsOneWidget);
@@ -224,7 +224,7 @@ void main() {
     await _pump(tester, state: state, locale: const Locale('en'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Declined offers (1)'), findsOneWidget);
+    expect(find.text('Declined offers'), findsOneWidget);
     expect(find.text(en.labelForwards), findsOneWidget);
 
     final dave = find.ancestor(
@@ -281,21 +281,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('${ru.beaconPeopleLensParticipationEndedHeading} (1)'),
+      find.text(ru.beaconPeopleLensParticipationEndedHeading),
       findsOneWidget,
     );
     expect(
-      find.text('${ru.beaconPeopleLensNotFittingHeading} (1)'),
+      find.text(ru.beaconPeopleLensNotFittingHeading),
       findsOneWidget,
     );
     expect(find.text(ru.labelWithdrawn), findsNothing);
     expect(find.text(ru.forwardWithdrawn), findsNothing);
 
     await tester.tap(
-      find.text('${ru.beaconPeopleLensParticipationEndedHeading} (1)'),
+      find.text(ru.beaconPeopleLensParticipationEndedHeading),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('${ru.beaconPeopleLensNotFittingHeading} (1)'));
+    await tester.tap(find.text(ru.beaconPeopleLensNotFittingHeading));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.textContaining(ru.labelForwards));
     await tester.tap(find.textContaining(ru.labelForwards));

@@ -51,6 +51,7 @@ Future<void> _headerEdges(WidgetTester tester) async {
             onClose: () => actions.add('close'),
           ),
           child: TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             label: 'Details',
             trailing: IconButton(
               icon: const Icon(Icons.info_outline),

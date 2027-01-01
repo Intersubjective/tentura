@@ -251,7 +251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           selector: (state) => state.assistantConnectionHintDismissed,
           builder: (context, dismissed) => FutureBuilder(
             future: _grants,
-            builder: (context, grants) => TenturaMenuGroup(
+            builder: (context, grants) => TenturaMenuGroup.section(
               title: l10n.settingsSectionAccount,
               children: [
                 TenturaAnimatedHeight(
@@ -323,7 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _app(BuildContext context) {
     final l10n = L10n.of(context)!;
     final settingsCubit = GetIt.I<SettingsCubit>();
-    return TenturaMenuGroup(
+    return TenturaMenuGroup.section(
       title: l10n.settingsSectionApp,
       children: [
         TenturaMenuTile(
@@ -388,7 +388,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return BlocSelector<AuthCubit, AuthState, bool>(
       bloc: GetIt.I<AuthCubit>(),
       selector: (state) => state.isLoading,
-      builder: (context, isLoading) => TenturaMenuGroup(
+      builder: (context, isLoading) => TenturaMenuGroup.section(
         title: l10n.settingsSectionDanger,
         children: [
           TenturaMenuTile(

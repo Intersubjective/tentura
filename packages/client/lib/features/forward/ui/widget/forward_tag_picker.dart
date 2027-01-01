@@ -69,7 +69,7 @@ class ForwardTagPicker extends StatelessWidget {
                 Text(
                   l10n.peopleTagsForwardOutsideTag,
                   key: const ValueKey('forward-tag-outside-hint'),
-                  style: TenturaText.labelSmall(tt.textMuted),
+                  style: TenturaText.meta(tt.textMuted),
                 ),
                 for (final c in outside)
                   InkWell(

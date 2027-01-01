@@ -131,7 +131,10 @@ class _StatementsScreenState extends State<StatementsScreen> {
           actions: _ownActions(statement),
         ),
       if (lists.others.isNotEmpty)
-        TenturaSectionHeader(label: l10n.statementsApproved),
+        TenturaSectionHeader(
+          spacing: SectionSpacing.separated,
+          label: l10n.statementsApproved,
+        ),
       for (final (:statement, :author) in lists.others)
         ManagedStatementCard(
           person: author.shownName,

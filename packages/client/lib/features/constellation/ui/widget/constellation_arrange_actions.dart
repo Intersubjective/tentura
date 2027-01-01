@@ -83,7 +83,7 @@ class _ConstellationArrangeOverflowMenuState
           bottom: tt.rowGap,
         ),
         child: SingleChildScrollView(
-          child: TenturaMenuGroup(
+          child: TenturaMenuGroup.section(
             title: _automatic
                 ? l10n.constellationAutomaticLayout
                 : l10n.constellationArrange,

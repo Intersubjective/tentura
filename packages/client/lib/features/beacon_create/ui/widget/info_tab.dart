@@ -436,7 +436,6 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
             _descriptionField(context, tt),
           ],
           supporting: [
-            if (!widget.split) SizedBox(height: tt.sectionGap + tt.rowGap),
             _detailsCard(tt),
             if (widget.actions case final actions? when widget.split) ...[
               SizedBox(height: tt.sectionGap),
@@ -706,7 +705,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TenturaMenuGroup(
+        TenturaMenuGroup.section(
           title: _l10n.beaconCreateDetailsLabel,
           children: [
             ValueListenableBuilder<BeaconScheduleKind>(

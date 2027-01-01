@@ -62,6 +62,7 @@ class NotificationSettingsScreen extends StatelessWidget
                 child: ListView(
                   children: [
                     TenturaSectionHeader(
+                      spacing: SectionSpacing.separated,
                       label: l10n.notificationSettingsPush,
                       inset: true,
                     ),
@@ -103,6 +104,7 @@ class NotificationSettingsScreen extends StatelessWidget
                       ),
                     const TenturaHairlineDivider(),
                     TenturaSectionHeader(
+                      spacing: SectionSpacing.separated,
                       label: l10n.notificationSettingsEmail,
                       inset: true,
                     ),
@@ -118,6 +120,7 @@ class NotificationSettingsScreen extends StatelessWidget
                       ),
                     const TenturaHairlineDivider(),
                     TenturaSectionHeader(
+                      spacing: SectionSpacing.separated,
                       label: l10n.notificationSettingsInApp,
                       inset: true,
                     ),
@@ -142,6 +145,7 @@ class NotificationSettingsScreen extends StatelessWidget
                       ),
                     const TenturaHairlineDivider(),
                     TenturaSectionHeader(
+                      spacing: SectionSpacing.separated,
                       label: l10n.notificationDigest,
                       inset: true,
                     ),
@@ -177,6 +181,7 @@ class NotificationSettingsScreen extends StatelessWidget
                     ),
                     const TenturaHairlineDivider(),
                     TenturaSectionHeader(
+                      spacing: SectionSpacing.separated,
                       label: l10n.notificationQuietHours,
                       inset: true,
                     ),

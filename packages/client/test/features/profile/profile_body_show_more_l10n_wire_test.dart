@@ -171,6 +171,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Measure across the real group boundary: a second sectionTop on the
+      // App menu would double this gap even if the header itself is correct.
+      final network = find.ancestor(
+        of: find.text(l10nRu.profileSectionNetwork),
+        matching: find.byType(TenturaMenuGroup),
+      );
+      final app = find.text(l10nRu.settingsSectionApp);
+      expect(
+        tester.getTopLeft(app).dy - tester.getBottomLeft(network).dy,
+        tester.element(app).tt.sectionGap,
+      );
+
       expect(find.byType(ShowMoreText), findsOneWidget);
       expect(find.text('read more'), findsNothing);
       expect(

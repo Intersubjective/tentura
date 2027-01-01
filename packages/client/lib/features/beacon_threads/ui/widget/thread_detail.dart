@@ -234,7 +234,7 @@ class _ThreadDetailTitleMetaRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tt = context.tt;
-    final metaStyle = theme.textTheme.labelSmall?.copyWith(color: statusColor);
+    final metaStyle = theme.textTheme.bodySmall?.copyWith(color: statusColor);
     final roomCubit = context.read<ThreadHostCubit>().roomCubit;
 
     Widget row(List<BeaconParticipant> participants) {

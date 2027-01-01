@@ -206,7 +206,7 @@ class _AssistantOnboardingStepsState extends State<_AssistantOnboardingSteps> {
                 },
               ),
             ),
-            TenturaMenuGroup(
+            TenturaMenuGroup.section(
               title: l10n.assistantOnboardingChoose,
               children: [
                 assistantTile(

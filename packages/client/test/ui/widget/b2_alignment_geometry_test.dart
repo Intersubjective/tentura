@@ -83,6 +83,7 @@ Widget _content(Locale locale, bool multiline) {
           ),
         ),
         TenturaSectionHeader(
+          spacing: SectionSpacing.separated,
           key: _heading,
           label: copy(ru ? 'Люди' : 'People'),
           subtitle: copy(detail),

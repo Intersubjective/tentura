@@ -132,6 +132,7 @@ class _CopySourcePickerSheetState extends State<_CopySourcePickerSheet> {
             for (final group in CopySourceGroup.values)
               if (groups[group] case final rows?) ...[
                 TenturaSectionHeader(
+                  spacing: SectionSpacing.separated,
                   label: switch (group) {
                     CopySourceGroup.myActive => l10n.copySourcePickerMyActive,
                     CopySourceGroup.drafts => l10n.myWorkFilterDrafts,

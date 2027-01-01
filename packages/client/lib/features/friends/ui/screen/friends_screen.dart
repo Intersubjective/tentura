@@ -1054,7 +1054,10 @@ class _InvitesSegmentList extends StatelessWidget {
   Widget _section(String label, Widget rows) => SliverMainAxisGroup(
     slivers: [
       SliverToBoxAdapter(
-        child: TenturaSectionHeader(label: label),
+        child: TenturaSectionHeader(
+          spacing: SectionSpacing.separated,
+          label: label,
+        ),
       ),
       TenturaTechCard.sliver(sliver: rows),
     ],

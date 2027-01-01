@@ -48,6 +48,49 @@ void main() {
     },
   );
 
+  for (final width in [320.0, 375.0]) {
+    testWidgets('RU profile top bar, 2x at $width keeps both lines', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 667));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          builder: (_, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: 2,
+            maxScaleFactor: 2,
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              appBar: buildProfileAppBar(
+                context,
+                showTitle: true,
+                profile: const Profile(
+                  id: 'U-self',
+                  displayName: 'Александра Николаевна',
+                  handle: 'alexandra',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final secondary = find.text('@alexandra');
+      expect(tester.widget<Text>(secondary).style?.fontSize, 14);
+      expect(
+        tester.getBottomLeft(secondary).dy,
+        lessThanOrEqualTo(tester.getBottomLeft(find.byType(TenturaTopBar)).dy),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   Future<void> pumpTitle(WidgetTester tester, Profile profile) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -73,7 +116,8 @@ void main() {
     );
 
     expect(find.text('Mom'), findsOneWidget);
-    expect(find.text('Alice · @alice'), findsOneWidget);
+    final secondary = find.text('Alice · @alice');
+    expect(tester.widget<Text>(secondary).style?.fontSize, 14);
   });
 
   testWidgets('empty shownName uses noName with handle secondary', (

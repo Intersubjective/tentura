@@ -17,6 +17,7 @@ class UpdatesFeedDayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TenturaSectionHeader(
+    spacing: SectionSpacing.separated,
     label: updatesDayHeaderLabel(
       day: day,
       now: DateTime.now(),

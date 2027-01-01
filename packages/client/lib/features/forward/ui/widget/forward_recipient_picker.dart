@@ -1918,6 +1918,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     ),
     _RecipientListHeader(:final key, :final label, :final hint) =>
       TenturaSectionHeader(
+        spacing: SectionSpacing.separated,
         key: key,
         label: label,
         count: slot.count,

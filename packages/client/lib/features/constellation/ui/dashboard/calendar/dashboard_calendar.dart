@@ -93,7 +93,7 @@ class DashboardCalendar extends StatelessWidget {
       children: [
         TenturaSectionHeader(
           label: date.format(state.selectedDay),
-          flushTop: true,
+          spacing: SectionSpacing.flushTop,
         ),
         TenturaTechCard(padding: EdgeInsets.zero, child: agenda),
       ],

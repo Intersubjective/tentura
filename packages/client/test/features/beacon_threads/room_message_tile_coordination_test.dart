@@ -72,6 +72,7 @@ Future<void> _pumpTile(
   RoomMessage message, {
   required void Function(String itemId) onOpenItem,
   required void Function(String messageId) onActions,
+  bool largeRussian = false,
 }) async {
   await tester.pumpWidget(
     MultiBlocProvider(
@@ -81,7 +82,14 @@ Future<void> _pumpTile(
         BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
       ],
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: Locale(largeRussian ? 'ru' : 'en'),
+        builder: (context, child) => largeRussian
+            ? MediaQuery.withClampedTextScaling(
+                minScaleFactor: 2,
+                maxScaleFactor: 2,
+                child: child!,
+              )
+            : child!,
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
@@ -301,6 +309,34 @@ void main() {
     );
 
     final body = find.textContaining('hello', findRichText: true);
+
+    for (final width in [320.0, 375.0]) {
+      testWidgets('RU $width at 2x: readable lifecycle label and time', (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(Size(width, 667));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await _pumpTile(
+          tester,
+          linked(),
+          largeRussian: true,
+          onOpenItem: (_) {},
+          onActions: (_) {},
+        );
+        final row = find
+            .ancestor(
+              of: find.byIcon(Icons.forum_outlined),
+              matching: find.byType(Row),
+            )
+            .first;
+        final children = tester.widget<Row>(row).children;
+        final label = children.whereType<Flexible>().single.child as Text;
+        final time = children.whereType<Text>().first;
+        expect(label.style?.fontSize, 14);
+        expect(time.style?.fontSize, 14);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets(
       'a touch tap opens the item and a long press opens the actions',

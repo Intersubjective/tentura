@@ -1063,6 +1063,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
             unawaited(context.read<BeaconLobbyCubit>().refresh()),
         child: BeaconChatPane(
           header: TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             key: beaconSplitChatHeaderKey,
             label: l10n.beaconLobbyTitle,
             inset: true,
@@ -1157,6 +1158,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     final onlyAuthor = state.isBeaconMine && beacon.admittedHelperCount == 0;
     void openPeople() => _switchToSurface(BeaconSurface.people);
     return TenturaSectionHeader(
+      spacing: SectionSpacing.separated,
       key: beaconSplitChatHeaderKey,
       label: l10n.requestDiscussionPaneTitle,
       inset: true,

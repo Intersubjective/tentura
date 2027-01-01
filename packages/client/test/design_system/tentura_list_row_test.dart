@@ -19,6 +19,48 @@ Future<void> _pumpRow(WidgetTester tester, TenturaListRow row) =>
     );
 
 void main() {
+  for (final width in [320.0, 375.0]) {
+    testWidgets('person name and two actions at $width', (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 667));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpRow(
+        tester,
+        TenturaListRow.person(
+          leading: const SizedBox.square(dimension: 40),
+          title: const Text(longRussianPersonName, maxLines: 2),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
+              IconButton(onPressed: () {}, icon: const Icon(Icons.more_vert)),
+            ],
+          ),
+        ),
+      );
+      final name = find.text(longRussianPersonName);
+      final element = tester.element(name);
+      final tt = element.tt;
+      expect(
+        DefaultTextStyle.of(element).style.fontSize,
+        TenturaText.titleSmall(tt.text).fontSize,
+      );
+      final rect = tester.getRect(name);
+      expect(rect.left, tt.screenHPadding + tt.avatarSize + tt.avatarTextGap);
+      expect(rect.width, greaterThanOrEqualTo(width - 180));
+      expect(
+        rect.right,
+        lessThanOrEqualTo(
+          tester
+              .getTopLeft(
+                find.byType(IconButton).first,
+              )
+              .dx,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('selecting a row keeps the focus and state inside it', (
     tester,
   ) async {

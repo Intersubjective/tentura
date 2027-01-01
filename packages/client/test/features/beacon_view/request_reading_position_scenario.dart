@@ -382,7 +382,7 @@ void requestReadingPositionScenario() {
       final harness = await _open(tester, peopleOffers: true);
       final people = find.byKey(TestIds.key(TestIds.beaconTabPeople));
       await _tap(tester, people);
-      final declined = find.text('Declined offers (1)');
+      final declined = find.text('Declined offers');
       final list = find
           .ancestor(of: declined, matching: find.byType(Scrollable))
           .first;

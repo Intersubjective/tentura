@@ -214,6 +214,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     // The pinned root is already excluded from this list.
     final replyCount = root.replyCount ?? messages.where(_isPostReply).length;
     return TenturaSectionHeader(
+      spacing: SectionSpacing.separated,
       key: const Key('PostRoom.RepliesHeader'),
       label: l10n.postRepliesSection,
       count: replyCount == 0 ? null : replyCount,

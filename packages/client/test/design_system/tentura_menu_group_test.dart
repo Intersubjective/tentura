@@ -107,7 +107,7 @@ void main() {
   ) async {
     await _pump(
       tester,
-      TenturaMenuGroup(
+      TenturaMenuGroup.section(
         title: 'Account',
         children: [
           TenturaMenuTile(
@@ -184,7 +184,7 @@ void main() {
       final account = find.byType(TenturaMenuGroup);
       await _pump(
         tester,
-        TenturaMenuGroup(
+        TenturaMenuGroup.section(
           title: l10n.settingsSectionAccount,
           children: [
             // Settings now omits the row before building the group. Reproduce

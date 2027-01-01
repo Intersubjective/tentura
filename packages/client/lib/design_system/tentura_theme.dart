@@ -397,9 +397,6 @@ abstract final class TenturaTheme {
       labelLarge: TenturaText.labelLarge(onSurface),
       labelMedium: TenturaText.labelMedium(onSurface),
       labelSmall: TenturaText.labelSmall(onSurfaceVariant),
-    ).apply(
-      bodyColor: onSurface,
-      displayColor: onSurface,
     );
   }
 }

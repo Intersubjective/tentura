@@ -196,62 +196,56 @@ class ProfileBody extends StatelessWidget {
             ),
           ],
           if (part == ProfileBodyPart.all || part == ProfileBodyPart.menus) ...[
-            Padding(
-              padding: sectionTop,
-              child: TenturaMenuGroup(
-                title: l10n.profileSectionNetwork,
-                children: [
-                  TenturaMenuTile(
-                    icon: Icons.people_outline,
-                    title: l10n.profileMyPeople,
-                    onTap: () =>
-                        unawaited(GetIt.I<AppNavigator>().openMyPeople()),
-                  ),
-                  TenturaMenuTile(
-                    icon: Icons.mail_outline,
-                    title: l10n.invitationScreenTitle,
-                    onTap: () =>
-                        unawaited(GetIt.I<AppNavigator>().openInvitations()),
-                  ),
-                  TenturaMenuTile(
-                    icon: Icons.device_hub_outlined,
-                    title: l10n.showInviteGenealogy,
-                    onTap: screenCubit.showInviteGenealogy,
-                  ),
-                  TenturaMenuTile(
-                    icon: Icons.campaign_outlined,
-                    title: l10n.showBeacons,
-                    onTap: () => screenCubit.showBeaconsOf(profile.id),
-                  ),
-                  TenturaMenuTile(
-                    icon: Icons.fact_check_outlined,
-                    title: l10n.myFactsTitle,
-                    onTap: screenCubit.showMyFacts,
-                  ),
-                ],
-              ),
+            TenturaMenuGroup.section(
+              title: l10n.profileSectionNetwork,
+              children: [
+                TenturaMenuTile(
+                  icon: Icons.people_outline,
+                  title: l10n.profileMyPeople,
+                  onTap: () =>
+                      unawaited(GetIt.I<AppNavigator>().openMyPeople()),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.mail_outline,
+                  title: l10n.invitationScreenTitle,
+                  onTap: () =>
+                      unawaited(GetIt.I<AppNavigator>().openInvitations()),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.device_hub_outlined,
+                  title: l10n.showInviteGenealogy,
+                  onTap: screenCubit.showInviteGenealogy,
+                ),
+                TenturaMenuTile(
+                  icon: Icons.campaign_outlined,
+                  title: l10n.showBeacons,
+                  onTap: () => screenCubit.showBeaconsOf(profile.id),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.fact_check_outlined,
+                  title: l10n.myFactsTitle,
+                  onTap: screenCubit.showMyFacts,
+                ),
+              ],
             ),
-            Padding(
-              padding: sectionTop,
-              child: TenturaMenuGroup(
-                title: l10n.settingsSectionApp,
-                children: [
-                  TenturaMenuTile(
-                    icon: Icons.help_outline,
-                    title: l10n.orientationReopen,
-                    onTap: () => showHowTenturaWorksSheet(
-                      context,
-                      onOpenTab: (tab) =>
-                          unawaited(GetIt.I<AppNavigator>().openHomeTab(tab)),
-                    ),
+            TenturaMenuGroup.section(
+              title: l10n.settingsSectionApp,
+              children: [
+                TenturaMenuTile(
+                  icon: Icons.help_outline,
+                  title: l10n.orientationReopen,
+                  onTap: () => showHowTenturaWorksSheet(
+                    context,
+                    onOpenTab: (tab) =>
+                        unawaited(GetIt.I<AppNavigator>().openHomeTab(tab)),
                   ),
-                  TenturaMenuTile(
-                    icon: Icons.settings_outlined,
-                    title: l10n.labelSettings,
-                    onTap: screenCubit.showSettings,
-                  ),
-                ],
-              ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.settings_outlined,
+                  title: l10n.labelSettings,
+                  onTap: screenCubit.showSettings,
+                ),
+              ],
             ),
           ],
         ],

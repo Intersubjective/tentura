@@ -261,10 +261,10 @@ class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
         );
     final tt = context.tt;
     return TenturaTechCard(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.iconTextGap,
-        vertical: tt.cardPadding.vertical / 2,
-      ),
+      // Standard insets wrap the RU trust label at 375 beside the switch.
+      padding: context.windowClass == WindowClass.compact
+          ? tt.cardPadding.copyWith(left: tt.iconTextGap, right: tt.iconTextGap)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -450,7 +450,7 @@ class ProfileViewNetworkGroup extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final screenCubit = context.read<ScreenCubit>();
     // The group title brings the section gap.
-    return TenturaMenuGroup(
+    return TenturaMenuGroup.section(
       title: l10n.profileSectionNetwork,
       children: [
         TenturaMenuTile(

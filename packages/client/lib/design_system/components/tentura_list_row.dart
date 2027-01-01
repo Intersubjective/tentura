@@ -40,7 +40,28 @@ class TenturaListRow extends StatelessWidget {
     this.minHeight,
     this.crossAxisAlignment = CrossAxisAlignment.center,
     super.key,
-  });
+  }) : _person = false;
+
+  /// A regular person entry. Pass a medium avatar (presence and self-aware
+  /// variants are supported) and let the name inherit the title style.
+  const TenturaListRow.person({
+    required Widget this.leading,
+    required this.title,
+    this.subtitle,
+    this.supporting,
+    this.trailing,
+    this.onTap,
+    this.focusNode,
+    this.selected = false,
+    this.semanticsLabel,
+    this.inset = TenturaListRowInset.screen,
+    this.verticalPadding,
+    this.minHeight,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+    super.key,
+  }) : _person = true;
+
+  final bool _person;
 
   final Widget title;
   final Widget? leading;
@@ -106,7 +127,9 @@ class TenturaListRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 DefaultTextStyle.merge(
-                  style: TenturaText.bodyMedium(tt.text),
+                  style: _person
+                      ? TenturaText.titleSmall(tt.text)
+                      : TenturaText.bodyMedium(tt.text),
                   child: title,
                 ),
                 ?subtitle,
@@ -130,7 +153,9 @@ class TenturaListRow extends StatelessWidget {
       ),
       child: Padding(
         padding: horizontal.add(
-          EdgeInsets.symmetric(vertical: verticalPadding ?? tt.tightGap),
+          EdgeInsets.symmetric(
+            vertical: verticalPadding ?? (_person ? tt.rowGap : tt.tightGap),
+          ),
         ),
         child: LayoutBuilder(builder: (_, constraints) => layout(constraints)),
       ),

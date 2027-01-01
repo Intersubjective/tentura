@@ -129,6 +129,7 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
         initiallyExpanded: true,
         onExpansionChanged: onExpansionChanged,
         title: TenturaSectionHeader(
+          spacing: SectionSpacing.embedded,
           label: label,
           count: count,
           attentionCount: attention,
@@ -680,9 +681,10 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
         framed: false,
         id: sectionId,
         initiallyExpanded: initiallyExpanded,
-        title: Text(
-          '$title (${activeHelperCount(rows)})',
-          style: theme.textTheme.titleSmall,
+        title: TenturaSectionHeader(
+          spacing: SectionSpacing.embedded,
+          label: title,
+          count: activeHelperCount(rows),
         ),
         children: [
           for (var i = 0; i < rows.length; i++) ...[
@@ -693,7 +695,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
       );
     }
 
-    final sectionHeaderStyle = theme.textTheme.titleSmall;
     final placeholderForwards = state.pendingPlaceholderForwards;
     final forwardRows = <Widget>[
       for (final row in placeholderForwards)
@@ -792,14 +793,11 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
           ),
           if (backupOffers.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              '${l10n.helpOffersBackupGroupTitle} (${backupOffers.length})',
-              style: sectionHeaderStyle,
-            ),
-            SizedBox(height: tt.tightGap),
-            Text(
-              l10n.helpOffersBackupGroupHint,
-              style: TenturaText.bodySmall(tt.textMuted),
+            TenturaSectionHeader(
+              spacing: SectionSpacing.embedded,
+              label: l10n.helpOffersBackupGroupTitle,
+              count: backupOffers.length,
+              subtitle: l10n.helpOffersBackupGroupHint,
             ),
             const SizedBox(height: 8),
             for (var k = 0; k < backupOffers.length; k++) ...[
@@ -986,7 +984,7 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
         if (postOriginRows.isNotEmpty) ...[
           Text(
             l10n.postOriginPeopleSection(postOriginRows.length),
-            style: sectionHeaderStyle,
+            style: theme.textTheme.titleSmall,
           ),
           SizedBox(height: tt.tightGap),
           for (final row in postOriginRows) ...[
