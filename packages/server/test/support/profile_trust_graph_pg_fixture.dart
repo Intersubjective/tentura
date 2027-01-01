@@ -110,7 +110,8 @@ final class ProfileTrustGraphPgFixture {
       'client_version': kDefaultMinClientVersion,
       'token': _router.authCase.issueAccessToken(alice).rawToken,
     });
-    for (final (index, id) in [alice, bob].indexed) {
+    const neighbour = 'Ucccccccccccc';
+    for (final (index, id) in [alice, bob, neighbour].indexed) {
       await db.customStatement(
         r'''
 INSERT INTO public."user" (id, display_name, public_key, created_at, updated_at)
@@ -119,6 +120,14 @@ VALUES ($1, $2, $3, now(), now())
         [id, id, pgTestPublicKey('graphuntrust', index + 1)],
       );
     }
+    // These tests exercise an ordinary withdrawal in either direction. A
+    // third account keeps each endpoint connected and independently trusted.
+    // Only the Alice/Bob pair is projected and sent to the publisher.
+    await db.customStatement('''
+INSERT INTO public.vote_user (subject, object, amount) VALUES
+  ('$alice', '$neighbour', 1), ('$neighbour', '$alice', 1),
+  ('$bob', '$neighbour', 1), ('$neighbour', '$bob', 1)
+''');
   }
 
   Future<void> seedPublishedMutualTrust() async {
