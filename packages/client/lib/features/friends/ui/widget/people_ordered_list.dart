@@ -100,6 +100,7 @@ class PeopleOrderedList extends StatelessWidget {
         }) sync* {
           if (people.isEmpty) return;
           yield TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             label: label,
             count: people.length,
           );

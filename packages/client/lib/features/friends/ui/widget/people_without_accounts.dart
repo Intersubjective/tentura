@@ -38,6 +38,7 @@ class PeopleWithoutAccounts extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             label: L10n.of(context)!.peopleWithoutAccounts,
             count: people.length,
           ),

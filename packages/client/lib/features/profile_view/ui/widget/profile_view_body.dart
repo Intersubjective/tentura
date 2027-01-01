@@ -259,12 +259,7 @@ class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
           (cubit) =>
               (cubit.state.trustWritePending, cubit.state.preferLiveTrust),
         );
-    final tt = context.tt;
     return TenturaTechCard(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.iconTextGap,
-        vertical: tt.cardPadding.vertical / 2,
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -450,7 +445,7 @@ class ProfileViewNetworkGroup extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final screenCubit = context.read<ScreenCubit>();
     // The group title brings the section gap.
-    return TenturaMenuGroup(
+    return TenturaMenuGroup.section(
       title: l10n.profileSectionNetwork,
       children: [
         TenturaMenuTile(

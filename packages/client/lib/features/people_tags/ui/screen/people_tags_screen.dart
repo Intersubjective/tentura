@@ -153,7 +153,10 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                 return ListView(
                   padding: EdgeInsets.all(tt.screenHPadding),
                   children: [
-                    TenturaSectionHeader(label: l10n.peopleTagsYourTags),
+                    TenturaSectionHeader(
+                      spacing: SectionSpacing.flushTop,
+                      label: l10n.peopleTagsYourTags,
+                    ),
                     if (tags.isEmpty)
                       TenturaEmptyState(
                         icon: Icons.sell_outlined,
@@ -184,7 +187,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                         ],
                       ),
                     if (auto.isNotEmpty) ...[
-                      TenturaMenuGroup(
+                      TenturaMenuGroup.section(
                         title: l10n.peopleTagsAutomatic,
                         leadingIcons: false,
                         children: [
