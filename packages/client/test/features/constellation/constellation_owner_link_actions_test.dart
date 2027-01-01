@@ -63,11 +63,15 @@ const _noticeMergeId = 'PM0123456789';
 const _newerMergeId = 'PM9876543210';
 const _undoNoticeMerge = {
   'operationName': 'PhantomUnmerge',
-  'variables': {'phantomId': _privateId, 'mergeId': _noticeMergeId},
+  'variables': {
+    'phantomId': _privateId,
+    'mergeId': _noticeMergeId,
+    'confirmTrustLoss': false,
+  },
 };
 const _unmerge = {
   'operationName': 'PhantomUnmerge',
-  'variables': {'phantomId': _privateId},
+  'variables': {'phantomId': _privateId, 'confirmTrustLoss': false},
 };
 
 final _now = DateTime.utc(2026, 11, 25, 12);
