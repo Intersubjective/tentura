@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:injectable/injectable.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/exception/trust_removal.dart';
 import 'package:tentura/domain/port/wake_up_port.dart';
 import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
@@ -17,12 +18,14 @@ final class GraphTrustRevert {
     required this.profile,
     required this.acknowledgedAmount,
     required this.intendedAmount,
+    this.warning,
   });
 
   final Profile profile;
   String get peerId => profile.id;
   final int acknowledgedAmount;
   final int intendedAmount;
+  final TrustRemovalWarning? warning;
 }
 
 /// Account-owned, latest-wins trust writes. Screen disposal does not cancel them.
@@ -69,7 +72,10 @@ final class GraphTrustWriteCase extends UseCaseBase {
 
   Stream<LazyWriteNotice> get lazyWriteNotices => _notices.stream;
 
-  Profile setTrust(Profile peer, {required bool add}) {
+  Profile setTrust(Profile peer, {required bool add}) =>
+      _setTrust(peer, add: add);
+
+  Profile _setTrust(Profile peer, {required bool add, bool confirmed = false}) {
     final amount = add ? 1 : 0;
     if (_disposed || _accountId.isEmpty) return peer;
     final supersedesRejection = _peers[peer.id]?.rejection != null;
@@ -77,7 +83,8 @@ final class GraphTrustWriteCase extends UseCaseBase {
       ..profile = peer
       ..desired = amount
       ..rejection = null;
-    if (!slot.active) _start(slot, force: !supersedesRejection);
+    if (!slot.active)
+      _start(slot, force: !supersedesRejection, confirmed: confirmed);
     return _withVote(peer, amount);
   }
 
@@ -94,10 +101,11 @@ final class GraphTrustWriteCase extends UseCaseBase {
 
   /// A Retry action belongs to its rejected intent and account, even if the
   /// panel has since selected someone else.
-  Profile? retry(GraphTrustRevert revert) {
+  Profile? retry(GraphTrustRevert revert, {bool confirmed = false}) {
     if (!isCurrentRevert(revert)) return null;
     _peers[revert.peerId]!.rejection = null;
-    return setTrust(
+    return _setTrust(
+      confirmed: confirmed && revert.warning == TrustRemovalWarning.soleSupport,
       revert.profile.copyWith(myVote: revert.acknowledgedAmount),
       add: revert.intendedAmount == 1,
     );
@@ -126,13 +134,14 @@ final class GraphTrustWriteCase extends UseCaseBase {
   bool _isLive(_TrustSlot slot) =>
       !_disposed && identical(_peers[slot.profile.id], slot);
 
-  void _start(_TrustSlot slot, {bool force = false}) {
+  void _start(_TrustSlot slot, {bool force = false, bool confirmed = false}) {
     if (!force && slot.desired == slot.acknowledged) {
       _settled();
       return;
     }
     slot.active = true;
     slot.inFlight = slot.desired;
+    slot.confirmed = confirmed;
     slot.attempts = 0;
     slot.overdue = _wakeUp.schedule(kLazyWriteAckTimeout, () {
       if (!_isLive(slot) || !slot.active || _noticeRaised) return;
@@ -145,7 +154,11 @@ final class GraphTrustWriteCase extends UseCaseBase {
   Future<void> _send(_TrustSlot slot) async {
     slot.attempts++;
     try {
-      await _likes.setLike(slot.profile, amount: slot.inFlight);
+      await _likes.setLike(
+        slot.profile,
+        amount: slot.inFlight,
+        confirmTrustLoss: slot.confirmed,
+      );
       if (!_isLive(slot)) return;
       slot.acknowledged = slot.inFlight;
       slot.active = false;
@@ -156,12 +169,18 @@ final class GraphTrustWriteCase extends UseCaseBase {
       _start(slot);
     } on Object catch (error, stackTrace) {
       if (!_isLive(slot)) return;
-      if (error is LikeException || slot.attempts >= 3) {
+      final warning = TrustRemovalWarning.from(error);
+      if (warning != null || error is LikeException || slot.attempts >= 3) {
         slot.active = false;
         slot.overdue?.cancel();
         final intended = slot.desired;
         slot.desired = slot.acknowledged;
+        if (warning != null && intended != slot.inFlight) {
+          _settled();
+          return;
+        }
         final revert = GraphTrustRevert(
+          warning: warning,
           profile: slot.profile,
           acknowledgedAmount: slot.acknowledged,
           intendedAmount: intended,
@@ -220,6 +239,7 @@ final class _TrustSlot {
   int acknowledged;
   int desired;
   int inFlight = 0;
+  bool confirmed = false;
   int attempts = 0;
   bool active = false;
   WakeUpHandle? overdue;

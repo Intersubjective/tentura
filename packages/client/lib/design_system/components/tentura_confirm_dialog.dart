@@ -12,6 +12,7 @@ class TenturaConfirmDialog extends StatelessWidget {
     this.confirmLabel,
     this.cancelLabel,
     this.destructive = false,
+    this.acknowledgeOnly = false,
     this.confirmKey,
     this.confirmIdentifier,
     this.cancelIdentifier,
@@ -27,6 +28,7 @@ class TenturaConfirmDialog extends StatelessWidget {
   final String? confirmLabel;
   final String? cancelLabel;
   final bool destructive;
+  final bool acknowledgeOnly;
   final Key? confirmKey;
   final String? confirmIdentifier;
   final String? cancelIdentifier;
@@ -52,6 +54,7 @@ class TenturaConfirmDialog extends StatelessWidget {
     String? confirmLabel,
     String? cancelLabel,
     bool destructive = false,
+    bool acknowledgeOnly = false,
     Key? confirmKey,
     String? semanticLabel,
     bool emphasizeCancel = false,
@@ -65,6 +68,7 @@ class TenturaConfirmDialog extends StatelessWidget {
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
       destructive: destructive,
+      acknowledgeOnly: acknowledgeOnly,
       confirmKey: confirmKey,
       semanticLabel: semanticLabel,
       emphasizeCancel: emphasizeCancel,
@@ -93,7 +97,7 @@ class TenturaConfirmDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final cancelText = Text(cancelLabel ?? l10n.cancelButtonLabel);
     final confirmText = Text(confirmLabel ?? l10n.okButtonLabel);
-    final keepEmphasized = emphasizeCancel && !destructive;
+    final keepEmphasized = emphasizeCancel && !destructive && !acknowledgeOnly;
     void decide(bool confirmed) {
       final callback = onDecision;
       if (callback == null) {
@@ -112,7 +116,8 @@ class TenturaConfirmDialog extends StatelessWidget {
             FilledButton(autofocus: true, onPressed: cancel, child: cancelText),
           ]
         : [
-            TextButton(autofocus: true, onPressed: cancel, child: cancelText),
+            if (!acknowledgeOnly)
+              TextButton(autofocus: true, onPressed: cancel, child: cancelText),
             FilledButton(
               key: confirmKey,
               style: destructive
@@ -134,7 +139,9 @@ class TenturaConfirmDialog extends StatelessWidget {
     );
     // Call the constructors directly so their optional defaults are retained
     // on Flutter web (DDC loses the defaults on the conditional tear-off).
-    final identifiers = keepEmphasized
+    final identifiers = acknowledgeOnly
+        ? [confirmIdentifier]
+        : keepEmphasized
         ? [confirmIdentifier, cancelIdentifier]
         : [cancelIdentifier, confirmIdentifier];
     final actions = [

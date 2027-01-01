@@ -25,10 +25,14 @@ Future<void> confirmAndRemoveProfileFriend(
   ProfileViewCubit cubit,
   String name,
 ) async {
+  final peerId = cubit.state.profile.id;
   final confirmed = await showFriendRemovalConfirmation(context, name);
   if (confirmed != true || !context.mounted) return;
   try {
-    await cubit.removeFriend();
+    await runWithTrustWarning(context, (confirmed) async {
+      if (cubit.isClosed || cubit.state.profile.id != peerId) return;
+      await cubit.removeFriend(confirmTrustLoss: confirmed);
+    });
   } catch (e) {
     if (context.mounted) {
       showSnackBar(context, isError: true, text: e.toString(), error: e);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_dispatcher.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -90,7 +91,14 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
       cancelLabel: l10n.buttonCancel,
     );
     if (!mounted || confirmed != true) return null;
-    await widget.cubit.undoAgentOperation(operation.id);
+    final applied = await runWithTrustWarning(
+      context,
+      (confirmed) => widget.cubit.undoAgentOperation(
+        operation.id,
+        confirmTrustLoss: confirmed,
+      ),
+    );
+    if (!applied) return null;
     return (
       items: [
         for (final item in page.items)

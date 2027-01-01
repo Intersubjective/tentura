@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +11,9 @@ import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 import 'package:rxdart/rxdart.dart';
 
+import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/domain/capability/friend_context.dart';
 import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
@@ -49,6 +53,105 @@ const _bob = Profile(
 );
 
 void main() {
+  for (final code in ['1201', '1202']) {
+    testWidgets('RU 375×667: UserVote refusal $code requires a decision', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: const Scaffold(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(Scaffold));
+      final copy = L10n.of(context)!;
+      final attempts = <bool>[];
+      await http.runWithClient(
+        () async {
+          final remote = RemoteApiService(
+            const Env(),
+            const WebSocketClientRealtimeSocketFactory(),
+          );
+          final likes = LikeRemoteRepository(
+            remoteApiService: remote,
+            log: Logger('trust-warning'),
+          );
+          await remote.setSessionAuth();
+          Future<bool> remove() => runWithTrustWarning(context, (
+            confirmed,
+          ) async {
+            await likes.setLike(_bob, amount: 0, confirmTrustLoss: confirmed);
+          });
+          try {
+            final result = remove();
+            await tester.pumpAndSettle();
+            expect(attempts, [false]);
+            final last = code == '1201';
+            expect(
+              find.text(last ? copy.lastConnectionBody : copy.soleSupportBody),
+              findsOneWidget,
+            );
+            expect(
+              find.text(copy.removeFromMyField),
+              last ? findsNothing : findsOneWidget,
+            );
+            await tester.tap(
+              find.text(last ? copy.buttonOk : copy.buttonCancel),
+            );
+            await tester.pumpAndSettle();
+            expect(await result, isFalse);
+            expect(attempts, [false]);
+            if (!last) {
+              final approved = remove();
+              await tester.pumpAndSettle();
+              await tester.tap(find.text(copy.removeFromMyField));
+              await tester.pumpAndSettle();
+              expect(await approved, isTrue);
+              expect(attempts, [false, false, true]);
+            }
+          } finally {
+            await likes.dispose();
+            await remote.close();
+          }
+        },
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('/session/access-token')) {
+            return _response({
+              'subject': 'Uaaaaaaaaaaaa',
+              'access_token': 'token',
+              'expires_in': 3600,
+            });
+          }
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final vars = body['variables'] as Map<String, dynamic>;
+          attempts.add(vars['confirmTrustLoss'] == true);
+          return _response(
+            attempts.last
+                ? {
+                    'data': {'userVote': 0},
+                  }
+                : {
+                    'errors': [
+                      {
+                        'message': 'Trust removal refused',
+                        'extensions': {'code': code},
+                      },
+                    ],
+                  },
+          );
+        }),
+      );
+    });
+  }
+
   test(
     'profile screen, People list and graph card untrust call setLike with '
     'the production zero UserVote mutation',
