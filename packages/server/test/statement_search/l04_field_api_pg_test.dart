@@ -726,7 +726,7 @@ void main() {
         author: subjectId,
       );
       final article = await post('Kitchen plumbing');
-      await api.embed(weak.statementId, 0.714, mean: 0.65);
+      await api.embed(weak.statementId, 0.691, mean: 0.65);
       await api.embed(request, 0.695);
       await api.embed(article, 0.684);
       await api.embedRemaining();

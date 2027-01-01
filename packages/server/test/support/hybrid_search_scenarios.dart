@@ -525,7 +525,7 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()
           _unrelated,
           similarity,
           about: person,
-          mean: similarity - (0.30 - 0.01 * step),
+          mean: similarity - (0.34 - 0.01 * step),
         );
         found.add((person: person, statement: statement));
       }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:tentura_server/consts/semantic_index_consts.dart';
+import 'package:tentura_server/domain/policy/statement_passages.dart';
 import 'package:tentura_server/domain/port/index_encoder_port.dart';
 import 'package:tentura_server/domain/port/search_index_port.dart';
 
@@ -72,24 +73,40 @@ final class SearchIndexingCase {
       return false;
     }
     if (!await _index.begin(job)) return true;
-    switch (await _encoder.encodePassage(passage)) {
-      case IndexEncoded(:final vector):
-        final stored = await _index.store(
-          job,
-          vector,
-          background.isEmpty ? null : _mean(vector, background),
-        );
-        // A vector that the index rejects is a failure like any other. If
-        // the lease is lost instead, this changes nothing.
-        if (!stored) await _index.fail(job);
-        return true;
-      case IndexEncodingFailed():
-        await _index.fail(job);
-        return true;
-      case IndexEncodingRefused():
+    final parts = background.isEmpty
+        ? const <String>[]
+        : statementPassages(passage);
+    final passages = <StatementPassage>[];
+    late Float32List vector;
+    for (final (index, text) in [passage, ...parts].indexed) {
+      if (_stopped.isCompleted) {
         await _index.release(job);
         return false;
+      }
+      switch (await _encoder.encodePassage(text)) {
+        case IndexEncoded(vector: final encoded):
+          if (index == 0) {
+            vector = encoded;
+          } else {
+            passages.add((vector: encoded, mean: _mean(encoded, background)));
+          }
+        case IndexEncodingFailed():
+          await _index.fail(job);
+          return true;
+        case IndexEncodingRefused():
+          await _index.release(job);
+          return false;
+      }
     }
+    final stored = await _index.store(
+      job,
+      vector,
+      background.isEmpty ? null : _mean(vector, background),
+      passages: passages,
+    );
+    // If the lease is lost this changes nothing.
+    if (!stored) await _index.fail(job);
+    return true;
   }
 
   /// Null while the encoder does not deliver it.

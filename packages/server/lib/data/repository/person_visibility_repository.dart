@@ -148,7 +148,12 @@ ORDER BY a.id
   /// Every current statement that [viewerId] may discover. A statement has an
   /// embedding only [withEmbeddings] and once this release has indexed it.
   Future<
-    List<({VisibleStatementRevision statement, StatementEmbedding? embedding})>
+    List<
+      ({
+        VisibleStatementRevision statement,
+        List<StatementEmbedding> embeddings,
+      })
+    >
   >
   discoverableStatements({
     required String viewerId,
@@ -172,6 +177,7 @@ $_currentStatement AND $_discoveryScope
 $_beforePairs$_discoveryPairs$_afterPairs
 )
 SELECT a.*, v.vector, v.mean
+  ${withEmbeddings ? ', v.passage_vectors, v.passage_means' : ''}
 FROM authorized a
 LEFT JOIN public.current_search_index_vectors() v ON \$3::boolean
   AND v.encoder_version = '$kEncoderVersion' AND v.background_version = '$kBackgroundVersion'
@@ -190,14 +196,23 @@ ORDER BY a.id
         if (visibleStatementFromRow(row) case final statement)
           (
             statement: statement,
-            embedding: switch (vectorFromRow(row)) {
-              final vector? => (
-                statement: statement,
-                vector: vector,
-                mean: row.read<double>('mean'),
-              ),
-              null => null,
-            },
+            embeddings: [
+              if (vectorFromRow(row) case final vector?)
+                (
+                  statement: statement,
+                  vector: vector,
+                  mean: row.read<double>('mean'),
+                ),
+              if (row.data['passage_vectors'] case final List<Object?> vectors)
+                for (final (i, bytes) in vectors.indexed)
+                  (
+                    statement: statement,
+                    vector: _unpack(bytes! as Uint8List),
+                    mean:
+                        (row.data['passage_means']! as List<Object?>)[i]!
+                            as double,
+                  ),
+            ],
           ),
     ];
   }
@@ -205,6 +220,10 @@ ORDER BY a.id
   static List<double>? vectorFromRow(QueryRow row) {
     final bytes = row.readNullable<Uint8List>('vector');
     if (bytes == null) return null;
+    return _unpack(bytes);
+  }
+
+  static List<double> _unpack(Uint8List bytes) {
     final data = ByteData.sublistView(bytes);
     return [
       for (var i = 0; i < bytes.length; i += Float32List.bytesPerElement)

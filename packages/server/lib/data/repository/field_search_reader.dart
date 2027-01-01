@@ -277,7 +277,7 @@ SELECT EXISTS (
             context: context,
             withEmbeddings: true,
           ))
-            ?row.embedding,
+            ...row.embeddings,
       ];
       final variables = [
         Variable.withString(viewerId),

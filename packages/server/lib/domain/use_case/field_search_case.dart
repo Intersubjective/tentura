@@ -97,9 +97,12 @@ final class FieldSearchCase {
     required String beaconId,
     required String query,
     required String context,
+    String? meaningQuery,
   }) async {
     final words = FieldVisibilityCase.queryWords(query);
-    final meaning = await _meaning(words.isEmpty ? null : query);
+    final meaning = await _meaning(
+      words.isEmpty ? null : meaningQuery ?? query,
+    );
     return (
       people: words.isEmpty
           ? const <FieldSearchPersonMatch>[]
@@ -123,7 +126,13 @@ final class FieldSearchCase {
       if (query == null || state != SemanticSearchState.ready) {
         return (availability: state, vector: null);
       }
-      return switch (await _encoder.encode(query)) {
+      // Give bare Latin word pairs a help-seeking context, inside the
+      // native query prompt. Leave full sentences, other scripts and the
+      // original lexical query alone (see semantic-cutoff.md).
+      final text = RegExp(r'^[a-zA-Z]+ [a-zA-Z]+$').hasMatch(query)
+          ? 'Can you help me with a $query?'
+          : query;
+      return switch (await _encoder.encode(text)) {
         QueryEncoded(:final vector) when vector.length == kEncoderDimension => (
           availability: state,
           vector: vector,

@@ -558,15 +558,54 @@ void main() {
     test(
       'keeps cross-language bread and solar hits, not background noise',
       () async {
-        final people = await _rankPeople(
-          semantic: [
-            _vector(_statement('bread', about: 'a'), 0.725, mean: 0.6525),
-            _vector(_statement('solar', about: 'b'), 0.732, mean: 0.5696),
-            _vector(_statement('noise', about: 'c'), 0.707, mean: 0.6264),
-            _vector(_statement('generic', about: 'd'), 0.74, mean: 0.68),
-          ],
+        for (final (topic, cosine, mean) in [
+          ('bread', .725, .6525),
+          ('solar', .732, .5696),
+          ('flat tire', .706, .612),
+          ('lekke band', .671, .604),
+        ]) {
+          final people = await _rankPeople(
+            query: topic,
+            semantic: [
+              _vector(_statement(topic, about: 'a'), cosine, mean: mean),
+              _vector(_statement('noise', about: 'c'), .644, mean: .561),
+              _vector(_statement('generic', about: 'd'), .74, mean: .70),
+            ],
+          );
+          expect(_ids(people), ['a'], reason: topic);
+        }
+      },
+    );
+
+    test('a second skill can be a short phrase in a long Request', () async {
+      final music = _statement('music', about: 'a', text: 'I play the piano.');
+      final people = await _rankPeople(
+        query: 'Can anyone play the piano and teach our kids bicycle repairs?',
+        semantic: [_vector(_statement('bike', about: 'b'), .8, mean: .6)],
+        keyword: [
+          _hit(music, ['play', 'the', 'piano'], terms: 11),
+        ],
+      );
+      expect(_ids(people), unorderedEquals(['a', 'b']));
+    });
+
+    test(
+      'a location match only survives without the much better tax hit',
+      () async {
+        final location = _vector(
+          _statement('Delft', about: 'b'),
+          .760,
+          mean: .609,
         );
-        expect(_ids(people), ['b', 'a']);
+        final tax = _vector(_statement('tax', about: 'a'), .885, mean: .593);
+        const query = 'Dutch tax forms Delft';
+        expect(_ids(await _rankPeople(query: query, semantic: [location])), [
+          'b',
+        ]);
+        expect(
+          _ids(await _rankPeople(query: query, semantic: [location, tax])),
+          ['a'],
+        );
       },
     );
 

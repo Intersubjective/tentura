@@ -33,18 +33,26 @@ final class ForwardSuggestionsCase {
     }
     final beacon = await _beacons.getBeaconById(beaconId: beaconId);
     BeaconKindPolicy.requireRequest(beacon);
-    final query = typedQuery == null || typedQuery.trim().isEmpty
+    final automatic = typedQuery == null || typedQuery.trim().isEmpty;
+    final query = automatic
         ? requestSearchQuery(
             title: beacon.title,
             description: beacon.description,
           )
         : typedQuery;
+    // A descriptive title states the need; logistics in the description can
+    // otherwise move the embedding towards a location or a date. Keep the
+    // full lexical query, including when semantic search is unavailable.
+    final title = automatic
+        ? requestSearchQuery(title: beacon.title, description: '')
+        : '';
     return (
       query: query,
       found: await _search.recipients(
         viewerId: viewerId,
         beaconId: beaconId,
         query: query,
+        meaningQuery: title.split(' ').length >= 4 ? title : query,
         context: context,
       ),
     );

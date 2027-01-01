@@ -106,19 +106,24 @@ SELECT CASE WHEN NOT EXISTS (
   Future<bool> store(
     SearchIndexJob job,
     Float32List vector,
-    double? mean,
-  ) async {
-    final bytes = ByteData(vector.length * Float32List.bytesPerElement);
-    for (final (i, value) in vector.indexed) {
-      bytes.setFloat32(i * Float32List.bytesPerElement, value, Endian.little);
+    double? mean, {
+    List<StatementPassage> passages = const [],
+  }) async {
+    Uint8List pack(Float32List vector) {
+      final bytes = ByteData(vector.length * Float32List.bytesPerElement);
+      for (final (i, value) in vector.indexed) {
+        bytes.setFloat32(i * Float32List.bytesPerElement, value, Endian.little);
+      }
+      return bytes.buffer.asUint8List();
     }
-    final stored = bytes.buffer.asUint8List();
+
+    final stored = pack(vector);
     final result = await _session.execute(
       '''
-SELECT public.finish_search_index_job(
+SELECT public.finish_search_index_passages(
   @run::integer, @encoder::text, @background::text, @type::text, @id::text,
-  @revision::text, @dimension::integer, 'float32le', @digest::bytea,
-  @vector::bytea, @mean::double precision)
+  @revision::text, @dimension::integer, @digest::bytea,
+  @vector::bytea, @mean::double precision, @passages::bytea[], @means::double precision[])
 ''',
       {
         ..._job(job),
@@ -126,6 +131,12 @@ SELECT public.finish_search_index_job(
         'digest': Uint8List.fromList(sha256.convert(stored).bytes),
         'vector': stored,
         'mean': TypedValue(Type.double, mean),
+        'passages': TypedValue(Type.byteArrayArray, [
+          for (final p in passages) pack(p.vector),
+        ]),
+        'means': TypedValue(Type.doubleArray, [
+          for (final p in passages) p.mean,
+        ]),
       },
     );
     return result.single.single! as bool;

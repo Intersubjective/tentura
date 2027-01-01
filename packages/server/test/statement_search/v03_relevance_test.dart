@@ -117,6 +117,9 @@ const _corpusTexts = {
   'e': 'Mends punctures and worn brake pads around town.',
   'f': 'Cooks lentil soup, thirty people at once.',
   'g': 'Plays the cello in a quartet.',
+  'h': 'Repairs punctured bike tires and aligns crooked bicycle wheels.',
+  'i': 'Catering for plant-based supper parties and charity lunches.',
+  'j': 'Violinist in the local symphony orchestra.',
 };
 
 // Four people share the word Zephyr, one more than a list shows. Equal keyword
@@ -477,17 +480,17 @@ void main() {
       const policy =
           'packages/server/lib/domain/policy/search_rank_policy.dart';
       final source = artifact(policy).readAsStringSync();
-      final reversed = source.replaceFirst(
-        '_rankPath(semantic, (a, b) => b.compareTo(a))',
-        '_rankPath(semantic, (a, b) => a.compareTo(b))',
+      final blocked = source.replaceFirst(
+        '_statementCosineFloor = 0.66',
+        '_statementCosineFloor = 1.01',
       );
-      expect(reversed, isNot(source), reason: 'Update the reversed comparison');
-      final run = runRelevance(replacements: {policy: reversed});
+      expect(blocked, isNot(source), reason: 'Update the semantic cutoff');
+      final run = runRelevance(replacements: {policy: blocked});
       // The recorded order no longer holds.
-      _expectFailure(run, 'query-request-fence');
+      _expectFailure(run, 'query-dutch');
       expect(
-        hitIds(resultsOf(run.report)['query-request-fence']!, 'semantic').first,
-        'request-reading',
+        hitIds(resultsOf(run.report)['query-dutch']!, 'semantic'),
+        isEmpty,
       );
     });
   }, skip: _skipWithoutBundle);
@@ -886,6 +889,7 @@ void main() {
             };
             return (scores.keys.toList()
                   ..sort((a, b) => scores[b]!.compareTo(scores[a]!)))
+                .where((id) => scores[id]! >= 0.72)
                 .take(3)
                 .toList();
           }

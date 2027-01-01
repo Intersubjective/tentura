@@ -14,7 +14,7 @@ import 'statement_contract_fixture.dart';
 
 // The report format read below (case-insensitive, one fact per line):
 //   NL: queries=1 passages=1 means=1 maxAbsDiff=0.0
-//   ranking query-nl: passage-nl, passage-en, passage-ru
+//   ranking query-nl: passage-nl
 //   bad vector: query-nl rejected   (or "accepted", which fails the run)
 //   cold memory: 1234 bytes, encoderRss reference 600 MB: within reference
 //   warm memory: 1234 bytes, encoderRss reference 600 MB: miss
@@ -35,9 +35,9 @@ final _bundle = repo.uri
     .toFilePath();
 
 const _orders = {
-  'query-nl': ['passage-nl', 'passage-en', 'passage-ru'],
-  'query-en': ['passage-en', 'passage-ru', 'passage-nl'],
-  'query-ru': ['passage-ru', 'passage-nl', 'passage-en'],
+  'query-nl': ['passage-nl'],
+  'query-en': ['passage-en'],
+  'query-ru': ['passage-ru'],
 };
 final _passed = RegExp(
   r'^scorecard: passed$',
@@ -365,7 +365,7 @@ void main() {
         );
         for (final query in queries) {
           final reported = _reportedOrder(report, query['id']! as String);
-          expect(reported, hasLength(3));
+          expect(reported, hasLength(1));
           expect(_rank(query, passages), reported);
           expect(_rank(query, passages.reversed.toList()), reported);
         }
@@ -448,18 +448,17 @@ void main() {
 
     test('a changed production ranking changes the reported order', () {
       final source = artifact(_ranking).readAsStringSync();
-      final reversed = source.replaceFirst(
-        '_rankPath(semantic, (a, b) => b.compareTo(a))',
-        '_rankPath(semantic, (a, b) => a.compareTo(b))',
+      final blocked = source.replaceFirst(
+        '_statementCosineFloor = 0.66',
+        '_statementCosineFloor = 1.01',
       );
-      expect(reversed, isNot(source), reason: 'Update the reversed comparison');
-      final result = _scorecard(replacements: {_ranking: reversed});
+      expect(blocked, isNot(source), reason: 'Update the semantic cutoff');
+      final result = _scorecard(replacements: {_ranking: blocked});
       final report = '${result.stdout}\n${result.stderr}';
-      // An unexpected order is reported; whether it also fails is left open.
-      expect(result.exitCode, isIn([0, 1]), reason: report);
+      expect(result.exitCode, 1, reason: report);
       expect(
         _reportedOrder(report, 'query-nl'),
-        _orders['query-nl']!.reversed,
+        isEmpty,
       );
     });
 

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+typedef StatementPassage = ({Float32List vector, double mean});
+
 /// One revision of a source, leased to this server.
 typedef SearchIndexJob = ({
   String sourceType,
@@ -31,7 +33,12 @@ abstract interface class SearchIndexPort {
   Future<bool> begin(SearchIndexJob job);
 
   /// Returns whether the vector was stored.
-  Future<bool> store(SearchIndexJob job, Float32List vector, double? mean);
+  Future<bool> store(
+    SearchIndexJob job,
+    Float32List vector,
+    double? mean, {
+    List<StatementPassage> passages = const [],
+  });
 
   /// Counts an attempt: [job] waits longer after each, and is quarantined
   /// after the last.

@@ -10,8 +10,8 @@ const kRankFusionConstant = 10;
 // percentile of the current result set: an unrelated query can return none.
 // Statements have a measured per-document background; content doesn't.
 // See docs/plans/statement-search/semantic-cutoff.md.
-const _statementCosineFloor = 0.71;
-const _statementLiftFloor = 0.07;
+const _statementCosineFloor = 0.66;
+const _statementLiftFloor = 0.05;
 const _contentCosineFloor = 0.72;
 
 /// A query token credited by the lexical matcher, not the spelling in the
@@ -83,11 +83,11 @@ RankedSearchResults rankSearchResults({
 }) {
   RangeError.checkNotNegative(k, 'k');
   RangeError.checkNotNegative(limit, 'limit');
-  final fillers = RegExp(r'\p{L}+', unicode: true)
+  final tokens = RegExp(r'\p{L}+', unicode: true)
       .allMatches(query)
       .map((m) => query.substring(m.start, m.end).toLowerCase())
-      .where(_fillerWords.contains)
       .toSet();
+  final fillers = tokens.intersection(_fillerWords);
   final highlights = {
     for (final hit in people.keyword) hit.statement.revisionId: hit.highlights,
   };
@@ -104,6 +104,7 @@ RankedSearchResults rankSearchResults({
             hit.highlights,
             matchesByForm,
             fillers,
+            query: query,
           ),
           statement: hit.statement,
         ),
@@ -121,6 +122,7 @@ RankedSearchResults rankSearchResults({
             ),
     ],
     highlights: highlights,
+    queryTerms: tokens.length - fillers.length,
     k: k,
     limit: limit,
   );
@@ -208,6 +210,7 @@ const _fillerWords = {
 
 typedef _Keyword = ({
   bool phrase,
+  bool subphrase,
   int meaningful,
   int matched,
   int width,
@@ -223,8 +226,9 @@ _Keyword _keywordQuality(
   bool phrase,
   List<StatementHighlight> spans,
   Map<String, Set<QueryTermMatch>> matchesByForm,
-  Set<String> fillers,
-) {
+  Set<String> fillers, {
+  String? query,
+}) {
   final exact = <String>{};
   final covered = <String>{};
   final occurrences = <Set<String>>[];
@@ -261,9 +265,18 @@ _Keyword _keywordQuality(
       }
     }
   }
+  final meaningful = matched - covered.where(fillers.contains).length;
   return (
     phrase: phrase,
-    meaningful: matched - covered.where(fillers.contains).length,
+    // One of several skills (e.g. "play the piano") can account for very
+    // little of the full query. Keep this vote, without a whole-query boost.
+    subphrase:
+        query != null &&
+        meaningful >= 2 &&
+        query.toLowerCase().contains(
+          text.substring(spans.first.start, spans.last.end).toLowerCase(),
+        ),
+    meaningful: meaningful,
     matched: matched,
     width: width,
     exact: exact.length,
@@ -323,9 +336,35 @@ List<RankedSearchHit> _merge({
   required int k,
   required int limit,
   Map<String, List<StatementHighlight>> highlights = const {},
+  int? queryTerms,
 }) {
-  final literal = _rankPath(keyword, _compareKeyword);
-  final meaning = _rankPath(semantic, (a, b) => b.compareTo(a));
+  final descriptive = queryTerms != null && queryTerms >= 4;
+  // Only for people and only with real semantic evidence. A lone conjunction
+  // or incidental words in a long Request must not earn a second vote or
+  // replace a better quote. Preserve whole phrases and lexical fallback.
+  final literal = _rankPath([
+    for (final hit in keyword)
+      if (queryTerms == null ||
+          semantic.isEmpty ||
+          hit.quality.phrase ||
+          hit.quality.subphrase ||
+          queryTerms == 0 ||
+          (hit.quality.meaningful > 0 &&
+              (!descriptive || 3 * hit.quality.meaningful >= queryTerms)))
+        hit,
+  ], _compareKeyword);
+  // Prune weak neighbours, not strong matches. In a descriptive query a
+  // shared detail (e.g. location) alone can already give a lift over .10.
+  final minimum = queryTerms == null || semantic.isEmpty
+      ? 0.0
+      : min(
+          descriptive ? .16 : .10,
+          semantic.map((hit) => hit.quality).reduce(max) - .05,
+        );
+  final meaning = _rankPath([
+    for (final hit in semantic)
+      if (hit.quality + 1e-9 >= minimum) hit,
+  ], (a, b) => b.compareTo(a));
   final identities = direct.toSet();
   double contribution(int? rank) => rank == null ? 0 : 1 / (k + rank);
   final merged = <({String id, int tier, double score})>[];

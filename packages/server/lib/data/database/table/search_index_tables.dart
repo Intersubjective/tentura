@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:drift_postgres/drift_postgres.dart';
+import 'package:postgres/postgres.dart' as pg;
 
 /// Model and background pairs. SQL keeps at most one per state.
 class SearchIndexGenerations extends Table {
@@ -37,7 +38,7 @@ mixin _SourceInGeneration on Table {
   };
 }
 
-/// Unfinished work only: completing a job replaces it with its vector.
+/// Unfinished work. During passage backfill a job can coexist with a vector.
 class SearchIndexJobs extends Table with _SourceInGeneration {
   late final state = text().withDefault(const Constant('queued'))();
   late final runId = integer().nullable()();
@@ -56,6 +57,8 @@ class SearchIndexVectors extends Table with _SourceInGeneration {
   late final digest = blob()();
   late final vector = blob()();
   late final mean = real().nullable()();
+  late final passageVectors = customType(kPassageVectorsType).nullable()();
+  late final passageMeans = customType(PgTypes.doubleArray).nullable()();
 
   @override
   String get tableName => 'search_index_vector';
@@ -95,3 +98,25 @@ class SemanticSafeModes extends Table {
   @override
   String get tableName => 'semantic_safe_mode';
 }
+
+/// Drift has no built-in bytea[] type. Like the original vector, these
+/// private embeddings are bound as binary parameters, never SQL literals.
+final class PassageVectorsType implements CustomSqlType<List<List<int>>> {
+  const PassageVectorsType();
+
+  @override
+  List<List<int>> read(Object fromSql) => (fromSql as List).cast<List<int>>();
+
+  @override
+  Object mapToSqlParameter(List<List<int>> dartValue) =>
+      pg.TypedValue(pg.Type.byteArrayArray, dartValue);
+
+  @override
+  String mapToSqlLiteral(List<List<int>> dartValue) =>
+      throw UnsupportedError('Bind passage vectors as a parameter');
+
+  @override
+  String sqlTypeName(GenerationContext context) => 'bytea[]';
+}
+
+const kPassageVectorsType = PassageVectorsType();

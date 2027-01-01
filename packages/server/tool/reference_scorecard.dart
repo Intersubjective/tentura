@@ -16,12 +16,11 @@ typedef _Passage = ({_Example example, double mean});
 
 const _policyPath = '../../docs/plans/statement-search/policy.json';
 
-// Dot product minus mean on the committed reference vectors. Neighbours are
-// at least 0.0016 apart, far beyond the CPU tolerance.
+// Only the matching passage clears the semantic floors for each query.
 const _expectedOrders = {
-  'query-nl': ['passage-nl', 'passage-en', 'passage-ru'],
-  'query-en': ['passage-en', 'passage-ru', 'passage-nl'],
-  'query-ru': ['passage-ru', 'passage-nl', 'passage-en'],
+  'query-nl': ['passage-nl'],
+  'query-en': ['passage-en'],
+  'query-ru': ['passage-ru'],
 };
 
 /// Reports the ranking and the measured figures of one encoder run. Called by
