@@ -1,3 +1,4 @@
+import '../../../support/constellation_field_wire_fixture.dart';
 import '../../../support/field_journey.dart';
 import '../../../support/field_search_wire.dart';
 import 'package:flutter/services.dart';
@@ -43,12 +44,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
+import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/dashboard_calendar.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
 import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news.dart';
 import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news_row.dart';
 import '../fixtures/field_viewer_session.dart';
 import 'dashboard_fixture.dart';
+import 'event_queue_journey.dart';
+import 'news/news_expectations.dart';
 
 class _SignedInAuth extends Fake implements AuthCubit {
   @override
@@ -188,6 +192,7 @@ RootStackRouter _homeWithField(Widget field) {
 }
 
 void main() {
+  _serverEvents();
   fieldTest(
     'default Overview keeps its day, filter, carousel, scroll and map after Requests',
     (field) async {
@@ -725,4 +730,322 @@ void main() {
       },
     );
   }
+}
+
+void _serverEvents() {
+  _browseQueue();
+  for (final size in [queuePhone, queueWide]) {
+    queueTest(
+      'Overview at $size keeps the new count independent through dismissal, batch undo and arrival',
+      (field, peer) async {
+        final tester = field.tester;
+        final requests = find.byType(DashboardNetwork);
+        final calendar = find.byType(DashboardCalendar);
+        final news = tester.getRect(eventsPanel);
+        expect(news.bottom, lessThanOrEqualTo(tester.getRect(requests).top));
+        if (size == queuePhone) {
+          expect(
+            tester.getRect(requests).bottom,
+            lessThanOrEqualTo(tester.getRect(calendar).top),
+          );
+        } else {
+          expect(news.right, lessThanOrEqualTo(tester.getRect(calendar).left));
+          expect(
+            tester.getRect(requests).right,
+            lessThanOrEqualTo(tester.getRect(calendar).left),
+          );
+        }
+        const original = [longTitle, 'Сарай', 'Книги'];
+        const remaining = [longTitle, 'Книги', 'Деревья'];
+        field.preview(5, 3, original);
+        for (final control in [
+          inSurface(eventsPanel, find.text('События')),
+          eventText(longTitle),
+          inSurface(eventsPanel, find.text('5')),
+          markQueue,
+          allEvents,
+        ]) {
+          await field.bring(control);
+        }
+        expect(tester.takeException(), isNull);
+        await field.dismiss(1);
+        expect(argument(peer.writes.last, 'eventKey'), peer.rows[1]['key']);
+        field.preview(4, 3, remaining);
+        await field.tapQueue(undoButton);
+        field.preview(5, 3, original);
+        await field.dismiss(1);
+        expect(argument(peer.writes.last, 'eventKey'), peer.rows[1]['key']);
+        field.preview(4, 3, remaining);
+        final scope = peer.lastSelection;
+        await field.tapQueue(markQueue);
+        expect(peer.commands, [readOne, undoRead, readOne, readAll]);
+        expect(argument(peer.writes.last, 'selection'), scope);
+        field.preview(0, 0, []);
+        peer.rows.insert(0, dashboardEvent('late', title: 'Рассада'));
+        field.server.parts['requests'] = [
+          onMonday('late', 'Рассада'),
+          ...field.server.parts['requests']! as List,
+        ];
+        await field.refreshQueue();
+        field.preview(1, 1, ['Рассада']);
+        await field.tapQueue(undoButton);
+        field.preview(5, 4, ['Рассада', longTitle, 'Книги']);
+        expect(peer.commands, [readOne, undoRead, readOne, readAll, undoRead]);
+        expect(field.dashboard.state.news.map((e) => e.title), [
+          'Рассада',
+          ...remaining,
+          'Инструменты',
+        ]);
+        await field.tapQueue(allEvents);
+        expect(eventText('Сарай'), findsNothing);
+        expect(eventText('Рассада'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await field.openDetails(eventText('Книги'), 'books', peer);
+      },
+      rows: mixedEvents(firstTitle: longTitle),
+      window: size,
+    );
+  }
+
+  for (final source in [
+    'preview',
+    'Events All',
+    'carousel',
+    'Requests All',
+    'week',
+    'month',
+  ]) {
+    queueTest(
+      'opening from $source consumes the selected Request, then only the remaining closure',
+      (field, peer) async {
+        field.preview(3, 1, ['Сад', 'Сад', 'Сарай']);
+        await field.tapQueue(
+          inSurface(find.byType(DashboardCalendar), find.text('12')),
+        );
+        expectMarkers(true);
+        await field.tapQueue(
+          inSurface(find.byType(DashboardCalendar), find.text('11')),
+        );
+        final pushed = source.endsWith('All') || source == 'month';
+        if (source == 'Events All') await field.tapQueue(allEvents);
+        if (source == 'Requests All') await field.tapQueue(find.text('Все 1'));
+        if (source == 'month') await field.tapQueue(find.text('Месяц'));
+        final target = switch (source) {
+          'week' ||
+          'month' => inSurface(find.byType(CalendarAgenda), find.text('Сад')),
+          'carousel' || 'Requests All' => inSurface(
+            find.byType(DashboardNetwork),
+            find.text('Сад'),
+          ),
+          _ => eventText('Сад').first,
+        };
+        expect(peer.commands, isEmpty);
+        if (pushed) expect(pushedDashboard, findsOneWidget);
+        await field.openDetails(
+          pushed ? inSurface(pushedDashboard, target) : target,
+          'garden',
+          peer,
+        );
+        if (pushed) await field.app.goBack();
+        field.preview(1, 0, ['Сарай']);
+        expect(undoButton, findsNothing);
+        await field.tapQueue(
+          inSurface(find.byType(DashboardCalendar), find.text('12')),
+        );
+        expectMarkers(false);
+        expect(peer.commands, [openRequest]);
+        await field.openDetails(eventText('Сарай'), 'barn', peer);
+        field.preview(0, 0, []);
+      },
+      rows: [
+        ...pairedEvents(),
+        dashboardEvent('barn', type: 'closure', title: 'Сарай'),
+      ],
+    );
+  }
+
+  for (final full in [false, true]) {
+    queueTest(
+      'a closure alone replaces empty Overview, survives undo and opens from ${full ? 'All' : 'preview'}',
+      (field, peer) async {
+        final empty = find.text('В вашей сети пока нет открытых запросов');
+        expect(field.dashboard.state.all, isEmpty);
+        field.preview(1, 0, ['Сарай']);
+        expect(empty, findsNothing);
+        await field.dismiss(0);
+        expect(empty, findsOneWidget);
+        await field.tapQueue(undoButton);
+        field.preview(1, 0, ['Сарай']);
+        expect(empty, findsNothing);
+        if (full) await field.tapQueue(allEvents);
+        await field.openDetails(eventText('Сарай'), 'barn', peer);
+        expect(peer.commands, [readOne, undoRead, openRequest]);
+        if (full) await field.app.goBack();
+        expect(empty, findsOneWidget);
+      },
+      rows: [dashboardEvent('barn', type: 'closure', title: 'Сарай')],
+    );
+  }
+}
+
+void _browseQueue() {
+  final events = [
+    ...mixedEvents(),
+    for (var i = 0; i < 20; i++) dashboardEvent('item-$i', title: 'Грядка $i'),
+  ];
+  queueTest(
+    'browsing is read-free and dismissal and Undo preserve the selected day, filter, card, offset, Graph and pin',
+    (field, peer) async {
+      final tester = field.tester;
+      final state = field.dashboard;
+      void unread() {
+        expect(peer.commands, isEmpty);
+        expect(
+          field.server.mutations.where((m) => m.startsWith('dashboard')),
+          isEmpty,
+        );
+        field.preview(25, 23, ['Сад', 'Сарай', 'Книги']);
+      }
+
+      unread();
+      await field.tapQueue(
+        find.byKey(const Key('constellation.app_bar.view_mode.map')),
+      );
+      expect(field.isMap, isTrue);
+      final defaults = field.arrangement;
+      await field.openFilters();
+      await field.choose(field.filter('location.unspecified'));
+      final arrangement = field.arrangement;
+      expect(arrangement, isNot(defaults));
+      Navigator.of(tester.element(field.filter('location.any'))).pop();
+      await field.app.settle();
+      await field.showOverview();
+      unread();
+      await field.tapQueue(find.byTooltip('Следующий запрос'));
+      expect(state.state.cardIndex, 1);
+      final card = state.state.carousel[1].request.title;
+      Future<void> scrollAndReturn() async {
+        final list = inSurface(
+          pushedDashboard,
+          find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        ).first;
+        final position = tester.state<ScrollableState>(list).position;
+        final before = position.pixels;
+        await tester.drag(list, const Offset(0, -180));
+        await field.app.settle();
+        expect(position.pixels, greaterThan(before));
+        expect(state.state.totalUnread, 25);
+        expect(state.state.newCount, 23);
+        await field.app.goBack();
+        unread();
+      }
+
+      await field.tapQueue(allEvents);
+      await scrollAndReturn();
+      await field.tapQueue(find.text('Все 24'));
+      await field.tapQueue(inSurface(pushedDashboard, find.text('На неделе')));
+      expect(state.state.filter, DashboardFilter.week);
+      await scrollAndReturn();
+      await field.tapQueue(find.text('Все 24'));
+      tester
+          .state<ScrollableState>(
+            inSurface(pushedDashboard, find.byType(Scrollable)).first,
+          )
+          .position
+          .jumpTo(0);
+      await field.app.settle();
+      await field.tapQueue(inSurface(pushedDashboard, find.text('В выходные')));
+      expect(state.state.filter, DashboardFilter.weekend);
+      await field.app.goBack();
+      unread();
+      await field.tapQueue(find.text('Месяц'));
+      await scrollAndReturn();
+      await field.tapQueue(
+        inSurface(find.byType(DashboardCalendar), find.text('12')),
+      );
+      expect(state.state.selectedDay.day, 12);
+      await field.tapQueue(find.byTooltip('Следующая неделя'));
+      expect(state.state.selectedDay.day, 19);
+      unread();
+      final scroll = inSurface(
+        find.byType(FieldOverview),
+        find.byType(Scrollable),
+      ).first;
+      double offset() => tester.state<ScrollableState>(scroll).position.pixels;
+      await field.resize(const Size(1440, 560));
+      tester.state<ScrollableState>(scroll).position.jumpTo(55);
+      await field.app.settle();
+      final saved = offset();
+      expect(saved, greaterThan(0));
+      void preserved() {
+        expect(field.arrangement, arrangement);
+        expect(
+          field.cubit.state.confirmedProjection!.pinnedRequests.map(
+            (e) => e.id,
+          ),
+          ['pinned'],
+        );
+        expect(state.state.all.map((e) => e.id), contains('pinned'));
+        expect(state.state.selectedDay, DateTime(2028, 9, 19));
+        expect(state.state.filter, DashboardFilter.weekend);
+        expect(state.state.cardIndex, 1);
+        expect(
+          inSurface(
+            find.byType(DashboardNetwork),
+            find.text(card),
+          ).hitTestable(),
+          findsOneWidget,
+        );
+        expect(offset(), closeTo(saved, .1));
+      }
+
+      preserved();
+      await tester.tap(crossAt(1).hitTestable());
+      await field.app.settle();
+      field.preview(24, 23, ['Сад', 'Книги', 'Деревья']);
+      preserved();
+      await tester.tap(undoButton.hitTestable());
+      await field.app.settle();
+      field.preview(25, 23, ['Сад', 'Сарай', 'Книги']);
+      expect(peer.commands, [readOne, undoRead]);
+      preserved();
+      await field.openDetails(eventText('Сарай'), 'barn', peer);
+      field.preview(24, 23, ['Сад', 'Книги', 'Деревья']);
+    },
+    rows: events,
+    arrange: (server) {
+      final wire = constellationFieldWire(
+        now: dashboardMonday,
+        viewerId: 'viewer',
+        phantoms: [],
+        anchors: [
+          {
+            '__typename': 'v2_ConstellationAnchor',
+            'targetKind': 'BEACON',
+            'targetId': 'pinned',
+            'xUnits': 1.0,
+            'yUnits': 2.0,
+            'coordinateSpaceVersion': 1,
+            'revision': '1',
+            'placedAt': dashboardMonday.toUtc().toIso8601String(),
+          },
+        ],
+      );
+      final projection =
+          (wire['constellationField'] as Map)['anchorProjection'] as Map;
+      projection['pinnedRequests'] = [
+        onMonday('pinned', 'Закреплённый запрос'),
+      ];
+      server.parts = {
+        'anchorProjection': projection,
+        'requests': [
+          for (final row in events)
+            if (row['type'] == 'newRequest')
+              onMonday(row['beaconId']! as String, row['title']! as String),
+        ],
+      };
+    },
+  );
 }

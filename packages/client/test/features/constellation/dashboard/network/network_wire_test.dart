@@ -13,8 +13,11 @@ import '../../../../support/field_search_wire.dart';
 import '../../../../support/statement_app_harness.dart';
 import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
+import '../event_queue_journey.dart';
+import '../news/news_expectations.dart';
 
 void main() {
+  _pairedEvents();
   testWidgets(
     'RU phone: the Requests section keeps card details and capped counts',
     (tester) async {
@@ -424,4 +427,41 @@ Future<Map<String, Object?>> _readFilter(
         .map((row) => (row.title as Text).data)
         .toList(),
   };
+}
+
+void _pairedEvents() {
+  for (final size in [queueWide, queuePhone]) {
+    for (final removeNew in [true, false]) {
+      queueTest(
+        '${size == queuePhone ? 'swipe' : 'X'} reads just ${removeNew ? 'newRequest' : 'enoughHelp'}; opening the other row reads the Request',
+        (field, peer) async {
+          field.preview(2, 1, ['Сад', 'Сад']);
+          await field.tapQueue(find.text('12'));
+          expectMarkers(true);
+          final index = removeNew ? 0 : 1;
+          final key = peer.rows[index]['key'];
+          await field.dismiss(index);
+          expect(peer.commands, [readOne]);
+          expect(argument(peer.writes.single, 'eventKey'), key);
+          field.preview(1, removeNew ? 0 : 1, ['Сад']);
+          // Both rows have the same title. The accessible event type tells
+          // the reader which transition is still unread.
+          final remaining = removeNew ? 'Достаточно помощи' : 'Новый запрос';
+          expect(
+            inSurface(eventRows, find.bySemanticsLabel(RegExp(remaining))),
+            findsOneWidget,
+          );
+          expectMarkers(!removeNew);
+          // Let the first gesture's Undo expire before opening details.
+          await field.tester.pump(const Duration(seconds: 7));
+          await field.app.settle();
+          await field.openDetails(eventText('Сад'), 'garden', peer);
+          field.preview(0, 0, []);
+          expectMarkers(false);
+        },
+        rows: pairedEvents(),
+        window: size,
+      );
+    }
+  }
 }

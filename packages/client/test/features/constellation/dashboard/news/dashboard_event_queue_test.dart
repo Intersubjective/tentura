@@ -26,6 +26,7 @@ import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/field_journey.dart';
 import '../../../../support/field_search_wire.dart';
 import '../../../../support/statement_app_harness.dart';
+import '../dashboard_server_fixture.dart';
 import 'news_expectations.dart';
 
 const _closed = 'Need tools';
@@ -726,13 +727,13 @@ void main() {
       ('enoughHelp', Icons.volunteer_activism_outlined),
     ]) {
       // Neither transition's Request appears in the open snapshot. Both
-      // represent the same Request so a Request-wide read cannot pass.
+      // belong to one Request; the unrelated publication must survive.
       final wire = _EventWire([
         _transition('closure', 'absent-request', _closed),
         _transition('enoughHelp', 'absent-request', _closed),
       ]);
       fieldTest(
-        '$scope: opening $type navigates to its Request and reads only that event without undo',
+        'Server event queue: $scope opening $type consumes both transitions without undo',
         (field) async {
           await field.showOverview();
           expect(
@@ -743,6 +744,7 @@ void main() {
           expect(_titles(surface), ['Bring seeds', _closed, _closed]);
           final row = _rows(surface).at(type == 'closure' ? 1 : 2);
           expect(inSurface(row, find.byIcon(icon)), findsOneWidget);
+          final traffic = DashboardTraffic(field.app);
           final nav = FakeAppNavigator();
           final get = GetIt.I
             ..pushNewScope()
@@ -752,18 +754,12 @@ void main() {
             expect(nav.named('openBeacon').map((intent) => intent.args['id']), [
               'absent-request',
             ]);
-            expect(_titles(surface), ['Bring seeds', _closed]);
+            traffic.expectCommands(['dashboardRequestOpen']);
             expect(
-              inSurface(
-                eventRow(surface, _closed),
-                find.byIcon(
-                  type == 'closure'
-                      ? Icons.volunteer_activism_outlined
-                      : Icons.check,
-                ),
-              ),
-              findsOneWidget,
+              argument(traffic.writes.single, 'beaconId'),
+              'absent-request',
             );
+            expect(_titles(surface), ['Bring seeds']);
             expect(find.text(_undo), findsNothing);
           } finally {
             await get.popScope();

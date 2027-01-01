@@ -53,7 +53,10 @@ class _DashboardNewsState extends State<DashboardNews>
     while (_gap < after.length && after[_gap].id == before[_gap].id) {
       _gap++;
     }
-    if (_gap == after.length || !widget.fullPage && _gap >= 3) return;
+    if (_gap == after.length ||
+        !widget.fullPage && _gap >= FieldDashboard.previewLength) {
+      return;
+    }
     if (MediaQuery.disableAnimationsOf(context)) return;
     _fill.forward(from: 0);
   }
@@ -75,7 +78,6 @@ class _DashboardNewsState extends State<DashboardNews>
     if (news.isEmpty) return const SizedBox.shrink();
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final count = state.eventCount;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -86,7 +88,7 @@ class _DashboardNewsState extends State<DashboardNews>
             mainAxisSize: MainAxisSize.min,
             children: [
               _markAll(context),
-              TenturaCountBadge.unread(count: state.totalUnread, text: count),
+              _count(),
               TextButton(
                 onPressed: () => widget.actions.show(DashboardPage.news),
                 style: TextButton.styleFrom(
@@ -109,7 +111,8 @@ class _DashboardNewsState extends State<DashboardNews>
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                for (final (i, entry) in news.take(3).indexed)
+                for (final (i, entry)
+                    in news.take(FieldDashboard.previewLength).indexed)
                   _row(context, i, entry),
               ],
             ),
@@ -118,6 +121,11 @@ class _DashboardNewsState extends State<DashboardNews>
       ],
     );
   }
+
+  Widget _count() => TenturaCountBadge.unread(
+    count: widget.state.totalUnread,
+    text: widget.state.eventCount,
+  );
 
   Widget _markAll(BuildContext context) => IconButton(
     tooltip: L10n.of(context)!.dashboardMarkAll,
@@ -139,7 +147,9 @@ class _DashboardNewsState extends State<DashboardNews>
         context,
         title: Text(l10n.dashboardNews),
         leading: const BackButton(),
-        actions: [if (news.isNotEmpty) _markAll(context)],
+        actions: [
+          if (news.isNotEmpty) ...[_count(), _markAll(context)],
+        ],
       ),
       body: SafeArea(
         child: TenturaContentColumn(
@@ -183,7 +193,7 @@ class _DashboardNewsState extends State<DashboardNews>
           fullPage: widget.fullPage,
           hasNext:
               index + 1 < widget.state.news.length &&
-              (widget.fullPage || index < 2),
+              (widget.fullPage || index + 1 < FieldDashboard.previewLength),
           open: () => widget.actions.openEvent(entry),
           dismiss: () => _mark(context, widget.actions.cubit, entry.id),
         ),

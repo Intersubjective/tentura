@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
@@ -8,8 +9,10 @@ enum DashboardPage { news, network, month }
 
 /// Shared navigation only. Browsing a section does not mark its requests.
 final class DashboardActions {
-  const DashboardActions(this.cubit);
+  DashboardActions(this.cubit);
   final FieldDashboardCubit cubit;
+  bool _opening = false;
+
   void show(DashboardPage page) => unawaited(
     GetIt.I<AppNavigator>().openPath(
       '$kPathConstellation/overview/${page.name}',
@@ -17,15 +20,22 @@ final class DashboardActions {
   );
   void open(DashboardEntry entry) {
     if (cubit.isClosed || !cubit.state.all.any((e) => e.id == entry.id)) return;
-    unawaited(cubit.openRequest(entry.id));
-    unawaited(GetIt.I<AppNavigator>().openBeacon(entry.id));
+    _open(entry.id);
   }
 
   void openEvent(DashboardEvent event) {
     if (cubit.isClosed || !cubit.state.news.any((e) => e.id == event.id)) {
       return;
     }
-    unawaited(cubit.markRead(event.id, undoable: false));
-    unawaited(GetIt.I<AppNavigator>().openBeacon(event.beaconId));
+    _open(event.beaconId);
+  }
+
+  void _open(String beaconId) {
+    // A second tap can reach the same row before navigation paints.
+    if (_opening) return;
+    _opening = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _opening = false);
+    unawaited(cubit.openRequest(beaconId));
+    unawaited(GetIt.I<AppNavigator>().openBeacon(beaconId));
   }
 }

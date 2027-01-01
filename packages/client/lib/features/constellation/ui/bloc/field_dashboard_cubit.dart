@@ -34,10 +34,10 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   ConstellationField? _field;
   DashboardSnapshot? _snapshot;
   int _eventsGeneration = 0;
-  bool _loadingPage = false;
+  DashboardSnapshot? _loadingPage;
   late final Future<void> ready;
   Timer? _midnight;
-  final _pending = <Set<String>>[];
+  final _pending = <PendingDashboardRead>[];
   DashboardReceipt? _undo;
   Future<void> _writes = Future.value();
   final _retryIds = <(Type, String, String?), String>{};
@@ -62,17 +62,30 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     unawaited(_refreshEvents());
   }
 
+  Future<DashboardSnapshot> _fetchPage([DashboardSnapshot? previous]) async {
+    final page = await _case.fetchEvents(
+      viewerId: viewerId,
+      displayed: state.all,
+      continuation: previous?.continuation,
+    );
+    return previous?.append(page) ?? page;
+  }
+
   Future<void> _refreshEvents() async {
     final generation = ++_eventsGeneration;
     if (isClosed || _field == null) return;
+    // Reauthorize the loaded pages together. Publishing just page one after a
+    // write would clamp the scroll position for readers further down the list.
+    final depth = _snapshot?.loadedPages ?? 1;
     DashboardSnapshot? snapshot;
     try {
-      snapshot = await _case.fetchEvents(
-        viewerId: viewerId,
-        displayed: state.all,
-      );
+      for (var i = 0; i < depth; i++) {
+        snapshot = await _fetchPage(snapshot);
+        if (isClosed || generation != _eventsGeneration) return;
+        if (snapshot.continuation == null) break;
+      }
     } on Object {
-      // A failed snapshot has no authorized events or unread badges.
+      // Publish only successfully authorized pages, retaining a failed cursor.
     }
     if (isClosed || generation != _eventsGeneration) return;
     _snapshot = snapshot;
@@ -81,26 +94,22 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
 
   Future<void> loadMore() async {
     final current = _snapshot;
-    if (_loadingPage ||
-        isClosed ||
+    if (isClosed ||
         current == null ||
-        current.continuation == null) {
+        current.continuation == null ||
+        _loadingPage == current) {
       return;
     }
-    _loadingPage = true;
+    _loadingPage = current;
     try {
-      final page = await _case.fetchEvents(
-        viewerId: viewerId,
-        displayed: state.all,
-        continuation: current.continuation,
-      );
+      final next = await _fetchPage(current);
       if (isClosed || current != _snapshot) return;
-      _snapshot = current.append(page);
+      _snapshot = next;
       _refresh();
     } on Object {
       // Keep the loaded page and its cursor for another attempt.
     } finally {
-      _loadingPage = false;
+      if (_loadingPage == current) _loadingPage = null;
     }
   }
 
@@ -124,10 +133,13 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
       selectedDay: day ?? state.selectedDay,
       filter: filter ?? state.filter,
       cardIndex: index ?? state.cardIndex,
-      pending: _pending.expand((ids) => ids).toSet(),
+      pending: _pending,
       canUndo: _undo != null || _pending.isNotEmpty,
     );
+    final refill =
+        next.needsSpare && (loaded || next.news.length < state.news.length);
     emit(next);
+    if (refill) unawaited(loadMore());
   }
 
   Future<bool> markRead(String id, {bool undoable = true}) {
@@ -181,7 +193,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
       ),
       UndoDashboardRead(:final receipt) => (UndoDashboardRead, receipt, null),
     };
-    _pending.add(ids);
+    _pending.add((command: command, keys: ids));
     _refresh();
     final result = _writes.then((_) async {
       final operation = _retryIds.putIfAbsent(key, () => const Uuid().v4());

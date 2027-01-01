@@ -41,6 +41,7 @@ final class DashboardSnapshot {
     required this.unreadRequestIds,
     required this.selection,
     this.continuation,
+    this.loadedPages = 1,
   });
 
   final List<ConstellationFieldEvent<ImageEntity>> events;
@@ -49,6 +50,7 @@ final class DashboardSnapshot {
   final Set<String> unreadRequestIds;
   final String selection;
   final String? continuation;
+  final int loadedPages;
 
   DashboardSnapshot append(DashboardSnapshot page) {
     if (selection != page.selection) {
@@ -61,6 +63,7 @@ final class DashboardSnapshot {
       unreadRequestIds: page.unreadRequestIds,
       selection: selection,
       continuation: page.continuation,
+      loadedPages: loadedPages + 1,
     );
   }
 }
@@ -106,6 +109,10 @@ final class FieldDashboard {
     required this.ready,
   }) : all = List.unmodifiable(entries),
        news = List.unmodifiable(news);
+
+  static const previewLength = 3;
+  bool get needsSpare =>
+      news.length <= previewLength && news.length < totalUnread;
 
   final bool ready;
   final bool capped;

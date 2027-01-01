@@ -5,6 +5,10 @@ import '../entity/constellation_field.dart';
 import '../entity/field_dashboard.dart';
 import '../port/dashboard_read_port.dart';
 
+/// The command covers a whole selection or Request, including unloaded rows.
+/// The captured keys still apply if a refresh brings a newer selection.
+typedef PendingDashboardRead = ({DashboardCommand command, Set<String> keys});
+
 @lazySingleton
 final class FieldDashboardCase {
   const FieldDashboardCase(this._marks);
@@ -34,23 +38,43 @@ final class FieldDashboardCase {
     DashboardSnapshot? snapshot,
     DashboardFilter filter = DashboardFilter.all,
     int cardIndex = 0,
-    Set<String> pending = const {},
+    List<PendingDashboardRead> pending = const [],
     bool canUndo = false,
     bool loaded = false,
   }) {
+    var visible = snapshot;
+    final keys = <String>{};
+    final opened = <String>{};
+    for (final read in pending) {
+      keys.addAll(read.keys);
+      switch (read.command) {
+        case ReadSelection(:final selection)
+            when selection == visible?.selection:
+          visible = null;
+        case OpenDashboardRequest(:final selection, :final beaconId)
+            when selection == visible?.selection:
+          opened.add(beaconId);
+        default:
+          break;
+      }
+    }
     final hidden = <String>{};
     final news = <DashboardEvent>[];
     var removed = 0;
-    if (snapshot != null) {
-      for (final event in snapshot.events) {
-        if (pending.contains(event.key)) {
+    if (visible != null) {
+      for (final event in visible.events) {
+        if (keys.contains(event.key) || opened.contains(event.beaconId)) {
           removed++;
           if (event.type == ConstellationFieldEventType.newRequest) {
             hidden.add(event.beaconId);
           }
         } else {
-          news.add(DashboardEvent(event, snapshot.selection));
+          news.add(DashboardEvent(event, visible.selection));
         }
+      }
+      // A displayed card can be new even if its event is on a later page.
+      for (final id in opened) {
+        if (visible.unreadRequestIds.contains(id) && hidden.add(id)) removed++;
       }
     }
     final authors = {
@@ -69,16 +93,16 @@ final class FieldDashboardCase {
             request: request,
             author: authors[request.authorId],
             isNew:
-                snapshot != null &&
-                snapshot.unreadRequestIds.contains(request.id) &&
+                visible != null &&
+                visible.unreadRequestIds.contains(request.id) &&
                 !hidden.contains(request.id),
           ),
     ];
     return FieldDashboard(
       entries: entries,
       news: news,
-      totalUnread: (snapshot?.totalUnread ?? 0) - removed,
-      newCount: (snapshot?.openNew ?? 0) - hidden.length,
+      totalUnread: (visible?.totalUnread ?? 0) - removed,
+      newCount: (visible?.openNew ?? 0) - hidden.length,
       canUndo: canUndo,
       capped: field?.requestsCapped ?? false,
       today: dashboardDay(today),
