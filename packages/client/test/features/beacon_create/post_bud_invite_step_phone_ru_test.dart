@@ -492,9 +492,9 @@ const _privacyKey = 'postBudInvitePrivacyHint';
 // Field can still be found by anyone, so it must not say who will not learn.
 Matcher _privacyCopy(Locale locale) => switch (locale.languageCode) {
   'ru' => allOf(
-    matches(r'приглашение получат только (?:отмеч|выбран)[а-яё]*'),
-    matches(r'чат остан[а-яё]* открытым'),
-    isNot(matches(r'не узна|не увид')),
+    matches('приглашение получат только (?:отмеч|выбран)[а-яё]*'),
+    matches('чат остан[а-яё]* открытым'),
+    isNot(matches('не узна|не увид')),
     isNot(contains('просьб')),
     isNot(contains('маяк')),
     isNot(contains('beacon')),
