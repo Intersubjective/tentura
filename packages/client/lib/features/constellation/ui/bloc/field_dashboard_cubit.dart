@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:uuid/uuid.dart';
 import '../../domain/port/dashboard_read_port.dart';
 import '../../domain/entity/constellation_field.dart';
@@ -25,7 +27,13 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
            selectedDay: now(),
          ),
        ) {
-    ready = _refreshEvents();
+    _events = _case<DashboardSnapshot?>(viewerId, _fetchEvents, _publish);
+    if (GetIt.I.isRegistered<RealtimeSyncCase>()) {
+      _changes = _case
+          .eventChanges(GetIt.I<RealtimeSyncCase>(), viewerId)
+          .listen((_) => _events.hint());
+    }
+    ready = _events.reload();
     _scheduleMidnight();
   }
   final FieldDashboardCase _case;
@@ -33,7 +41,8 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   final DateTime Function() _now;
   ConstellationField? _field;
   DashboardSnapshot? _snapshot;
-  int _eventsGeneration = 0;
+  late final DashboardRefresh _events;
+  StreamSubscription<void>? _changes;
   DashboardSnapshot? _loadingPage;
   late final Future<void> ready;
   Timer? _midnight;
@@ -57,38 +66,54 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   void replaceField(ConstellationField? field) {
     if (identical(_field, field)) return;
     _field = field;
-    _snapshot = null;
+    if (field == null) _snapshot = null;
     _refresh();
-    unawaited(_refreshEvents());
+    unawaited(_events.reload());
   }
 
-  Future<DashboardSnapshot> _fetchPage([DashboardSnapshot? previous]) async {
+  Future<DashboardSnapshot> _fetchPage(
+    String viewer, [
+    DashboardSnapshot? previous,
+  ]) async {
     final page = await _case.fetchEvents(
-      viewerId: viewerId,
+      viewerId: viewer,
       displayed: state.all,
       continuation: previous?.continuation,
     );
     return previous?.append(page) ?? page;
   }
 
-  Future<void> _refreshEvents() async {
-    final generation = ++_eventsGeneration;
-    if (isClosed || _field == null) return;
-    // Reauthorize the loaded pages together. Publishing just page one after a
-    // write would clamp the scroll position for readers further down the list.
+  Future<DashboardSnapshot?> _fetchEvents(String viewer) async {
+    if (_field == null) return null;
+    // Reauthorize the loaded pages together. Publishing just page one would
+    // clamp the scroll position for readers further down the list.
     final depth = _snapshot?.loadedPages ?? 1;
     DashboardSnapshot? snapshot;
     try {
       for (var i = 0; i < depth; i++) {
-        snapshot = await _fetchPage(snapshot);
-        if (isClosed || generation != _eventsGeneration) return;
-        if (snapshot.continuation == null) break;
+        snapshot = await _fetchPage(viewer, snapshot);
+        if (isClosed || snapshot.continuation == null) break;
       }
+      return snapshot;
     } on Object {
-      // Publish only successfully authorized pages, retaining a failed cursor.
+      // Keep the last complete selection. An initial failure still lets the
+      // Field cards render without inventing unread badges.
+      return null;
     }
-    if (isClosed || generation != _eventsGeneration) return;
+  }
+
+  void _publish(DashboardSnapshot? snapshot) {
+    if (_field == null) return;
+    if (snapshot == null) {
+      if (!state.ready) _refresh(loaded: true);
+      return;
+    }
     _snapshot = snapshot;
+    _retryIds.removeWhere(
+      (key, _) =>
+          key.$1 == ReadEvent &&
+          !snapshot.events.any((event) => event.key == key.$2),
+    );
     _refresh(loaded: true);
   }
 
@@ -102,7 +127,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     }
     _loadingPage = current;
     try {
-      final next = await _fetchPage(current);
+      final next = await _fetchPage(viewerId, current);
       if (isClosed || current != _snapshot) return;
       _snapshot = next;
       _refresh();
@@ -196,6 +221,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     _pending.add((command: command, keys: ids));
     _refresh();
     final result = _writes.then((_) async {
+      if (isClosed) return false;
       final operation = _retryIds.putIfAbsent(key, () => const Uuid().v4());
       try {
         final result = await _case.apply(viewerId, command, operation);
@@ -203,7 +229,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
         if (isClosed) return false;
         if (undoable) _undo = result;
         if (command is UndoDashboardRead) _undo = null;
-        await _refreshEvents();
+        await _events.reload();
         return true;
       } on Object {
         return false;
@@ -218,6 +244,8 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
 
   @override
   Future<void> close() {
+    _events.close();
+    unawaited(_changes?.cancel());
     _midnight?.cancel();
     return super.close();
   }

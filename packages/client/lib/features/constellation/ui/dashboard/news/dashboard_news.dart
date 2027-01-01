@@ -233,10 +233,28 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
       messenger.mounted &&
       (route == null || route.isCurrent);
 
-  void retry(VoidCallback action) {
+  // The messenger outlives the signed-in Field. Retire only this action
+  // when its session ends, or when a failed dismissal is no longer relevant.
+  void bind(
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar, {
+    String? retryKey,
+  }) {
+    void remove() {
+      if (messenger.mounted) messenger.removeCurrentSnackBar();
+    }
+
+    final subscription = cubit.stream.listen((state) {
+      if (retryKey != null && !state.news.any((e) => e.id == retryKey)) {
+        remove();
+      }
+    }, onDone: remove);
+    unawaited(bar.closed.then((_) => subscription.cancel()));
+  }
+
+  void retry(VoidCallback action, {String? retryKey}) {
     if (!active()) return;
     messenger.removeCurrentSnackBar();
-    showChoicesSnackBar(
+    final bar = showChoicesSnackBar(
       messenger,
       text: l10n.dashboardReadError,
       choices: [
@@ -246,6 +264,7 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
         ),
       ],
     );
+    bind(bar, retryKey: retryKey);
   }
 
   Future<void> undo() async {
@@ -255,8 +274,10 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
 
   Future<void> mark() async {
     if (!active()) return;
-    final saved = id == null ? cubit.markAll(batch: batch) : cubit.markRead(id);
+    // Retire Retry before the optimistic removal emits. Its listener must
+    // never mistake this new dismissal for a revocation and remove Undo.
     messenger.removeCurrentSnackBar();
+    final saved = id == null ? cubit.markAll(batch: batch) : cubit.markRead(id);
     final bar = showUndoSnackBar(
       null,
       messenger: messenger,
@@ -265,9 +286,10 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
       onUndo: undo,
       duration: const Duration(milliseconds: 6500),
     );
+    if (bar != null) bind(bar);
     var current = true;
     unawaited(bar?.closed.then((_) => current = false));
-    if (!await saved && current) retry(mark);
+    if (!await saved && current) retry(mark, retryKey: id);
   }
 
   unawaited(mark());

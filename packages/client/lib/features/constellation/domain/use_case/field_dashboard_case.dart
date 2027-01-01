@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:injectable/injectable.dart';
+import 'package:rxdart/rxdart.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../entity/constellation_field.dart';
@@ -9,11 +14,94 @@ import '../port/dashboard_read_port.dart';
 /// The captured keys still apply if a refresh brings a newer selection.
 typedef PendingDashboardRead = ({DashboardCommand command, Set<String> keys});
 
+typedef DashboardRefresh = ({
+  void Function() hint,
+  Future<void> Function() reload,
+  void Function(String) switchAccount,
+  void Function() close,
+});
+
 @lazySingleton
 final class FieldDashboardCase {
   const FieldDashboardCase(this._marks);
 
   final DashboardReadPort _marks;
+
+  Stream<void> eventChanges(RealtimeSyncCase realtime, String viewerId) =>
+      MergeStream<void>([
+        realtime.changesFor(const {
+          RealtimeEntityKind.beacon,
+          RealtimeEntityKind.participant,
+          RealtimeEntityKind.helpOffer,
+          RealtimeEntityKind.constellationItem,
+          RealtimeEntityKind.constellationField,
+        }),
+        realtime.catchUps.where((event) => event.accountId == viewerId),
+      ]);
+
+  /// Each projection owns one batch window and at most one trailing read.
+  /// Explicit reloads (new Field or acknowledged write) supersede old reads.
+  DashboardRefresh call<T>(
+    String initialViewer,
+    Future<T> Function(String) load,
+    void Function(T) publish,
+  ) {
+    var viewer = initialViewer;
+    Timer? batch;
+    var generation = 0;
+    var loading = false;
+    var queued = false;
+    var closed = false;
+
+    void invalidate() {
+      generation++;
+      batch?.cancel();
+      batch = null;
+      loading = queued = false;
+    }
+
+    Future<void> reload() async {
+      if (closed) return;
+      invalidate();
+      final current = generation;
+      loading = true;
+      try {
+        final T result;
+        try {
+          result = await load(viewer);
+        } on Object {
+          // A failed silent read never replaces a confirmed projection.
+          return;
+        }
+        if (generation == current) publish(result);
+      } finally {
+        if (generation == current) {
+          loading = false;
+          if (queued) unawaited(reload());
+        }
+      }
+    }
+
+    return (
+      hint: () {
+        if (closed) return;
+        if (loading) {
+          queued = true;
+        } else {
+          batch ??= Timer(const Duration(milliseconds: 250), reload);
+        }
+      },
+      reload: reload,
+      switchAccount: (id) {
+        invalidate();
+        viewer = id;
+      },
+      close: () {
+        closed = true;
+        invalidate();
+      },
+    );
+  }
 
   Future<DashboardSnapshot> fetchEvents({
     String? viewerId,

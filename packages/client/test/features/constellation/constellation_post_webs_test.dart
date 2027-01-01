@@ -237,7 +237,7 @@ void main() {
       await advance(const Duration(milliseconds: 2500));
       expect(cubit.postById('post-1')!.rootExcerpt, 'new message');
       repository.field = repository.field.copyWith(posts: [], memberWebs: []);
-      sync.port.emitCatchUp();
+      sync.port.emitCatchUp(accountId: 'ego');
       await advance(const Duration(milliseconds: 2500));
       expect(cubit.postById('post-1'), isNull);
       final count = repository.fetchCount;
