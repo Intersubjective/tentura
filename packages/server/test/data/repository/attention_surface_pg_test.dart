@@ -76,6 +76,53 @@ VALUES
       await tearDownDisposablePgWriter(session: session, drift: database);
     });
 
+    test(
+      'hide excludes optional and live receipts before aggregation, not History',
+      () async {
+        await _insertHelpOffer(writer, beaconId: _foreignBeaconId, status: 0);
+        await _insertLiveObligationReceipt(
+          writer,
+          id: 'NhideObl',
+          beaconId: _foreignBeaconId,
+        );
+        await _insertBeaconReceipt(
+          writer,
+          id: 'NhideOpt',
+          beaconId: _foreignBeaconId,
+        );
+        final before = await query.surfaceSummary(accountId: _viewerId);
+        expect(before.myDeskCount, 1);
+        expect(before.myDeskDot, isTrue);
+        await writer.execute(
+          "INSERT INTO public.field_hidden(viewer_id,target_kind,target_id) VALUES ('$_viewerId',0,'$_foreignBeaconId')",
+        );
+        final hidden = await query.surfaceSummary(accountId: _viewerId);
+        expect(hidden.historySummary, before.historySummary);
+        expect(hidden.forYouDot, before.forYouDot);
+        expect(hidden.myDeskCount, 0);
+        expect(hidden.myDeskDot, isFalse);
+        expect(
+          await query.myWorkAttention(
+            accountId: _viewerId,
+            beaconIds: {_foreignBeaconId},
+          ),
+          isEmpty,
+        );
+        await _insertLiveObligationReceipt(
+          writer,
+          id: 'NkeepObl',
+          beaconId: _ownedBeaconId,
+        );
+        final mixed = await query.surfaceSummary(accountId: _viewerId);
+        expect(mixed.myDeskCount, 1);
+        expect(mixed.myDeskDot, isFalse);
+        await writer.execute('DELETE FROM public.field_hidden');
+        final restored = await query.surfaceSummary(accountId: _viewerId);
+        expect(restored.myDeskCount, 2);
+        expect(restored.myDeskDot, isTrue);
+      },
+    );
+
     test('account summary counts History across both destination surfaces', () async {
       await _insertBeaconReceipt(
         writer,

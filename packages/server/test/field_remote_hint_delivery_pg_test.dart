@@ -5,6 +5,8 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
+import 'package:tentura_server/data/repository/field_visibility_repository.dart';
+import 'package:tentura_server/domain/entity/field_hidden_item.dart';
 
 import '../../client/test/support/field_remote_hint_contract.dart';
 import '../../client/test/support/person_untrust_mutation_contract.dart';
@@ -55,6 +57,25 @@ Future<void> main() async {
           _frames(server, 'constellation_item', id: first.id),
           contains(equals(remoteRequestFrame(first.id))),
         );
+
+        final hides = FieldVisibilityRepository(server.db);
+        final start = server.notificationsReceived.length;
+        for (final hidden in [true, true, false, false]) {
+          await hides.setHidden(
+            viewerId: viewerId,
+            targetKind: FieldTargetKind.request,
+            targetId: first.id,
+            hidden: hidden,
+          );
+        }
+        await server.flushNotifications();
+        final changes = server.notificationsReceived
+            .skip(start)
+            .where((hint) => hint['entity'] == 'constellation_field');
+        expect(changes.map((hint) => hint['user_ids']), [
+          [viewerId],
+          [viewerId],
+        ]);
 
         expect(
           await server.executeMutation(
