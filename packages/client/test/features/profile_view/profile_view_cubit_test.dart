@@ -426,6 +426,7 @@ void main() {
                   expect(request.variables, {
                     'objectId': subject.id,
                     'amount': startedWithTrust ? 0 : 1,
+                    'confirmTrustLoss': false,
                   });
                   expect(harness.effects.emitted, isEmpty);
                 } finally {

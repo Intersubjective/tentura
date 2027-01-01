@@ -234,7 +234,7 @@ void main() {
       expect(search.textOf(_person(alex)), contains('Ваша личная заметка'));
       expect(
         search.textOf(_person(_boris)),
-        contains('Ваш отзыв · Не одобрен'),
+        contains('Ваша запись · Не одобрена'),
       );
       expect(search.tester.takeException(), isNull);
     },

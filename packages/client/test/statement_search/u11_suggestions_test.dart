@@ -693,7 +693,7 @@ void main() {
     (Locale('ru'), 'ui', null, 'Ваша запись'),
     (_en, 'тестировка', 'published', 'Your statement'),
     (Locale('ru'), 'проверка', 'ownNote', 'Ваша личная заметка'),
-    (Locale('ru'), 'интерфейс', 'ownUnapproved', 'Ваш отзыв · Не одобрен'),
+    (Locale('ru'), 'интерфейс', 'ownUnapproved', 'Ваша запись · Не одобрена'),
     (_en, 'auditing', 'ownNote', 'Your private note'),
     (_en, 'interface', 'ownUnapproved', 'Your review · Not approved'),
   ]) {

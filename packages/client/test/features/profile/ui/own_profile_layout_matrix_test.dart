@@ -175,7 +175,11 @@ void main() {
             expect(network.left, greaterThan(availability.right));
             expect(
               network.top,
-              inInclusiveRange(availability.top, availability.bottom),
+              // The network section includes its top gap; the card does not.
+              closeTo(
+                availability.top - tester.element(_availability).tt.sectionGap,
+                1,
+              ),
             );
             expect(app.left, closeTo(network.left, 1));
           }

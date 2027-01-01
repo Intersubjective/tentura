@@ -673,7 +673,11 @@ void main() {
                   .where((r) => r.operationName == 'UserVote')
                   .map((r) => r.variables),
               [
-                {'objectId': _peer.id, 'amount': amount},
+                {
+                  'objectId': _peer.id,
+                  'amount': amount,
+                  'confirmTrustLoss': false,
+                },
               ],
             );
             expect(find.byType(SnackBar), findsNothing);
