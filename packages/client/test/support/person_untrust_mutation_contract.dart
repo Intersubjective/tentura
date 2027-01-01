@@ -3,7 +3,7 @@
 const personUntrustMutationDocument = r'''
 mutation UserVote($objectId: String!, $amount: Int!, $confirmTrustLoss: Boolean) {
   __typename
-  userVote(objectId: $objectId, amount: $amount, confirmTrustLoss: $confirmTrustLoss)
+  userVote(confirmTrustLoss: $confirmTrustLoss, objectId: $objectId, amount: $amount)
 }
 ''';
 
