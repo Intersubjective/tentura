@@ -7422,7 +7422,7 @@
     }
   },
   "postCardView": "View",
-  "postsTabNewPost": "New chat",
+  "postsTabNewPost": "New post",
   "@postsTabNewPost": {
     "description": "Action label and composer heading for starting a Post."
   },
