@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -94,6 +95,33 @@ Finder _decisionDot() => find.byWidgetPredicate(
 );
 
 void main() {
+  for (final phone in [true, false]) {
+    testWidgets(
+      'previous-year age fits with large Russian text (phone: $phone)',
+      (tester) async {
+        if (phone) await usePhoneSurface(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        RelativeTimestampTicker.debugClock = () => DateTime(2027);
+        addTearDown(() => RelativeTimestampTicker.debugClock = null);
+        await _pumpTile(tester, locale: const Locale('ru'), inset: !phone);
+        final date = find.textContaining('2026');
+        expect(date, findsOneWidget);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                find.descendant(of: date, matching: find.byType(RichText)),
+              )
+              .didExceedMaxLines,
+          isFalse,
+        );
+        final tile = tester.getRect(find.byType(UpdatesFeedTile));
+        expect(tester.getRect(date).intersect(tile), tester.getRect(date));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'holding an unread update opens actions at the tile and marks it read',
     (
