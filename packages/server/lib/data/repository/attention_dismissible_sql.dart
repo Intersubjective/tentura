@@ -431,6 +431,7 @@ EXISTS (
   SELECT 1
   FROM visible v
   WHERE v.surface = 'myWork'
+    AND NOT public.field_item_hidden(\$1, 0, v.beacon_id)
     AND NOT ${quietReceipt('v')}
     AND ${activeOptional('v')}
     AND ${primaryPlacement('v')}
@@ -439,6 +440,7 @@ OR EXISTS (
   SELECT 1
   FROM activity_outcome_dismissible o
   WHERE o.beacon_id IN (SELECT scope.beacon_id FROM scope)
+    AND NOT public.field_item_hidden(\$1, 0, o.beacon_id)
 )''';
 
   /// §6 `my desk.count` — "sum of request.count", where
@@ -466,6 +468,7 @@ OR EXISTS (
       '''
 SELECT COUNT(*) FILTER (
   WHERE v.surface = 'myWork'
+    AND NOT public.field_item_hidden(\$1, 0, v.beacon_id)
     AND ${liveObligation('v')}
     AND ${primaryPlacement('v')}
 )::int AS value

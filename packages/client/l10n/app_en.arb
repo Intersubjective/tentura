@@ -10790,6 +10790,36 @@
     "description": "Arrange sheet: undoes the last arrangement action on the Field map",
     "context": "ConstellationArrangeSheet"
   },
+  "hideRequest": "Hide Request",
+  "hideRequestDay": "For 1 day",
+  "hideRequestWeek": "For a week",
+  "hideRequestForever": "Forever",
+  "hiddenRequestsMenu": "Hidden",
+  "requestHiddenSnack": "Request hidden",
+  "hideDaysLeft": "{n, plural, =1{1 day left} other{{n} days left}}",
+  "hideHoursLeft": "{n, plural, =1{1 hour left} other{{n} hours left}}",
+  "hideMinutesLeft": "{n, plural, =1{1 minute left} other{{n} minutes left}}",
+  "@hideDaysLeft": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@hideHoursLeft": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@hideMinutesLeft": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "constellationHideFromField": "Hide from Field",
   "@constellationHideFromField": {
     "description": "Removes a Request or Post from the viewer's Field map and list until they show it again",

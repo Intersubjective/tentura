@@ -342,10 +342,10 @@ void _testWiring(String description, Map<String, String> casePaths) {
               }
               if (call.name == 'MyWorkCase') {
                 final arguments = call.arguments.arguments;
-                if (arguments.length != 12 ||
+                if (arguments.length != 13 ||
                     !arguments.every(_isPositionalDependencyLookup)) {
                   violations.add(
-                    '$path must supply 12 positional gh<T>() lookups to '
+                    '$path must supply 13 positional gh<T>() lookups to '
                     'MyWorkCase',
                   );
                 }

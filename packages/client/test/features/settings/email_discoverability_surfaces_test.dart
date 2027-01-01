@@ -1082,6 +1082,7 @@ class EmailPrivacyTestServer {
       },
       'NoisyWallEnabled' => {'noisyWallEnabled': false},
       'AttentionLiveObligations' => {'liveObligationBeacons': <String>[]},
+      'FieldHiddenItems' => {'fieldHiddenItems': <Object>[]},
       'MyWorkInit' => {
         '__typename': 'query_root',
         'authoredNonArchived': [if (populated) _wireRequest()],

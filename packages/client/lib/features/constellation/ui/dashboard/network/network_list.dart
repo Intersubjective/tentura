@@ -96,8 +96,19 @@ Widget _networkList(
                           entry.address,
                           entry.name,
                         ].where((s) => s.isNotEmpty).join(' · ');
-                        return TenturaListRow(
-                          key: ValueKey(entry.id),
+                        final canHide =
+                            entry.request.canHide &&
+                            actions.cubit.hideCase != null;
+                        final swipe =
+                            canHide &&
+                            context.windowClass == WindowClass.compact;
+                        final moveBadge =
+                            largeText ||
+                            (canHide &&
+                                !swipe &&
+                                context.windowClass != WindowClass.expanded);
+                        final row = TenturaListRow(
+                          key: swipe ? null : ValueKey(entry.id),
                           inset: TenturaListRowInset.card,
                           verticalPadding: tt.rowGap,
                           leading: entry.cover(tt.avatarSize),
@@ -119,11 +130,43 @@ Widget _networkList(
                                   participants,
                                   style: TenturaText.meta(tt.textMuted),
                                 ),
-                              if (largeText && entry.isNew) entry.badge(l10n)!,
+                              if (moveBadge && entry.isNew) entry.badge(l10n)!,
                             ],
                           ),
-                          trailing: largeText ? null : entry.badge(l10n),
+                          trailing: canHide && !swipe
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (!moveBadge && entry.isNew)
+                                      entry.badge(l10n)!,
+                                    _hideButton(entry, actions),
+                                  ],
+                                )
+                              : moveBadge
+                              ? null
+                              : entry.badge(l10n),
                           onTap: () => actions.open(entry),
+                        );
+                        if (!swipe) return row;
+                        Future<void> hide() => hideFieldItem(
+                          context,
+                          hideCase: actions.cubit.hideCase,
+                          beaconId: entry.id,
+                        );
+                        return Dismissible(
+                          key: ValueKey(entry.id),
+                          confirmDismiss: (_) async {
+                            await hide();
+                            // Only the shared projection removes a row.
+                            return false;
+                          },
+                          child: Semantics(
+                            customSemanticsActions: {
+                              CustomSemanticsAction(label: l10n.hideRequest):
+                                  hide,
+                            },
+                            child: row,
+                          ),
                         );
                       },
                     ),

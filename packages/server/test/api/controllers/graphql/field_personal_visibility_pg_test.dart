@@ -12,11 +12,13 @@ import 'package:tentura_server/api/controllers/graphql/query/query_constellation
 import 'package:tentura_server/api/controllers/graphql/schema.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
+import 'package:tentura_server/domain/port/help_offer_admission_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/env.dart';
 
@@ -159,9 +161,11 @@ VALUES ('$_post', '$_viewer', 6, 0, 3), ('$_post', '$_other', 6, 0, 3)
     String id,
     int kind, {
     String viewer = _viewer,
+    String? duration,
   }) async {
+    final term = duration == null ? '' : ', duration: "$duration"';
     final result = await run(
-      'mutation { $operation(targetKind: $kind, targetId: "$id") }',
+      'mutation { $operation(targetKind: $kind, targetId: "$id"$term) }',
       viewer: viewer,
     );
     expect(
@@ -171,14 +175,21 @@ VALUES ('$_post', '$_viewer', 6, 0, 3), ('$_post', '$_other', 6, 0, 3)
     );
   }
 
-  Future<void> hide(String id, int kind, {String viewer = _viewer}) =>
-      changeHide('fieldHide', id, kind, viewer: viewer);
+  Future<void> hide(
+    String id,
+    int kind, {
+    String viewer = _viewer,
+    String? duration,
+  }) => changeHide('fieldHide', id, kind, viewer: viewer, duration: duration);
   Future<void> unhide(String id, int kind, {String viewer = _viewer}) =>
       changeHide('fieldUnhide', id, kind, viewer: viewer);
 
-  Future<List<Map<String, dynamic>>> hidden({String viewer = _viewer}) async {
+  Future<List<Map<String, dynamic>>> hidden({
+    String viewer = _viewer,
+    bool withExpiry = false,
+  }) async {
     final result = await run('''
-query { fieldHiddenItems { targetKind targetId title authorId hiddenAt } }
+query { fieldHiddenItems { targetKind targetId title authorId hiddenAt ${withExpiry ? "expiresAt" : ""} } }
 ''', viewer: viewer);
     expect(
       result['fieldHiddenItems'],
@@ -275,6 +286,225 @@ ORDER BY row
     expect(result[accept ? 'acceptHelpOffer' : 'declineHelpOffer'], isNotNull);
   }
 
+  Future<void> checkTerm(String viewer, String id, int kind, int? hours) async {
+    final row = (await hidden(viewer: viewer, withExpiry: true)).single;
+    expect(row['targetId'], id);
+    expect(row['targetKind'], kind);
+    final start = DateTime.parse(row['hiddenAt'] as String);
+    final end = hours == null ? null : start.add(Duration(hours: hours));
+    expect(row, contains('expiresAt'));
+    expect(
+      row['expiresAt'] == null
+          ? null
+          : DateTime.parse(row['expiresAt'] as String),
+      end,
+    );
+    final stored = await writer.execute('''
+SELECT hidden_at, expires_at FROM public.field_hidden
+WHERE viewer_id = '$viewer' AND target_kind = $kind AND target_id = '$id'
+''');
+    expect(stored.single.toList(), [start, end]);
+  }
+
+  Future<void> hideUntilEvent(String id, int kind) async {
+    await hide(id, kind, duration: kind == 0 ? 'FOREVER' : null);
+    if (kind == 0) {
+      await checkTerm(_viewer, id, kind, null);
+      await expectVisible(id, kind, visible: false);
+    }
+  }
+
+  group('Field hide terms', () {
+    for (final (term, hours) in [
+      ('DAY', 24),
+      ('WEEK', 168),
+      ('FOREVER', null),
+      (null, null),
+    ]) {
+      test(
+        '${term ?? "omitted duration"} uses server time and preserves an effective row on repeat',
+        () async {
+          final before =
+              (await writer.execute('SELECT clock_timestamp()')).single.single!
+                  as DateTime;
+          await hide(_request, 0, duration: term);
+          final after =
+              (await writer.execute('SELECT clock_timestamp()')).single.single!
+                  as DateTime;
+          await checkTerm(_viewer, _request, 0, hours);
+          final start = DateTime.parse(
+            (await hidden()).single['hiddenAt'] as String,
+          );
+          expect(start.isBefore(before) || start.isAfter(after), isFalse);
+          final original = await hiddenStorage();
+          expect(original, hasLength(1));
+          for (final repeat in [term, term == 'DAY' ? 'WEEK' : 'DAY']) {
+            await hide(_request, 0, duration: repeat);
+            expect(await hiddenStorage(), original);
+            await expectVisible(_request, 0, visible: false);
+          }
+        },
+      );
+    }
+
+    test(
+      'a viewer with only a pending offer can hide a Request for a DAY',
+      () async {
+        await getIt<HelpOfferRepositoryPort>().upsert(
+          beaconId: _request,
+          userId: _viewer,
+          message: 'I can help',
+        );
+        expect(
+          (await writer.execute('''
+SELECT EXISTS (SELECT 1 FROM public.beacon_help_offer
+  WHERE beacon_id = '$_request' AND user_id = '$_viewer' AND status = 0)
+AND NOT EXISTS (SELECT 1 FROM public.beacon_participant
+  WHERE beacon_id = '$_request' AND user_id = '$_viewer' AND (role = 1 OR room_access = 3))
+''')).single.single,
+          isTrue,
+        );
+        await expectVisible(_request, 0, visible: true);
+        await hide(_request, 0, duration: 'DAY');
+        await checkTerm(_viewer, _request, 0, 24);
+        await expectVisible(_request, 0, visible: false);
+      },
+    );
+
+    test(
+      'acceptance alone ends a FOREVER hide even without a separate room event',
+      () async {
+        await prepareOffers();
+        await hideUntilEvent(_request, 0);
+        final before = await hiddenStorage();
+        // The full accept mutation also admits the helper. Record the decision
+        // alone here so the admission branch cannot mask a missing accept branch.
+        await getIt<HelpOfferAdmissionRepositoryPort>().record(
+          beaconId: _request,
+          offerUserId: _viewer,
+          actorUserId: _author,
+          action: HelpOfferAdmissionAction.accept,
+        );
+        await expectVisible(_request, 0, visible: true);
+        expect(await hidden(), isEmpty);
+        expect(await hiddenStorage(), before);
+      },
+    );
+
+    test('unsupported or wrongly cased terms cannot write a hide', () async {
+      await hide(_request, 0, viewer: _other, duration: 'DAY');
+      await checkTerm(_other, _request, 0, 24);
+      final before = await hiddenStorage();
+      for (final invalid in ['MONTH', 'day', '']) {
+        await expectLater(
+          run(
+            'mutation { fieldHide(targetKind: 0, targetId: "$_request", duration: "$invalid") }',
+          ),
+          throwsA(anything),
+        );
+        expect(await hiddenStorage(), before);
+        await expectVisible(_request, 0, visible: true);
+      }
+    });
+
+    test(
+      'DAY affects neither a second viewer nor their existing WEEK hide',
+      () async {
+        await hide(_request, 0, duration: 'DAY');
+        await checkTerm(_viewer, _request, 0, 24);
+        await expectVisible(_request, 0, visible: true, viewer: _other);
+        expect(await hidden(viewer: _other, withExpiry: true), isEmpty);
+        await unhide(_request, 0);
+        await hide(_request, 0, duration: 'WEEK', viewer: _other);
+        await checkTerm(_other, _request, 0, 168);
+        final before = await hiddenStorage();
+        final list = await hidden(viewer: _other, withExpiry: true);
+        await hide(_request, 0, duration: 'DAY');
+        await checkTerm(_viewer, _request, 0, 24);
+        expect(await hiddenStorage(), containsAll(before));
+        expect(await hidden(viewer: _other, withExpiry: true), list);
+        await expectVisible(_request, 0, visible: false, viewer: _other);
+      },
+    );
+
+    for (final (label, viewer, id, role, access) in [
+      ('author', _author, _request, null, null),
+      ('steward without admission', _viewer, _request, 1, 0),
+      ('admitted helper', _viewer, _request, 2, 3),
+      ('reader without access', _viewer, _private, null, null),
+    ]) {
+      test('$label cannot hide a Request for any term', () async {
+        if (role != null) {
+          await writer.execute('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES ('$id', '$viewer', $role, 0, $access)
+''');
+        }
+        expect(
+          (await writer.execute(
+            "SELECT public.beacon_can_read_content('$id', '$viewer')",
+          )).single.single,
+          id != _private,
+        );
+        await hide(_request, 0, viewer: _other);
+        final before = await hiddenStorage();
+        for (final term in ['DAY', 'WEEK', 'FOREVER', null]) {
+          await expectLater(
+            hide(id, 0, viewer: viewer, duration: term),
+            throwsA(isA<UnauthorizedException>()),
+          );
+          expect(await hiddenStorage(), before);
+        }
+        await checkTerm(_other, _request, 0, null);
+      });
+    }
+
+    for (final (viewer, kind, id, label) in [
+      (_author, 1, _post, 'an authored Post'),
+      (_viewer, 1, _post, 'an admitted Post'),
+      (_viewer, 2, _author, 'a person'),
+    ]) {
+      test('DAY leaves $label hidden indefinitely', () async {
+        await hide(id, kind, viewer: viewer, duration: 'DAY');
+        await checkTerm(viewer, id, kind, null);
+        if (kind == 1) {
+          await expectVisible(id, kind, visible: false, viewer: viewer);
+        }
+        await unhide(id, kind, viewer: viewer);
+        expect(await hiddenStorage(), isEmpty);
+        if (kind == 1) {
+          await expectVisible(id, kind, visible: true, viewer: viewer);
+        }
+      });
+    }
+
+    for (final term in ['DAY', 'WEEK', 'FOREVER']) {
+      test(
+        '$term hide and unhide preserve inbox and notification rows',
+        () async {
+          await forward(_request, _viewer);
+          final before = await inboxAndNotifications();
+          expect(before, isNotEmpty);
+          await hide(_request, 0, duration: term);
+          await expectVisible(_request, 0, visible: false);
+          expect(await hidden(withExpiry: true), hasLength(1));
+          expect(await inboxAndNotifications(), before);
+          if (term != 'FOREVER') {
+            await writer.execute('''
+UPDATE public.field_hidden SET expires_at = now() WHERE viewer_id = '$_viewer'
+''');
+            expect(await hidden(withExpiry: true), isEmpty);
+            await expectVisible(_request, 0, visible: true);
+            expect(await inboxAndNotifications(), before);
+          }
+          await unhide(_request, 0);
+          expect(await hiddenStorage(), isEmpty);
+          expect(await inboxAndNotifications(), before);
+        },
+      );
+    }
+  });
+
   group('Personal Field visibility', () {
     for (final (id, kind, label) in [
       (_request, 0, 'Request'),
@@ -322,12 +552,28 @@ ORDER BY row
         expect(await hiddenStorage(), isEmpty);
       });
 
-      test('an author can hide their own $label', () async {
-        await expectVisible(id, kind, visible: true, viewer: _author);
-        await hide(id, kind, viewer: _author);
-        await expectVisible(id, kind, visible: false, viewer: _author);
-        await expectVisible(id, kind, visible: true);
-      });
+      test(
+        kind == 0
+            ? 'Field hide terms forbid hiding an authored Request by default'
+            : 'an author can hide their own $label',
+        () async {
+          if (kind == 0) {
+            await expectVisible(id, kind, visible: true, viewer: _author);
+            await expectLater(
+              hide(id, kind, viewer: _author),
+              throwsA(isA<UnauthorizedException>()),
+            );
+            expect(await hiddenStorage(), isEmpty);
+            await expectVisible(id, kind, visible: true, viewer: _author);
+            await expectVisible(id, kind, visible: true);
+            return;
+          }
+          await expectVisible(id, kind, visible: true, viewer: _author);
+          await hide(id, kind, viewer: _author);
+          await expectVisible(id, kind, visible: false, viewer: _author);
+          await expectVisible(id, kind, visible: true);
+        },
+      );
 
       test(
         'a hidden pinned $label is absent from every Field item list',
@@ -349,11 +595,10 @@ ORDER BY row
       );
 
       test(
-        'an authors ordinary $label chat message does not undo a hide',
+        'an authors ordinary $label chat message does not undo a hide${kind == 0 ? ' (FOREVER)' : ''}',
         () async {
-          if (kind == 0) await admit(id);
           await expectVisible(id, kind, visible: true);
-          await hide(id, kind);
+          await hideUntilEvent(id, kind);
           await getIt<BeaconRoomRepositoryPort>().insertRoomMessage(
             beaconId: id,
             authorId: _author,
@@ -365,10 +610,10 @@ ORDER BY row
       );
 
       test(
-        'a new $label forward to the viewer makes a hidden item return',
+        'a new $label forward to the viewer makes a hidden item return${kind == 0 ? ' (FOREVER)' : ''}',
         () async {
           await expectVisible(id, kind, visible: true);
-          await hide(id, kind);
+          await hideUntilEvent(id, kind);
           final stored = await hiddenStorage();
           await forward(id, _viewer);
           await expectVisible(id, kind, visible: true);
@@ -399,43 +644,57 @@ ORDER BY row
         },
       );
 
-      test('admission to a $label room makes a hidden item return', () async {
-        await expectVisible(id, kind, visible: true);
-        await hide(id, kind);
-        await expectVisible(id, kind, visible: false);
-        expect((await hidden()).map((row) => row['targetId']), [id]);
-        final stored = await hiddenStorage();
-        if (kind == 1) {
-          // A Post is already admitted to enter the Field. Model the viewer
-          // awaiting re-admission, then run the real admission operation.
-          await writer.execute('''
+      test(
+        'admission to a $label room makes a hidden item return${kind == 0 ? ' (FOREVER)' : ''}',
+        () async {
+          await expectVisible(id, kind, visible: true);
+          await hideUntilEvent(id, kind);
+          await expectVisible(id, kind, visible: false);
+          expect((await hidden()).map((row) => row['targetId']), [id]);
+          final stored = await hiddenStorage();
+          if (kind == 1) {
+            // A Post is already admitted to enter the Field. Model the viewer
+            // awaiting re-admission, then run the real admission operation.
+            await writer.execute('''
 UPDATE public.beacon_participant SET room_access = 0
 WHERE beacon_id = '$_post' AND user_id = '$_viewer'
 ''');
-        }
-        await admit(id);
-        await expectVisible(id, kind, visible: true);
-        expect(
-          await hidden(),
-          isEmpty,
-          reason:
-              'room admission must also remove the now-ineffective hide '
-              'from the hidden-items query',
-        );
-        expect(await hiddenStorage(), stored);
-      });
+          }
+          await admit(id);
+          await expectVisible(id, kind, visible: true);
+          expect(
+            await hidden(),
+            isEmpty,
+            reason:
+                'room admission must also remove the now-ineffective hide '
+                'from the hidden-items query',
+          );
+          expect(await hiddenStorage(), stored);
+          if (kind == 0) {
+            await expectLater(
+              hide(id, kind, duration: 'DAY'),
+              throwsA(isA<UnauthorizedException>()),
+            );
+            expect(await hiddenStorage(), stored);
+          }
+        },
+      );
     }
 
     for (final accept in [true, false]) {
       final decision = accept ? 'accepting' : 'declining';
       test(
-        'the author $decision the viewers offer makes a hidden Request return',
+        'the author $decision the viewers offer makes a FOREVER hidden Request return',
         () async {
           await prepareOffers();
           await expectVisible(_request, 0, visible: true);
-          await hide(_request, 0);
+          await hideUntilEvent(_request, 0);
           final stored = await hiddenStorage();
-          await prepareOffers();
+          await getIt<HelpOfferRepositoryPort>().upsert(
+            beaconId: _request,
+            userId: _viewer,
+            message: 'I can help on Friday',
+          );
           await expectVisible(_request, 0, visible: false);
           expect(
             (await hidden()).map((row) => row['targetId']),
@@ -469,12 +728,30 @@ WHERE beacon_id = '$_post' AND user_id = '$_viewer'
       );
 
       test(
-        'an offer decision made before hiding does not undo the hide after $decision',
+        'an earlier offer decision does not undo a DAY hide after $decision and any admission has ended',
         () async {
           await prepareOffers();
           await answerOffer(accept: accept);
+          if (accept) {
+            await getIt<BeaconRoomRepositoryPort>()
+                .revokeOfferUserBeaconRoomAccess(
+                  beaconId: _request,
+                  offerUserId: _viewer,
+                  authorUserId: _author,
+                );
+            expect(
+              (await writer.execute('''
+SELECT EXISTS (SELECT 1 FROM public.beacon_help_offer_admission_event
+ WHERE beacon_id = '$_request' AND offer_user_id = '$_viewer' AND action = 1)
+ AND NOT EXISTS (SELECT 1 FROM public.beacon_participant WHERE beacon_id = '$_request'
+ AND user_id = '$_viewer' AND (role = 1 OR room_access = 3))
+''')).single.single,
+              isTrue,
+            );
+          }
           await expectVisible(_request, 0, visible: true);
-          await hide(_request, 0);
+          await hide(_request, 0, duration: 'DAY');
+          await checkTerm(_viewer, _request, 0, 24);
           await expectVisible(_request, 0, visible: false);
           expect((await hidden()).map((row) => row['targetId']), [_request]);
         },

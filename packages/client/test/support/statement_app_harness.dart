@@ -301,6 +301,7 @@ class StatementPeer {
           'own': <String>[],
           'auto': <Object>[],
         },
+        'fieldHiddenItems' ||
         'subjectiveTags' ||
         'personSharedContexts' ||
         'mutualFriends' ||

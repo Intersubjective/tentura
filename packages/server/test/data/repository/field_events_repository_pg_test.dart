@@ -5,9 +5,11 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
+import 'package:tentura_server/domain/entity/field_hidden_item.dart';
 import 'package:tentura_server/domain/port/dashboard_read_storage_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/field_visibility_case.dart';
 
 import '../../support/dashboard_event_source_pg_fixture.dart';
 import '../../support/field_events_pg_fixture.dart';
@@ -42,6 +44,44 @@ WHERE beacon_id = '$id' AND type = ${BeaconActivityEventTypeBits.beaconLifecycle
 ''');
     return (result.single.single! as DateTime).toUtc();
   }
+
+  test(
+    'a timed hide overrides a pin and removes both transitions without marking them read',
+    () async {
+      await activateDashboard(f, daysAgo: 2);
+      await f.beacon(id, forwarded: true);
+      await f.pin(id);
+      await switchTo(8);
+      await getIt<ClosureCase>().close(authorId: fieldAuthor, beaconId: id);
+      final before = await f.read();
+      final unread = (await readDashboard()).map((e) => e.key).toList();
+      expectIds(before, [id, id]);
+      expect(unread, hasLength(2));
+      Future<void> setVisibility({required bool hidden}) =>
+          getIt<FieldVisibilityCase>().setHidden(
+            viewerId: fieldViewer,
+            targetKind: FieldTargetKind.request,
+            targetId: id,
+            hidden: hidden,
+            duration: FieldHideDuration.day,
+          );
+      for (final expire in [false, true]) {
+        await setVisibility(hidden: true);
+        expect(await f.readable(id), isTrue);
+        expectIds(await f.read(), []);
+        expect(await readDashboard(), isEmpty);
+        if (expire) {
+          await f.db.execute(
+            "UPDATE public.field_hidden SET expires_at = now() WHERE viewer_id = '$fieldViewer' AND target_id = '$id'",
+          );
+        } else {
+          await setVisibility(hidden: false);
+        }
+        expect((await f.read()).events, before.events);
+        expect((await readDashboard()).map((e) => e.key), unread);
+      }
+    },
+  );
 
   test(
     'Dashboard activation and marks do not change the rolling Field query '

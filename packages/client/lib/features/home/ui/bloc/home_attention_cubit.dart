@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
@@ -22,11 +23,25 @@ export 'home_attention_state.dart';
 /// a surface label to the domain or server: it queries unread candidate ids,
 /// then intersects them locally. Unknown or failed projections suppress all
 /// markers so stale UI state cannot manufacture activity.
+@Order(3)
 @singleton
 final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
-  HomeAttentionCubit(AttentionCase attention, this._account, this._logger)
-    : _attention = attention,
-      super(const HomeAttentionState()) {
+  HomeAttentionCubit(
+    AttentionCase attention,
+    this._account,
+    this._logger, [
+    ConstellationFieldHideCase? hides,
+  ]) : _attention = attention,
+       super(const HomeAttentionState()) {
+    if (hides != null) {
+      var confirmed = hides.confirmedRequestIds;
+      _hidesSub = hides.changes.listen((_) {
+        final ids = hides.confirmedRequestIds;
+        if (setEquals(ids, confirmed)) return;
+        confirmed = ids;
+        unawaited(_attention.refreshRequestIndicators());
+      });
+    }
     _accountSub = _account.currentAccountChanges.listen(_onAccountChanged);
     _attentionSub = _attention.feedPages.listen((_) => _invalidateMarkers());
     _surfaceSummarySub = _attention.surfaceSummary.listen(_onSurfaceSummary);
@@ -43,6 +58,7 @@ final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
   final AttentionAccountPort _account;
   final Logger _logger;
 
+  StreamSubscription<void>? _hidesSub;
   late final StreamSubscription<String> _accountSub;
   late final StreamSubscription<Object?> _attentionSub;
   late final StreamSubscription<AttentionSurfaceSummary> _surfaceSummarySub;
@@ -240,6 +256,7 @@ final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
   @override
   @disposeMethod
   Future<void> close() async {
+    await _hidesSub?.cancel();
     await _accountSub.cancel();
     await _attentionSub.cancel();
     await _surfaceSummarySub.cancel();

@@ -93,6 +93,26 @@ $$
     await tearDownDisposablePgWriter(session: session, drift: db);
   });
 
+  test('targeted reload omits a timed hide only while effective', () async {
+    const id = 'BcfrqTimed';
+    await insertBeacon(id);
+    Future<Iterable<String>> read() async =>
+        (await repository.discoverableRequestsByIds(
+          viewerId: viewer,
+          beaconIds: {id},
+          filters: ConstellationFieldMembershipFilters.defaults,
+        )).map((row) => row.id);
+    expect(await read(), [id]);
+    await writer.execute(
+      "INSERT INTO public.field_hidden (viewer_id, target_kind, target_id, expires_at) VALUES ('$viewer', 0, '$id', now() + interval '1 day')",
+    );
+    expect(await read(), isEmpty);
+    await writer.execute(
+      "UPDATE public.field_hidden SET expires_at = now() WHERE viewer_id = '$viewer' AND target_id = '$id'",
+    );
+    expect(await read(), [id]);
+  });
+
   test('returns only what a FULL read would list as discoverable and '
       'readable', () async {
     final rows = await repository.discoverableRequestsByIds(

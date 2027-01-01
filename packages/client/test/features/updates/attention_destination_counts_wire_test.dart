@@ -14,6 +14,9 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_field_hide_repository.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
@@ -26,6 +29,7 @@ import 'package:tentura/ui/widget/tab_attention_scope.dart';
 import '../../support/activity_quiet_forwards_client.dart';
 import '../../support/activity_quiet_forwards_contract.dart';
 import '../../support/attention_case_factory.dart';
+import '../../support/constellation_store_fixture.dart';
 import '../../support/home_navigation_test_support.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
@@ -46,6 +50,126 @@ const _activity = AttentionFeedDestinationId.activityStream;
 // document.title itself require the web integration runner.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final rail in [true, false]) {
+    testWidgets(
+      'Personal hide and return refresh Requests only (rail: $rail)',
+      (tester) async {
+        if (rail) {
+          await tester.binding.setSurfaceSize(const Size(1440, 900));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+        } else {
+          await usePhoneSurface(tester);
+        }
+        final server = _Server()..myDeskCount = 1;
+        final sent = <WireSent>[];
+        late HomeAttentionCubit home;
+        late ConstellationFieldHideCase hides;
+        late Future<void> Function() closeRemote;
+        final hidden = <String>{};
+        await tester.runAsync(
+          () => withRemoteWire(
+            {},
+            sent,
+            (remote) async {
+              final h = _Harness(remote, sent);
+              hides = ConstellationFieldHideCase(
+                ConstellationFieldHideRepository(remote),
+                ConstellationStoreFixture(
+                  ConstellationRepository(remote),
+                  accountId: 'Uviewer000001',
+                ).store,
+              );
+              home = HomeAttentionCubit(
+                h.attention,
+                h.accounts,
+                Logger('requests-hide'),
+                hides,
+              );
+              addTearDown(() async {
+                await home.close();
+                hides.dispose();
+                await h.dispose();
+                await closeRemote();
+              });
+              h.accounts.signIn();
+              await _until(
+                () => home.state.surfaceSummaryLoaded && hides.ready,
+                'first projection',
+              );
+            },
+            responseFor: (request) async {
+              if (request.operationName == 'FieldHiddenItems') {
+                return {
+                  'fieldHiddenItems': [
+                    for (final id in hidden)
+                      {
+                        'targetKind': 0,
+                        'targetId': id,
+                        'title': id,
+                        'authorId': 'other',
+                        'hiddenAt': '2027-01-01T10:00:00Z',
+                      },
+                  ],
+                };
+              }
+              return server.respond(request);
+            },
+            deferClose: (close) => closeRemote = close,
+          ),
+        );
+        await pumpHomeNavigation(
+          tester,
+          home,
+          rail: rail,
+          locale: const Locale('ru'),
+          textScale: 1.3,
+        );
+        expect(
+          requestsMarkers(tester),
+          showsRequestsMarkers(count: 1, unread: true),
+        );
+        for (final (count, dot) in [
+          (0, true),
+          (0, false),
+          (1, false),
+          (1, true),
+        ]) {
+          await tester.runAsync(() async {
+            hidden
+              ..clear()
+              ..addAll([if (count == 0) 'obligation', if (!dot) 'update']);
+            server
+              ..myDeskCount = count
+              ..myDeskDot = dot;
+            await hides.refresh();
+            await _until(
+              () =>
+                  home.state.surfaceMyDeskCount == count &&
+                  home.state.surfaceMyDeskDot == dot,
+              'hide projection $count/$dot',
+            );
+          });
+          await tester.pumpAndSettle();
+          expect(
+            requestsMarkers(tester),
+            showsRequestsMarkers(count: count, unread: dot),
+          );
+          expect(home.state.surfaceForYouDot, isTrue);
+        }
+        expect(
+          sent.map((r) => r.operationName),
+          everyElement(
+            isIn([
+              'AttentionSurfaceSummary',
+              'FieldHiddenItems',
+              'AttentionFeed',
+            ]),
+          ),
+        );
+      },
+    );
+  }
 
   testWidgets(
     'Requests navigation follows independent count and dot changes from the server',

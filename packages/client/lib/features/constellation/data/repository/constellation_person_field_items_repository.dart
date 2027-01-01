@@ -55,6 +55,7 @@ final class ConstellationPersonFieldItemsRepository
               rootExcerpt: row.rootExcerpt,
               status: row.status,
               hidden: row.hidden,
+            canHide: row.canHide,
               lastActivityAt: DateTime.parse(row.lastActivityAt).toUtc(),
               expiresAt: row.expiresAt == null
                   ? null

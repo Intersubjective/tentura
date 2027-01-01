@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -11,6 +12,7 @@ import 'package:tentura/ui/widget/one_node_button.dart';
 
 import '../../../domain/constellation_request_identity.dart';
 import '../../bloc/field_dashboard_cubit.dart';
+import '../../widget/constellation_field_item_actions.dart';
 import '../dashboard_actions.dart';
 import '../dashboard_participants.dart';
 
@@ -41,6 +43,7 @@ class DashboardNetwork extends StatelessWidget {
           // Recreate the pager at the cubit's clamped page when its extent changes.
           key: ValueKey((actions.cubit, peek, state.carousel.length)),
           state: state,
+          contentWidth: constraints.maxWidth * (peek ? .96 : 1),
           actions: actions,
           peek: peek,
         );
@@ -76,3 +79,19 @@ extension _NetworkEntry on DashboardEntry {
       ? TenturaStatusPill(l10n.dashboardNew, tone: TenturaTone.info)
       : null;
 }
+
+Widget _hideButton(DashboardEntry entry, DashboardActions actions) =>
+    SizedBox.square(
+      dimension: kMinInteractiveDimension,
+      child: Builder(
+        builder: (context) => IconButton(
+          tooltip: L10n.of(context)!.hideRequest,
+          onPressed: () => hideFieldItem(
+            context,
+            hideCase: actions.cubit.hideCase,
+            beaconId: entry.id,
+          ),
+          icon: const Icon(Icons.close),
+        ),
+      ),
+    );

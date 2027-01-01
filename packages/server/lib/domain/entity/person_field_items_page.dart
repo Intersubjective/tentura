@@ -14,6 +14,7 @@ typedef PersonFieldItem = ({
   String rootExcerpt,
   int status,
   bool hidden,
+  bool canHide,
   DateTime lastActivityAt,
   DateTime? expiresAt,
 });

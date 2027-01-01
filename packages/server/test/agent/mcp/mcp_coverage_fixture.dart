@@ -26,13 +26,41 @@ const retiredTaxonomyTools = {
   'tentura_seed_routing_attestation',
 };
 
+/// Validate the only addition to field_hide, then compare historical contracts
+/// with their original required fields, outputs and replay calls intact.
+InventoryJson beforeFieldHideDuration(InventoryJson tools) {
+  const name = 'tentura_field_hide';
+  if (tools[name]
+      case final InventoryJson tool &&
+          {
+            'inputSchema':
+                final InventoryJson input &&
+                {'properties': final InventoryJson fields},
+          }) {
+    final properties = {...fields};
+    expect(properties.remove('duration'), {
+      'type': 'string',
+      'enum': ['DAY', 'WEEK', 'FOREVER'],
+    });
+    expect(input['required'], isNot(contains('duration')));
+    return {
+      ...tools,
+      name: {
+        ...tool,
+        'inputSchema': {...input, 'properties': properties},
+      },
+    };
+  }
+  fail('Missing $name input schema');
+}
+
 /// Validate the exact reviewed removals before comparing historical digests.
 /// Only return the old contracts for the tools affected by retirement.
 InventoryJson beforeTaxonomyRetirement(InventoryJson current) {
   final file = File('test/statement_search/previous_tool_contract.json');
   final before = jsonDecode(file.readAsStringSync()) as InventoryJson;
   final original = before['schemas']! as InventoryJson;
-  final restored = {...current};
+  final restored = beforeFieldHideDuration(current);
   for (final name in retiredTaxonomyTools) {
     expect(current, isNot(contains(name)));
     expect(original, contains(name));

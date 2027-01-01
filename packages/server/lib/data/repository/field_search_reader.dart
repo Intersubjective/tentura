@@ -75,6 +75,7 @@ WITH candidates AS MATERIALIZED (
 )
 SELECT totals.*, page.id, page.author_id, page.kind, page.title, page.status,
   page.root_excerpt, page.hidden, page.activity_at::text AS activity_at,
+  public.field_can_hide(\$1, page.kind, page.id, page.author_id) AS can_hide,
   page.expires_at::text AS expires_at
 FROM totals LEFT JOIN page ON true
 ORDER BY page.activity_at DESC, page.id DESC
@@ -100,6 +101,7 @@ ORDER BY page.activity_at DESC, page.id DESC
             rootExcerpt: row.read<String>('root_excerpt'),
             status: row.read<int>('status'),
             hidden: row.read<bool>('hidden'),
+            canHide: row.read<bool>('can_hide'),
             lastActivityAt: DateTime.parse(
               row.read<String>('activity_at'),
             ).toUtc(),

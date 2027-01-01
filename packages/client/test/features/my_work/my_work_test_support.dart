@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
@@ -68,6 +69,7 @@ class FakeMyWorkRepository implements MyWorkRepository {
   Future<MyWorkInitResult> fetchInit({
     required String userId,
     List<String> obligationBeaconIds = const [],
+    Set<String> hiddenRequestIds = const {},
   }) async {
     lastObligationBeaconIds = obligationBeaconIds;
     fetchInitCallCount++;
@@ -254,6 +256,7 @@ BeaconThreadsCase buildTestBeaconThreadsCase(
 }
 
 MyWorkCase buildTestMyWorkCase({
+  ConstellationFieldHideCase? hides,
   MyWorkRepository? repo,
   BeaconRepository? beaconRepo,
   ForwardRepository? forwardRepo,
@@ -295,5 +298,6 @@ MyWorkCase buildTestMyWorkCase({
           realtimeSyncCase: realtime,
         ),
     planRepository ?? FakeBeaconPlanRepository(BeaconPlan.decode(planJson())),
+    hides,
   );
 }

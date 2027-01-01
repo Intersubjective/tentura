@@ -34,6 +34,7 @@ class MyWorkRepository {
   Future<MyWorkInitResult> fetchInit({
     required String userId,
     List<String> obligationBeaconIds = const [],
+    Set<String> hiddenRequestIds = const {},
   }) async {
     final r = await _remoteApiService
         .request(
@@ -58,7 +59,9 @@ class MyWorkRepository {
         final viewerArchived = e.beacon_archiveds.isNotEmpty;
         return (beacon: beacon, viewerArchived: viewerArchived);
       }).toList(),
-      archivedCountHint: d.archivedIdHints.length,
+      archivedCountHint: d.archivedIdHints
+          .where((row) => !hiddenRequestIds.contains(row.beacon_id))
+          .length,
     );
   }
 

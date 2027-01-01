@@ -39,6 +39,15 @@ T appResult<T extends Object>(Object? result) {
 }
 
 extension FieldApp on KnowledgeViewer {
+  Future<String> discoverableRequest(String author, String title) async {
+    final request = await people.createRequest(author, title);
+    await mcp.oauth.query(
+      'UPDATE public.beacon SET is_discoverable = true WHERE id = @id',
+      {'id': request},
+    );
+    return request;
+  }
+
   Future<String> mutual(String name) async {
     final peer = await people.createUser(name);
     await people.voteFor(id, peer);

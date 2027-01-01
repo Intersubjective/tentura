@@ -3,13 +3,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_field_hide_repository_mock.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/dashboard_actions.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
+import '../../../../support/constellation_store_fixture.dart';
 import '../../../../support/fake_app_navigator.dart';
 import '../dashboard_fixture.dart';
 
@@ -76,7 +80,62 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+class _Repo extends Fake implements ConstellationRepositoryPort {}
+
 void main() {
+  for (final size in [const Size(320, 568), _phone, _desktop]) {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('Independent footer, RU $size at $scale', (tester) async {
+        final store = ConstellationStoreFixture(_Repo(), accountId: 'viewer');
+        final hides = ConstellationFieldHideCase(
+          ConstellationFieldHideRepositoryMock(),
+          store.store,
+        );
+        final request = dashboardRequest('long', start: dashboardMonday)
+            .copyWith(
+              title: 'Отвезти саженцы в питомник ' * 6,
+              addressLabel: 'Длинная улица ' * 8,
+              viewerHasActiveHelpOffer: true,
+            );
+        final cubit = await _mount(
+          tester,
+          size: size,
+          scale: scale,
+          session: dashboardCubit(
+            field: dashboardField(requests: [request]),
+            hideCase: hides,
+          ),
+        );
+        final cross = find.byTooltip('Скрыть запрос');
+        for (final row in [request, request.copyWith(authorId: 'unknown')]) {
+          cubit.replaceField(dashboardField(requests: [row]));
+          await tester.pumpAndSettle();
+          final rect = tester.getRect(cross);
+          expect(rect.shortestSide, greaterThanOrEqualTo(48));
+          final page = tester.getRect(find.byType(PageView));
+          expect(rect.right, closeTo(page.right, 2));
+          expect(rect.bottom, closeTo(page.bottom, 12));
+          expect(
+            rect.overlaps(tester.getRect(find.text(request.title))),
+            isFalse,
+          );
+          expect(rect.overlaps(tester.getRect(find.text('Новое'))), isFalse);
+          expect(tester.takeException(), isNull);
+        }
+        for (final row in [
+          request.copyWith(isMine: true),
+          request.copyWith(viewerIsRoomParticipant: true),
+        ]) {
+          cubit.replaceField(dashboardField(requests: [row]));
+          await tester.pumpAndSettle();
+          expect(cross, findsNothing);
+          expect(find.text(request.title), findsOneWidget);
+        }
+        await cubit.close();
+      });
+    }
+  }
+
   testWidgets(
     'phone peeks, swipes without reading, restores and clamps on refresh',
     (tester) async {

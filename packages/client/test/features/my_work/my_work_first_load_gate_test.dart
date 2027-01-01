@@ -234,6 +234,7 @@ class _ControlledMyWorkRepository extends FakeMyWorkRepository {
   Future<MyWorkInitResult> fetchInit({
     required String userId,
     List<String> obligationBeaconIds = const [],
+    Set<String> hiddenRequestIds = const {},
   }) {
     reads++;
     return response.future;

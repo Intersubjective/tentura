@@ -27,6 +27,7 @@ import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/field_journey.dart';
 import '../../../../support/field_search_wire.dart';
 import '../../../../support/statement_app_harness.dart';
+import '../dashboard_fixture.dart';
 import 'news_expectations.dart';
 
 const _closed = 'Need tools';
@@ -502,6 +503,30 @@ void main() {
     arrange: _arrange,
     locale: _ru,
     window: _wide,
+  );
+
+  fieldTest(
+    'A hidden closed Request loses both transitions by beaconId, not event key',
+    (field) async {
+      await field.showOverview();
+      _count(4);
+      final full = await _openAll(field);
+      expect(_titles(full).where((title) => title == _closed), hasLength(2));
+      await replaceDashboardHides(field.app, {'closed-request'});
+      expect(_titles(full), ['Bring seeds', _help]);
+      await replaceDashboardHides(field.app, {});
+      expect(_titles(full).where((title) => title == _closed), hasLength(2));
+      await field.app.goBack();
+      _count(4);
+    },
+    before: _EventWire([
+      _closure,
+      _transition('enoughHelp', 'closed-request', _closed),
+      _enough,
+    ]).install,
+    arrange: (server) => _arrange(server, requests: _requests.take(1)),
+    locale: _ru,
+    window: const Size(375, 667),
   );
 
   final mixed = _EventWire([_closure, _enough]);

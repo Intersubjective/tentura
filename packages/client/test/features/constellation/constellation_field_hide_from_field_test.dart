@@ -32,15 +32,30 @@ import 'fixtures/constellation_reference_fixture.dart';
 final class _RecordingHidePort implements ConstellationFieldHidePort {
   final hideCalls = <({int targetKind, String targetId})>[];
   final unhideCalls = <({int targetKind, String targetId})>[];
+  String? term;
   bool failHide = false;
   List<ConstellationFieldHiddenItem> hiddenItems = const [];
 
   @override
-  Future<void> hide({required int targetKind, required String targetId}) async {
+  Future<void> hide({
+    required int targetKind,
+    required String targetId,
+    String? duration,
+  }) async {
     hideCalls.add((targetKind: targetKind, targetId: targetId));
     if (failHide) {
       throw StateError('hide failed');
     }
+    term = duration;
+    hiddenItems = [
+      ConstellationFieldHiddenItem(
+        targetKind: ConstellationFieldTargetKind.request,
+        targetId: targetId,
+        title: 'Moving',
+        authorId: 'am',
+        hiddenAt: DateTime.utc(2027),
+      ),
+    ];
   }
 
   @override
@@ -48,6 +63,7 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
     required int targetKind,
     required String targetId,
   }) async {
+    hiddenItems = [];
     unhideCalls.add((targetKind: targetKind, targetId: targetId));
   }
 
@@ -265,7 +281,7 @@ void main() {
             }
           }
           await tester.pumpAndSettle();
-          expect(find.text('Hide from Field'), findsOneWidget);
+          expect(find.text('Hide Request'), findsOneWidget);
           expect(selection.state, before);
           expect(cubit.state.hasContextPanel, isFalse);
           expect(find.byType(ConstellationRequestPreviewSheet), findsNothing);
@@ -292,14 +308,18 @@ void main() {
       await tester.tap(
         find.byKey(TestIds.key(TestIds.constellationHideFromField)),
       );
+      await tester.pumpAndSettle();
+      expect(port.hideCalls, isEmpty);
+      await tester.tap(find.text('For a week'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
+      expect(port.term, 'WEEK');
       expect(port.hideCalls, hasLength(1));
       expect(port.hideCalls.single.targetId, requestId);
       expect(cubit.state.field!.requests, isEmpty);
 
-      expect(find.text('Hidden from your Field.'), findsOneWidget);
+      expect(find.text('Request hidden'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -328,7 +348,7 @@ void main() {
       );
       await tester.pump();
 
-      final hideLabel = find.text('Скрыть с «Поля»');
+      final hideLabel = find.text('Скрыть запрос');
       expect(hideLabel, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -365,7 +385,7 @@ void main() {
         await gesture.moveTo(center);
         await tester.pump();
 
-        expect(find.text('Hide from Field'), findsNothing);
+        expect(find.text('Hide Request'), findsNothing);
         expect(find.text('Pin'), findsNothing);
         expect(tester.getSize(node), sizeBefore);
         expect(tester.getTopLeft(node), topLeftBefore);
@@ -397,7 +417,7 @@ void main() {
 
       await _secondaryTapAt(tester, find.byKey(_mapNodeKey));
 
-      expect(find.text('Скрыть с «Поля»'), findsOneWidget);
+      expect(find.text('Скрыть запрос'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -418,7 +438,7 @@ void main() {
 
       await _secondaryTapAt(tester, find.byKey(_mapNodeKey));
 
-      expect(find.text('Hide from Field'), findsOneWidget);
+      expect(find.text('Hide Request'), findsOneWidget);
     });
 
     testWidgets('a map item right-click opens its actions at the pointer', (
@@ -447,11 +467,13 @@ void main() {
         buttons: kSecondaryMouseButton,
       );
       await tester.pumpAndSettle();
-      final hide = find.text('Hide from Field');
+      final hide = find.text('Hide Request');
       final menu = popupMenuRect(tester, hide);
       final l10n = L10n.of(tester.element(node))!;
       expect(find.text(l10n.constellationPinTarget), findsOneWidget);
       await tester.tap(hide);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Forever'));
       await tester.pumpAndSettle();
       expect(port.hideCalls, [
         (
@@ -482,6 +504,9 @@ void main() {
       await tester.tap(
         find.byKey(TestIds.key(TestIds.constellationHideFromField)),
       );
+      await tester.pumpAndSettle();
+      expect(port.hideCalls, isEmpty);
+      await tester.tap(find.text('For a week'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -495,7 +520,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Hidden from your Field.'), findsOneWidget);
+      expect(find.text('Request hidden'), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);
     });
 
@@ -544,7 +569,7 @@ void main() {
         );
         await tester.pump();
 
-        final hideLabel = l10n.constellationHideFromField;
+        final hideLabel = l10n.hideRequest;
         final pinLabel = l10n.constellationPinTarget;
         final hideFinder = find.text(hideLabel);
         final pinFinder = find.text(pinLabel);
@@ -570,6 +595,9 @@ void main() {
       await tester.tap(
         find.byKey(TestIds.key(TestIds.constellationHideFromField)),
       );
+      await tester.pumpAndSettle();
+      expect(port.hideCalls, isEmpty);
+      await tester.tap(find.text('For a week'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 

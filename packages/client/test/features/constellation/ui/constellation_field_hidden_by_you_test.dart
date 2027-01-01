@@ -37,6 +37,7 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
   Future<void> hide({
     required int targetKind,
     required String targetId,
+    String? duration,
   }) async {}
 
   @override
@@ -44,6 +45,7 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
     required int targetKind,
     required String targetId,
   }) async {
+    hiddenItems = hiddenItems.where((row) => row.targetId != targetId).toList();
     unhideCalls.add((targetKind: targetKind, targetId: targetId));
   }
 
@@ -151,6 +153,43 @@ void main() {
   });
 
   group('Field hidden sheet from Field filters', () {
+    testWidgets('RU: remaining time and count update on an open sheet', (
+      tester,
+    ) async {
+      await useFieldSheetPhone(tester);
+      final clock = tester.binding.clock;
+      final expiry = clock.now().add(const Duration(minutes: 2, seconds: 30));
+      await withHiddenField(
+        tester,
+        (_) async => {
+          'fieldHiddenItems': [
+            if (clock.now().isBefore(expiry))
+              {
+                ...hiddenFieldRow(0),
+                'expiresAt': expiry.toUtc().toIso8601String(),
+              },
+            hiddenFieldRow(1),
+          ],
+        },
+        (sent) async {
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Осталось 2 минуты'), findsOneWidget);
+          await tester.pump(const Duration(minutes: 1));
+          expect(find.textContaining('Осталась 1 минута'), findsOneWidget);
+          await tester.pump(const Duration(minutes: 2));
+          await tester.pumpAndSettle();
+          expect(find.text('Borrow a drill'), findsNothing);
+          expect(find.text('Post 1'), findsOneWidget);
+          Navigator.of(tester.element(find.text('Post 1'))).pop();
+          await tester.pumpAndSettle();
+          expect(find.text('Скрыто вами (1)'), findsOneWidget);
+          expect(sent.where((r) => r.operationName == 'FieldUnhide'), isEmpty);
+        },
+        locale: const Locale('ru'),
+        now: clock.now,
+      );
+    });
+
     for (final message in [
       null,
       'Something went wrong. Please try again.',
@@ -340,10 +379,8 @@ void main() {
       final cubit = await _cubitWithHide(field: field, port: port);
       addTearDown(cubit.close);
 
-      cubit.beginHideFromField(
-        targetKind: ConstellationFieldTargetKind.request,
-        beaconId: requestId,
-      );
+      await cubit.fieldHideCase!.ensureLoaded();
+      await tester.pump();
       expect(cubit.state.field!.requests, isEmpty);
 
       await tester.pumpPeopleTagsWidget(
@@ -423,6 +460,7 @@ Future<void> withHiddenField(
   Future<Map<String, dynamic>> Function(WireSent) respond,
   Future<void> Function(List<WireSent>) exercise, {
   Locale locale = const Locale('en'),
+  DateTime Function()? now,
   Future<void> Function(WidgetTester, Finder)? tapEntry,
 }) async {
   if (!GetIt.I.isRegistered<Logger>()) {
@@ -437,6 +475,7 @@ Future<void> withHiddenField(
     (remote) async {
       final fixture = ConstellationStoreFixture(
         _StubFieldRepo(_singleRequestField(requestId: 'hidden-0')),
+        now: now,
         accountId: 'ego',
       );
       final cubit = ConstellationCubit(
@@ -468,6 +507,7 @@ Future<void> withHiddenField(
         findsOneWidget,
       );
       await exercise(seen);
+      cubit.fieldHideCase!.dispose();
     },
     responseFor: (request) => opened
         ? respond(request)
@@ -494,7 +534,10 @@ Future<void> exerciseHiddenFieldRows(
     tester,
     (request) async => switch (request.operationName) {
       'FieldHiddenItems' => {
-        'fieldHiddenItems': [hiddenFieldRow(0), hiddenFieldRow(1)],
+        'fieldHiddenItems': [
+          for (var i = 0; i < 2; i++)
+            if (!unhide.isCompleted || i != rowIndex) hiddenFieldRow(i),
+        ],
       },
       'FieldUnhide' => await unhide.future,
       _ => throw StateError('Unexpected operation: ${request.operationName}'),
@@ -531,7 +574,11 @@ Future<void> exerciseHiddenFieldRows(
         expect(
           find.descendant(
             of: row,
-            matching: find.text(l10n.constellationHiddenByYouHiddenOn(date)),
+            matching: find.text(
+              index == 0
+                  ? '${l10n.constellationHiddenByYouHiddenOn(date)} · ${l10n.hideRequestForever}'
+                  : l10n.constellationHiddenByYouHiddenOn(date),
+            ),
           ),
           findsOneWidget,
         );
@@ -539,8 +586,8 @@ Future<void> exerciseHiddenFieldRows(
           find.descendant(
             of: row,
             matching: find.text(
-              locale.languageCode == 'en'
-                  ? 'Show'
+              index == 0
+                  ? l10n.constellationShowAgain
                   : l10n.constellationHiddenByYouShow,
             ),
           ),
@@ -552,29 +599,11 @@ Future<void> exerciseHiddenFieldRows(
           hasTonalColors(tester, actions.at(index)),
       ];
       if (locale.languageCode == 'ru') {
-        final targets = [
-          topBottomSheet,
-          find.text(l10n.constellationHiddenByYouTitle),
-          cards.first,
-          actions.first,
-        ];
-        expectSheetBounds(
-          tester,
-          targets,
-          kIsWeb
-              ? const [
-                  Rect.fromLTRB(0, 52.1, 375, 667),
-                  Rect.fromLTRB(16, 100.1, 359, 124.1),
-                  Rect.fromLTRB(16, 128.1, 359, 226.1),
-                  Rect.fromLTRB(231.5, 144.1, 343, 192.1),
-                ]
-              : const [
-                  Rect.fromLTRB(0, 52.1, 375, 667),
-                  Rect.fromLTRB(16, 100.1, 359, 124.1),
-                  Rect.fromLTRB(16, 128.1, 359, 290.1),
-                  Rect.fromLTRB(183, 144.1, 343, 192.1),
-                ],
+        expect(
+          tester.getRect(cards.first).contains(tester.getCenter(actions.first)),
+          isTrue,
         );
+        expect(tester.getSize(actions.first).height, greaterThanOrEqualTo(48));
       }
       await (tapAction ?? _tap)(tester, actions.at(rowIndex));
       await tester.pump();

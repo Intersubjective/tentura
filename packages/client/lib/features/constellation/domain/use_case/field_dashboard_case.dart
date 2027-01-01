@@ -81,6 +81,7 @@ final class FieldDashboardCase {
       events: const [],
       capped: false,
     ),
+    Set<String> hiddenRequestIds = const {},
     Set<String> undoIds = const {},
   }) {
     final authors = {
@@ -92,7 +93,8 @@ final class FieldDashboardCase {
         ...?field?.requests,
         ...?field?.resolvedAnchorProjection.pinnedRequests,
       ])
-        if (!request.isPlaceholder &&
+        if (!hiddenRequestIds.contains(request.id) &&
+            !request.isPlaceholder &&
             BeaconStatus.openFamilyValues.contains(request.status) &&
             seen.add(request.id))
           DashboardEntry(
@@ -107,7 +109,13 @@ final class FieldDashboardCase {
       friends: friends,
       friendRequests: friendRequests,
       selectedFriend: selectedFriend,
-      events: events,
+      events: (
+        capped: events.capped,
+        events: [
+          for (final event in events.events)
+            if (!hiddenRequestIds.contains(event.beaconId)) event,
+        ],
+      ),
       readIds: readIds,
       undoIds: undoIds,
       capped: field?.requestsCapped ?? false,

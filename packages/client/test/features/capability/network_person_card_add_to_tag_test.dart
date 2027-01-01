@@ -9,6 +9,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/quiet_forwards.dart';
 import 'package:tentura/domain/port/quiet_forwards_repository_port.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_hidden_item.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -367,7 +368,16 @@ final class _MenuHidePort extends Fake implements ConstellationFieldHidePort {
   bool refuse = false;
 
   @override
-  Future<void> hide({required int targetKind, required String targetId}) async {
+  Future<List<ConstellationFieldHiddenItem>> fetchHiddenItems({
+    String? cursor,
+  }) async => const [];
+
+  @override
+  Future<void> hide({
+    required int targetKind,
+    required String targetId,
+    String? duration,
+  }) async {
     if (refuse) throw StateError('refused');
     calls.add('hide $targetKind $targetId');
   }

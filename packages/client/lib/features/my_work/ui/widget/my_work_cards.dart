@@ -3,6 +3,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:flutter/material.dart';
 
+import 'package:tentura/features/constellation/ui/widget/constellation_field_item_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -786,6 +787,16 @@ Future<void> _withdrawMyWorkOffer(BuildContext context, String beaconId) async {
   }
 }
 
+Future<void> Function()? _hideAction(
+  BuildContext context,
+  MyWorkCardViewModel vm,
+) {
+  final cubit = context.read<MyWorkCubit?>();
+  if (cubit == null || !cubit.canHide(vm.beacon)) return null;
+  return () =>
+      hideFieldItem(context, hideCase: cubit.hides, beaconId: vm.beaconId);
+}
+
 class _AuthoredActiveCard extends StatelessWidget {
   const _AuthoredActiveCard({
     required this.vm,
@@ -948,6 +959,7 @@ class _AuthoredActiveCard extends StatelessWidget {
           : null,
       menu: BeaconOverflowMenu(
         beacon: b,
+        onHideRequest: _hideAction(context, vm),
         closeActionLabel: l10n.requestCloseAction,
         onCloseBeacon: !refreshing && myWorkCloseBeaconEnabled(vm)
             ? () => _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
@@ -1115,6 +1127,7 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             ),
             menu: BeaconOverflowMenu(
               beacon: b,
+              onHideRequest: _hideAction(context, vm),
               onArchive: vm.showArchiveAffordance
                   ? () => _archiveMyWorkCard(context, b.id)
                   : null,
@@ -1268,6 +1281,7 @@ class _FinishedAuthoredCard extends StatelessWidget {
             currentUserId: currentUserId,
             menu: BeaconOverflowMenu(
               beacon: b,
+              onHideRequest: _hideAction(context, vm),
               onCloseBeacon: myWorkCloseBeaconEnabled(vm)
                   ? () =>
                         _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
@@ -1367,6 +1381,7 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
             currentUserId: currentUserId,
             menu: BeaconOverflowMenu(
               beacon: b,
+              onHideRequest: _hideAction(context, vm),
               onArchive: vm.showArchiveAffordance && !vm.viewerArchived
                   ? () => _archiveMyWorkCard(context, b.id)
                   : null,

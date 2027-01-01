@@ -102,6 +102,24 @@ VALUES
       );
     });
 
+    test('a hide suppresses the outcome only on My Desk until expiry', () async {
+      await _forwardEdge(writer, id: 'FEdh03', beaconId: _helpedBeaconId);
+      await _offerHelp(writer, beaconId: _helpedBeaconId);
+      final before = await query.surfaceSummary(accountId: _viewerId);
+      expect(before.myDeskDot, isTrue);
+      await writer.execute(
+        "INSERT INTO public.field_hidden(viewer_id,target_kind,target_id) VALUES ('$_viewerId',0,'$_helpedBeaconId')",
+      );
+      final hidden = await query.surfaceSummary(accountId: _viewerId);
+      expect(hidden.myDeskDot, isFalse);
+      expect(hidden.forYouDot, before.forYouDot);
+      await writer.execute('UPDATE public.field_hidden SET expires_at = now()');
+      expect(
+        (await query.surfaceSummary(accountId: _viewerId)).myDeskDot,
+        isTrue,
+      );
+    });
+
     test('a cleared outcome on a Request I am helping no longer lights my '
         'desk.dot', () async {
       await _forwardEdge(writer, id: 'FEdh02', beaconId: _helpedBeaconId);

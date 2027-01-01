@@ -1,5 +1,5 @@
-mutation FieldHide($targetKind: Int!, $targetId: String!) {
-  fieldHide(targetKind: $targetKind, targetId: $targetId)
+mutation FieldHide($targetKind: Int!, $targetId: String!, $duration: String) {
+  fieldHide(targetKind: $targetKind, targetId: $targetId, duration: $duration)
 }
 
 mutation FieldUnhide($targetKind: Int!, $targetId: String!) {

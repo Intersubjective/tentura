@@ -8,6 +8,7 @@ import '../../domain/entity/dashboard_friend.dart';
 import '../../domain/entity/dashboard_result.dart';
 import '../../domain/entity/field_dashboard.dart';
 import '../../domain/use_case/field_dashboard_case.dart';
+import '../../domain/use_case/constellation_field_hide_case.dart';
 
 export '../../domain/entity/field_dashboard.dart';
 
@@ -18,17 +19,30 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     required this.viewerId,
     required ConstellationField? initial,
     required DateTime Function() now,
+    this.hideCase,
   }) : _case = dashboardCase,
        _field = initial,
        _now = now,
        super(
          dashboardCase.project(
            field: initial,
+           hiddenRequestIds: hideCase?.requestIds ?? const {},
            readIds: null,
            today: now(),
            selectedDay: now(),
          ),
        ) {
+    _hidden = hideCase?.requestIds ?? const {};
+    _hideSub = hideCase?.changes.listen((_) {
+      if (isClosed) return;
+      final next = hideCase!.requestIds;
+      final returned = _hidden.difference(next).isNotEmpty;
+      if (!returned && next.difference(_hidden).isEmpty) return;
+      _hidden = next;
+      _refresh();
+      // A closed Request may have no snapshot entry to trigger replaceField.
+      if (returned && _field != null) unawaited(_refreshEvents());
+    });
     ready = _load();
     _scheduleMidnight();
     if (initial != null) {
@@ -37,6 +51,9 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
       unawaited(refreshFriends());
     }
   }
+  final ConstellationFieldHideCase? hideCase;
+  StreamSubscription<void>? _hideSub;
+  late Set<String> _hidden;
   final FieldDashboardCase _case;
   final String viewerId;
   final DateTime Function() _now;
@@ -250,6 +267,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   }) {
     final next = _case.project(
       field: _field,
+      hiddenRequestIds: _hidden,
       readIds: _read,
       today: today ?? state.today,
       selectedDay: day ?? state.selectedDay,
@@ -330,6 +348,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   @override
   Future<void> close() {
     _midnight?.cancel();
+    unawaited(_hideSub?.cancel());
     return super.close();
   }
 }

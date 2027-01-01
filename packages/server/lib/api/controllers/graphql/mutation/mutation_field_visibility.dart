@@ -11,6 +11,7 @@ final class MutationFieldVisibility extends GqlNodeBase {
   final FieldVisibilityCase _case;
   static final _kind = InputFieldInt(fieldName: 'targetKind');
   static final _id = InputFieldString(fieldName: 'targetId');
+  static final _duration = InputFieldString(fieldName: 'duration');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     _mutation('fieldHide', true),
@@ -21,7 +22,11 @@ final class MutationFieldVisibility extends GqlNodeBase {
       GraphQLObjectField(
         name,
         graphQLBoolean.nonNullable(),
-        arguments: [_kind.fieldNonNullable, _id.field],
+        arguments: [
+          _kind.fieldNonNullable,
+          _id.field,
+          if (hidden) _duration.fieldNullable,
+        ],
         resolve: (_, args) async {
           final viewerId = getCredentials(args).sub;
           await _case.setHidden(
@@ -29,6 +34,7 @@ final class MutationFieldVisibility extends GqlNodeBase {
             targetKind: FieldTargetKind.parse(_kind.fromArgsNonNullable(args)),
             targetId: _id.fromArgsNonNullable(args),
             hidden: hidden,
+            duration: FieldHideDuration.parse(_duration.fromArgs(args)),
           );
           return true;
         },

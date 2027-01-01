@@ -6,11 +6,11 @@ import 'package:test/test.dart';
 /// `constellation_field` change whose id is not `global` as a block or unblock
 /// (B056). That holds only while the `user_block` trigger
 /// (`notify_constellation_field_block`, m0232) is the one producer that
-/// addresses `constellation_field` to specific users. A new addressed producer
+/// uses a user ID as the aggregate. A new user-ID producer
 /// must update the client filter too; this test makes that visible.
 void main() {
   test(
-    'only the user_block trigger emits an addressed constellation_field',
+    'only known producers emit constellation_field',
     () {
       final producers = <String>{};
       final migrations = Directory(
@@ -35,9 +35,20 @@ void main() {
       expect(producers, {
         'notify_constellation_field_global',
         'notify_constellation_field_block',
+        'field_hidden_changed',
       });
     },
   );
+
+  test('personal hides use the non-block marker with one recipient', () {
+    final source = File(
+      'lib/data/database/migration/m0447.dart',
+    ).readAsStringSync();
+    expect(
+      source,
+      contains("'constellation_field', 'global', 'update', ARRAY[viewer]"),
+    );
+  });
 
   test('the global producer always sends the id "global"', () {
     final source = File(

@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:get_it/get_it.dart';
 import 'package:tentura/domain/port/clock_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/dashboard_read_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/field_dashboard_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 
 import '../../../support/constellation_field_wire_fixture.dart';
 import '../../../support/fake_clock_port.dart';
 import '../../../support/field_search_wire.dart';
+import '../../../support/statement_app_harness.dart';
 
 final dashboardMonday = DateTime(2028, 9, 11);
 
@@ -85,9 +89,11 @@ class DashboardMemoryStore implements DashboardReadPort {
 FieldDashboardCubit dashboardCubit({
   ConstellationField? field,
   DashboardReadPort? store,
+  ConstellationFieldHideCase? hideCase,
   String viewerId = 'viewer',
   DateTime Function()? now,
 }) => FieldDashboardCubit(
+  hideCase: hideCase,
   dashboardCase: FieldDashboardCase(store ?? DashboardMemoryStore()),
   viewerId: viewerId,
   initial: field ?? dashboardField(),
@@ -130,4 +136,28 @@ Map<String, dynamic> dashboardWire({
     },
   ];
   return response;
+}
+
+/// Simulate the personal invalidation from another session while the current
+/// route is still mounted, keeping the older snapshot and events on the wire.
+Future<void> replaceDashboardHides(StatementApp app, Set<String> ids) async {
+  app.peer.surroundings['fieldHiddenItems'] = [
+    for (final id in ids)
+      {
+        'targetKind': 0,
+        'targetId': id,
+        'title': id,
+        'authorId': 'event-author',
+        'hiddenAt': '2026-12-19T13:00:00Z',
+      },
+  ];
+  final hides = GetIt.I<ConstellationFieldHideCase>();
+  unawaited(hides.refresh());
+  await app.until(
+    'the complete personal exclusions have changed',
+    () =>
+        hides.requestIds.length == ids.length &&
+        hides.requestIds.containsAll(ids),
+  );
+  await app.settle();
 }

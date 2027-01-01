@@ -1,20 +1,288 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:http/http.dart' as http;
+import 'package:tentura/data/service/wake_up_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/port/clock_port.dart';
+import 'package:tentura/domain/port/wake_up_port.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
 import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news.dart';
 import 'package:tentura/features/constellation/ui/screen/field_dashboard_screen.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_hidden_sheet.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 
+import '../../../../support/fake_clock_port.dart';
+import '../../../../support/fake_wake_up_port.dart';
 import '../../../../support/field_journey.dart';
 import '../../../../support/field_search_wire.dart';
 import '../../../../support/statement_app_harness.dart';
+import '../../../my_work/my_work_offer_wire_support.dart';
 import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
 
+// Let normal Field loading and debounces run with the app, while the
+// full-day expiry can be advanced without jumping past I/O timeouts.
+final class _DashboardWakeUps implements WakeUpPort {
+  final _app = WakeUpService();
+  final expiry = FakeWakeUpPort();
+
+  @override
+  WakeUpHandle schedule(Duration delay, void Function() callback) =>
+      (delay >= const Duration(days: 1) ? expiry : _app).schedule(
+        delay,
+        callback,
+      );
+}
+
 void main() {
+  fieldTest(
+    'Swipe, undo and expire together in Requests, calendar, news and Hidden',
+    (field) async {
+      final tester = field.tester;
+      final server = DeskOfferWireServer()
+        ..viewerIsAuthor = false
+        ..viewerOfferedHelp = true
+        ..offers = const [
+          DeskWireOffer(offerDeskAuthor, firstDeskQuote, receiptCount: 0),
+        ];
+      final peer = field.app.peer;
+      final other = peer.intercept;
+      peer.intercept = (request) async {
+        if (request.url.path.endsWith('/graphql') && request.body.isNotEmpty) {
+          final json = jsonDecode(request.body) as Map<String, dynamic>;
+          final name = json['operationName'] as String?;
+          if (name != null && name.startsWith('MyWork')) {
+            final data = await server.respond((
+              operationName: name,
+              variables: json['variables'] as Map<String, dynamic>? ?? {},
+            ));
+            return http.Response.bytes(
+              utf8.encode(jsonEncode({'data': data})),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+        }
+        return other?.call(request);
+      };
+      var hidden = false;
+      final clock = GetIt.I<ClockPort>() as FakeClockPort;
+      final wakeUps = GetIt.I<WakeUpPort>() as _DashboardWakeUps;
+      const term = Duration(days: 1);
+      final expires = clock.now().toUtc().add(term);
+      peer.surroundings.addAll({
+        'fieldHide': (PeerRequest _) => hidden = true,
+        'fieldUnhide': (PeerRequest _) {
+          hidden = false;
+          return true;
+        },
+        'fieldHiddenItems': (PeerRequest _) => [
+          if (hidden && clock.now().isBefore(expires))
+            {
+              'targetKind': 0,
+              'targetId': offerDeskId,
+              'title': offerDeskTitle,
+              'authorId': alex.id,
+              'hiddenAt': expires.subtract(term).toIso8601String(),
+              'expiresAt': expires.toIso8601String(),
+            },
+        ],
+      });
+      final desk = MyWorkCubit(userId: offerDeskAuthor.id);
+      try {
+        await field.showOverview();
+        final dashboard = tester
+            .element(find.byType(DashboardNetwork))
+            .read<FieldDashboardCubit>();
+        await field.choose(find.text('Все 1'));
+        Future<void> check(String step, {required bool visible}) async {
+          await field.app.until(
+            '$step: effective hides',
+            () => dashboard.hideCase!.items.isEmpty == visible,
+          );
+          await field.app.until(
+            '$step: dashboard',
+            () => dashboard.state.all.isNotEmpty == visible,
+          );
+          await field.app.until(
+            '$step: Requests',
+            () =>
+                desk.state.firstLoadDone &&
+                desk.state.nonArchivedCards.isNotEmpty == visible,
+          );
+          final state = dashboard.state;
+          for (final rows in [
+            state.carousel,
+            state.news,
+            state.onDay(dashboardMonday),
+          ]) {
+            expect(rows.isNotEmpty, visible);
+          }
+          expect(state.hasNews(dashboardMonday), visible);
+          expect(
+            find.text(offerDeskTitle),
+            visible ? findsOneWidget : findsNothing,
+          );
+        }
+
+        await check('initial', visible: true);
+        for (final undo in [true, false]) {
+          await tester.drag(find.text(offerDeskTitle), const Offset(-290, 0));
+          await field.app.settle();
+          await field.choose(find.text('На 1 день'));
+          await check('hide', visible: false);
+          if (undo) {
+            await field.choose(find.text('Отменить'));
+          } else {
+            unawaited(
+              showConstellationFieldHiddenSheet(
+                tester.element(find.byType(BackButton).last),
+                hideCase: dashboard.hideCase,
+              ),
+            );
+            await field.app.settle();
+            expect(find.text('Показать снова'), findsOneWidget);
+            expect(find.text(offerDeskTitle), findsOneWidget);
+            // The app starts in runAsync: pumping widget frames alone does
+            // not advance its domain clock or the wake-up scheduled on I/O.
+            clock.advance(term);
+            wakeUps.expiry.elapse(term);
+            await field.app.until(
+              'expired hide leaves the open list',
+              () => dashboard.hideCase!.items.isEmpty,
+            );
+            await field.app.settle();
+            expect(
+              find.text('Показать снова'),
+              findsNothing,
+            );
+            Navigator.of(
+              tester.element(find.byType(ConstellationFieldHiddenSheetBody)),
+            ).pop();
+            await field.app.settle();
+          }
+          await check(undo ? 'undo' : 'expiry', visible: true);
+        }
+      } finally {
+        unawaited(desk.close());
+        await field.app.until('Requests cubit closed', () => desk.isClosed);
+      }
+    },
+    locale: const Locale('ru'),
+    window: const Size(375, 667),
+    before: (_) {
+      useDashboardMondayClock();
+      GetIt.I.registerSingleton<WakeUpPort>(_DashboardWakeUps());
+    },
+    arrange: (server) => server.parts = {
+      'requests': [
+        {
+          ...fieldRequest(offerDeskId, offerDeskTitle),
+          'startAt': dashboardMonday.toUtc().toIso8601String(),
+        },
+      ],
+    },
+  );
+  for (final (page, phone, choice, term) in [
+    (false, true, 'На 1 день', 'DAY'),
+    (false, false, 'На неделю', 'WEEK'),
+    (false, true, 'Навсегда', 'FOREVER'),
+    (true, true, 'На неделю', 'WEEK'),
+    (true, false, 'На 1 день', 'DAY'),
+  ]) {
+    fieldTest(
+      'Hide from network, cancel and undo: list=$page phone=$phone $term',
+      (field) async {
+        final tester = field.tester;
+        final writes = <Map<String, dynamic>>[];
+        var hidden = false;
+        field.app.peer.surroundings.addAll({
+          'fieldHide': (PeerRequest req) {
+            writes.add(req.variables);
+            hidden = true;
+            return true;
+          },
+          'fieldUnhide': (PeerRequest req) {
+            writes.add(req.variables);
+            hidden = false;
+            return true;
+          },
+          'fieldHiddenItems': (PeerRequest _) => [
+            if (hidden)
+              {
+                'targetKind': 0,
+                'targetId': 'B-hide',
+                'title': 'Сад',
+                'authorId': alex.id,
+                'hiddenAt': DateTime.now().toUtc().toIso8601String(),
+                'expiresAt': term == 'FOREVER'
+                    ? null
+                    : DateTime.now()
+                          .toUtc()
+                          .add(const Duration(days: 1))
+                          .toIso8601String(),
+              },
+          ],
+        });
+        await field.showOverview();
+        final network = find.byType(DashboardNetwork);
+        final cubit = tester.element(network).read<FieldDashboardCubit>();
+        if (page) await field.choose(find.text('Все 1'));
+        Future<void> start() async {
+          if (page && phone) {
+            await tester.drag(find.text('Сад'), const Offset(-290, 0));
+            await field.app.settle();
+          } else {
+            final cross = find.byTooltip('Скрыть запрос');
+            await field.bring(cross);
+            expect(
+              tester.getSize(cross).shortestSide,
+              greaterThanOrEqualTo(48),
+            );
+            if (!page) {
+              final pager = tester.getRect(find.byType(PageView));
+              final rect = tester.getRect(cross);
+              expect(rect.right, closeTo(pager.right, 2));
+              expect(rect.bottom, closeTo(pager.bottom, 12));
+            }
+            await field.choose(cross);
+          }
+          for (final text in ['На 1 день', 'На неделю', 'Навсегда']) {
+            expect(find.text(text), findsOneWidget);
+          }
+        }
+
+        await start();
+        Navigator.of(tester.element(find.text(choice))).pop();
+        await field.app.settle();
+        expect(writes, isEmpty);
+        await start();
+        await field.choose(find.text(choice));
+        expect(writes.single, containsPair('duration', term));
+        expect(cubit.state.all, isEmpty);
+        expect(cubit.state.news, isEmpty);
+        expect(find.text('Сад'), findsNothing);
+        await field.choose(find.text('Отменить'));
+        expect(writes, hasLength(2));
+        expect(writes.last['targetId'], 'B-hide');
+        expect(cubit.state.newCount, 1);
+        expect(find.text('Сад'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+      locale: const Locale('ru'),
+      window: phone ? const Size(375, 667) : const Size(1440, 900),
+      arrange: (server) => server.parts = {
+        'requests': [fieldRequest('B-hide', 'Сад')],
+      },
+    );
+  }
+
   testWidgets(
     'RU phone: the Requests section keeps card details and capped counts',
     (tester) async {

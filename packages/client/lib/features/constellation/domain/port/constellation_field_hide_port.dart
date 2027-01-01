@@ -4,6 +4,7 @@ abstract interface class ConstellationFieldHidePort {
   Future<void> hide({
     required int targetKind,
     required String targetId,
+    String? duration,
   });
 
   Future<void> unhide({

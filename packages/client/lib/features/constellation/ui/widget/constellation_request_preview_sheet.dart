@@ -86,6 +86,7 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
         ConstellationFieldItemFooterActions(
           targetKind: ConstellationFieldTargetKind.request,
           beaconId: request.id,
+          canHide: request.canHide,
         ),
       ],
     );

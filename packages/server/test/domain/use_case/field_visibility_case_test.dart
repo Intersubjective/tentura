@@ -1,7 +1,10 @@
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
+import 'package:tentura_server/api/controllers/graphql/mutation/mutation_field_visibility.dart';
 import 'package:tentura_server/domain/entity/field_hidden_item.dart';
 import 'package:tentura_server/domain/entity/field_search_result.dart';
+import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/person_field_items_page.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/field_visibility_repository_port.dart';
@@ -30,6 +33,8 @@ final class _FakeRepository implements FieldVisibilityRepositoryPort {
       title: 'T',
       authorId: 'Ua',
       hiddenAt: DateTime.utc(2026, 11, 2),
+      expiresAt: null,
+      authorName: null,
     ),
   ];
 
@@ -71,12 +76,14 @@ final class _FakeRepository implements FieldVisibilityRepositoryPort {
     required FieldTargetKind targetKind,
     required String targetId,
     required bool hidden,
+    FieldHideDuration? duration,
   }) async {
     calls['setHidden'] = {
       'viewerId': viewerId,
       'targetKind': targetKind,
       'targetId': targetId,
       'hidden': hidden,
+      'duration': ?duration,
     };
   }
 
@@ -184,6 +191,37 @@ void main() {
   });
 
   group('setHidden', () {
+    test(
+      'Field hide terms reach the repository as distinct Request choices',
+      () async {
+        // Enter at the wire boundary so this test does not prescribe whether
+        // the domain models a term as a string, enum or interval.
+        final hide = MutationFieldVisibility(
+          useCase: case_,
+        ).all.singleWhere((field) => field.name == 'fieldHide');
+        final choices = <Object?>{};
+        for (final term in ['DAY', 'WEEK', 'FOREVER']) {
+          repository.calls.clear();
+          expect(
+            await hide.resolve!(null, {
+              kGlobalInputQueryJwt: const JwtEntity(sub: 'Uviewer'),
+              'targetKind': 0,
+              'targetId': 'Bgarden',
+              'duration': term,
+            }),
+            isTrue,
+          );
+          final args = repository.calls['setHidden']!;
+          expect(args['viewerId'], 'Uviewer');
+          expect(args['targetId'], 'Bgarden');
+          expect(args['targetKind'], FieldTargetKind.request);
+          expect(args['hidden'], isTrue);
+          choices.add(args['duration']);
+        }
+        expect(choices, hasLength(3));
+      },
+    );
+
     test('rejects a blank target id before writing', () {
       expect(
         () => case_.setHidden(

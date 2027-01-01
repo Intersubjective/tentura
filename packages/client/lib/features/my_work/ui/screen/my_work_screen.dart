@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:tentura/features/constellation/ui/widget/constellation_field_hidden_sheet.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -389,11 +390,13 @@ class _ChoiceLists extends StatelessWidget {
   const _ChoiceLists({
     required this.groups,
     required this.onChosen,
+    required this.onHidden,
     this.inset = 0,
   });
 
   final List<_ChoiceGroup> groups;
   final ValueChanged<VoidCallback?> onChosen;
+  final VoidCallback? onHidden;
 
   /// Start of the group labels and of the radios.
   final double inset;
@@ -405,6 +408,12 @@ class _ChoiceLists extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (onHidden != null)
+          TextButton.icon(
+            onPressed: () => onChosen(onHidden),
+            icon: const Icon(Icons.visibility_off_outlined),
+            label: Text(L10n.of(context)!.hiddenRequestsMenu),
+          ),
         for (final (i, group) in groups.indexed) ...[
           if (i > 0) SizedBox(height: context.tt.rowGap),
           Padding(
@@ -442,10 +451,20 @@ class _ChoiceLists extends StatelessWidget {
   }
 }
 
+VoidCallback? _openHidden(BuildContext context, MyWorkCubit cubit) {
+  final hides = cubit.hides;
+  return hides == null
+      ? null
+      : () => unawaited(
+          showConstellationFieldHiddenSheet(context, hideCase: hides),
+        );
+}
+
 Future<void> _showMyWorkFilterSort(BuildContext context) async {
   final l10n = L10n.of(context)!;
   final cubit = context.read<MyWorkCubit>();
   final state = cubit.state;
+  final hidden = _openHidden(context, cubit);
   final groups = _filterSortChoices(l10n, cubit, state);
   final VoidCallback? apply;
   if (context.windowClass == WindowClass.compact) {
@@ -462,6 +481,7 @@ Future<void> _showMyWorkFilterSort(BuildContext context) async {
         ),
         child: _ChoiceLists(
           groups: groups,
+          onHidden: hidden,
           onChosen: (apply) => Navigator.pop(context, apply),
         ),
       ),
@@ -470,6 +490,14 @@ Future<void> _showMyWorkFilterSort(BuildContext context) async {
     apply = await showAnchoredPopupMenu<VoidCallback>(
       anchorContext: context,
       items: [
+        if (hidden != null)
+          PopupMenuItem<VoidCallback>(
+            value: hidden,
+            child: TenturaMenuItemLabel(
+              icon: Icons.visibility_off_outlined,
+              label: l10n.hiddenRequestsMenu,
+            ),
+          ),
         for (final group in groups) ...[
           PopupMenuItem<VoidCallback>(
             enabled: false,
@@ -788,7 +816,9 @@ class _MyWorkListBody extends StatelessWidget {
 
   /// The header of narrower windows as a column of its own: the same title,
   /// summary, setup action, filters and sorting, with nothing behind a menu.
-  Widget _buildFilterPane() => TenturaFilterPane<MyWorkFilter>(
+  Widget _buildFilterPane(
+    BuildContext context,
+  ) => TenturaFilterPane<MyWorkFilter>(
     key: MyWorkScreen.filterPaneKey,
     title: l10n.myWork,
     // The whole desk's summary whatever the filter: the filters under it must
@@ -799,6 +829,7 @@ class _MyWorkListBody extends StatelessWidget {
     selected: _extraScope(state.filter) == null ? state.filter : null,
     onSelected: cubit.setFilter,
     footer: _ChoiceLists(
+      onHidden: _openHidden(context, cubit),
       groups: _filterSortChoices(l10n, cubit, state),
       onChosen: (apply) => apply?.call(),
       inset: tt.screenHPadding,
@@ -836,7 +867,10 @@ class _MyWorkListBody extends StatelessWidget {
     final scope = _extraScope(state.filter);
     final summary = _deskSummary(l10n, sections);
     Widget withFilterPane(Widget cards) => hasFilterPane
-        ? TenturaFilterPaneLayout(pane: _buildFilterPane(), content: cards)
+        ? TenturaFilterPaneLayout(
+            pane: _buildFilterPane(context),
+            content: cards,
+          )
         : cards;
     final chrome = [
       if (!hasFilterPane && context.windowClass != WindowClass.compact)

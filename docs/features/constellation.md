@@ -265,15 +265,27 @@ Shipped behavior deliberately excludes or narrows the following. Do not "fix" th
 
 ## Personal Field exclusions
 
-A viewer can hide any readable Request or Post, including their own and pinned
-items, with `fieldHide(targetKind, targetId)` (0 = Request, 1 = Post), and restore
-it with `fieldUnhide`. Both operations are idempotent and affect only the caller.
+`fieldHide(targetKind, targetId, duration)` hides a readable Request (0), Post
+(1) or person (2) for the caller only. A Request cannot be hidden by its author
+or a current room participant (role 1 or room access 3). A pending offer or a
+past admission alone does not prevent hiding. `personFieldItems` reports this
+permission as `canHide`, even for items outside the Field snapshot. Readable
+Posts, including the viewer's own, and people have no hide term.
+
+For Requests, `DAY` lasts 24 hours, `WEEK` lasts 168 hours, and `FOREVER`
+(the default) has no expiry. `fieldHiddenItems` reports `hiddenAt` and the
+nullable `expiresAt`; the latter is distinct from a Post's content expiry.
+At or after `expiresAt` by server time, reads ignore the hide without deleting
+it. Repeating an effective hide preserves both timestamps even if a different
+term is supplied. `fieldUnhide` always removes the caller's own hide, even
+after expiry, admission or loss of read access. Both writes are idempotent.
+
 An effective hide wins over a pin and applies to ordinary and pinned Field
 reads, including targeted Request refreshes. It does not change read permission,
 write a For-you inbox row, or notify the author.
 
 A hide stops being effective when a newer event is addressed to that viewer on
-the item: a new forward to them, the author's acceptance or decline of their
+the item: a new uncancelled forward to them, the author's acceptance or decline of their
 help offer, or admission to the discussion or Post room. Ordinary chat and
 updates to the offer do not restore an item. This is computed from the existing
 event timestamps on read; event mutations do not write hide rows. Hiding an

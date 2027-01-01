@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/data/service/bookkeeping_refresh_signal.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
@@ -28,6 +29,7 @@ import '../derive_my_work_cards.dart';
 import '../entity/my_work_card_view_model.dart';
 import '../entity/my_work_desk_load_types.dart';
 
+@Order(3)
 @singleton
 final class MyWorkCase {
   static const _maxAttentionIdsPerRequest = 500;
@@ -44,8 +46,12 @@ final class MyWorkCase {
     this._realtimeSyncCase,
     this._bookkeepingRefreshSignal,
     this._attentionCase,
-    this._planRepository,
-  );
+    this._planRepository, [
+    this.hides,
+  ]);
+
+  final ConstellationFieldHideCase? hides;
+  Set<String> get _hidden => hides?.requestIds ?? const {};
 
   final MyWorkRepository _repository;
 
@@ -102,15 +108,43 @@ final class MyWorkCase {
   Stream<void> get catchUps => _realtimeSyncCase.catchUps.map((_) {});
 
   Future<MyWorkInitResult> fetchInit({required String userId}) async {
+    await hides?.ensureLoaded();
     final obligationBeaconIds = await _attentionCase.liveObligationBeacons();
-    return _repository.fetchInit(
+    final init = await _repository.fetchInit(
+      hiddenRequestIds: _hidden,
       userId: userId,
       obligationBeaconIds: obligationBeaconIds.toList(),
     );
+    final hidden = _hidden;
+    if (hidden.isEmpty) return init;
+    return (
+      authoredNonArchived: init.authoredNonArchived
+          .where((b) => !hidden.contains(b.id))
+          .toList(),
+      helpOfferedNonArchived: init.helpOfferedNonArchived
+          .where((r) => !hidden.contains(r.beacon.id))
+          .toList(),
+      obligationBeacons: init.obligationBeacons
+          .where((r) => !hidden.contains(r.beacon.id))
+          .toList(),
+      archivedCountHint: init.archivedCountHint,
+    );
   }
 
-  Future<MyWorkArchivedResult> fetchArchived({required String userId}) =>
-      _repository.fetchArchived(userId: userId);
+  Future<MyWorkArchivedResult> fetchArchived({required String userId}) async {
+    await hides?.ensureLoaded();
+    final result = await _repository.fetchArchived(userId: userId);
+    final hidden = _hidden;
+    if (hidden.isEmpty) return result;
+    return (
+      authoredArchived: result.authoredArchived
+          .where((b) => !hidden.contains(b.id))
+          .toList(),
+      helpOfferedArchived: result.helpOfferedArchived
+          .where((r) => !hidden.contains(r.beacon.id))
+          .toList(),
+    );
+  }
 
   Future<void> archiveBeacon({
     required String beaconId,
@@ -233,7 +267,7 @@ final class MyWorkCase {
   Future<MyWorkDeskArchivedLoad> loadDeskArchived({
     required String userId,
   }) async {
-    final archivedResult = await _repository.fetchArchived(userId: userId);
+    final archivedResult = await fetchArchived(userId: userId);
     final archived = buildArchivedViewModels(
       authoredArchived: archivedResult.authoredArchived,
       helpOfferedArchived: archivedResult.helpOfferedArchived,

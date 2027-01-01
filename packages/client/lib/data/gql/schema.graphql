@@ -3860,7 +3860,7 @@ type mutation_root {
   postUpdateDraft(heroColorId: String, heroIconId: String, id: String!, body: String!, forwardPolicy: Int!, lifetimeHours: Int): v2_Beacon!
   postDraftAttachmentAdd(beaconId: String!, upload: v2_Upload): String!
   postDraftAttachmentRemove(beaconId: String!, attachmentId: String!): Boolean!
-  fieldHide(targetKind: Int!, targetId: String!): Boolean!
+  fieldHide(targetKind: Int!, targetId: String!, duration: String): Boolean!
   fieldUnhide(targetKind: Int!, targetId: String!): Boolean!
   BeaconLobbyBan(beaconId: String!, userId: String!): Boolean!
   BeaconLobbyUnban(beaconId: String!, userId: String!): Boolean!
@@ -10138,7 +10138,9 @@ type v2_FieldHiddenItem {
   targetId: String!
   title: String!
   authorId: String!
+  authorName: String
   hiddenAt: String!
+  expiresAt: String
 }
 
 type v2_PhantomHiddenEntry {
@@ -10283,6 +10285,7 @@ type v2_PersonFieldItem {
   rootExcerpt: String!
   status: Int!
   hidden: Boolean!
+  canHide: Boolean!
   lastActivityAt: String!
   expiresAt: String
 }

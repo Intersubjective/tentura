@@ -126,6 +126,7 @@ scoped_beacons AS (
   SELECT scope.beacon_id
   FROM scope
   WHERE scope.beacon_id IN ($placeholders)
+    AND NOT public.field_item_hidden(\$1, 0, scope.beacon_id)
 ),
 scoped_receipts AS (
   SELECT v.*

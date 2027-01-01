@@ -257,6 +257,8 @@ part 'm0442.dart';
 part 'm0443.dart';
 part 'm0444.dart';
 part 'm0445.dart';
+part 'm0446.dart';
+part 'm0447.dart';
 part 'm0455.dart';
 part 'm0456.dart';
 part 'm0457.dart';
@@ -539,6 +541,8 @@ final _allMigrations = <Migration>[
   m0443,
   m0444,
   m0445,
+  m0446,
+  m0447,
   m0455,
   m0456,
   m0457,
