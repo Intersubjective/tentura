@@ -12,8 +12,8 @@
     {
       "name": "FieldSearch",
       "file": "operations/FieldSearch.json",
-      "version": 2,
-      "sha256": "36534dc4ca2cdca56b5b92e6c37de459505037b06d68c39ea85636caf9b859c9",
+      "version": 3,
+      "sha256": "1581a773e163250013beab76752ae162e49f493f46f6d4dcaca20ec7eaa1083f",
       "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
       "replayName": "the frozen FieldSearch selection returns only visible people and Requests with the recorded shape"
     },

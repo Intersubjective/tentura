@@ -21,6 +21,7 @@ Future<void> main() => networkTests('network_statistics', actor, (viewer) {
         me.id,
       );
       final alice = await KnowledgeViewer.create(me.mcp, a);
+      await alice.mutual('Another connection');
       Future<void Function()> capture(int mutual) async {
         final accounts = <String>[];
         String? cursor;
