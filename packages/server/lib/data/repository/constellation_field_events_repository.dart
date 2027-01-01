@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
-import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/constellation/constellation_field_selection.dart';
 import 'package:tentura_server/domain/entity/gql_public/image_public_record.dart';
@@ -62,10 +61,8 @@ final class ConstellationFieldEventsRepository
   SELECT e.beacon_id, e.created_at, e.diff->>'toStatus' AS destination
   FROM public.beacon_activity_event e
   JOIN public.beacon b ON b.id = e.beacon_id
-  WHERE e.type = ${BeaconActivityEventTypeBits.beaconLifecycleChanged}
-    AND e.visibility = ${BeaconActivityEventVisibilityBits.public}
+  WHERE $fieldPublicTransitionSql
     AND e.diff->>'toStatus' IN ('${BeaconStatus.closed.smallintValue}', '${BeaconStatus.enoughHelp.smallintValue}')
-    AND e.diff->>'fromStatus' IS DISTINCT FROM e.diff->>'toStatus'
     AND (b.is_discoverable OR b.id IN (SELECT beacon_id FROM pinned))
 ''';
 

@@ -88,6 +88,10 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationFieldEvent,
   gqlTypeConstellationFieldEvents,
   gqlTypeDashboardEventSnapshot,
+  gqlTypeDashboardResultsPage,
+  gqlTypeDashboardResult,
+  gqlTypeDashboardResultHelpers,
+  gqlTypeDashboardHelpersPage,
   gqlTypeDashboardReadResult,
   gqlEnumConstellationMemberWebState,
   gqlTypeConstellationPost,
@@ -1396,6 +1400,49 @@ final gqlTypeDashboardEventSnapshot =
           GraphQLListType(graphQLString.nonNullable()).nonNullable(),
         ),
         field('selection', graphQLString.nonNullable()),
+        field('continuation', graphQLString),
+      ]);
+
+GraphQLObjectType _dashboardRoster(String name, {required bool preview}) =>
+    GraphQLObjectType(name, null)
+      ..fields.addAll([
+        if (preview) field('total', graphQLInt.nonNullable()),
+        field(
+          'people',
+          GraphQLListType(
+            gqlTypeBeaconHierarchyOwnerSummary.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('continuation', graphQLString),
+      ]);
+
+final gqlTypeDashboardResultHelpers = _dashboardRoster(
+  'DashboardResultHelpers',
+  preview: true,
+);
+final gqlTypeDashboardHelpersPage = _dashboardRoster(
+  'DashboardHelpersPage',
+  preview: false,
+);
+
+final gqlTypeDashboardResult = GraphQLObjectType('DashboardResult', null)
+  ..fields.addAll([
+    field('beaconId', graphQLString.nonNullable()),
+    field('title', graphQLString.nonNullable()),
+    field('closedAt', graphQLString.nonNullable()),
+    field('authorId', graphQLString.nonNullable()),
+    field('authorName', graphQLString.nonNullable()),
+    field('authorImage', gqlTypeImagePublic),
+    field('helpers', gqlTypeDashboardResultHelpers.nonNullable()),
+  ]);
+
+final gqlTypeDashboardResultsPage =
+    GraphQLObjectType('DashboardResultsPage', null)
+      ..fields.addAll([
+        field(
+          'results',
+          GraphQLListType(gqlTypeDashboardResult.nonNullable()).nonNullable(),
+        ),
         field('continuation', graphQLString),
       ]);
 

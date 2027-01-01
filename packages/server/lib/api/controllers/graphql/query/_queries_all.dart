@@ -64,6 +64,8 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   const AgentGrantFields().list,
   const AgentActivityFields().list,
   const DashboardFields().dashboardEvents,
+  const DashboardFields().dashboardResults,
+  const DashboardFields().dashboardResultHelpers,
   ...QueryAttention().all,
   ...QueryAuthorInvite().all,
   ...QueryBeaconDisplay().all,

@@ -18,6 +18,47 @@ const _evidence =
     'packages/server/test/api/controllers/graphql/dashboard_reads_graphql_pg_test.dart';
 
 void main() {
+  group('Together results API', () {
+    for (final operation in ['DashboardResults', 'DashboardResultHelpers']) {
+      test('SERVER_API documents the $operation query', () {
+        final contract = File(
+          '$repoRoot/docs/design/field-dashboard/SERVER_API.md',
+        ).readAsStringSync();
+        final field = 'd${operation.substring(1)}';
+        final arguments = operation == 'DashboardResults'
+            ? ['limit', 'continuation']
+            : ['beaconId', 'continuation'];
+        for (final term in [field, ...arguments]) {
+          expect(
+            RegExp('\\b$term\\b').hasMatch(contract),
+            isTrue,
+            reason: 'Document $term for $field',
+          );
+        }
+      });
+
+      test(
+        'the MCP inventory excludes $operation once with its JWT evidence',
+        () {
+          final matches = inventoryRows(
+            readInventory(),
+          ).where((row) => row['operation'] == operation);
+          expect(matches, hasLength(1), reason: operation);
+          final row = matches.single;
+          expect(row['status'], 'excluded');
+          expect(
+            row['exclusionReason'],
+            isA<String>().having((s) => s.trim(), 'reason', isNotEmpty),
+          );
+          expect(
+            row['testPath'],
+            'packages/server/test/api/controllers/graphql/dashboard_results_graphql_pg_test.dart',
+          );
+        },
+      );
+    }
+  });
+
   test(
     'the Dashboard wire reference publishes fields, event types, limits and errors',
     () {

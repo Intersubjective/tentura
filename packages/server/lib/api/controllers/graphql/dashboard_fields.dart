@@ -1,5 +1,9 @@
+import 'dart:convert';
+
+import 'package:tentura_root/domain/entity/beacon_hierarchy_owner_summary.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/constellation_field_events_port.dart';
+import 'package:tentura_server/domain/port/dashboard_results_port.dart';
 import 'package:tentura_server/domain/use_case/dashboard_event_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/dashboard_read_commands_case.dart';
 
@@ -7,6 +11,8 @@ import 'custom_types.dart';
 import 'gql_nodel_base.dart';
 import 'input/_input_types.dart';
 import 'mappers/constellation_gql_maps.dart';
+import 'mappers/gql_public_user_maps.dart';
+import 'mappers/gql_v2_dto_maps.dart' show beaconHierarchyOwnerSummaryToGqlMap;
 
 final class DashboardFields extends GqlNodeBase {
   const DashboardFields();
@@ -14,6 +20,7 @@ final class DashboardFields extends GqlNodeBase {
   static final _displayed = InputFieldStringList(
     fieldName: 'displayedRequestIds',
   );
+  static final _limit = InputFieldInt(fieldName: 'limit');
   static final _continuation = InputFieldString(fieldName: 'continuation');
   static final _eventKey = InputFieldString(fieldName: 'eventKey');
   static final _beaconId = InputFieldString(fieldName: 'beaconId');
@@ -44,6 +51,123 @@ final class DashboardFields extends GqlNodeBase {
           return dashboardEventSnapshotToGqlMap(page);
         },
       );
+
+  GraphQLObjectField<dynamic, dynamic> get dashboardResults =>
+      GraphQLObjectField(
+        'dashboardResults',
+        gqlTypeDashboardResultsPage.nonNullable(),
+        arguments: [_limit.fieldNullable, _continuation.fieldNullable],
+        resolve: (_, args) async {
+          final viewer = getCredentials(args).sub;
+          final page = await GetIt.I<DashboardResultsPort>().results(
+            viewerId: viewer,
+            limit: _limit.fromArgs(args) ?? 20,
+            after: _resultCursor(_continuation.fromArgs(args)),
+          );
+          return {
+            'results': [for (final result in page.results) _resultMap(result)],
+            'continuation': page.hasMore
+                ? _encode(
+                    'results',
+                    page.results.last.closedAt.toIso8601String(),
+                    page.results.last.beaconId,
+                  )
+                : null,
+          };
+        },
+      );
+
+  GraphQLObjectField<dynamic, dynamic> get dashboardResultHelpers =>
+      GraphQLObjectField(
+        'dashboardResultHelpers',
+        gqlTypeDashboardHelpersPage.nonNullable(),
+        arguments: [_beaconId.field, _continuation.field],
+        resolve: (_, args) async {
+          final viewer = getCredentials(args).sub;
+          final id = _bounded(_beaconId.fromArgsNonNullable(args));
+          final (source, user) = _decode(
+            'helpers',
+            _continuation.fromArgsNonNullable(args),
+          );
+          if (source != id) {
+            throw const IdNotFoundException(
+              description: 'Dashboard reference unavailable',
+            );
+          }
+          final page = await GetIt.I<DashboardResultsPort>().helpers(
+            viewerId: viewer,
+            beaconId: id,
+            afterUserId: user,
+          );
+          return _rosterMap(id, page.people, hasMore: page.hasMore);
+        },
+      );
+
+  static Map<String, Object?> _resultMap(DashboardResult result) => {
+    'beaconId': result.beaconId,
+    'title': result.title,
+    'closedAt': result.closedAt.toIso8601String(),
+    'authorId': result.authorId,
+    'authorName': result.authorName,
+    'authorImage': switch (result.authorImage) {
+      final image? => imagePublicToGqlMap(image),
+      null => null,
+    },
+    'helpers': {
+      'total': result.helpers.total,
+      ..._rosterMap(
+        result.beaconId,
+        result.helpers.people,
+        hasMore: result.helpers.total > result.helpers.people.length,
+      ),
+    },
+  };
+
+  static Map<String, Object?> _rosterMap(
+    String beaconId,
+    List<BeaconHierarchyOwnerSummary> people, {
+    required bool hasMore,
+  }) => {
+    'people': people.map(beaconHierarchyOwnerSummaryToGqlMap).toList(),
+    'continuation': hasMore
+        ? _encode('helpers', beaconId, people.last.id)
+        : null,
+  };
+
+  // Keysets carry only a position in the order, never permission to read it.
+  static String _encode(String kind, String key, String id) =>
+      base64Url.encode(utf8.encode(jsonEncode([kind, key, id])));
+
+  static const _invalidCursor = IdWrongException(
+    description: 'Invalid Dashboard continuation',
+  );
+
+  static (String, String) _decode(String kind, String value) {
+    try {
+      final data = jsonDecode(utf8.decode(base64Url.decode(_bounded(value))));
+      if (data case [final String type, final String key, final String id]
+          when type == kind &&
+              key.trim().isNotEmpty &&
+              id.trim().isNotEmpty &&
+              !key.contains('\x00') &&
+              !id.contains('\x00')) {
+        return (key, id);
+      }
+    } on FormatException {
+      throw _invalidCursor;
+    }
+    throw _invalidCursor;
+  }
+
+  static DashboardResultCursor? _resultCursor(String? value) {
+    if (value == null) return null;
+    final (at, id) = _decode('results', value);
+    final time = DateTime.tryParse(at);
+    if (time == null || !time.isUtc || time.toIso8601String() != at) {
+      throw _invalidCursor;
+    }
+    return (closedAt: time, beaconId: id);
+  }
 
   List<GraphQLObjectField<dynamic, dynamic>> get commands => [
     _command(
