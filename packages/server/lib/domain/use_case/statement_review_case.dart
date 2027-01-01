@@ -162,6 +162,7 @@ final class StatementReviewCase {
       final target = await _statements.lockForReview(
         subjectId: subjectId,
         revisionId: checkedStatementId(revisionId),
+        forRemoval: true,
       );
       final revision = target.current;
       if (revision.revisionId != revisionId ||

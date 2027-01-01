@@ -387,8 +387,6 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
     ),
   );
 
-  // Exercise invalidation of legacy published revisions at the storage layer.
-  // New author commands no longer allow replacing an approval.
   Future<StatementReceipt> edit(StatementReceipt base, String text) => write(
     () async {
       final store = getIt<StatementRepositoryPort>();
@@ -922,12 +920,12 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
       });
     }
 
-    test('an edit hides the old wording at once and shows the new wording '
+    test('an edit keeps the old wording and shows the new wording '
         'only after approval', () async {
       final receipt = await approved(_postgres);
       await expectRevisions(_postgres, [receipt]);
       final edited = await edit(receipt, 'Redis');
-      expect(await search(_postgres), isEmpty);
+      await expectRevisions(_postgres, [receipt]);
       expect(await search('Redis'), isEmpty);
       await decide(edited);
       expect(await search(_postgres), isEmpty);

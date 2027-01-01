@@ -58,7 +58,7 @@ Reading needs `tentura.read`:
 Every change needs `people.write`, a new `operation_id` and the user's agreement to the exact text. After `confirmation_required`, ask the user and repeat the same arguments with `confirm: true`.
 
 - `tentura_statement_submit` takes `subject_id`, `text` and an optional `request_id`. The receipt looks the same whether or not the person can be reached. Do not guess from it.
-- `tentura_statement_edit` takes `statement_id`, the current `base_revision_id`, the whole new `text` and the `request_id` to keep; without it the link is removed. The old wording leaves the profile until the person approves the new one.
+- `tentura_statement_edit` takes `statement_id`, the current `base_revision_id`, the whole new `text` and the `request_id` to keep; without it the link is removed. The previous approved text stays on the profile until the person approves a new version or the statement is removed or withdrawn. `tentura_statements_own` returns your newest text and, if an older version is still published, `earlierPublishedRevisionId`.
 - `tentura_statement_withdraw` with `statement_id` takes the user's own statement back everywhere.
 - `tentura_statement_remove` with `revision_id` takes an approved statement about the user off their profile.
 - `tentura_statement_report` sends a statement (`kind: "statement"`) or a return note (`kind: "response"`) to the moderators.

@@ -96,13 +96,12 @@ abstract class OwnStatement with _$OwnStatement {
     required OwnStatementStatus status,
     required DateTime submittedAt,
     StatementDecision? decision,
+    String? earlierPublishedRevisionId,
     DateTime? expiresAt,
     StatementRequest? request,
   }) = _OwnStatement;
 
   const OwnStatement._();
-
-  bool get canEdit => decision != StatementDecision.approved;
 
   bool awaitsReview(DateTime now) =>
       status == OwnStatementStatus.submitted &&

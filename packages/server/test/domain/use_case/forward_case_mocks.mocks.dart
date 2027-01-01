@@ -2026,7 +2026,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
         bool exactPhrase,
         List<({int end, String kind, int start})> highlights,
         int matchedTerms,
-        _i25.VisibleStatementRevision statement,
+        _i25.SearchPassage statement,
         int totalTerms,
       })
     >
@@ -2049,7 +2049,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                       bool exactPhrase,
                       List<({int end, String kind, int start})> highlights,
                       int matchedTerms,
-                      _i25.VisibleStatementRevision statement,
+                      _i25.SearchPassage statement,
                       int totalTerms,
                     })
                   >
@@ -2059,7 +2059,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                       bool exactPhrase,
                       List<({int end, String kind, int start})> highlights,
                       int matchedTerms,
-                      _i25.VisibleStatementRevision statement,
+                      _i25.SearchPassage statement,
                       int totalTerms,
                     })
                   >[],
@@ -2071,7 +2071,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                 bool exactPhrase,
                 List<({int end, String kind, int start})> highlights,
                 int matchedTerms,
-                _i25.VisibleStatementRevision statement,
+                _i25.SearchPassage statement,
                 int totalTerms,
               })
             >

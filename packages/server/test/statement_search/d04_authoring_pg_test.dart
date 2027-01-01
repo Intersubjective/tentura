@@ -924,9 +924,19 @@ WHERE id = '$_phantom' RETURNING merged_user_id
       if (kind == _Subject.blockedBySubject) await f.block(b, a);
       final seen = _Anonymizer(subject);
       final log = <Object?>[];
-      Future<void> list(DateTime time) async => log.add([
-        for (final item in await listOwn(time: time)) seen.shown(item),
-      ]);
+      Future<void> list(DateTime time) async {
+        final rows = <Map<String, String>>[];
+        for (final item in await listOwn(time: time)) {
+          final row = seen.shown(item);
+          if (kind == _Subject.approved &&
+              item.fields['earlierPublishedRevisionId'] != null) {
+            row['earlierPublishedRevisionId'] = 'null';
+          }
+          rows.add(row);
+        }
+        log.add(rows);
+      }
+
       Future<void> refused(Future<Object?> Function() attempt) async =>
           log.add(seen.error(await _outcome(attempt)));
 
@@ -939,9 +949,9 @@ WHERE id = '$_phantom' RETURNING merged_user_id
       final later = _start.add(const Duration(hours: 1));
       log.add(seen.shown(await submit(subject, key: 'first', time: later)));
       await list(later);
-      if (kind == _Subject.declined) {
+      if (kind == _Subject.declined || kind == _Subject.approved) {
         final row = (log.last! as List).single as Map<String, String>;
-        expect(row['decision'], 'declined');
+        expect(row['decision'], kind.name);
         // Only this explicit decision may distinguish the two histories.
         row['decision'] = 'null';
       }
@@ -989,7 +999,6 @@ WHERE id = '$_phantom' RETURNING merged_user_id
           reason: 'Remaining daily slots after one submission and one edit',
         );
         for (final kind in _Subject.values.skip(1)) {
-          if (kind == _Subject.approved) continue; // Approval locks the text.
           await reset();
           await _unsharedRequest(f);
           expect(await observe(kind), expected, reason: kind.name);
@@ -1388,8 +1397,8 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         expect(current.text, _wording);
         expect(current.decision, 'approved');
         await expectDiscovered([first], [first]);
-        await expectLater(edit(first, time: time), throwsA(_isStaleRevision));
-        final valid = await submit(b, time: time);
+        final valid = await edit(first, time: time);
+        await expectDiscovered([first, valid], [first]);
         expect(valid.status, 'submitted');
         expect(valid.revisionId, isNot(first.revisionId));
       },
@@ -1446,17 +1455,17 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
     );
 
     test(
-      'after approval is refused and keeps the approved version published',
+      'after approval changes only the author’s version until reapproved',
       () async {
         final first = await submit(b);
         await decide(first, 'approved');
-        final before = await snapshot();
-        await expectLater(
-          edit(first, time: _start),
-          throwsA(_isStaleRevision),
-        );
-        expect(await snapshot(), before);
-        await expectDiscovered([first], [first]);
+        final second = await edit(first, time: _day(7));
+        final own = (await listOwn(time: _day(7))).single;
+        expect(own.revisionId, second.revisionId);
+        expect(own.fields['earlierPublishedRevisionId'], first.revisionId);
+        await expectDiscovered([first, second], [first]);
+        await decide(second, 'approved', time: _day(7));
+        await expectDiscovered([first, second], [second]);
       },
     );
 

@@ -299,6 +299,24 @@ void main() {
     );
 
     test(
+      'a change to approved text gets its own unread card and alert',
+      () async {
+        await f.trust(a, b);
+        final original = await f.send();
+        final first = await f.card(original);
+        await decide(original, StatementOutcome.approved);
+        await f.empty();
+        final replacement = await f.edit(original);
+        final second = await f.card(replacement);
+        expect(second, isNot(first));
+        await f.expectUnread();
+        expect((await f.jobs()).where((j) => j.card == second), hasLength(1));
+        await decide(replacement, StatementOutcome.declined);
+        await f.empty();
+      },
+    );
+
+    test(
       'editing replaces the pending revision with one new card and one fresh alert',
       () async {
         await f.trust(a, b);

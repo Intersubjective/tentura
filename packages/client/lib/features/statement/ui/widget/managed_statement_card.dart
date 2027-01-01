@@ -45,27 +45,30 @@ class ManagedStatementCard extends StatelessWidget {
       person: onProfile ? l10n.statementsMine : subject.shownName,
       text: statement.text,
       requestTitle: statement.requestTitle,
-      status: switch (statement.decision) {
-        StatementDecision.approved when published == false =>
-          l10n.statementsNotOnProfile,
-        StatementDecision.approved => l10n.statementsAccepted,
-        StatementDecision.declined => l10n.statementsDeclined,
-        _ =>
-          statement.awaitsReview(DateTime.now())
-              ? l10n.statementsSubmitted
-              : l10n.statementsExpired,
-      },
+      status: [
+        switch (statement.decision) {
+          StatementDecision.approved when published == false =>
+            l10n.statementsNotOnProfile,
+          StatementDecision.approved => l10n.statementsAccepted,
+          StatementDecision.declined => l10n.statementsDeclined,
+          _ =>
+            statement.awaitsReview(DateTime.now())
+                ? l10n.statementsSubmitted
+                : l10n.statementsExpired,
+        },
+        if (statement.earlierPublishedRevisionId != null)
+          l10n.statementsEarlierVersionPublished,
+      ].join(' · '),
       enabled: enabled,
       actions: [
-        if (statement.canEdit)
-          (
-            label: l10n.statementsEdit,
-            onPressed: () => showStatementComposer(
-              context,
-              subject: subject,
-              base: statement,
-            ),
+        (
+          label: l10n.statementsEdit,
+          onPressed: () => showStatementComposer(
+            context,
+            subject: subject,
+            base: statement,
           ),
+        ),
         ...actions,
       ],
     );

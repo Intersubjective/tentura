@@ -66,7 +66,7 @@ void main() {
         old,
         (authorId: a, subjectId: b, revisionId: edit.revisionId),
       ];
-      await f.expectRead(c, batch, [ab, db]);
+      await f.expectRead(c, batch, [ab, db, old]);
       await f.expectRead(a, batch, [
         ab,
         db,

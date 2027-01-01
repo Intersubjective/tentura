@@ -1049,18 +1049,29 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
           [_edited],
         );
 
-        final before = await f.stored();
-        expectCode(
-          await f.attempt(
-            f.author,
-            editTool,
-            'stale-edit',
-            id: statementOf(pending),
-            known: {'base_revision_id': revisionOf(receipt), 'text': _self},
-          ),
-          'conflict',
+        final next = await f.write(
+          f.author,
+          editTool,
+          'new-edit',
+          id: statementOf(pending),
+          known: {'base_revision_id': revisionOf(receipt), 'text': _self},
         );
-        await expectUnchanged(before);
+        final own = rowsOf(await f.read(f.author, ownTool)).single;
+        expect(revisionOf(own), revisionOf(next));
+        expect(own['earlierPublishedRevisionId'], revisionOf(receipt));
+        Future<void> stillPublished() async {
+          final public = await f.read(
+            f.viewer,
+            personStatementsTool,
+            id: f.subject,
+          );
+          expect(rowsOf(public).map(revisionOf), [revisionOf(receipt)]);
+          expect(jsonEncode(public), isNot(contains(_self)));
+        }
+
+        await stillPublished();
+        await f.appDecide(next, decision: 'declined');
+        await stillPublished();
       },
     );
 

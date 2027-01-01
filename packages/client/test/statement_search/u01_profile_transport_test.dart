@@ -154,7 +154,7 @@ void main() {
           find.text(locale == _ru ? 'Одобрено' : 'Approved'),
           findsOneWidget,
         );
-        expect(edit, findsNothing);
+        expect(edit, findsOneWidget);
       },
     );
     for (final approved in [true, false]) {
@@ -214,7 +214,7 @@ void main() {
               );
               expect(
                 label(ru ? 'Изменить' : 'Edit'),
-                approved ? findsNothing : findsOneWidget,
+                findsOneWidget,
               );
             }
             if (approved) {
@@ -292,7 +292,7 @@ void main() {
         }
         expect(
           find.text(ru ? 'Изменить' : 'Edit', skipOffstage: false),
-          findsNWidgets(2),
+          findsNWidgets(3),
         );
         expect(find.text('Other person', skipOffstage: false), findsNothing);
         expect(tester.takeException(), isNull);

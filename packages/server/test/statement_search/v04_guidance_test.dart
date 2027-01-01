@@ -669,7 +669,7 @@ Every change needs `people.write` and `operation_id`. To retry, pass `confirm: t
     );
 
     test(
-      'explains who can decide, what edits hide, and who can see notes and links',
+      'explains who can decide, what stays published after edits, and who can see notes and links',
       () {
         const split = {
           'guide.md': '''
@@ -714,8 +714,8 @@ This text belongs elsewhere in the guide.
                         '(?:cannot|can.t|must not|no tool (?:to|for))[^.!?]*(?:declin|reject)',
                     'EN no assistant self-publication':
                         'self-description[^.!?]*(?:only in the app|only in Tentura)|(?:cannot|can.t|must not)[^.!?]*publish[^.!?]*self-description',
-                    'EN edit hides until reapproval':
-                        '(?:old|previous)[^.!?]*(?:off|leaves|hidden|removed|disappears)[^.!?]*profile[^.!?]*until[^.!?]*approv',
+                    'EN edit retains approved text until reapproval':
+                        '(?:old|previous)[^.!?]*(?:stays|remains)[^.!?]*profile[^.!?]*until[^.!?]*approv',
                     'EN return note author only':
                         r'(?:private|return|response)[^.!?]*note[^.!?]*\.(?:\s+Only the user sees it)|(?:return|response)[^.!?]*note[^.!?]*only[^.!?]*author',
                     'EN linked Request readers only':
@@ -730,8 +730,8 @@ This text belongs elsewhere in the guide.
                         '(?:нельзя|не может|нет инструмента)[^.!?]*(?:отклон|отказ)',
                     'RU no assistant self-publication':
                         'описани[а-я]* себя[^.!?]*только[^.!?]*(?:приложени|Тентур)|(?:нельзя|не может)[^.!?]*публиковать[^.!?]*(?:самоописан|описание себя)',
-                    'RU edit hides until reapproval':
-                        '(?:прежн|стар)[^.!?]*текст[^.!?]*(?:пропад|скры|убир)[^.!?]*профил[^.!?]*пока[^.!?]*одобр',
+                    'RU edit retains approved text until reapproval':
+                        '(?:прежн|стар)[^.!?]*текст[^.!?]*(?:остаётся|остается)[^.!?]*профил[^.!?]*пока[^.!?]*одобр',
                     'RU return note author only':
                         r'(?:ответн[а-я]* записк|записку, пришедшую)[^.!?]*(?:только[^.!?]*автор|\.\s*Её видит только он)',
                     'RU linked Request readers only':

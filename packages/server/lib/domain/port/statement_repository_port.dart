@@ -176,6 +176,7 @@ final class OwnStatement extends StatementReceipt {
     required this.text,
     required this.request,
     this.decision,
+    this.earlierPublishedRevisionId,
   }) : super(
          statementId: receipt.statementId,
          revisionId: receipt.revisionId,
@@ -185,6 +186,7 @@ final class OwnStatement extends StatementReceipt {
        );
 
   final StatementOutcome? decision;
+  final String? earlierPublishedRevisionId;
   final String text;
 
   /// Absent when the pair no longer shares the linked Request.
@@ -258,10 +260,11 @@ abstract interface class StatementRepositoryPort {
   Future<List<StatementCandidate>> currentCandidates(String subjectId);
 
   /// Serialize a subject action against author writes, blocks and decisions.
-  /// Returns the current revision, which may differ from the requested one.
+  /// Removal targets the published text; decisions target the newest edit.
   Future<({StatementRevisionView current, bool removed})> lockForReview({
     required String subjectId,
     required String revisionId,
+    bool forRemoval = false,
   });
 
   Future<void> removeApproval(String revisionId);

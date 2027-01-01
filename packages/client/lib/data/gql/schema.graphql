@@ -10153,6 +10153,7 @@ type v2_ForwardSuggestions {
 
 type v2_OwnStatement {
   decision: String
+  earlierPublishedRevisionId: String
   statementId: String!
   revisionId: String!
   subjectId: String!

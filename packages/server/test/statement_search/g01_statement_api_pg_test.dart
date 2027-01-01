@@ -847,11 +847,73 @@ VALUES ('$request', '$d', '$person')
   });
 
   group('editing and withdrawing', () {
-    test('an approved card cannot be edited', () async {
-      final first = await approved();
-      await api.refused(a, 'statementEdit', revising(first), _stale);
-      await onProfile(first);
-    });
+    for (final outcome in ['declined', 'approved']) {
+      test('only approval publishes edited wording: $outcome', () async {
+        final first = await approved();
+        final next = await edit(first);
+        Future<void> checkOwn(String? decision, Object? earlier) async {
+          final reply = await api.query(
+            '{ statementOwnList { revisionId text decision earlierPublishedRevisionId } }',
+            bearer: (await api.signIn(a)).jwt,
+          );
+          expect((reply.body!['data']! as _Json)['statementOwnList'], [
+            {
+              ...only(next),
+              'text': _edited,
+              'decision': decision,
+              'earlierPublishedRevisionId': earlier,
+            },
+          ]);
+        }
+
+        await checkOwn(null, first['revisionId']);
+        expect(
+          await reviews(),
+          unorderedEquals([
+            reviewed(first, decision: 'approved'),
+            reviewed(next, text: _edited),
+          ]),
+        );
+        expect(await profile(b), [shown(first)]);
+        expect(await profile(), [shown(first)]);
+        await onProfile(first);
+        await offProfile(next);
+        await hidden(c, 'statementReviewDetail', next);
+        await api.refused(a, 'statementEdit', revising(first), _stale);
+        await decide(next, outcome);
+        if (outcome == 'approved') {
+          await checkOwn(outcome, null);
+          await offProfile(first);
+          await onProfile(next, text: _edited);
+          await hidden(b, 'statementRemove', first);
+          await api.done(b, 'statementRemove', only(next));
+          expect(await profile(), isEmpty);
+        } else {
+          await checkOwn(outcome, first['revisionId']);
+          await underReview(first, decision: 'approved');
+          await onProfile(first);
+          await offProfile(next);
+          await withdraw(next);
+          expect(await own(), isEmpty);
+          expect(await reviews(), isEmpty);
+          await offProfile(first);
+          await offProfile(next);
+        }
+      });
+    }
+
+    test(
+      'removing the published version leaves the new review intact',
+      () async {
+        final first = await approved();
+        final next = await edit(first);
+        await api.done(b, 'statementRemove', only(first));
+        expect(await profile(), isEmpty);
+        await underReview(next, text: _edited);
+        await decide(next, 'approved');
+        await onProfile(next, text: _edited);
+      },
+    );
 
     test('an edit of a self-description replaces its text at once', () async {
       final first = await publish();
@@ -1594,11 +1656,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
           expect(await reviews(actor), isEmpty);
         }
         expect(await snapshot(), before, reason: state);
-        if (state == 'approved') {
-          await api.refused(a, 'statementEdit', revising(receipt), _stale);
-        } else {
-          await api.one(a, 'statementEdit', revising(receipt));
-        }
+        await api.one(a, 'statementEdit', revising(receipt));
       }
     });
 
@@ -1714,7 +1772,13 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
       }
       expect(declared, {
         for (final MapEntry(:key, :value) in _operations.entries)
-          key: {...value.fields, if (key == 'statementOwnList') 'decision'},
+          key: {
+            ...value.fields,
+            if (key == 'statementOwnList') ...[
+              'decision',
+              'earlierPublishedRevisionId',
+            ],
+          },
       });
     });
   });
