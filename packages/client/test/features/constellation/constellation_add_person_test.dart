@@ -129,7 +129,7 @@ void main() {
                 await _openAppBarMenu(tester);
                 expect(fieldCreationMenuLabels(tester), [
                   'New request',
-                  'New chat',
+                  'New post',
                   if (enabled) 'Add person',
                 ]);
               },
@@ -142,7 +142,7 @@ void main() {
 
       for (final (label, kind, route) in [
         ('New request', BeaconKind.request, 'createBeacon'),
-        ('New chat', BeaconKind.post, 'createPost'),
+        ('New post', BeaconKind.post, 'createPost'),
         ('Add person', null, null),
       ]) {
         testWidgets(
@@ -154,7 +154,7 @@ void main() {
                 final nav = registerFakeAppNavigator();
                 final l10n = lookupL10n(field.locale);
                 final opener = find.byKey(_appBarAdd);
-                const labels = ['New request', 'New chat', 'Add person'];
+                const labels = ['New request', 'New post', 'Add person'];
                 Future<void> open() async {
                   await _tabToControl(tester, opener);
                   await _key(tester, LogicalKeyboardKey.enter);
@@ -273,7 +273,7 @@ void main() {
               await tester.pumpAndSettle();
               expect(fieldCreationMenuLabels(tester), [
                 'New request',
-                'New chat',
+                'New post',
                 'Add person',
               ]);
               final request = find.text('New request').hitTestable();
@@ -282,7 +282,7 @@ void main() {
               }
               expect(labelHasPrimaryFocus(request), isTrue);
               await _key(tester, LogicalKeyboardKey.arrowDown);
-              expect(labelHasPrimaryFocus(find.text('New chat')), isTrue);
+              expect(labelHasPrimaryFocus(find.text('New post')), isTrue);
 
               await _key(tester, LogicalKeyboardKey.escape);
               expect(fieldCreationMenuLabels(tester), isEmpty);
@@ -295,7 +295,7 @@ void main() {
               await _key(tester, LogicalKeyboardKey.enter);
               expect(fieldCreationMenuLabels(tester), [
                 'New request',
-                'New chat',
+                'New post',
                 'Add person',
               ]);
               expect(field.mutations, isEmpty);
@@ -375,7 +375,7 @@ void main() {
           await _openAppBarMenu(tester);
           expect(fieldCreationMenuLabels(tester), [
             'New request',
-            'New chat',
+            'New post',
             'Add person',
           ]);
           await _dismissOverlay(tester);

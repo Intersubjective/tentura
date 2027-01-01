@@ -119,7 +119,7 @@ void main() {
     expect(ru.requestYouBatonAsks(5), '5 просьб в обсуждении');
   });
 
-  test('New chat starts a Post without renaming the object or destination', () {
+  test('New post starts a Post without renaming the object or destination', () {
     final en = L10nEn();
     final ru = L10nRu();
     for (final (key, enGenerated, ruGenerated, english, russian) in [
@@ -141,8 +141,8 @@ void main() {
         'postsTabNewPost',
         en.postsTabNewPost,
         ru.postsTabNewPost,
-        'New chat',
-        'Новый чат',
+        'New post',
+        'Новый пост',
       ),
     ]) {
       expect(

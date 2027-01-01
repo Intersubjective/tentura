@@ -27,7 +27,7 @@ void main() {
   final ru = _arb('l10n/app_ru.arb');
 
   test(
-    'the Post creation action says New chat while Post management copy stays unchanged',
+    'the Post creation action says New post while Post management copy stays unchanged',
     () {
       const expected = {
         'postParticipantsInConversation': (
@@ -65,7 +65,7 @@ void main() {
           L10nEn().postsTabNewPost,
           L10nRu().postsTabNewPost,
         ],
-        ['New chat', 'Новый чат', 'New chat', 'Новый чат'],
+        ['New post', 'Новый пост', 'New post', 'Новый пост'],
       );
     },
   );

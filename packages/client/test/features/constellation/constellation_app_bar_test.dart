@@ -280,13 +280,13 @@ void main() {
         const Locale('ru'),
         kPhoneSurface,
         const TextScaler.linear(1.3),
-        ['Новый запрос', 'Новый чат', 'Добавить человека'],
+        ['Новый запрос', 'Новый пост', 'Добавить человека'],
       ),
       (
         const Locale('en'),
         const Size(1280, 800),
         TextScaler.noScaling,
-        ['New request', 'New chat', 'Add person'],
+        ['New request', 'New post', 'Add person'],
       ),
     ]) {
       for (final mode in ConstellationViewMode.values) {
@@ -325,7 +325,7 @@ void main() {
 
     for (final (label, method) in [
       ('New request', 'createBeacon'),
-      ('New chat', 'createPost'),
+      ('New post', 'createPost'),
     ]) {
       testWidgets(
         'cold Overview starts $label once without a graph viewport or preselection',
@@ -548,8 +548,8 @@ void main() {
     expect(find.byKey(const Key('constellation.app_bar.more')), findsOneWidget);
   });
   for (final (language, post, request) in [
-    ('en', 'New chat', 'Request'),
-    ('ru', 'Новый чат', 'Запрос'),
+    ('en', 'New post', 'Request'),
+    ('ru', 'Новый пост', 'Запрос'),
   ]) {
     testWidgets(
       'the map composer distinguishes a new chat from a Request ($language)',

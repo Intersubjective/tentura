@@ -347,7 +347,7 @@ void main() {
   group('Field creation on a panned and zoomed Graph', () {
     for (final (kind, label) in [
       (BeaconKind.request, 'New request'),
-      (BeaconKind.post, 'New chat'),
+      (BeaconKind.post, 'New post'),
     ]) {
       testWidgets(
         '$label uses the viewport centre from the bar and the pressed point from either canvas gesture',
@@ -431,7 +431,7 @@ void main() {
           expect(starts, [kind, kind]);
           expect(fieldCreationMenuLabels(tester), [
             'New request',
-            'New chat',
+            'New post',
             'Add person',
           ]);
           await tester.tap(find.text(label).hitTestable());

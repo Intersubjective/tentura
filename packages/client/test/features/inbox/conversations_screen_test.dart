@@ -411,8 +411,8 @@ void main() {
   group('Direct Posts composition', () {
     for (final viewport in postsTabViewports) {
       for (final (language, action, posts, active, mine, scale) in [
-        ('en', 'New chat', 'Posts', 'Active', 'Mine', 1.0),
-        ('ru', 'Новый чат', 'Посты', 'Активные', 'Мои', 1.3),
+        ('en', 'New post', 'Posts', 'Active', 'Mine', 1.0),
+        ('ru', 'Новый пост', 'Посты', 'Активные', 'Мои', 1.3),
       ]) {
         final locale = Locale(language);
         final size = viewport.size;

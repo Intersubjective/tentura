@@ -98,7 +98,7 @@ void main() {
     }
   });
 
-  test('leaving names the Post while starting one says New chat', () {
+  test('leaving names the Post while starting one says New post', () {
     expect(en['postMenuLeave'], 'Leave post');
     expect(ru['postMenuLeave'], 'Выйти из поста');
     expect(
@@ -108,7 +108,7 @@ void main() {
         L10nEn().postsTabNewPost,
         L10nRu().postsTabNewPost,
       ],
-      ['New chat', 'Новый чат', 'New chat', 'Новый чат'],
+      ['New post', 'Новый пост', 'New post', 'Новый пост'],
     );
   });
 }

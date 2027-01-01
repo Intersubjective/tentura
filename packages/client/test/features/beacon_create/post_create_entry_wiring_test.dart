@@ -440,7 +440,7 @@ void main() {
         expect(_topBar, findsOneWidget);
         void expectNoEmptyAction() {
           expect(postsEmptyState, findsOneWidget);
-          expect(emptyAction('Новый чат'), findsNothing);
+          expect(emptyAction('Новый пост'), findsNothing);
           expect(
             emptyAction(lookupL10n(const Locale('ru')).postsTabNewPost),
             findsNothing,
@@ -451,7 +451,7 @@ void main() {
         expect(_conversationsNewPost, findsNothing);
         expect(inTopBar(find.byIcon(Icons.edit_square)), findsNothing);
         expect(inTopBar(find.byIcon(Icons.add)), findsNothing);
-        expect(inTopBar(find.byTooltip('Новый чат')), findsNothing);
+        expect(inTopBar(find.byTooltip('Новый пост')), findsNothing);
         expect(
           inTopBar(
             find.byTooltip(lookupL10n(const Locale('ru')).postsTabNewPost),
@@ -468,8 +468,8 @@ void main() {
         await _pumpConversations(tester);
         final expected = kPostsEnabled ? findsOneWidget : findsNothing;
         expect(_conversationsNewPost, expected);
-        expect(inTopBar(find.byTooltip('Новый чат')), expected);
-        expect(emptyAction('Новый чат'), expected);
+        expect(inTopBar(find.byTooltip('Новый пост')), expected);
+        expect(emptyAction('Новый пост'), expected);
       },
     );
 

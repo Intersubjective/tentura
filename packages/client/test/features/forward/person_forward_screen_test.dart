@@ -339,9 +339,9 @@ void main() {
       expect(personForwardDialog, findsNothing);
     });
 
-    for (final (language, label) in [('en', 'New chat'), ('ru', 'Новый чат')]) {
+    for (final (language, label) in [('en', 'New post'), ('ru', 'Новый пост')]) {
       testWidgets(
-        'the person dialog offers New chat for that recipient ($language)',
+        'the person dialog offers New post for that recipient ($language)',
         (
           tester,
         ) async {
