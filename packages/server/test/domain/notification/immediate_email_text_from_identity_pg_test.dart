@@ -215,8 +215,8 @@ Future<void> main() async {
             #identity: NotificationIdentityRepository(database),
           })
           as EmailNotificationService;
-    // Only the missing parameter is tolerated, nothing else.
-    // ignore: avoid_catching_errors
+      // Only the missing parameter is tolerated, nothing else.
+      // ignore: avoid_catching_errors
     } on NoSuchMethodError {
       // No `identity` parameter yet: the service as it is today, so the
       // tests fail on the missing text behaviour rather than at load.
@@ -262,12 +262,18 @@ Future<void> main() async {
     return claim(_bob);
   }
 
+  const reminderOffsetMinutes = 60;
+
   Future<List<AttentionChannelDecision>> deadlineReminder() async {
+    // The subject omits the year only for the recipient's current year.
+    final localNow = DateTime.timestamp().add(
+      const Duration(minutes: reminderOffsetMinutes),
+    );
     await record(
       await intents.deadlineReminder(
         beaconId: _request,
         participantUserIds: {_bob},
-        deadline: DateTime.utc(2026, 11, 21, 17),
+        deadline: DateTime.utc(localNow.year, 11, 21, 17),
         sourceEventKey: 'reminder:$_request',
       ),
     );
@@ -444,21 +450,25 @@ Future<void> main() async {
 
   group('a deadline reminder email gives the date in the recipient time', () {
     test('English subject has the local date and the Request', () async {
-      await setPreferences(_bob, tzOffsetMinutes: 60);
+      await setPreferences(_bob, tzOffsetMinutes: reminderOffsetMinutes);
       final email = await deliverEmail(await deadlineReminder());
       expect(email.subject, 'Deadline: 21 Nov, 18:00 — «Fix the roof»');
       for (final part in [email.subject, email.html, email.text]) {
-        expect(part, isNot(contains('2026-11-21')));
+        expect(part, isNot(contains(RegExp(r'\d{4}-11-21'))));
         expect(part, isNot(contains('T17:00')));
       }
     });
 
     test('Russian subject has the Russian month', () async {
-      await setPreferences(_bob, locale: 'ru', tzOffsetMinutes: 60);
+      await setPreferences(
+        _bob,
+        locale: 'ru',
+        tzOffsetMinutes: reminderOffsetMinutes,
+      );
       final email = await deliverEmail(await deadlineReminder());
       expect(email.subject, 'Срок: 21 ноября, 18:00 — «Fix the roof»');
       for (final part in [email.subject, email.html, email.text]) {
-        expect(part, isNot(contains('2026-11-21')));
+        expect(part, isNot(contains(RegExp(r'\d{4}-11-21'))));
         expect(part, isNot(contains('T17:00')));
       }
     });
@@ -471,7 +481,11 @@ Future<void> main() async {
           'within the cap with a complete quoted label ($locale)', () async {
         await rename(_anna, _longName);
         await retitle(_longTitle);
-        await setPreferences(_bob, locale: locale, tzOffsetMinutes: 60);
+        await setPreferences(
+          _bob,
+          locale: locale,
+          tzOffsetMinutes: reminderOffsetMinutes,
+        );
         expect(graphemes(_longName), 32);
         expect(graphemes(_longTitle), 32);
         final email = await deliverEmail(await deadlineReminder());
@@ -491,7 +505,7 @@ Future<void> main() async {
         'Roof repair for the old red barn and the whole stable '
         'yard before the first heavy autumn rain arrives',
       );
-      await setPreferences(_bob, tzOffsetMinutes: 60);
+      await setPreferences(_bob, tzOffsetMinutes: reminderOffsetMinutes);
       final email = await deliverEmail(await deadlineReminder());
       expect(graphemes(email.subject), lessThanOrEqualTo(78));
       expect(email.subject, startsWith('Deadline: 21 Nov, 18:00 — «'));

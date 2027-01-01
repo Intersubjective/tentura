@@ -965,7 +965,7 @@ void main() {
     testWidgets('file preview: lifecycle and preview line are not clipped', (
       tester,
     ) async {
-      final now = DateTime.now();
+      final now = DateTime(2027, 1, 1, 12);
       final at = now.subtract(const Duration(days: 34));
       await _withCard(
         tester,

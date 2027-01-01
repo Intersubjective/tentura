@@ -49,7 +49,11 @@ void main() {
           final observed = <Color?>[];
           for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
             for (final variant in [theme, withRemappedSemanticColors(theme)]) {
-              await pumpSemanticColorSurface(tester, variant, activity);
+              await pumpSemanticColorSurface(
+                tester,
+                variant,
+                TenturaSheetBody(child: activity),
+              );
               expect(
                 find.text(l10n.timelineHelpOffered('Олег')),
                 findsOneWidget,

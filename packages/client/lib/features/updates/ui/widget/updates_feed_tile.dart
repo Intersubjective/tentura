@@ -512,17 +512,26 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                   children: [
                     // A phone gives the whole column to the event; the age
                     // sits under the copy, as in Activity. Wider rows have
-                    // room for it on the first line at its own width.
+                    // room for it alongside the event, wrapping long dates.
                     if (compact)
                       headlineText
                     else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: headlineText),
-                          SizedBox(width: tt.avatarTextGap),
-                          age,
-                        ],
+                      LayoutBuilder(
+                        builder: (context, box) => Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: headlineText),
+                            SizedBox(width: tt.avatarTextGap),
+                            // Leave short ages at their natural width and
+                            // keep a previous-year date off the headline.
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: box.maxWidth / 2,
+                              ),
+                              child: age,
+                            ),
+                          ],
+                        ),
                       ),
                     if (requestLine != null)
                       Text(

@@ -210,27 +210,30 @@ void _testScheduleLines() {
 
     // Neither instant falls on the 12th in any time zone, so a line built
     // from endAt shows a wrong day wherever the test runs.
+    final nextYear = DateTime.now().year + 1;
     for (final (side, endAt) in [
-      ('before', DateTime.utc(2027, 9, 11, 9, 59, 59)),
-      ('after', DateTime.utc(2027, 9, 13, 12, 30)),
+      ('before', DateTime.utc(nextYear, 9, 11, 9, 59, 59)),
+      ('after', DateTime.utc(nextYear, 9, 13, 12, 30)),
     ]) {
       testWidgets(
         'shows the picked day when the cutoff falls $side it ($language)',
         (tester) async {
           await _pumpTile(
             tester,
-            _schedule(endAt: endAt, deadlineDate: '2027-09-12'),
+            _schedule(endAt: endAt, deadlineDate: '$nextYear-09-12'),
             locale: locale,
           );
           expect(tester.takeException(), isNull);
           final picked = date(
             locale,
-            DateTime.utc(2027, 9, 12),
+            DateTime.utc(nextYear, 9, 12),
             dateOnly: true,
           );
           expect(
             picked,
-            language == 'ru' ? '12 сент. 2027\u202Fг.' : 'Sep 12, 2027',
+            language == 'ru'
+                ? '12 сент. $nextYear\u202Fг.'
+                : 'Sep 12, $nextYear',
           );
           _expectSharedLine(tester, moved(picked), icon: null);
         },

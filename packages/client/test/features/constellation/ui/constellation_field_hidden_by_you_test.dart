@@ -373,7 +373,8 @@ void main() {
   });
 }
 
-final _hiddenDate = DateTime.utc(2026, 11, 3);
+// These bounds cover a same-year date; older dates also display the year.
+final _hiddenDate = DateTime.utc(DateTime.now().year, 11, 3);
 
 Map<String, dynamic> hiddenFieldRow(int index) => {
   '__typename': 'v2_FieldHiddenItem',

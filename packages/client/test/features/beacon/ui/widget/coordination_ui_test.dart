@@ -114,7 +114,13 @@ void main() {
       final observed = <Color?>[];
       for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
         for (final variant in [theme, withRemappedSemanticColors(theme)]) {
-          await pumpSemanticColorSurface(tester, variant, activity);
+          // Match the activity sheet: older timestamps include the year,
+          // so the response can wrap beyond one phone screen.
+          await pumpSemanticColorSurface(
+            tester,
+            variant,
+            TenturaSheetBody(child: activity),
+          );
           expect(find.text(label), findsOneWidget);
           final marker = find.byIcon(Icons.reply_rounded);
           expect(marker, findsOneWidget);

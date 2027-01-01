@@ -328,29 +328,30 @@ void main() {
     expect(beacon?.id, _requestId);
     expect(beacon?.deadlineDate, pickedDay);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('ru'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: TenturaResponsiveScope(
-          child: Scaffold(
-            body: BeaconCompactMetadataStrip(
-              beacon: beacon!,
-              involvedProfiles: const [],
-              currentUserId: _viewer.id,
+    // A previous-year deadline includes the year even on a narrow phone.
+    await withClock(Clock.fixed(DateTime(2027)), () async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: TenturaResponsiveScope(
+            child: Scaffold(
+              body: BeaconCompactMetadataStrip(
+                beacon: beacon!,
+                involvedProfiles: const [],
+                currentUserId: _viewer.id,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+    });
     expect(tester.takeException(), isNull);
 
-    final format = DateTime.now().year == pickedDay.year
-        ? DateFormat.MMMd('ru')
-        : DateFormat.yMMMd('ru');
+    final format = DateFormat.yMMMd('ru');
     final strip = find.byType(BeaconCompactMetadataStrip);
     final visibleText = tester.widgetList<Text>(
       find.descendant(of: strip, matching: find.byType(Text)),

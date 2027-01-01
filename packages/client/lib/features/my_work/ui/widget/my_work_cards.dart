@@ -302,14 +302,16 @@ Widget _myWorkLatestMessage(
   MyWorkCardViewModel vm,
   String currentUserId, {
   bool muted = false,
-  int maxLines = 2,
+  bool tight = false,
 }) => Semantics(
   identifier: TestIds.myWorkLatestMessage(vm.beaconId),
   child: MyWorkLatestMessageLine(
     vm: vm,
     currentUserId: currentUserId,
     muted: muted,
-    maxLines: maxLines,
+    // A media label and a previous-year date can wrap to three lines on
+    // a phone at large text. Keep the compact and free-text limits.
+    maxLines: tight ? 1 : (vm.roomLatestMessageText.trim().isEmpty ? 3 : 2),
   ),
 );
 
@@ -941,7 +943,7 @@ class _AuthoredActiveCard extends StatelessWidget {
               vm,
               currentUserId,
               muted: needsYou,
-              maxLines: tight ? 1 : 2,
+              tight: tight,
             )
           : null,
       menu: BeaconOverflowMenu(

@@ -122,15 +122,13 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
                 final locationReserve = hasLocation
                     ? _LocationMeta.layoutExtent
                     : 0.0;
-                final scheduleTextMax = hasSchedule
-                    ? (both
-                              ? available -
-                                    gap -
-                                    locationReserve -
-                                    scheduleChrome
-                              : _ScheduleMeta.textMaxWidth)
-                          .clamp(0.0, _ScheduleMeta.textMaxWidth)
-                    : 0.0;
+                // Only limit the date to make room for a place label. A
+                // localized date with a year can exceed that shared budget.
+                final dateRoom =
+                    available - gap - locationReserve - scheduleChrome;
+                final scheduleTextMax = both
+                    ? dateRoom.clamp(0.0, _ScheduleMeta.textMaxWidth)
+                    : dateRoom.clamp(0.0, available);
                 final locationMax = hasLocation
                     ? (both
                           ? available - gap - scheduleChrome - scheduleTextMax
@@ -172,7 +170,7 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
 class _ScheduleMeta extends StatelessWidget {
   const _ScheduleMeta({required this.beacon, this.maxTextWidth});
 
-  /// Cap for absolute date text (ellipsis beyond this).
+  /// Date budget when sharing the line with a location.
   static const double textMaxWidth = 160;
 
   final Beacon beacon;
