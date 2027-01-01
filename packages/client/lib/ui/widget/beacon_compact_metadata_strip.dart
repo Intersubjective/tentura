@@ -52,7 +52,7 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
     return hasPile || hasSchedule || hasLocation;
   }
 
-  /// The same schedule item without a one-line cap, for wrapping card logistics.
+  /// The same schedule item without a shared width budget, for card logistics.
   static Widget inlineSchedule(Beacon beacon) => _ScheduleMeta(beacon: beacon);
 
   /// Whether a stored address or usable map point supplies a place label.
@@ -202,12 +202,9 @@ class _ScheduleMeta extends StatelessWidget {
         color: presentation.urgent ? scheme.error : baseStyle.color,
       ),
     );
-    final label = Text(
-      presentation.visibleText,
-      style: textStyle,
-      maxLines: width == null ? null : 1,
-      overflow: width == null ? TextOverflow.visible : TextOverflow.ellipsis,
-    );
+    // A year can exceed the shared budget beside a pin. Keep the date
+    // complete by wrapping inside its share rather than dropping the year.
+    final label = Text(presentation.visibleText, style: textStyle);
     return Semantics(
       label: presentation.semanticsLabel,
       child: ExcludeSemantics(
@@ -248,6 +245,7 @@ class _LocationMeta extends StatelessWidget {
     required TextStyle style,
     required double maxWidth,
     required TextDirection textDirection,
+    required TextScaler textScaler,
   }) {
     if (!maxWidth.isFinite || maxWidth <= 0) {
       return false;
@@ -256,6 +254,7 @@ class _LocationMeta extends StatelessWidget {
       text: TextSpan(text: text, style: style),
       maxLines: 1,
       textDirection: textDirection,
+      textScaler: textScaler,
     )..layout();
     return metaIconSize + metaIconGap + painter.width <= maxWidth;
   }
@@ -293,6 +292,7 @@ class _LocationMeta extends StatelessWidget {
           style: baseStyle,
           maxWidth: width,
           textDirection: textDirection,
+          textScaler: MediaQuery.textScalerOf(context),
         );
 
     Widget child;
