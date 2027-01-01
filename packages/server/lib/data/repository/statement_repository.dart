@@ -191,6 +191,9 @@ ORDER BY r.created_at DESC, r.id
         OwnStatement(
           statementReceiptFromRow(row),
           text: row.read<String>('body'),
+          earlierPublishedRevisionId: row.readNullable<String>(
+            'earlier_published_revision_id',
+          ),
           decision: row.read<bool>('shared')
               ? StatementOutcome.values.byName(row.read<String>('decision'))
               : null,
@@ -340,8 +343,7 @@ ORDER BY u.id FOR KEY SHARE OF u
           ],
         )
         .get();
-    // Reviewers lock the same row. Read their decision in a fresh snapshot
-    // after waiting so a concurrent approval cannot be replaced by an edit.
+    // Reviewers lock the same row. Recheck the base after waiting.
     final locked = await _db
         .customSelect(
           r'SELECT id FROM public.attributed_statement WHERE id = $1 AND author_id = $2 FOR UPDATE',
@@ -388,7 +390,7 @@ WHERE r.id = \$1
     final rows = await _db
         .customSelect(
           r'''
-SELECT author_id, current_revision_id FROM public.attributed_statement
+SELECT author_id, current_revision_id, published_revision_id FROM public.attributed_statement
 WHERE subject_id = $1 AND withdrawn_at IS NULL
 ''',
           variables: [Variable.withString(subjectId)],
@@ -396,11 +398,15 @@ WHERE subject_id = $1 AND withdrawn_at IS NULL
         .get();
     return [
       for (final row in rows)
-        (
-          authorId: row.read<String>('author_id'),
-          subjectId: subjectId,
-          revisionId: row.read<String>('current_revision_id'),
-        ),
+        for (final id in {
+          row.read<String>('current_revision_id'),
+          ?row.readNullable<String>('published_revision_id'),
+        })
+          (
+            authorId: row.read<String>('author_id'),
+            subjectId: subjectId,
+            revisionId: id,
+          ),
     ];
   }
 
@@ -408,6 +414,7 @@ WHERE subject_id = $1 AND withdrawn_at IS NULL
   Future<({StatementRevisionView current, bool removed})> lockForReview({
     required String subjectId,
     required String revisionId,
+    bool forRemoval = false,
   }) async {
     // Serialize edits, withdrawal and other decisions on the statement row.
     final locked = await _db
@@ -441,13 +448,17 @@ FOR UPDATE OF s
         .customSelect(
           '''
 $statementRevisionSelect
-WHERE s.id = \$1 AND r.id = s.current_revision_id AND s.withdrawn_at IS NULL
+WHERE s.id = \$1 AND s.withdrawn_at IS NULL
+  AND ((NOT \$3 AND r.id = s.current_revision_id) OR
+       (\$3 AND r.id = \$4 AND (r.id = s.published_revision_id OR d.removed_at IS NOT NULL)))
   AND (d.decision IS NOT NULL OR r.created_at > \$2::timestamptz)
 FOR SHARE OF r
 ''',
           variables: [
             Variable.withString(locked.read<String>('id')),
             pendingCutoff(),
+            Variable.withBool(forRemoval),
+            Variable.withString(revisionId),
           ],
         )
         .getSingleOrNull();

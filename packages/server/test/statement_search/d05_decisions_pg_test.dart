@@ -744,7 +744,7 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
   });
 
   test('removal immediately revokes management, profile and discovery; '
-      'the original approval still locks the wording', () async {
+      're-editing does not restore publication', () async {
     final r = await submit();
     final id = r.revisionId;
     await decide(id, note: _note);
@@ -758,7 +758,8 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
     expect(await snapshot(), removed);
     await _notFound(() => decide(id, note: _note));
     expect(await snapshot(), removed);
-    await _rejection(() => edit(r), isA<StatementRevisionStaleException>());
+    final replacement = await edit(r);
+    await noProfile(replacement.revisionId);
     await _notFound(() => api.readReview(b, id));
     await _notFound(() => api.readProfile(c, id));
     await discovery(id, visible: false);
@@ -1004,7 +1005,10 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
           if (approvalFirst) {
             final result = await overlap(b, approve, compete);
             if (change == 'edit') {
-              expect(result, isA<StatementRevisionStaleException>());
+              expect(result, isNull);
+              final current = (await f.store.readCurrent(r.statementId))!;
+              expect(current.text, _edit);
+              expect(current.decision, isNull);
               await expectDecision(r, _approved, note: _note);
               await published(r);
               return;

@@ -123,10 +123,19 @@ void main() {
     expect(await hints(() => withdraw(ids)), reachesViewer());
   });
 
-  test('editing a published statement reaches a third viewer', () async {
+  test('only accepting the edit reaches a third viewer', () async {
     final ids = await submit();
     await approve(ids);
-    expect(await hints(() => edit(ids)), reachesViewer());
+    late StatementIds changed;
+    expect(await hints(() async => changed = await edit(ids)), isEmpty);
+    expect(await hints(() => approve(changed)), reachesViewer());
+  });
+
+  test('withdrawal with a pending edit reaches a third viewer', () async {
+    final ids = await submit();
+    await approve(ids);
+    final pending = await edit(ids);
+    expect(await hints(() => withdraw(pending)), reachesViewer());
   });
 
   test('removal of an approval reaches a third viewer', () async {

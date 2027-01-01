@@ -244,7 +244,6 @@ VALUES ('$_legacyRequest', '$a', 'Old request', '', now())
   }
 
   Future<void> editStatement(String statement, [String text = _new]) async {
-    // Keep coverage of legacy edits to approved statements at storage level.
     await getIt<StatementRepositoryPort>().revise(
       authorId: a,
       statementId: statement,
@@ -384,6 +383,11 @@ VALUES ('$_legacyRequest', '$a', 'Old request', '', now())
 SELECT 'statement', s.id, s.current_revision_id
 FROM public.attributed_statement s
 WHERE s.withdrawn_at IS NULL AND s.subject_id IS NOT NULL
+UNION ALL
+SELECT 'statement', 'published:' || s.id, s.published_revision_id
+FROM public.attributed_statement s
+WHERE s.withdrawn_at IS NULL AND s.subject_id IS NOT NULL
+  AND s.published_revision_id <> s.current_revision_id
 UNION ALL
 SELECT CASE b.kind WHEN 0 THEN 'request' ELSE 'post' END, b.id,
        b.field_content_revision::text
@@ -658,13 +662,17 @@ WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
           await switchTo(first);
           await index.stage(second);
           await write.apply(id);
-          final source = (await eligible()).single;
-          if (id.isNotEmpty) expect(source.id, id);
+          final sources = await eligible();
           expect(
-            (await index.jobs()).keys,
-            unorderedEquals([(first, source), (second, source)]),
+            sources,
+            hasLength(write.name == 'editing a statement' ? 2 : 1),
           );
-          expect(await index.vectors(), isEmpty);
+          if (id.isNotEmpty) expect(sources.map((s) => s.id), contains(id));
+          await expectIndexed([first, second]);
+          expect((await index.vectors()).keys, [
+            if (write.name == 'editing a statement')
+              (first, await sourceOf('published:$id')),
+          ]);
         },
       );
     }
@@ -1123,10 +1131,23 @@ VALUES ('$asked','$a','$marker question','Q$asked')
     }
 
     for (final change in endings) {
-      test('${change.name} removes the old revision at once', () async {
+      test('${change.name} purges the superseded revision', () async {
         final source = await inThreeGenerations(change);
         final before = await index.vectors();
         await change.apply(source.id);
+        if (change.name == 'a statement edit') {
+          final published = await sourceOf('published:${source.id}');
+          expect(published.revision, source.revision);
+          // Moving the vector changes its xmin, but not its revision.
+          expect(
+            (await index.vectors()).keys,
+            unorderedEquals([
+              for (final row in before.keys)
+                if (row.$2 == source) (row.$1, published) else row,
+            ]),
+          );
+          await decide(source.id);
+        }
         final after = await index.vectors();
         expect(after, {
           for (final MapEntry(key: row, value: written) in before.entries)

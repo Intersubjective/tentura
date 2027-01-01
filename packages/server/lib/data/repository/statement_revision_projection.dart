@@ -57,7 +57,8 @@ $_revisionColumns, d.removed_at IS NOT NULL AS removed, $_visibleRequest
 
 const ownStatementSelect =
     '''
-$_revisionColumns, COALESCE(d.shared_with_author, false) AS shared, $_visibleRequest
+$_revisionColumns, COALESCE(d.shared_with_author, false) AS shared,
+NULLIF(s.published_revision_id, r.id) AS earlier_published_revision_id, $_visibleRequest
 ''';
 
 const _visibleRequest =

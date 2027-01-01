@@ -199,7 +199,8 @@ SELECT a.*, v.vector, v.mean
 FROM authorized a
 LEFT JOIN public.current_search_index_vectors() v ON \$3::boolean
   AND v.encoder_version = '$kEncoderVersion' AND v.background_version = '$kBackgroundVersion'
-  AND v.source_type = 'statement' AND v.source_id = a.id AND v.source_revision = a.revision_id
+  AND v.source_type = 'statement' AND v.source_id IN (a.id, 'published:' || a.id)
+  AND v.source_revision = a.revision_id
 ORDER BY a.id
 ''',
           variables: [
@@ -350,7 +351,7 @@ WHERE n.owner_id = \$1 AND n.body ~ '[^[:space:]]' AND coalesce(n.subject_user_i
 JOIN public."user" author ON author.id = s.author_id
 JOIN public."user" subject ON subject.id = s.subject_id
 JOIN public."user" viewer ON viewer.id = $1
-WHERE s.current_revision_id = r.id AND s.withdrawn_at IS NULL
+WHERE r.id IN (s.current_revision_id, s.published_revision_id) AND s.withdrawn_at IS NULL
  ''';
 
   // Share the seeker's author/subject union and check each subject under
@@ -535,9 +536,11 @@ ORDER BY v.object LIMIT 20
   }
 }
 
-const _published = "d.removed_at IS NULL AND d.decision = 'approved'";
+const _latest = 'r.id = s.current_revision_id';
+const _published =
+    "r.id = s.published_revision_id AND d.removed_at IS NULL AND d.decision = 'approved'";
 const _discoveryScope =
-    '(s.author_id = \$1 OR ($_published)) AND s.subject_id <> \$1';
+    's.subject_id <> \$1 AND (CASE WHEN s.author_id = \$1 THEN $_latest ELSE $_published END)';
 const _discoveryPairs =
     r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)';
 
@@ -546,10 +549,11 @@ const _discoveryPairs =
 enum _StatementPolicy {
   profile(_published, pairs: _discoveryPairs),
   discovery(_discoveryScope, pairs: _discoveryPairs),
-  owner(r's.author_id = $1 AND s.subject_id <> $1'),
-  self(r's.author_id = $1 AND s.subject_id = $1'),
+  owner('$_latest AND s.author_id = \$1 AND s.subject_id <> \$1'),
+  self('$_latest AND s.author_id = \$1 AND s.subject_id = \$1'),
   review(
-    r"s.subject_id = $1 AND s.author_id <> $1 AND d.removed_at IS NULL AND ((d.decision IS NULL AND r.created_at > $6::timestamptz) OR d.decision = 'approved')",
+    's.subject_id = \$1 AND s.author_id <> \$1 AND (($_published) OR '
+    '($_latest AND d.decision IS NULL AND r.created_at > \$6::timestamptz))',
     pairs: '(s.subject_id, s.author_id)',
   );
 

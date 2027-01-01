@@ -267,6 +267,8 @@ Map<String, McpPrincipalTool> mcpStatements({
               'subjectId': statement.subjectId,
               'text': _by(user, statement.text),
               'status': statement.status.name,
+              'earlierPublishedRevisionId':
+                  ?statement.earlierPublishedRevisionId,
               'submittedAt': _instantOf(statement.submittedAt),
               'expiresAt': ?_maybeInstant(statement.expiresAt),
               'request': ?_request(

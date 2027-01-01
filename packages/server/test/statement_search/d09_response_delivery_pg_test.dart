@@ -238,6 +238,34 @@ FOR EACH ROW EXECUTE FUNCTION public.refuse_response()
 
   group('The reviewed revision', () {
     test(
+      'declining a replacement notifies the author even without a note',
+      () async {
+        await f.trust(a, b);
+        final first = await f.send();
+        await notes.decide(first);
+        final replacement = await f.edit(first);
+        await notes.decide(
+          replacement,
+          outcome: StatementOutcome.declined,
+          note: null,
+        );
+        final receipts = await notes.items([first, replacement]);
+        await notes.expectOpens(
+          replacement,
+          [receipts.last],
+          outcome: StatementOutcome.declined,
+          text: editedWording,
+          note: '',
+        );
+        expect(
+          (await notes.alerts()).map((j) => j.card),
+          unorderedEquals(receipts),
+        );
+        expect(await notes.alerts(c), isEmpty);
+      },
+    );
+
+    test(
       'an edit keeps the old response, and a note on the new wording adds another',
       () async {
         await f.trust(a, b);

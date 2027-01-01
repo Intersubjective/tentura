@@ -133,7 +133,12 @@ class _StatementComposer extends StatelessWidget {
                   ),
                 if (isEdit && subject != null)
                   Text(
-                    l10n.statementComposerEditNotice(subject.shownName),
+                    cubit.base?.decision == StatementDecision.approved ||
+                            cubit.base?.earlierPublishedRevisionId != null
+                        ? l10n.statementComposerReapprovalNotice(
+                            subject.shownName,
+                          )
+                        : l10n.statementComposerEditNotice(subject.shownName),
                     style: TenturaText.bodySmall(tt.textMuted),
                   ),
                 Text(

@@ -22,6 +22,7 @@ class AttributedStatements extends Table {
   )();
   late final unavailableSubjectId = text().nullable()();
   late final currentRevisionId = text()();
+  late final publishedRevisionId = text().nullable()();
   late final withdrawnAt = customType(
     PgTypes.timestampWithTimezone,
   ).nullable()();

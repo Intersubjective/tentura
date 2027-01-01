@@ -85,6 +85,7 @@ extension OwnStatementMapper on GStatementOwnListData_statementOwnList {
     subjectId: subjectId,
     text: text,
     status: OwnStatementStatus.values.byName(status),
+    earlierPublishedRevisionId: earlierPublishedRevisionId,
     decision: decision == null ? null : StatementDecision.parse(decision!),
     submittedAt: DateTime.parse(submittedAt),
     expiresAt: _dateOrNull(expiresAt),

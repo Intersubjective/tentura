@@ -122,7 +122,7 @@ A person holding a valid invitation link can see a limited preview before signin
 
 ### Statements about people
 
-The author sees their submitted text and its status on the person’s profile, can edit it until approval, and receives a private notification on approval or decline. Each edit starts a new review.
+The author sees their submitted text and its status on the person’s profile, can edit it even after approval, and receives a private notification on approval or decline. Each edit starts a new review. The last approved version stays visible to other eligible viewers until the person approves a replacement, removes the statement or the author withdraws it.
 
 For other viewers, a statement on someone’s profile shows the author’s name and the words they wrote. It appears only after the person described approves that exact text. To see the statement, you must be able to see both people under Tentura’s visibility and blocking rules. A return note is visible only to the statement’s author. A linked Request is shown only to people who can read it.
 
@@ -132,7 +132,7 @@ Within the permissions you grant, a connected assistant can read the same statem
 
 **Записи о людях**
 
-Автор видит свой текст и статус в профиле человека, может изменить текст до одобрения и получает личное уведомление об одобрении или отклонении. После изменения текст снова отправляется на рассмотрение.
+Автор видит свой текст и статус в профиле человека, может изменить текст даже после одобрения и получает личное уведомление об одобрении или отклонении. После изменения текст снова отправляется на рассмотрение. Остальные читатели с доступом видят последнюю одобренную версию, пока человек не одобрит новую версию или не удалит запись либо автор не отзовёт её.
 
 Для остальных людей в записи в профиле указаны имя автора и текст, который он написал. Запись появляется только после того, как человек, о котором она написана, одобрит именно этот текст. Чтобы увидеть запись, вы должны иметь доступ к профилям обоих людей с учётом правил видимости и блокировок Tentura. Ответная записка видна только автору записи. Связанный запрос виден только тем, кто может его прочитать.
 

@@ -970,7 +970,9 @@ final class _Layout {
   ) async {
     const submission = 'layout-submission';
     final ids = await store.create(key: submission);
-    await store.decide(ids, 'approved');
+    // A decline leaves only the current head pointing to this revision,
+    // so the sample can distinguish it from the publication pointer.
+    await store.decide(ids, 'declined');
     await store.respond(ids, _note);
     final rows = await _rows(pg, tables);
     final sample = {
@@ -987,7 +989,7 @@ final class _Layout {
     final schema = _Layout()
       ..identity = withValues([ids.statementId, ids.revisionId, _a, _b])
       ..revision = withValues([ids.revisionId, _wording])
-      ..decision = withValues([ids.revisionId, 'approved'])
+      ..decision = withValues([ids.revisionId, 'declined'])
       ..response = withValues([ids.revisionId, _note]);
     final revision = schema.revision;
     schema
@@ -1016,7 +1018,7 @@ VALUES ('${pair.statementId}', '${pair.revisionId}', '$input')
     }
 
     schema
-      ..insertDecision = insert(schema.decision, 'approved')
+      ..insertDecision = insert(schema.decision, 'declined')
       ..insertResponse = insert(schema.response, _note);
     final copyId = await _Moderation(store).save(ids, 'response');
     final copied = await _rows(pg, tables);

@@ -83,9 +83,8 @@ VALUES ('$owner', '$subjectId', '$text')
     },
   );
 
-  test(
-    'an edit immediately supersedes the approved wording and withdrawal removes the replacement',
-    () async {
+  for (final decision in ['declined', 'approved']) {
+    test('an edit is private until approved ($decision)', () async {
       final old = await api.approved('Plumbing', by: seekerId);
       final current = await api.f.store.revise(
         authorId: seekerId,
@@ -93,19 +92,73 @@ VALUES ('$owner', '$subjectId', '$text')
         text: 'Welding',
         submissionKey: 'replacement',
       );
-      for (final actor in [seekerId, otherAuthorId]) {
-        expect(people(await api.search('Plumbing', actor: actor)), isEmpty);
+      Future<void> check({bool published = false}) async {
+        expect(people(await api.search('Plumbing')), isEmpty);
+        expect(
+          quote(
+            await api.search('Welding'),
+            published ? 'published' : 'ownUnapproved',
+          )['revisionId'],
+          current.revisionId,
+        );
+        final before = await api.search('Plumbing', actor: otherAuthorId);
+        final after = await api.search('Welding', actor: otherAuthorId);
+        expect(people(published ? before : after), isEmpty);
+        expect(
+          quote(published ? after : before, 'published')['revisionId'],
+          published ? current.revisionId : old.revisionId,
+        );
       }
-      expect(
-        quote(await api.search('Welding'), 'ownUnapproved')['revisionId'],
-        current.revisionId,
+
+      await check();
+      await api.f.store.decide(
+        statementId: old.statementId,
+        revisionId: current.revisionId,
+        decision: decision,
       );
-      expect(
-        people(await api.search('Welding', actor: otherAuthorId)),
-        isEmpty,
-      );
+      await check(published: decision == 'approved');
       await api.withdraw(current, by: seekerId);
       expect(people(await api.search('Welding')), isEmpty);
+      for (final query in ['Welding', 'Plumbing']) {
+        expect(people(await api.search(query, actor: otherAuthorId)), isEmpty);
+      }
+    });
+  }
+
+  test(
+    'third-party search stays identical across repeated edits until withdrawal',
+    () async {
+      const query = 'Repair';
+      Future<Json> viewer() => api.search(query, actor: otherAuthorId);
+      final empty = await viewer();
+      final old = await api.approved('Repair bicycles', by: seekerId);
+      final original = await viewer();
+      expect(people(original), hasLength(1));
+      for (final item in ['cars', 'trains', 'boats']) {
+        final next = await api.f.store.revise(
+          authorId: seekerId,
+          statementId: old.statementId,
+          text: 'Repair $item',
+          submissionKey: item,
+        );
+        expect(await viewer(), original);
+        expect(
+          quote(await api.search(query), 'ownUnapproved')['revisionId'],
+          next.revisionId,
+        );
+        if (item == 'cars') {
+          await api.f.store.decide(
+            statementId: old.statementId,
+            revisionId: next.revisionId,
+            decision: 'declined',
+          );
+          expect(await viewer(), original);
+        } else if (item == 'boats') {
+          await api.withdraw(next, by: seekerId);
+          expect(await viewer(), empty);
+          expect(people(await api.search(query)), isEmpty);
+        }
+      }
     },
   );
 
@@ -179,6 +232,37 @@ SELECT source_id, passage FROM public.claim_search_index_job(
       expect(people(response).single, isHit(subjectId, 'semantic'));
       expect(quote(response, source)['text'], text);
     }
+
+    test(
+      'an edit retains the public vector without re-encoding and isolates the new vector',
+      () async {
+        final old = await api.approved(text, by: seekerId);
+        await embedPrivatePassage();
+        final next = await api.f.store.revise(
+          authorId: seekerId,
+          statementId: old.statementId,
+          text: 'Growing pears',
+          submissionKey: 'replacement',
+        );
+        Future<Json> public() => api.search(query, actor: otherAuthorId);
+        expectSemantic(await public(), 'published');
+        expect(people(await api.search(query)), isEmpty);
+        await api.embed(old.statementId, 0.95);
+        expectSemantic(await public(), 'published');
+        expect(
+          quote(await api.search(query), 'ownUnapproved')['revisionId'],
+          next.revisionId,
+        );
+        await api.f.store.decide(
+          statementId: old.statementId,
+          revisionId: next.revisionId,
+          decision: 'declined',
+        );
+        expectSemantic(await public(), 'published');
+        await api.withdraw(next, by: seekerId);
+        expect(await api.index.vectors(), isEmpty);
+      },
+    );
 
     test(
       'only the author sees a pending or declined vector; withdrawal purges it',

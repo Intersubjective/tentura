@@ -10,7 +10,7 @@ import 'package:tentura_server/domain/util/statement_input.dart';
 
 /// What an author does with their own statements. Nothing returned or thrown
 /// here depends on whether the subject exists, sees the author, has blocked
-/// them. An approval locks that revision against further edits.
+/// them. Edits replace only the author’s draft until the subject approves.
 @lazySingleton
 final class StatementAuthoringCase {
   const StatementAuthoringCase(this._statements, this._unitOfWork);
@@ -174,9 +174,7 @@ final class StatementAuthoringCase {
           (current.subjectId == authorId) != aboutSelf) {
         throw const IdNotFoundException();
       }
-      if (current.revisionId != baseRevisionId ||
-          (!aboutSelf &&
-              current.review?.outcome == StatementOutcome.approved)) {
+      if (current.revisionId != baseRevisionId) {
         throw const StatementRevisionStaleException();
       }
       return _save(
