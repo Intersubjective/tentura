@@ -186,15 +186,8 @@ chmod 600 .env
 ```
 
 Keep private uploads private; configure CORS and adjust `S3_PATH_STYLE` and
-`S3_OBJECT_ACL` for the provider. To publish `privacy.html` on first deploy,
-provide unsigned URLs to the **same private test object**. Without these,
-`deploy.sh` withholds the page even if the deploy is green:
-
-```bash
-read -rp 'Private object bucket URL (anonymous GET 403): ' BUCKET_URL
-read -rp 'Private object CDN URL (anonymous GET 403 or 404): ' CDN_URL
-printf 'STORAGE_CUTOVER_BUCKET_URL=%s\nSTORAGE_CUTOVER_CDN_URL=%s\n' "$BUCKET_URL" "$CDN_URL" >> .env
-```
+`S3_OBJECT_ACL` for the provider.
+Check that an uploaded image cannot be fetched anonymously from the bucket or a CDN.
 
 Decide invite policy before opening signup. Configure another login provider (e.g. Google or Resend) if not
 using Telegram; see [production setup](production-deploy.md) for mail, storage
