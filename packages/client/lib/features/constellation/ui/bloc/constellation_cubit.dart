@@ -297,13 +297,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   final ConstellationFieldHideCase? _fieldHideCase;
   StreamSubscription<void>? _hideSub;
 
-  bool canHideRequest(String id) {
-    final field = state.field;
-    if (field == null) return false;
-    return _fieldForPresentation(field).requests.any(
-      (r) => r.id == id && r.canHide,
-    );
-  }
+  bool canHideRequest(String id) => requestById(id)?.canHide ?? false;
 
   void _syncHidden() {
     final hides = _fieldHideCase;

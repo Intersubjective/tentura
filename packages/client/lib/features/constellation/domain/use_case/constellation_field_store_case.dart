@@ -146,8 +146,12 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
   WakeUpHandle scheduleHideRefresh(Duration delay, void Function() refresh) =>
       _wakeUp.schedule(delay, refresh);
   bool get hasViewer => _accountId.isNotEmpty;
-  Set<String> _hiddenBeacons = const {};
-  void updateHiddenBeacons(Set<String> ids) => _hiddenBeacons = ids;
+  final _hiddenBeacons = <String>{};
+  void updateHiddenBeacons(Set<String> ids) {
+    _hiddenBeacons
+      ..clear()
+      ..addAll(ids);
+  }
 
   final _visibilityChanges = StreamController<bool>.broadcast();
   final _leases = <_StoreLease>{};
@@ -763,6 +767,10 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
         for (final entry in visible.resolvedAnchorProjection.pinnedRequests)
           entry.id,
         for (final entry in visible.posts) entry.id,
+        for (final anchor in visible.resolvedAnchorProjection.anchors)
+          if (anchor.target.kind == ConstellationAnchorTargetKind.beacon)
+            anchor.target.id,
+        for (final web in visible.memberWebs) web.beaconId,
       };
       for (final id in ids.intersection(_hiddenBeacons)) {
         visible = removeFieldBeacon(visible!, beaconId: id);
@@ -792,7 +800,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     _heldRelations.clear();
     _heldRequests.clear();
     _heldSharedPhantomHides.clear();
-    _hiddenBeacons = const {};
+    _hiddenBeacons.clear();
     _restorableHideSnapshots.clear();
     _mutedBeaconIds.clear();
     _cancelTimer();
