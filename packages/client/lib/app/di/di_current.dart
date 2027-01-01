@@ -8,6 +8,7 @@ import '../boot_step.dart';
 import '../sentry/sentry_init.dart';
 import '../sentry/sentry_log_bridge.dart';
 import '../../env.dart';
+import '../../features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import '../../features/auth/domain/use_case/auth_case.dart';
 import '../../features/people_tags/domain/use_case/people_tags_case.dart';
 import 'di_current.config.dart';
@@ -28,6 +29,8 @@ Future<GetIt> configureDependencies() async {
   getIt<PeopleTagsCase>().bindAccountChanges(
     getIt<AuthCase>().currentAccountChanges(),
   );
+  // Hydrate personal exclusions with the session, not the first Field lease.
+  getIt<ConstellationFieldHideCase>();
   final env = getIt<Env>();
 
   Logger.root.level = Level.LEVELS.firstWhere(

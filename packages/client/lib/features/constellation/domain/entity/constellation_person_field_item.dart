@@ -33,6 +33,7 @@ final class ConstellationPersonFieldItem {
     required this.status,
     required this.hidden,
     required this.lastActivityAt,
+    this.canHide = true,
     this.expiresAt,
   });
 
@@ -43,6 +44,7 @@ final class ConstellationPersonFieldItem {
   final String rootExcerpt;
   final int status;
   final bool hidden;
+  final bool canHide;
   final DateTime lastActivityAt;
   final DateTime? expiresAt;
 

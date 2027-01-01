@@ -13,13 +13,15 @@ import '../../domain/entity/constellation_field_target_kind.dart';
   env: [Environment.dev, Environment.prod],
   order: 1,
 )
-final class ConstellationFieldHideRepository implements ConstellationFieldHidePort {
+final class ConstellationFieldHideRepository
+    implements ConstellationFieldHidePort {
   ConstellationFieldHideRepository(this._remoteApiService);
 
   final RemoteApiService _remoteApiService;
 
   @override
   Future<void> hide({
+    String? duration,
     required int targetKind,
     required String targetId,
   }) async {
@@ -28,6 +30,7 @@ final class ConstellationFieldHideRepository implements ConstellationFieldHidePo
           GFieldHideReq(
             (b) => b.vars
               ..targetKind = targetKind
+              ..duration = duration
               ..targetId = targetId,
           ),
         )
@@ -74,15 +77,19 @@ final class ConstellationFieldHideRepository implements ConstellationFieldHidePo
     final list = rows?.toList() ?? const [];
     return [
       for (final row in list)
-          ConstellationFieldHiddenItem(
-            targetKind: ConstellationFieldTargetKind.fromWireValue(
-              row.targetKind,
-            ),
-            targetId: row.targetId,
-            title: row.title,
-            authorId: row.authorId,
-            hiddenAt: DateTime.parse(row.hiddenAt).toUtc(),
+        ConstellationFieldHiddenItem(
+          targetKind: ConstellationFieldTargetKind.fromWireValue(
+            row.targetKind,
           ),
+          targetId: row.targetId,
+          title: row.title,
+          authorId: row.authorId,
+          authorName: row.authorName,
+          hiddenAt: DateTime.parse(row.hiddenAt).toUtc(),
+          expiresAt: row.expiresAt == null
+              ? null
+              : DateTime.parse(row.expiresAt!).toUtc(),
+        ),
     ];
   }
 }

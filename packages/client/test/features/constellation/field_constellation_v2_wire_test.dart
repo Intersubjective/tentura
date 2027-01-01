@@ -9,6 +9,38 @@ import 'package:tentura/features/constellation/domain/entity/constellation_perso
 import '../../support/remote_wire_harness.dart';
 
 void main() {
+  test('FieldHide sends the term and maps the server deadline', () async {
+    final sent = <WireSent>[];
+    await withRemoteWire(
+      {
+        'FieldHide': {'__typename': 'mutation_root', 'fieldHide': true},
+        'FieldHiddenItems': {
+          '__typename': 'query_root',
+          'fieldHiddenItems': [
+            {
+              '__typename': 'v2_FieldHiddenItem',
+              'targetId': 'r',
+              'targetKind': 0,
+              'title': 'Boxes',
+              'authorId': 'am',
+              'authorName': 'Alex',
+              'hiddenAt': '2027-01-01T10:00:00Z',
+              'expiresAt': '2027-01-08T10:00:00Z',
+            },
+          ],
+        },
+      },
+      sent,
+      (remote) async {
+        final repo = ConstellationFieldHideRepository(remote);
+        await repo.hide(targetKind: 0, targetId: 'r', duration: 'WEEK');
+        expect(sent.single.variables['duration'], 'WEEK');
+        final row = (await repo.fetchHiddenItems()).single;
+        expect(row.authorName, 'Alex');
+        expect(row.expiresAt, DateTime.utc(2027, 1, 8, 10));
+      },
+    );
+  });
   test('FieldHiddenItems repository calls V2', () async {
     final sent = <WireSent>[];
     final paths = <String>[];

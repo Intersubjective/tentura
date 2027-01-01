@@ -18,6 +18,7 @@ query PersonFieldItems(
       rootExcerpt
       status
       hidden
+      canHide
       lastActivityAt
       expiresAt
     }

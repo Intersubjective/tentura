@@ -36,7 +36,7 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
   List<ConstellationFieldHiddenItem> hiddenItems = const [];
 
   @override
-  Future<void> hide({required int targetKind, required String targetId}) async {
+  Future<void> hide({String? duration, required int targetKind, required String targetId}) async {
     hideCalls.add((targetKind: targetKind, targetId: targetId));
     if (failHide) {
       throw StateError('hide failed');

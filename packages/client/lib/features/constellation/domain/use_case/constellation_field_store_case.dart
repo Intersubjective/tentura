@@ -111,6 +111,14 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
       _realtimeSyncCase
           .changesFor(const {RealtimeEntityKind.constellationAnchor})
           .listen(_onAnchorChange),
+      _realtimeSyncCase
+          .changesFor(const {
+            RealtimeEntityKind.forward,
+            RealtimeEntityKind.helpOffer,
+            RealtimeEntityKind.participant,
+            RealtimeEntityKind.constellationField,
+          })
+          .listen((_) => _hideInvalidations.add(null)),
       _realtimeSyncCase.catchUps.listen((_) => unawaited(_onCatchUp())),
     ];
   }
@@ -130,6 +138,17 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
 
   late final List<StreamSubscription<Object?>> _subscriptions;
   final _changes = StreamController<ConstellationFieldStoreState>.broadcast();
+  // Share the store's account boundary, clock and realtime subscriptions even
+  // when there is no visible Field lease (e.g. cold start in Requests).
+  final _hideInvalidations = StreamController<void>.broadcast();
+  Stream<void> get hideInvalidations => _hideInvalidations.stream;
+  DateTime get now => _clock.now();
+  WakeUpHandle scheduleHideRefresh(Duration delay, void Function() refresh) =>
+      _wakeUp.schedule(delay, refresh);
+  bool get hasViewer => _accountId.isNotEmpty;
+  Set<String> _hiddenBeacons = const {};
+  void bindHiddenBeacons(Set<String> ids) => _hiddenBeacons = ids;
+
   final _visibilityChanges = StreamController<bool>.broadcast();
   final _leases = <_StoreLease>{};
   final _accountReady = Completer<void>();
@@ -654,6 +673,10 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
 
   Future<void> requestRefresh(ConstellationRefreshReason reason) async {
     await _accountReady.future;
+    if (reason == ConstellationRefreshReason.resume ||
+        reason == ConstellationRefreshReason.catchUp) {
+      _hideInvalidations.add(null);
+    }
     if (!_canFetch) {
       _markStale();
       return Future<void>.value();
@@ -686,6 +709,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
+    await _hideInvalidations.close();
     await _changes.close();
     await _visibilityChanges.close();
   }
@@ -731,6 +755,26 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
         );
       }
     }
+    // A FULL or targeted read may have started before the hide command.
+    var visible = next.field;
+    if (visible != null && _hiddenBeacons.isNotEmpty) {
+      final ids = {
+        for (final entry in visible.requests) entry.id,
+        for (final entry in visible.resolvedAnchorProjection.pinnedRequests)
+          entry.id,
+        for (final entry in visible.posts) entry.id,
+      };
+      for (final id in ids.intersection(_hiddenBeacons)) {
+        visible = removeFieldBeacon(visible!, beaconId: id);
+      }
+      if (!identical(visible, next.field)) {
+        next = ConstellationFieldStoreState(
+          field: visible,
+          generation: next.generation,
+          coveredRevision: next.coveredRevision,
+        );
+      }
+    }
     _state = next;
     if (!_changes.isClosed) {
       _changes.add(next);
@@ -748,6 +792,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     _heldRelations.clear();
     _heldRequests.clear();
     _heldSharedPhantomHides.clear();
+    _hiddenBeacons = const {};
     _restorableHideSnapshots.clear();
     _mutedBeaconIds.clear();
     _cancelTimer();
@@ -764,6 +809,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
         generation: _state.generation + 1,
       ),
     );
+    _hideInvalidations.add(null);
   }
 
   void _onVisibilityChanged() {

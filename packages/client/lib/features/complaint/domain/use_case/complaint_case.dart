@@ -76,7 +76,12 @@ final class ComplaintCase {
         logger.info('Hidden shared entry $id after report: $error');
       }
     } else {
-      await hideReportedEntry?.call();
+      try {
+        await hideReportedEntry?.call();
+      } on Object catch (error) {
+        // The report already succeeded. Eligibility may have changed since.
+        logger.info('Could not hide reported entry $id: $error');
+      }
     }
   }
 

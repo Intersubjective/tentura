@@ -185,6 +185,8 @@ abstract class ConstellationRequest with _$ConstellationRequest {
 
   const ConstellationRequest._();
 
+  bool get canHide => !isMine && !viewerIsRoomParticipant;
+
   /// Inaccessible pins retain identity and placement, never Request actions.
   bool get isPlaceholder => switch (pinState) {
     'noAccess' || 'deleted' || 'tombstone' || 'blockedByMe' => true,
