@@ -64,6 +64,6 @@ test('a post-scoped invite points at the post, not a request', () => {
     isPost: true,
     inApp: false,
   });
-  assert.match(copy.why, /Nina shared the post above with you/);
+  assert.match(copy.why, /Nina shared the chat above with you/);
   assert.doesNotMatch(copy.why, /request/i);
 });

@@ -239,7 +239,7 @@ void main() {
               'Requests',
               _onField,
               _hiddenRequest,
-              'Posts',
+              'Chats',
               _post,
               _hiddenPost,
             ]);

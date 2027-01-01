@@ -178,7 +178,7 @@ void main() {
               _cardFor(sheet, 'Pinned note 1').hitTestable(),
             );
             await tester.pumpAndSettle();
-            await _tapText(tester, 'Use in another Request or Post');
+            await _tapText(tester, 'Use in another Request or Chat');
             await pumpRealAsync(tester);
             expect(find.text(_destinationNote), findsOneWidget);
             await _tapText(tester, _destination);

@@ -64,7 +64,7 @@ void main() {
     });
 
     testWidgets('a fact copied from a Post reads exactly «Brought from '
-        'another Post»', (tester) async {
+        'another Chat»', (tester) async {
       registerFactRepository(FakeOriginFactCardRepository());
       await pumpOpener(
         tester,

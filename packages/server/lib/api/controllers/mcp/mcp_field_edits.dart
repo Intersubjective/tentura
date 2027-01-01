@@ -208,7 +208,7 @@ Map<String, McpPrincipalTool> mcpFieldEdits({
     final verb = hidden ? 'hide' : 'unhide';
     edit(
       'tentura_field_$verb',
-      'Field: $verb a Request (0), post (1) or person (2)',
+      'Field: $verb a Request (0), Chat (1) or person (2)',
       {
         'target_kind': _integer,
         'target_id': _text,

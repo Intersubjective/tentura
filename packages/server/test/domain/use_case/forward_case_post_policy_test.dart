@@ -300,7 +300,7 @@ void main() {
     test('refuses a non-author with the forwarding-is-off message', () async {
       await expectLater(
         forwardAs(_forwarderId),
-        _unauthorizedWith('Forwarding is off for this post'),
+        _unauthorizedWith('Forwarding is off for this chat'),
       );
       verifyNoEdgeCreated();
       expect(postLock.lockedBeaconIds, [_beaconId]);

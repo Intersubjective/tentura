@@ -43,11 +43,11 @@ Object? _refusalCopyInArb(String locale) {
 bool _saysOnlyAuthorCanClose(String text, {required bool ru}) => ru
     ? RegExp('только', caseSensitive: false).hasMatch(text) &&
           RegExp('автор', caseSensitive: false).hasMatch(text) &&
-          RegExp('пост', caseSensitive: false).hasMatch(text) &&
+          RegExp('чат', caseSensitive: false).hasMatch(text) &&
           RegExp('закр', caseSensitive: false).hasMatch(text)
     : RegExp(r'\bonly\b', caseSensitive: false).hasMatch(text) &&
           RegExp('author', caseSensitive: false).hasMatch(text) &&
-          RegExp('post', caseSensitive: false).hasMatch(text) &&
+          RegExp('chat', caseSensitive: false).hasMatch(text) &&
           RegExp('clos', caseSensitive: false).hasMatch(text);
 
 Future<Object> _budRefusedByServer(WidgetTester tester) async {

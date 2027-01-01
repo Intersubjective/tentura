@@ -520,8 +520,8 @@ AttentionDispatchIntent _intent({
   kind: warning
       ? NotificationKind.postExpiringSoon
       : NotificationKind.roomActivityLowPriority,
-  title: warning ? 'Your post is about to expire' : 'Member reply',
-  body: warning ? 'Your post expires in under 3 hours' : 'A member replied',
+  title: warning ? 'Your chat is about to expire' : 'Member reply',
+  body: warning ? 'Your chat expires in under 3 hours' : 'A member replied',
   actionUrl: '/#/beacon/$beaconId',
   collapseKey: AttentionCollapseKey.none(sourceKey),
   beaconId: beaconId,

@@ -16,8 +16,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
 
-const _expiredLine = 'Срок поста истёк. Пост в архиве.';
-const _closedByAuthorLine = 'Автор завершил пост. Пост в архиве.';
+const _expiredLine = 'Срок действия чата истёк. Чат в архиве.';
+const _closedByAuthorLine = 'Автор завершил чат. Чат в архиве.';
 const _requestTitle = 'Велопрогулка в субботу';
 
 Finder _buddedNotice(WidgetTester tester) {

@@ -97,13 +97,13 @@ void main() {
     expect(ruArb['myWorkOpenChat'], copy.ru);
   });
 
-  test('the My Work empty state invites users to browse Posts', () {
+  test('the My Work empty state invites users to browse Chats', () {
     final copy = (
       en: L10nEn().myWorkEmptyBrowsePosts,
       ru: L10nRu().myWorkEmptyBrowsePosts,
     );
-    expect(copy, (en: 'Browse Posts', ru: 'Посмотреть посты'));
-    expect(copy.ru, contains('посты'));
+    expect(copy, (en: 'Browse Chats', ru: 'Посмотреть чаты'));
+    expect(copy.ru, contains('чаты'));
     expect(copy.ru, isNot(contains('публикац')));
     expect(enArb['myWorkEmptyBrowsePosts'], copy.en);
     expect(ruArb['myWorkEmptyBrowsePosts'], copy.ru);
@@ -119,7 +119,7 @@ void main() {
     expect(ru.requestYouBatonAsks(5), '5 просьб в обсуждении');
   });
 
-  test('New chat starts a Post without renaming the object or destination', () {
+  test('New chat, the object and the destination use the same term', () {
     final en = L10nEn();
     final ru = L10nRu();
     for (final (key, enGenerated, ruGenerated, english, russian) in [
@@ -127,15 +127,15 @@ void main() {
         'postCreateMenuPost',
         en.postCreateMenuPost,
         ru.postCreateMenuPost,
-        'Post',
-        'Пост',
+        'Chat',
+        'Чат',
       ),
       (
         'activityTabConversations',
         en.activityTabConversations,
         ru.activityTabConversations,
-        'Posts',
-        'Посты',
+        'Chats',
+        'Чаты',
       ),
       (
         'postsTabNewPost',
@@ -153,6 +153,17 @@ void main() {
     }
   });
 
+  test('Request discussions stay distinct for members coming from Chats', () {
+    final en = L10nEn();
+    final ru = L10nRu();
+    expect(en.labelBeaconTabChat, 'Discussion');
+    expect(ru.labelBeaconTabChat, 'Обсуждение');
+    expect(en.postOriginCardBody, contains('request discussion'));
+    expect(ru.postOriginCardBody, contains('обсуждении запроса'));
+    expect(en.postOriginLeaveChat, 'Leave discussion');
+    expect(ru.postOriginLeaveChat, 'Выйти из обсуждения');
+  });
+
   test('the empty Post reply prompt avoids conversation terminology', () {
     final en = enArb['postRoomEmptyRepliesHint'] as String;
     final ru = ruArb['postRoomEmptyRepliesHint'] as String;
@@ -162,9 +173,7 @@ void main() {
     expect(en.toLowerCase(), isNot(contains('conversation')));
   });
 
-  // #501, #720: a Post's copy names the post, never "conversation" or
-  // "chat".
-  test('Post copy says post', () {
+  test('Chat actions avoid the internal Post name', () {
     const keys = [
       'postMenuLeave',
       'postLeaveConfirmTitle',
@@ -175,11 +184,11 @@ void main() {
     for (final key in keys) {
       final en = enArb[key] as String;
       final ru = ruArb[key] as String;
-      expect(en.toLowerCase(), contains('post'), reason: key);
-      expect(en.toLowerCase(), isNot(contains('chat')), reason: key);
+      expect(en.toLowerCase(), contains('chat'), reason: key);
+      expect(en.toLowerCase(), isNot(contains('post')), reason: key);
       expect(en.toLowerCase(), isNot(contains('conversation')), reason: key);
-      expect(ru.toLowerCase(), contains('пост'), reason: key);
-      expect(ru.toLowerCase(), isNot(contains('чат')), reason: key);
+      expect(ru.toLowerCase(), contains('чат'), reason: key);
+      expect(ru.toLowerCase(), isNot(contains('пост')), reason: key);
       expect(ru.toLowerCase(), isNot(contains('разговор')), reason: key);
     }
   });
@@ -204,11 +213,11 @@ void main() {
     ]) {
       final russian = language == 'ru';
       final forbidden = russian
-          ? RegExp('разговор|(?:^|[^а-яё])чат', caseSensitive: false)
-          : RegExp(r'\b(?:conversation|chat)', caseSensitive: false);
+          ? RegExp('разговор|(?:^|[^а-яё])пост', caseSensitive: false)
+          : RegExp(r'\b(?:conversation|post)', caseSensitive: false);
       void expectPostAndRequest(String copy) {
         final lowercase = copy.toLowerCase();
-        expect(lowercase, contains(russian ? 'пост' : 'post'));
+        expect(lowercase, contains(russian ? 'чат' : 'chat'));
         expect(lowercase, contains(russian ? 'запрос' : 'request'));
         expect(copy, isNot(matches(forbidden)));
       }

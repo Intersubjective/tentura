@@ -47,11 +47,11 @@ const kCopyFactText = 'Key is under the mat, blue door';
 
 /// English wording fixed by the plan (D6/D7/D8, §6.1).
 const kOriginFromRequest = 'Brought from another Request';
-const kOriginFromPost = 'Brought from another Post';
+const kOriginFromPost = 'Brought from another Chat';
 const kOriginUnavailable = "The original isn't available to you";
 const kChangedSinceCopied = 'Changed since it was copied';
 const kSeeCopiedVersion = 'See the copied version';
-const kUseInAnotherRequest = 'Use in another Request or Post';
+const kUseInAnotherRequest = 'Use in another Request or Chat';
 const kEarlierHistoryFooter = 'Earlier history lives where this fact came from';
 const kOpen = 'Open';
 

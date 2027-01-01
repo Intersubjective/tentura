@@ -182,7 +182,7 @@ final class McpRequestWrites {
     ..._lifecycleWrites,
     ..._reviewTools,
     _invite: _tool(
-      'Invite a prior Post member to my Request with advance admission approval',
+      'Invite a prior Chat member to my Request with advance admission approval',
       const {..._outward, 'user_id': _string, 'note': _string},
       const ['request_id', 'user_id'],
       _createInvite,

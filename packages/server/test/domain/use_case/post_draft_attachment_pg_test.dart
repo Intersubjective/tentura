@@ -750,7 +750,7 @@ Future<void> main() async {
           isA<BeaconCreateException>().having(
             (error) => error.description,
             'description',
-            'A Post needs text or an attachment',
+            'A Chat needs text or an attachment',
           ),
         ),
       );

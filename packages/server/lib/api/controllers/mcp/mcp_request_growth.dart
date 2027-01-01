@@ -56,7 +56,7 @@ extension _RequestGrowth on McpRequestWrites {
       resultFields: const {'copied_fact_ids': _ids},
     ),
     mcpPostCreateRequestName: _tool(
-      'Publish a Request grown from a Post and invite selected Post members',
+      'Publish a Request grown from a Chat and invite selected Chat members',
       {
         ..._growthFields,
         'confirm': const {'type': 'boolean'},
@@ -142,7 +142,7 @@ extension _RequestGrowth on McpRequestWrites {
         closePost is! bool ||
         key is! AgentOperationKey ||
         scannedFacts is! List<String>) {
-      throw const FormatException('Invalid Request from a Post');
+      throw const FormatException('Invalid Request from a Chat');
     }
     final owner = agent.principal.userId;
     if (!replay && invitees.isNotEmpty) {

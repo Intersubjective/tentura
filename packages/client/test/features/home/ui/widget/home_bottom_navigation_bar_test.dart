@@ -92,7 +92,7 @@ void main() {
             find.descendant(of: bar, matching: finder);
         final nav = tester.widget<HomeBottomNavigationBar>(bar);
         expect(nav.destinations.map((d) => d.label), [
-          'Посты',
+          'Чаты',
           'Запросы',
           'Поле',
           'Активность',
@@ -169,7 +169,7 @@ void main() {
 
         var right = 0.0;
         for (final label in [
-          'Посты',
+          'Чаты',
           'Запросы',
           'Поле',
           'Активность',

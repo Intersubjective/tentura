@@ -33,7 +33,7 @@ const _factFields = {
 extension _FactReads on McpPeopleReads {
   Map<String, McpPrincipalTool> get _factReads => {
     'tentura_facts_list': _factTool(
-      'List visible facts in a Request, Post or own draft',
+      'List visible facts in a Request, Chat or own draft',
       (agent, args) async {
         final id = _requestId(args);
         final page = _pageRequest(agent, args, 'mcp-facts:$id');
@@ -100,7 +100,7 @@ extension _FactReads on McpPeopleReads {
       output: _factFields,
     ),
     'tentura_fact_search': _factTool(
-      'Search readable facts across Requests, Posts and own drafts',
+      'Search readable facts across Requests, Chats and own drafts',
       (agent, args) async {
         final rows = await _savedFacts.search(
           userId: agent.user.id,

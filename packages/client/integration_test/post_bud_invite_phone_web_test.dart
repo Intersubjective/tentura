@@ -13,8 +13,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'support/e2e_test_helpers.dart';
 
 const _privacyHint =
-    'Те, кого вы не отметите, не узнают об этом запросе. '
-    'Пост останется без изменений.';
+    'Приглашение получат только выбранные люди. Чат останется открытым.';
 const _postMemberCount = 12;
 
 void main() {

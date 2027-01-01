@@ -59,7 +59,7 @@ final _activeQuiets = <String, Map<String, Object?>>{
   ])
     for (final (kindName, kind) in [
       ('Requests', QuietWire.request),
-      ('Posts', QuietWire.post),
+      ('Chats', QuietWire.post),
     ])
       'an $source quiet of $kindName only': QuietPeer.quietRow(
         alex.id,

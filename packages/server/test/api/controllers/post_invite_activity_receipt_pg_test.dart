@@ -259,7 +259,7 @@ query {
       reason: 'For you must name who shared the Post, not only show its card',
     );
     expect(shares.single['actorUserId'], _alice);
-    expect(shares.single['body'], 'Alice shared a post with you');
+    expect(shares.single['body'], 'Alice shared a chat with you');
     expect(shares.single['beaconId'], postId);
   }
 

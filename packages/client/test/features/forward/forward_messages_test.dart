@@ -88,36 +88,36 @@ void main() {
   group('Post copy', () {
     test('forwarding a Post names the Post, not a Following home', () {
       const message = ForwardPostSentMessage();
-      expect(message.toEn, 'Post forwarded.');
-      expect(message.toRu, 'Пост переслан.');
+      expect(message.toEn, 'Chat forwarded.');
+      expect(message.toRu, 'Чат переслан.');
       const paused = ForwardPostSentMessage(skippedName: 'Alice');
-      expect(paused.toEn, startsWith('Post forwarded. — Alice'));
+      expect(paused.toEn, startsWith('Chat forwarded. — Alice'));
     });
 
     test('sending a Post to one person', () {
       expect(
         const PersonForwardSentMessage('Ann', isPost: true).toEn,
-        'Post sent to Ann',
+        'Chat sent to Ann',
       );
       expect(
         const PersonForwardSentMessage('Ann', isPost: true).toRu,
-        'Пост отправлен: Ann',
+        'Чат отправлен: Ann',
       );
       expect(const PersonForwardSentMessage('Ann').toEn, 'Request sent to Ann');
     });
 
-    test('the author row of a Post says «post author»', () {
+    test('the author row of a Post says «Chat author»', () {
       const author = ForwardCandidate(
         profile: Profile(id: 'a', displayName: 'Ann'),
         involvement: CandidateInvolvement.author,
       );
       expect(
         forwardRecipientChainStatus(L10nEn(), author, isPost: true)?.status,
-        'Post author',
+        'Chat author',
       );
       expect(
         forwardRecipientChainStatus(L10nRu(), author, isPost: true)?.status,
-        'Автор поста',
+        'Автор чата',
       );
       expect(
         forwardRecipientChainStatus(L10nEn(), author)?.status,

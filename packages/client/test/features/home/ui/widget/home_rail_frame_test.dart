@@ -43,8 +43,8 @@ Future<void> _pump(
 
 void main() {
   for (final (locale, labels) in const [
-    (Locale('en'), ['Post', 'Request', 'Person']),
-    (Locale('ru'), ['Пост', 'Запрос', 'Человек']),
+    (Locale('en'), ['Chat', 'Request', 'Person']),
+    (Locale('ru'), ['Чат', 'Запрос', 'Человек']),
   ]) {
     testWidgets('1440×900 $locale rail opens each creation flow', (
       tester,

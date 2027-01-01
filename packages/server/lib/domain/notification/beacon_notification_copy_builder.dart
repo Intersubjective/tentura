@@ -43,16 +43,16 @@ class BeaconNotificationCopyBuilder {
       ? (
           waiting: 'Ждёт вашего ответа',
           moved: 'Изменилось, пока вас не было',
-          postsShared: 'Вам переслали посты',
-          postReplies: 'Ответы на ваши посты',
+          postsShared: 'Вам переслали чаты',
+          postReplies: 'Ответы в ваших чатах',
           postsExpiring: 'Скоро истекают',
           people: 'Люди',
         )
       : (
           waiting: 'Waiting on you',
           moved: 'Moved while you were away',
-          postsShared: 'Posts shared with you',
-          postReplies: 'Replies to your posts',
+          postsShared: 'Chats shared with you',
+          postReplies: 'Replies in your chats',
           postsExpiring: 'Expiring soon',
           people: 'People',
         );
@@ -315,8 +315,8 @@ class BeaconNotificationCopyBuilder {
             ? '$actor: $excerpt'
             : isPost
             ? (ru
-                  ? '$actor поделился постом с вами'
-                  : '$actor shared a post with you')
+                  ? '$actor делится с вами чатом'
+                  : '$actor shared a chat with you')
             : ru
             ? '$actor переслал(а) вам запрос'
             : '$actor forwarded a request to you',
@@ -379,13 +379,13 @@ class BeaconNotificationCopyBuilder {
             : '$actor mentioned you',
       ),
       NotificationKind.postExpiringSoon => (
-        ru ? 'Пост скоро истечёт' : 'Your post is about to expire',
+        ru ? 'Чат скоро закроется' : 'Your chat is about to expire',
         _bodyWithRequest(
           beaconTitle: beaconTitle,
           excerpt: excerpt,
           fallback: ru
-              ? 'Пост истекает меньше чем через 3 часа'
-              : 'Your post expires in under 3 hours',
+              ? 'Чат закроется менее чем через 3 часа'
+              : 'Your chat expires in under 3 hours',
         ),
       ),
       NotificationKind.postFirstResponse => (
@@ -393,8 +393,8 @@ class BeaconNotificationCopyBuilder {
         excerpt.isNotEmpty
             ? excerpt
             : ru
-            ? '$actor откликнулся на ваш пост'
-            : '$actor replied to your post',
+            ? '$actor ответил(а) в вашем чате'
+            : '$actor replied in your chat',
       ),
       NotificationKind.batonAsked => (
         ru

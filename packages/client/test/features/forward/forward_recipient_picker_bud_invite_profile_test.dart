@@ -443,7 +443,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(_en.forwardSearchNoMatches), findsOneWidget);
-      expect(find.text('No one else in this post to invite'), findsNothing);
+      expect(find.text('No one else in this chat to invite'), findsNothing);
       expect(_chainRow, findsNothing);
     });
 
@@ -550,8 +550,8 @@ void main() {
     });
 
     for (final (locale, invite) in [
-      (const Locale('en'), 'No one else in this post to invite'),
-      (const Locale('ru'), 'В посте больше некого позвать'),
+      (const Locale('en'), 'No one else in this chat to invite'),
+      (const Locale('ru'), 'В чате больше некого позвать'),
     ]) {
       testWidgets(
         'with no one left to invite speaks of the post (${locale.languageCode})',
@@ -632,7 +632,7 @@ void main() {
         await pumpForward(tester, candidates: const []);
 
         expect(find.text(_en.forwardEmptyNoContactsTitle), findsOneWidget);
-        expect(find.text('No one else in this post to invite'), findsNothing);
+        expect(find.text('No one else in this chat to invite'), findsNothing);
       });
 
       testWidgets(

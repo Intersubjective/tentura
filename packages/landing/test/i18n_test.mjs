@@ -205,6 +205,13 @@ test('the name step speaks Russian to a Russian browser', async () => {
   });
 });
 
+test('a chat invite without a title uses the instrumental after делится', async () => {
+  await inRussian(async () => {
+    const shared = t('{name} shared', { name: 'Нина' });
+    assert.equal(`${shared} ${t('a chat')}`, 'Нина делится чатом');
+  });
+});
+
 // #660 strings: the server placeholder inviter and the way on after a failed
 // name save.
 test('a failed name save and a placeholder inviter read Russian too', async () => {
@@ -289,7 +296,7 @@ test('the invite copy is Russian, and its about line opens the first pager page'
       isPost: true,
       inApp: false,
     });
-    assert.match(post.why, /пост/);
+    assert.match(post.why, /чатом/);
     assert.doesNotMatch(post.why, /запрос/);
   });
 });

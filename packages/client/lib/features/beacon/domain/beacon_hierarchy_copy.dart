@@ -6,6 +6,6 @@ const beaconChildCommandConflictCopy = (
 );
 
 const postCloseForbiddenErrorCopy = (
-  en: 'Only the author of the post can close it',
-  ru: 'Закрыть пост может только его автор',
+  en: 'Only the author of the chat can close it',
+  ru: 'Закрыть чат может только его автор',
 );

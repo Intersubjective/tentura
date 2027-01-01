@@ -305,7 +305,7 @@ class PostCase {
     final saved = await _beaconRepository.postDraftAttachments(beaconId);
     if (body.isEmpty && saved.isEmpty) {
       throw const BeaconCreateException(
-        description: 'A Post needs text or an attachment',
+        description: 'A Chat needs text or an attachment',
       );
     }
     return saved;
@@ -433,7 +433,7 @@ class PostCase {
       beaconId: beaconId,
     );
     if (post.status != BeaconStatus.draft) {
-      throw const BeaconCreateException(description: 'Post is not a draft');
+      throw const BeaconCreateException(description: 'Chat is not a draft');
     }
   }
 
@@ -472,15 +472,15 @@ class PostCase {
     final beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     if (beacon.author.id != authorId) {
       throw const UnauthorizedException(
-        description: 'Only the author can update a Post draft',
+        description: 'Only the author can update a Chat draft',
       );
     }
     if (beacon.kind != BeaconKind.post) {
-      throw const BeaconCreateException(description: 'Not a Post');
+      throw const BeaconCreateException(description: 'Not a Chat');
     }
     if (!_isEditablePostDraft(beacon)) {
       throw const BeaconCreateException(
-        description: 'Post is not an editable draft',
+        description: 'Chat is not an editable draft',
       );
     }
     final text = BeaconCreationPolicy.normalizeStandaloneDescription(
@@ -499,7 +499,7 @@ class PostCase {
             current.kind != BeaconKind.post ||
             !_isEditablePostDraft(current)) {
           throw const BeaconCreateException(
-            description: 'Post is not an editable draft',
+            description: 'Chat is not an editable draft',
           );
         }
         await _beaconRepository.updatePostDraft(
@@ -530,16 +530,16 @@ class PostCase {
     final beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     if (beacon.author.id != authorId) {
       throw const UnauthorizedException(
-        description: 'Only the author can publish a Post',
+        description: 'Only the author can publish a Chat',
       );
     }
     if (beacon.kind != BeaconKind.post) {
-      throw const BeaconCreateException(description: 'Not a Post');
+      throw const BeaconCreateException(description: 'Not a Chat');
     }
     if (beacon.status != BeaconStatus.draft &&
         beacon.status != BeaconStatus.open) {
       throw const BeaconCreateException(
-        description: 'Post is not a draft',
+        description: 'Chat is not a draft',
       );
     }
     return beacon;
@@ -610,7 +610,7 @@ class PostCase {
     final beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     if (beacon.author.id != userId) {
       throw const UnauthorizedException(
-        description: 'Only the author can change a Post lifetime',
+        description: 'Only the author can change a Chat lifetime',
       );
     }
     final expiresAt = await _beaconRepository.postExpiresAt(beaconId);
@@ -662,7 +662,7 @@ class PostCase {
         userId: userId,
       )) {
         throw const UnauthorizedException(
-          description: 'Only an addressee can leave or return to a Post',
+          description: 'Only an addressee can leave or return to a Chat',
         );
       }
       await action(beaconId: beaconId, userId: userId);

@@ -9,11 +9,11 @@ final class PersonForwardSentMessage extends LocalizableMessage {
   final bool isPost;
 
   @override
-  String get toEn => isPost ? 'Post sent to $name' : 'Request sent to $name';
+  String get toEn => isPost ? 'Chat sent to $name' : 'Request sent to $name';
 
   @override
   String get toRu =>
-      isPost ? 'Пост отправлен: $name' : 'Запрос отправлен: $name';
+      isPost ? 'Чат отправлен: $name' : 'Запрос отправлен: $name';
 }
 
 final class PersonForwardAvailabilitySkippedMessage extends LocalizableMessage {
@@ -40,12 +40,12 @@ final class PersonForwardAlreadySentMessage extends LocalizableMessage {
 
   @override
   String get toEn => isPost
-      ? 'You already sent this Post to $name.'
+      ? 'You already sent this Chat to $name.'
       : 'You already sent this Request to $name.';
 
   @override
   String get toRu => isPost
-      ? 'Вы уже отправили этот пост: $name.'
+      ? 'Вы уже отправили этот чат: $name.'
       : 'Вы уже отправили этот запрос: $name.';
 }
 

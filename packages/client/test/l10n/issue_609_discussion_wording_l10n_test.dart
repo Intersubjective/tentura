@@ -99,8 +99,8 @@ void main() {
   });
 
   test('leaving names the Post while starting one says New chat', () {
-    expect(en['postMenuLeave'], 'Leave post');
-    expect(ru['postMenuLeave'], 'Выйти из поста');
+    expect(en['postMenuLeave'], 'Leave chat');
+    expect(ru['postMenuLeave'], 'Выйти из чата');
     expect(
       [
         en['postsTabNewPost'],

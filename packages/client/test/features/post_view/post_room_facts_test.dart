@@ -100,8 +100,8 @@ const _pinnedBody = 'Meet at the gate at nine';
 const _newFactText = 'Ladder is in the shed';
 
 // The strings the person reads.
-const _inThisPost = 'In this Post';
-const _useElsewhere = 'Use in another Request or Post';
+const _inThisPost = 'In this Chat';
+const _useElsewhere = 'Use in another Request or Chat';
 const _pinAsFact = 'Pin as fact';
 const _viewPinnedFact = 'View pinned fact';
 const _pinFirst = 'Pin your first fact';
@@ -591,7 +591,7 @@ void main() {
   group('Post facts over the real fact-card transport', () {
     testWidgets('«Pin as fact» sends BeaconFactCardPin for this Post and this '
         'message without asking who can see it; the room '
-        'lists the fact and the picker shows it under «In this Post»', (
+        'lists the fact and the picker shows it under «In this Chat»', (
       tester,
     ) async {
       final l10n = await L10n.delegate.load(const Locale('en'));
@@ -678,7 +678,7 @@ void main() {
     });
 
     testWidgets('the pinned fact then shows in the attach-menu picker, '
-        'headed «In this Post»', (tester) async {
+        'headed «In this Chat»', (tester) async {
       final l10n = await L10n.delegate.load(const Locale('en'));
       final facts = _FactRepo();
       await _pumpPost(tester, facts: facts);
@@ -1081,7 +1081,7 @@ void main() {
     ];
 
     testWidgets('a pinned message shows the discussion ribbon; its fact '
-        'actions offer Make public and «Use in another Request or Post»; '
+        'actions offer Make public and «Use in another Request or Chat»; '
         'no «Make a request» on it', (tester) async {
       await pumpRequest(
         tester,
@@ -1175,10 +1175,10 @@ void main() {
     test('the destination empty text names Posts in EN and RU', () async {
       final en = await L10n.delegate.load(const Locale('en'));
       final ru = await L10n.delegate.load(const Locale('ru'));
-      expect(en.beaconFactCopyEmpty, matches(RegExp(r'\bPosts?\b')));
+      expect(en.beaconFactCopyEmpty, matches(RegExp(r'\bChats?\b')));
       expect(
         ru.beaconFactCopyEmpty.toLowerCase(),
-        matches(RegExp('(^|[^а-яё])пост')),
+        matches(RegExp('(^|[^а-яё])чат')),
       );
     });
 

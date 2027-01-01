@@ -62,7 +62,7 @@ abstract final class BeaconCreationPolicy {
       return;
     }
     void reject(String what) => throw BeaconCreateException(
-      description: 'A Post must not have $what',
+      description: 'A Chat must not have $what',
     );
     if ((title ?? '').trim().isNotEmpty) reject('a title');
     if ((description ?? '').trim().isNotEmpty) reject('a description');

@@ -1,4 +1,4 @@
-// The «О посте» participants opener waits for the Post to load. When the Post
+// The «О чате» participants opener waits for the Post to load. When the Post
 // screen goes away first (route popped, pane changed) the wait must end quietly:
 // no uncaught StateError from the closed cubit's stream, and no sheet.
 

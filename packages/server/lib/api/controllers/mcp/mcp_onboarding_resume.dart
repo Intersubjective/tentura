@@ -298,7 +298,7 @@ OnboardingPlan _readPlan(Map<String, Object?> arguments) {
       {'body': final String body} && final Map<String, Object?> post
           when post.length == 1 && body.trim().isNotEmpty =>
         body,
-      _ => throw const FormatException('Invalid post'),
+      _ => throw const FormatException('Invalid chat'),
     },
     arrange: switch (arguments['arrange']) {
       null => false,

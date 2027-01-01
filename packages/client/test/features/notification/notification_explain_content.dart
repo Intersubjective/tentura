@@ -57,9 +57,11 @@ expectExplainContent(WidgetTester tester, Finder scope, Locale locale) {
 
   final topics = <String, bool Function(String)>{
     'someone sends you a request': (text) =>
-        re(ru ? 'запрос' : 'request').hasMatch(text) &&
+        re(ru ? 'отправят запрос' : 'sends you a request').hasMatch(text) &&
         !re(ru ? 'разреш|устройств' : 'permission|device').hasMatch(text),
-    'someone replies in your chat': re(ru ? 'ответ' : 'repl|answer').hasMatch,
+    'someone replies in a request discussion': re(
+      ru ? 'ответ' : 'repl|answer',
+    ).hasMatch,
     'someone accepts your offer': re(
       ru ? 'прин[яи]|прим[уе]т' : 'accept',
     ).hasMatch,

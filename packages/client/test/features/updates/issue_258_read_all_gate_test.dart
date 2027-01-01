@@ -34,7 +34,7 @@ AttentionReceipt _sharedPost({bool read = false}) => AttentionReceipt(
   kind: 'postShared',
   priority: 'normal',
   title: 'Bob',
-  body: 'shared a post',
+  body: 'shared a chat',
   actionUrl: '/#/',
   createdAt: DateTime.utc(2026, 10, 30),
   collapsedCount: 1,

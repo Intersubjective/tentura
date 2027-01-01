@@ -421,7 +421,7 @@ void main() {
         postRootExcerpt: 'a <b>bold</b> word',
       );
 
-      expect(copy.body, 'Post: a <b>bold</b> word · 2 <3');
+      expect(copy.body, 'Chat: a <b>bold</b> word · 2 <3');
     });
   });
 

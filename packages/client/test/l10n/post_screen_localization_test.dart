@@ -8,8 +8,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 void main() {
   const messages = {
-    'en': ('Post', 'Post details', 'Your post'),
-    'ru': ('Пост', 'О посте', 'Ваш пост'),
+    'en': ('Chat', 'Chat details', 'Your chat'),
+    'ru': ('Чат', 'О чате', 'Ваш чат'),
   };
   for (final MapEntry(key: language, value: (title, details, owner))
       in messages.entries) {

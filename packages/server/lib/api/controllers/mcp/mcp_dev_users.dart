@@ -289,7 +289,7 @@ Map<String, McpTool> mcpDevUserTools(
     },
   ),
   'dev_post_expire': (
-    title: 'Expire one Post as its puppet author',
+    title: 'Expire one Chat as its puppet author',
     requiredScopes: const [],
     readOnlyHint: false,
     openWorldHint: false,
@@ -320,7 +320,7 @@ Map<String, McpTool> mcpDevUserTools(
           postId is! String ||
           postId.trim().isEmpty ||
           postId.contains('\u0000')) {
-        throw const FormatException('Invalid Post expiry arguments');
+        throw const FormatException('Invalid Chat expiry arguments');
       }
       try {
         await expirePost(actor, postId);
@@ -329,17 +329,17 @@ Map<String, McpTool> mcpDevUserTools(
           case PostCloseForbiddenException():
             throw const McpOperatorToolRefusal(
               'not_author',
-              'Only the Post author can expire it',
+              'Only the Chat author can expire it',
             );
           case IdNotFoundException() || BeaconStructuralOnlyException():
             throw const McpOperatorToolRefusal(
               'post_not_found',
-              'Post not found',
+              'Chat not found',
             );
           case PostNotOpenException():
             throw const McpOperatorToolRefusal(
               'post_not_open',
-              'Post must be open',
+              'Chat must be open',
             );
           default:
             rethrow;

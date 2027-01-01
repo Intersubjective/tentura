@@ -139,7 +139,7 @@ void main() {
               .widget<NavigationRail>(rail)
               .destinations
               .map((d) => (d.label as Text).data),
-          ['Посты', 'Запросы', 'Поле', 'Активность', 'Профиль'],
+          ['Чаты', 'Запросы', 'Поле', 'Активность', 'Профиль'],
         );
         for (final control in [
           find.descendant(

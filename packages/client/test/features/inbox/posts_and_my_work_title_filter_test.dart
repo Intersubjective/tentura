@@ -8,8 +8,8 @@ import 'posts_tab_wire_test_support.dart';
 
 void main() {
   for (final (locale, title, oldPrefix, active, drafts) in [
-    (const Locale('en'), 'Posts', 'Drafts:', 'Active', 'Drafts'),
-    (const Locale('ru'), 'Посты', 'Черновики:', 'Активные', 'Черновики'),
+    (const Locale('en'), 'Chats', 'Drafts:', 'Active', 'Drafts'),
+    (const Locale('ru'), 'Чаты', 'Черновики:', 'Активные', 'Черновики'),
   ]) {
     for (final viewport in postsTabViewports) {
       testWidgets(

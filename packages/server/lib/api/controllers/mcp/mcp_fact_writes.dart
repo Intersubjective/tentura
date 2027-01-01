@@ -52,7 +52,7 @@ enum FactWrite {
     ..._edit,
     'from_seq': _seq,
   }),
-  copy('tentura_fact_copy', 'Copy a Fact into a Request, Post or own draft', {
+  copy('tentura_fact_copy', 'Copy a Fact into a Request, Chat or own draft', {
     'fact_id': _string,
   }),
   save('tentura_fact_save', 'Save a personal pointer to a Fact', {

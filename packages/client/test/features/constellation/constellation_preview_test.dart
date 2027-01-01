@@ -747,7 +747,7 @@ void main() {
   final russian = lookupL10n(ru);
 
   testWidgets(
-    'post preview header keeps the lifetime and Open post in place and dismisses once',
+    'post preview header keeps the lifetime and Open chat in place and dismisses once',
     (
       tester,
     ) async {

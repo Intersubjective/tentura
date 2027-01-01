@@ -182,7 +182,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Вырос из поста'), findsOneWidget);
+      expect(find.text('Вырос из чата'), findsOneWidget);
     });
   });
 }

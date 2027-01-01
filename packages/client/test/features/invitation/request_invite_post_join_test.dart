@@ -85,8 +85,8 @@ void main() {
         isPost: true,
       );
 
-      expect(post.toEn, 'Vadim shared the post «X» with you.');
-      expect(post.toRu, 'Vadim поделился(ась) с вами постом «X».');
+      expect(post.toEn, 'Vadim shared the chat «X» with you.');
+      expect(post.toRu, 'Vadim поделился(ась) с вами чатом «X».');
 
       final noInbox = isNot(
         contains(RegExp('inbox|входящ', caseSensitive: false)),

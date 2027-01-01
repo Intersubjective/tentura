@@ -41,7 +41,7 @@ enum ForwardWrite {
     'Revoke unused pre-approval for my Request share',
     _pair,
   ),
-  open('tentura_forwarding_open', 'Open forwarding on my Post', {
+  open('tentura_forwarding_open', 'Open forwarding on my Chat', {
     'post_id': _string,
   }),
   read(

@@ -399,7 +399,7 @@ void main() {
 
     for (final (locale, pattern) in [
       (const Locale('en'), RegExp(r'Expires in \d+ h')),
-      (const Locale('ru'), RegExp(r'Исчезнет через \d+ ч')),
+      (const Locale('ru'), RegExp(r'Закроется через \d+ ч')),
     ]) {
       testWidgets(
         'an already expired Post row shows no countdown (${locale.languageCode})',
@@ -466,9 +466,9 @@ void main() {
           beaconAuthorName: 'Alice',
         ),
       );
-      expect(find.text('Bob replied to your post'), findsOne);
-      expect(hasText('Post · Alice'), isTrue);
-      expect(hasText('Post · Bob'), isFalse);
+      expect(find.text('Bob replied in your chat'), findsOne);
+      expect(hasText('Chat · Alice'), isTrue);
+      expect(hasText('Chat · Bob'), isFalse);
     });
 
     testWidgets('a reply row labels a text-less Post with its author (RU)', (
@@ -485,8 +485,8 @@ void main() {
         ),
         locale: const Locale('ru'),
       );
-      expect(hasText('Пост · Alice'), isTrue);
-      expect(hasText('Пост · Bob'), isFalse);
+      expect(hasText('Чат · Alice'), isTrue);
+      expect(hasText('Чат · Bob'), isFalse);
     });
 
     testWidgets('a reply row never names the replier as the Post author', (
@@ -501,13 +501,13 @@ void main() {
           postRootExcerpt: '',
         ),
       );
-      expect(find.text('Bob replied to your post'), findsOne);
-      expect(hasText('Post · Bob'), isFalse);
+      expect(find.text('Bob replied in your chat'), findsOne);
+      expect(hasText('Chat · Bob'), isFalse);
     });
 
     for (final (locale, needle) in [
       (const Locale('en'), 'Expires in'),
-      (const Locale('ru'), 'Исчезнет через'),
+      (const Locale('ru'), 'Закроется через'),
     ]) {
       testWidgets(
         'an expired Post row shows no countdown (${locale.languageCode})',
@@ -542,7 +542,7 @@ void main() {
 
     UpdatesFeedRowCopy expiring(L10n l10n, Duration left) =>
         resolveUpdatesFeedRowCopy(
-          title: 'Your post expires soon',
+          title: 'Your chat expires soon',
           body: '',
           presentationKey: 'post_expiring_soon',
           presentationPayloadJson: jsonEncode(
@@ -560,7 +560,7 @@ void main() {
       );
       expect(
         expiring(ru, const Duration(minutes: 90)).body,
-        startsWith('Исчезнет через 2 ч'),
+        startsWith('Закроется через 2 ч'),
       );
     });
 
@@ -582,8 +582,8 @@ void main() {
               .replaceAll('{author}', 'Alice');
           expect(postRowLabel(l10n, '', author: 'Alice'), fromArb);
         }
-        expect(postRowLabel(en, '', author: 'Alice'), 'Post · Alice');
-        expect(postRowLabel(ru, '', author: 'Alice'), 'Пост · Alice');
+        expect(postRowLabel(en, '', author: 'Alice'), 'Chat · Alice');
+        expect(postRowLabel(ru, '', author: 'Alice'), 'Чат · Alice');
       },
     );
   });

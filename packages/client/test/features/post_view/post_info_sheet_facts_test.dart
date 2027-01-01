@@ -524,7 +524,7 @@ void main() {
           reason: 'copied fact «$body» shows its origin line',
         );
       }
-      expect(_inSheet(find.text('Brought from another Post')), findsOneWidget);
+      expect(_inSheet(find.text('Brought from another Chat')), findsOneWidget);
       expect(
         _inSheet(find.text('Brought from another Request')),
         findsOneWidget,
@@ -562,7 +562,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.text('Use in another Request or Post'), findsOneWidget);
+      expect(find.text('Use in another Request or Chat'), findsOneWidget);
       expect(find.text('Make public'), findsNothing);
       expect(find.text('Discussion only'), findsNothing);
     });
@@ -583,7 +583,7 @@ void main() {
       await _settle(tester);
 
       expect(find.text('Edit history'), findsOneWidget);
-      expect(find.text('Use in another Request or Post'), findsOneWidget);
+      expect(find.text('Use in another Request or Chat'), findsOneWidget);
       expect(find.text('Copy text'), findsOneWidget);
       expect(find.text('Edit text'), findsNothing);
       expect(find.text('Unpin'), findsNothing);
@@ -618,7 +618,7 @@ void main() {
         expect(r.left, greaterThanOrEqualTo(0), reason: body);
         expect(r.right, lessThanOrEqualTo(375), reason: body);
       }
-      expect(_inSheet(find.text('Принесён из другого поста')), findsOneWidget);
+      expect(_inSheet(find.text('Принесён из другого чата')), findsOneWidget);
       expect(
         _inSheet(find.text('Принесён из другого запроса')),
         findsOneWidget,

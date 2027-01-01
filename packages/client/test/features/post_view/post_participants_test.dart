@@ -1,5 +1,5 @@
-// The Post participants list (a section of «О посте») lists who is in the
-// conversation («В посте») and who has not opened it yet («ЕЩЁ НЕ
+// The Post participants list (a section of «О чате») lists who is in the
+// conversation («В чате») and who has not opened it yet («ЕЩЁ НЕ
 // ОТКРЫЛИ»), shows who brought a member in from server attribution, opens a
 // profile on tap, offers «Позвать» to a member who may forward and links to
 // the forwarding graph. Rows are located by what they show and where they sit,
@@ -224,7 +224,7 @@ void main() {
       'People hides the group eyebrow only when everyone has opened the Post',
       (tester) async {
         await _pump(tester, locale: const Locale('en'));
-        expect(find.text('In the post · 5'), findsOneWidget);
+        expect(find.text('In the chat · 5'), findsOneWidget);
         expect(find.text('Not opened yet · 2'), findsOneWidget);
         expect(find.text('Катя'), findsOneWidget);
         await _pump(
@@ -236,7 +236,7 @@ void main() {
         );
         expect(find.text('Катя'), findsOneWidget);
         expect(find.textContaining('Not opened yet'), findsNothing);
-        expect(find.textContaining('In the post'), findsNothing);
+        expect(find.textContaining('In the chat'), findsNothing);
       },
     );
 
@@ -369,7 +369,7 @@ void main() {
     ) async {
       await _pump(tester);
 
-      expect(find.text('В посте · 5'), findsOneWidget);
+      expect(find.text('В чате · 5'), findsOneWidget);
       for (final name in ['Олег', 'Мария', 'Дима', 'Света', 'Вы']) {
         expect(find.text(name), findsOneWidget, reason: name);
       }
@@ -406,7 +406,7 @@ void main() {
         'unopened section', (tester) async {
       final h = await _pump(tester);
 
-      final conversation = h.top(find.text('В посте · 5'));
+      final conversation = h.top(find.text('В чате · 5'));
       final unopened = h.top(find.text('Ещё не открыли · 2'));
       for (final name in ['Олег', 'Мария', 'Дима', 'Света', 'Вы']) {
         final y = h.top(find.text(name));
@@ -436,7 +436,7 @@ void main() {
         ],
       );
 
-      expect(find.text('В посте · 4'), findsOneWidget);
+      expect(find.text('В чате · 4'), findsOneWidget);
       expect(find.text('Ещё не открыли · 1'), findsOneWidget);
       final heading = h.top(find.text('Ещё не открыли · 1'));
       expect(h.top(find.text('Катя')), greaterThan(heading));
@@ -469,7 +469,7 @@ void main() {
         ],
       );
 
-      expect(find.textContaining('В посте ·'), findsNothing);
+      expect(find.textContaining('В чате ·'), findsNothing);
       expect(find.widgetWithText(TenturaCountBadge, '2'), findsOneWidget);
       expect(find.textContaining('Ещё не открыли'), findsNothing);
     });
@@ -514,12 +514,12 @@ void main() {
       ]);
     });
 
-    testWidgets('«Как пост дошёл до людей» opens the forwarding graph', (
+    testWidgets('«Как чат дошёл до людей» opens the forwarding graph', (
       tester,
     ) async {
       final h = await _pump(tester);
 
-      await tester.tap(find.textContaining('Как пост дошёл до людей'));
+      await tester.tap(find.textContaining('Как чат дошёл до людей'));
       await tester.pump();
 
       expect(h.graphTaps, 1);
@@ -542,7 +542,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       final h = await _pump(tester);
 
-      final invite = find.semantics.byLabel('Позвать кого-нибудь в этот пост');
+      final invite = find.semantics.byLabel('Позвать кого-нибудь в этот чат');
       expect(invite, findsOne);
       expect(
         invite.evaluate().single,
@@ -578,7 +578,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
-        expect(find.text('В посте · 5'), findsOneWidget);
+        expect(find.text('В чате · 5'), findsOneWidget);
         expect(h.hasSubtitleFor('Света', find.text('переслано: Мария')), isTrue);
         expect(find.byType(Switch), findsNothing);
       },

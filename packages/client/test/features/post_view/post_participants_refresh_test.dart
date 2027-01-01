@@ -66,7 +66,7 @@ Future<void> _open(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Post details'));
+  await tester.tap(find.text('Chat details'));
   await tester.pumpAndSettle();
   expect(find.byType(PostInfoSheet), findsOneWidget);
 }
@@ -112,7 +112,7 @@ void main() {
       final sheet = tester.element(find.byType(PostInfoSheet));
       final bothUnopened = inPostDetails(find.text('Not opened yet · 2'));
       final oneUnopened = inPostDetails(find.text('Not opened yet · 1'));
-      final inPost = inPostDetails(find.text('In the post · 2'));
+      final inPost = inPostDetails(find.text('In the chat · 2'));
       final recipient = inPostDetails(find.text(_recipient.displayName));
       final other = inPostDetails(find.text(_otherRecipient.displayName));
       expect(bothUnopened, findsOneWidget);

@@ -52,7 +52,7 @@ const _room = kRoomCubitFakeBeaconId;
 const _otherBeacon = 'Bother0000001';
 
 const _tabRequest = 'In this Request';
-const _tabPost = 'In this Post';
+const _tabPost = 'In this Chat';
 const _tabSaved = 'Saved';
 const _removeFromSaved = 'Remove from saved';
 const _noLongerAvailable = 'No longer available';

@@ -278,10 +278,10 @@ void main() {
         isPost: true,
         postRootExcerpt: 'Free apples in the yard',
       );
-      expect(e.headline, 'Anna replied to your post');
-      expect(_all(e), contains('Post: Free apples in the yard'));
-      expect(r.headline, 'Anna отвечает на ваш пост');
-      expect(_all(r), contains('Пост: Free apples in the yard'));
+      expect(e.headline, 'Anna replied in your chat');
+      expect(_all(e), contains('Chat: Free apples in the yard'));
+      expect(r.headline, 'Anna отвечает в вашем чате');
+      expect(_all(r), contains('Чат: Free apples in the yard'));
     });
     test('a long root text is cut to 40 graphemes with an ellipsis', () {
       // Each family emoji is one grapheme but several UTF-16 code units.
@@ -292,13 +292,13 @@ void main() {
         isPost: true,
         postRootExcerpt: root,
       );
-      final label = RegExp('Post: (.*)').firstMatch(_all(c))?.group(1)?.trim();
+      final label = RegExp('Chat: (.*)').firstMatch(_all(c))?.group(1)?.trim();
       expect(label, isNotNull);
       expect(Characters(label!).length, lessThanOrEqualTo(40));
       expect(label, endsWith('…'));
       expect(Characters(label).length, greaterThan(30));
     });
-    test('an empty root text falls back to Post · the Post author', () {
+    test('an empty root text falls back to Chat · the Post author', () {
       expect(
         _all(
           _row(
@@ -309,7 +309,7 @@ void main() {
             postAuthorName: 'Anna',
           ),
         ),
-        contains('Post · Anna'),
+        contains('Chat · Anna'),
       );
       expect(
         _all(
@@ -321,7 +321,7 @@ void main() {
             postAuthorName: 'Anna',
           ),
         ),
-        contains('Пост · Anna'),
+        contains('Чат · Anna'),
       );
     });
     test('expiring post says hours left, rounded up, and how to keep it', () {
@@ -343,17 +343,17 @@ void main() {
         postRootExcerpt: 'Free apples',
         payload: {'expiresAt': at},
       );
-      expect(e.headline, 'Your post expires soon');
+      expect(e.headline, 'Your chat expires soon');
       expect(
         e.body,
         contains('Expires in 4 h. Turn it into a request to keep it going'),
       );
-      expect(_all(e), contains('Post: Free apples'));
-      expect(_all(r), contains('Пост: Free apples'));
-      expect(r.headline, 'Ваш пост скоро исчезнет');
+      expect(_all(e), contains('Chat: Free apples'));
+      expect(_all(r), contains('Чат: Free apples'));
+      expect(r.headline, 'Ваш чат скоро закроется');
       expect(
         r.body,
-        contains('Исчезнет через 4 ч. Оформите запрос, чтобы продолжить'),
+        contains('Закроется через 4 ч. Оформите запрос, чтобы продолжить'),
       );
     });
   });

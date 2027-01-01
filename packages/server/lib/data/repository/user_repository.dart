@@ -250,7 +250,7 @@ FROM (SELECT \$3::text AS recipient_id) r
       senderId: invitation.userId,
     )) {
       throw const UnauthorizedException(
-        description: 'Forwarding is off for this post',
+        description: 'Forwarding is off for this chat',
       );
     }
     return (beacon: beacon, canForward: true);

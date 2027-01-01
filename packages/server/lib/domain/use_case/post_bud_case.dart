@@ -130,7 +130,7 @@ class PostBudCase {
     final members = await _postBud.effectiveMemberIds(postId);
     if (!members.contains(actorUserId)) {
       throw const BeaconChildCreateForbiddenException(
-        description: 'Only a member of the Post can bud a Request from it',
+        description: 'Only a member of the Chat can create a Request from it',
       );
     }
     final candidates = await _postBud.inviteCandidates(

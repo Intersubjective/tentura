@@ -235,7 +235,7 @@ INSERT INTO public.notification_outbox (
     actor: actor,
     at: at ?? DateTime.utc(2026, 11, 19, 10),
     title: 'Anna',
-    body: 'Anna shared a post with you',
+    body: 'Anna shared a chat with you',
     facts: {'excerpt': 'Join us', 'beaconKind': 'post'},
   );
 
@@ -261,8 +261,8 @@ INSERT INTO public.notification_outbox (
       kind: 'postExpiringSoon',
       beacon: 'Bdgownpost',
       at: DateTime.utc(2026, 11, 19, 7),
-      title: 'Your post is about to expire',
-      body: 'Your post expires in under 3 hours',
+      title: 'Your chat is about to expire',
+      body: 'Your chat expires in under 3 hours',
       facts: {'expiresAt': expiresAt.toUtc().toIso8601String()},
     );
   }
@@ -477,8 +477,8 @@ INSERT INTO public.notification_outbox (
     }
 
     for (final (locale, label) in [
-      ('en', 'Post · Alice'),
-      ('ru', 'Пост · Alice'),
+      ('en', 'Chat · Alice'),
+      ('ru', 'Чат · Alice'),
     ]) {
       test('$locale: a shared Post is grouped under «$label»', () async {
         await setPreferences(locale: locale);
@@ -521,21 +521,21 @@ INSERT INTO public.notification_outbox (
           '<h3>(.*?)</h3>',
         ).allMatches(digest.html).map((m) => m.group(1)).toList(),
         [
-          'Posts shared with you',
+          'Chats shared with you',
           'Waiting on you',
           'Moved while you were away',
           'People',
         ],
       );
       final sections = digest.html.split('<h3>').skip(1).toList();
-      final shared = sections.firstWhere((s) => s.startsWith('Posts shared'));
+      final shared = sections.firstWhere((s) => s.startsWith('Chats shared'));
       const postLink =
-          '<a href="https://t.example/#/post/view/$_post">Post: '
+          '<a href="https://t.example/#/post/view/$_post">Chat: '
           'Walk in the park</a>';
       expect(postLink.allMatches(shared), hasLength(1));
       expect('/#/post/view/$_post'.allMatches(shared), hasLength(1));
-      final annaShareAt = shared.indexOf('Anna shared a post with you');
-      final bobShareAt = shared.indexOf('Bob shared a post with you');
+      final annaShareAt = shared.indexOf('Anna shared a chat with you');
+      final bobShareAt = shared.indexOf('Bob shared a chat with you');
       expect(annaShareAt, greaterThan(shared.indexOf(postLink)));
       expect(bobShareAt, greaterThan(annaShareAt), reason: 'newest first');
       final waiting = sections.firstWhere((s) => s.startsWith('Waiting'));
@@ -745,8 +745,8 @@ INSERT INTO public.notification_outbox (
     }
 
     for (final (locale, label) in [
-      ('ru', 'Удалённый пост'),
-      ('en', 'Deleted post'),
+      ('ru', 'Удалённый чат'),
+      ('en', 'Deleted chat'),
     ]) {
       test('$locale a deleted Post groups the row under «$label»', () async {
         await setPreferences(locale: locale);
@@ -784,10 +784,10 @@ INSERT INTO public.notification_outbox (
       await postShare(beacon: 'Bdggonepost');
       final digest = await deliver();
       for (final part in [digest.subject, digest.text, digest.html]) {
-        expect(part, isNot(contains('Anna shared a post with you')));
-        expect(part, isNot(contains('Post shared')));
-        expect(part, isNot(contains('Posts shared with you')));
-        expect(part, isNot(contains('Deleted post')));
+        expect(part, isNot(contains('Anna shared a chat with you')));
+        expect(part, isNot(contains('Chat shared')));
+        expect(part, isNot(contains('Chats shared with you')));
+        expect(part, isNot(contains('Deleted chat')));
         expect(part, isNot(contains('Lost lake trip')));
       }
       expect(digest.text, contains('You and Anna are now connected'));
@@ -807,7 +807,7 @@ INSERT INTO public.notification_outbox (
         expect(part, isNot(contains('Expiring soon')));
         expect(part, isNot(contains('Turn it into a request')));
         expect(part, isNot(contains('Expires in')));
-        expect(part, isNot(contains('Your post expires soon')));
+        expect(part, isNot(contains('Your chat expires soon')));
         expect(part, isNot(contains('Sunset by the river')));
       }
       expect(digest.text, contains('You and Anna are now connected'));
@@ -827,8 +827,8 @@ INSERT INTO public.notification_outbox (
         for (final part in [digest.text, digest.html]) {
           expect(part, isNot(contains('Скоро истекают')));
           expect(part, isNot(contains('Оформите запрос')));
-          expect(part, isNot(contains('Исчезнет через')));
-          expect(part, isNot(contains('Ваш пост скоро исчезнет')));
+          expect(part, isNot(contains('Закроется через')));
+          expect(part, isNot(contains('Ваш чат скоро закроется')));
           expect(part, isNot(contains('Sunset by the river')));
         }
         expect(digest.text, contains('Вы и Anna теперь на связи'));
@@ -841,14 +841,14 @@ INSERT INTO public.notification_outbox (
       (
         'en',
         'Expiring soon',
-        'Post: Sunset by the river',
+        'Chat: Sunset by the river',
         'Expires in 2 h. Turn it into a request to keep it going',
       ),
       (
         'ru',
         'Скоро истекают',
-        'Пост: Sunset by the river',
-        'Исчезнет через 2 ч. Оформите запрос, чтобы продолжить',
+        'Чат: Sunset by the river',
+        'Закроется через 2 ч. Оформите запрос, чтобы продолжить',
       ),
     ]) {
       test('$locale a Post with 2 hours left is warned about under its '

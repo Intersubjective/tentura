@@ -149,7 +149,7 @@ class _FakePostsRepository implements PostsRepositoryPort {
       posts.where((p) => p.id == id).firstOrNull;
 }
 
-/// The author's row in «О посте» carries a contact toggle backed by a
+/// The author's row in «О чате» carries a contact toggle backed by a
 /// profile cubit; this keeps its block lookups idle (#417).
 class _IdleBlockCase extends Mock implements BlockCase {
   @override

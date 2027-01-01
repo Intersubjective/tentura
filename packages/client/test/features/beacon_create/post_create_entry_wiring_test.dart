@@ -502,7 +502,7 @@ void main() {
       await tester.tap(_myWorkPlus);
       await _settle(tester);
 
-      expect(find.text('Пост'), findsNothing);
+      expect(find.text('Чат'), findsNothing);
       expect(_pushed(effects), [kPathBeaconNew]);
     });
   });

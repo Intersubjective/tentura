@@ -69,7 +69,7 @@ final _createdAt = DateTime.utc(2026, 10, 24, 12);
 final _now = DateTime.utc(2026, 10, 27, 12);
 
 const _budLabel = 'Оформить запрос';
-const _leaveLabel = 'Выйти из поста';
+const _leaveLabel = 'Выйти из чата';
 const _leaveConfirm = 'Выйти';
 const _deleteMessage = 'Удалить сообщение';
 const _reply = 'Ответить';
@@ -525,8 +525,8 @@ void main() {
 
   group('Post Details:', () {
     for (final (locale, notice) in [
-      ('en', 'This post has expired. Replies are read-only.'),
-      ('ru', 'Срок действия поста истёк. Ответы доступны только для чтения.'),
+      ('en', 'This chat has expired. Replies are read-only.'),
+      ('ru', 'Срок действия чата истёк. Ответы доступны только для чтения.'),
     ]) {
       testWidgets(
         'an expired Post replaces the composer with an inset read-only notice ($locale)',
@@ -559,7 +559,7 @@ void main() {
             find.text(
               archive == _Archive.closed
                   ? l10n.postArchivedComposerHint
-                  : 'Срок действия поста истёк. Ответы доступны только для чтения.',
+                  : 'Срок действия чата истёк. Ответы доступны только для чтения.',
             ),
           ),
           findsOneWidget,
@@ -627,13 +627,13 @@ void main() {
         await _closeMenu(tester);
       });
 
-      testWidgets('${archive.name}: «О посте» still offers leaving', (
+      testWidgets('${archive.name}: «О чате» still offers leaving', (
         tester,
       ) async {
         await _pump(tester, archive: archive);
 
         await _openOverflow(tester);
-        await tester.tap(find.text('О посте'));
+        await tester.tap(find.text('О чате'));
         await _settle(tester);
         expect(find.text(_leaveLabel), findsOneWidget);
       });

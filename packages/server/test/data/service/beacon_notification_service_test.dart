@@ -578,7 +578,7 @@ void main() {
         );
 
         expect(message.title, 'Actor');
-        expect(message.body, 'Actor replied to your post');
+        expect(message.body, 'Actor replied in your chat');
       });
 
       test('a mention with text keeps the text', () async {

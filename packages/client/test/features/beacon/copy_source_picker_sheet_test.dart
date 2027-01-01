@@ -87,7 +87,7 @@ void main() {
 
   for (final (kind, label) in [
     (BeaconKind.request, 'Requests'),
-    (BeaconKind.post, 'Posts'),
+    (BeaconKind.post, 'Chats'),
   ]) {
     testWidgets(
       'no $label shows a kind-specific empty state without search or groups',

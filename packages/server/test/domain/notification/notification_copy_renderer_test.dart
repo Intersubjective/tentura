@@ -198,11 +198,11 @@ void main() {
       );
       expect(
         _render('relay_received', identity: identity).entityLabel,
-        'Post: Need a ladder',
+        'Chat: Need a ladder',
       );
       expect(
         _render('relay_received', identity: identity, locale: 'ru').entityLabel,
-        'Пост: Need a ladder',
+        'Чат: Need a ladder',
       );
     });
 
@@ -214,11 +214,11 @@ void main() {
       );
       expect(
         _render('relay_received', identity: identity).entityLabel,
-        'Post with a photo',
+        'Chat with a photo',
       );
       expect(
         _render('relay_received', identity: identity, locale: 'ru').entityLabel,
-        'Пост с фото',
+        'Чат с фото',
       );
     });
 
@@ -229,8 +229,8 @@ void main() {
         label: rootText,
       );
       final label = _render('relay_received', identity: identity).entityLabel!;
-      expect(label, startsWith('Post: '));
-      final text = label.substring('Post: '.length);
+      expect(label, startsWith('Chat: '));
+      final text = label.substring('Chat: '.length);
       expect(text.characters.length, lessThanOrEqualTo(40));
       expect(text, endsWith('…'));
       expect(rootText, startsWith(text.substring(0, text.length - 1).trim()));
@@ -239,7 +239,7 @@ void main() {
     test('deleted entities with a readable tombstone are named as deleted', () {
       for (final (kind, en, ru) in [
         (NotificationEntityKind.request, 'Deleted request', 'Удалённый запрос'),
-        (NotificationEntityKind.post, 'Deleted post', 'Удалённый пост'),
+        (NotificationEntityKind.post, 'Deleted chat', 'Удалённый чат'),
       ]) {
         final identity = _identity(
           entityKind: kind,
@@ -620,7 +620,7 @@ void main() {
       NotificationCategory.coordination: 'New activity in a request thread',
       NotificationCategory.connections: 'New connection activity',
       NotificationCategory.ambient: 'New activity',
-      NotificationCategory.postsSharedWithMe: 'A post was shared with you',
+      NotificationCategory.postsSharedWithMe: 'A chat was shared with you',
     };
     const renderer = NotificationCopyRenderer();
 
@@ -723,8 +723,8 @@ final _table = <_Row>[
     kind: NotificationKind.newRelay,
     facts: {'beaconKind': 'post'},
     identity: _post,
-    en: ('Post shared', 'Anna shared a post with you'),
-    ru: ('Поделились постом', 'Anna делится с вами постом'),
+    en: ('Chat shared', 'Anna shared a chat with you'),
+    ru: ('Поделились чатом', 'Anna делится с вами чатом'),
   ),
   _Row(
     'help_offer_submitted',
@@ -834,8 +834,8 @@ final _table = <_Row>[
     'post_first_response',
     kind: NotificationKind.postFirstResponse,
     identity: _post,
-    en: ('Reply to your post', 'Anna replied to your post'),
-    ru: ('Ответ на ваш пост', 'Anna отвечает на ваш пост'),
+    en: ('Reply in your chat', 'Anna replied in your chat'),
+    ru: ('Ответ в вашем чате', 'Anna отвечает в вашем чате'),
   ),
   _Row(
     'post_first_response with the reply text',
@@ -843,8 +843,8 @@ final _table = <_Row>[
     kind: NotificationKind.postFirstResponse,
     identity: _post,
     facts: {'excerpt': 'hello'},
-    en: ('Reply to your post', 'Anna replied to your post: hello'),
-    ru: ('Ответ на ваш пост', 'Anna отвечает на ваш пост: hello'),
+    en: ('Reply in your chat', 'Anna replied in your chat: hello'),
+    ru: ('Ответ в вашем чате', 'Anna отвечает в вашем чате: hello'),
   ),
   _Row(
     'post_expiring_soon',
@@ -854,12 +854,12 @@ final _table = <_Row>[
     withActor: false,
     facts: {'expiresAt': '2026-11-16T12:00:00Z'},
     en: (
-      'Your post expires soon',
+      'Your chat expires soon',
       'Expires in 3 h. Turn it into a request to keep it going',
     ),
     ru: (
-      'Ваш пост скоро исчезнет',
-      'Исчезнет через 3 ч. Оформите запрос, чтобы продолжить',
+      'Ваш чат скоро закроется',
+      'Закроется через 3 ч. Оформите запрос, чтобы продолжить',
     ),
   ),
   _Row(
@@ -867,8 +867,8 @@ final _table = <_Row>[
     'post_request_created',
     kind: NotificationKind.coordinationChanged,
     withActor: false,
-    en: ('Request created', 'You created a request from a post'),
-    ru: ('Запрос создан', 'Вы создали запрос из поста'),
+    en: ('Request created', 'You created a request from a chat'),
+    ru: ('Запрос создан', 'Вы создали запрос из чата'),
   ),
   _Row(
     'request_status_changed',

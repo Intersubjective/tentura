@@ -226,7 +226,7 @@ Finder _inRow(String userId, Finder finder) =>
 
 void main() {
   group('parent link', () {
-    testWidgets('a readable Post parent reads «Вырос из поста»', (
+    testWidgets('a readable Post parent reads «Вырос из чата»', (
       tester,
     ) async {
       await tester.pumpPeopleTagsWidget(
@@ -243,7 +243,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Вырос из поста'), findsOneWidget);
+      expect(find.text('Вырос из чата'), findsOneWidget);
       expect(find.text('Who has a van?'), findsOneWidget);
     });
 
@@ -264,7 +264,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Parent title'), findsOneWidget);
-      expect(find.text('Вырос из поста'), findsNothing);
+      expect(find.text('Вырос из чата'), findsNothing);
       final link = find.byKey(TestIds.key(TestIds.childRequestParentLink));
       expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
       await tester.tap(link);
@@ -304,7 +304,7 @@ void main() {
       final l10n = await L10n.delegate.load(const Locale('ru'));
 
       expect(find.text(l10n.beaconParentUnavailable), findsOneWidget);
-      expect(find.text('Вырос из поста'), findsNothing);
+      expect(find.text('Вырос из чата'), findsNothing);
       expect(find.byType(InkWell), findsNothing);
     });
   });

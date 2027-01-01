@@ -1263,13 +1263,13 @@ final class BeaconCase extends UseCaseBase {
           }
           if (beacon.kind != BeaconKind.post) {
             throw const BeaconCreateException(
-              description: 'Only a post has a forwarding policy',
+              description: 'Only a chat has a forwarding policy',
             );
           }
           if (beacon.status != BeaconStatus.open ||
               await isExpiredPost(_beaconRepository, beacon)) {
             throw const BeaconCreateException(
-              description: 'Forwarding can be opened on an open post only',
+              description: 'Forwarding can be opened on an open chat only',
             );
           }
           if (beacon.forwardPolicy != BeaconForwardPolicyValue.closed) {

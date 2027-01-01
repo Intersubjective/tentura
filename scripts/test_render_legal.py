@@ -27,7 +27,7 @@ VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
 EXPECTED_CONTENT = {
-    'privacy.md': '47d98edc777277ecf3bddc8a13ef7100e3ea5b63c52cb882ba1c103ea5d030b0',  # Statement disclosure; owner and legal review pending
+    'privacy.md': '5cbe1d843f1339ca30c09df0bc856e90c1e62e75538da86b510d3bb03c3db831',  # Statement disclosure; owner and legal review pending
     'terms-ai-assistants.md': '95e39ebbb936ae2c55472e4ef25b513454d7e1bf8427ea5ece3f113735710efa',  # Statement disclosure; owner and legal review pending
 }
 ENGLISH_PREVAILS = re.compile(
@@ -183,11 +183,11 @@ class LegalRenderTest(unittest.TestCase):
             'Freshly rendered privacy policy still advertises public image URLs',
         )
         disclosure = re.search(
-            r'[^.!?]*profile photos and images in Requests, Posts,? and Chats'
+            r'[^.!?]*profile photos and images in Requests and Chats'
             r'[^.!?]*[.!?](?:[^.!?]+[.!?])?',
             text, re.I,
         )
-        self.assertIsNotNone(disclosure, 'Name profile, Request, Post and Chat images')
+        self.assertIsNotNone(disclosure, 'Name profile, Request and Chat images')
         paragraph = disclosure.group()
         self.assertRegex(
             paragraph,

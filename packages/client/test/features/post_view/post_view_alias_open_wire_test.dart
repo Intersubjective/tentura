@@ -91,7 +91,7 @@ void main() {
             expect(
               find.descendant(
                 of: unavailable,
-                matching: find.text('Post unavailable'),
+                matching: find.text('Chat unavailable'),
               ),
               findsOneWidget,
             );
@@ -123,7 +123,7 @@ void main() {
             expect(
               find.descendant(
                 of: find.byType(AppBar),
-                matching: find.text('Post'),
+                matching: find.text('Chat'),
               ),
               findsOneWidget,
             );

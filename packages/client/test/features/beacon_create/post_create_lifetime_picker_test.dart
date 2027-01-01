@@ -34,7 +34,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _viewer = Profile(id: 'Uviewer', displayName: 'Олег');
 
-const _hint = 'Потом пост уйдёт в архив. Продлить нельзя, сократить можно.';
+const _hint = 'Потом чат уйдёт в архив. Продлить нельзя, сократить можно.';
 
 class _ProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -367,8 +367,8 @@ void main() {
         await _pumpPostCreate(tester);
 
         const defaultHint =
-            'Все, кому вы отправите, смогут ответить под постом. '
-            'Срок жизни: 3 дня.';
+            'Все, кого вы пригласите, смогут отвечать в чате. '
+            'Срок действия: 3 дня.';
         expect(find.text(defaultHint), findsOneWidget);
         expect(find.textContaining('⏳', findRichText: true), findsOneWidget);
         expect(defaultHint, isNot(contains('⏳')));
@@ -376,8 +376,8 @@ void main() {
         await choosePostLifetime(tester, 24);
         expect(
           find.text(
-            'Все, кому вы отправите, смогут ответить под постом. '
-            'Срок жизни: 24 часа.',
+            'Все, кого вы пригласите, смогут отвечать в чате. '
+            'Срок действия: 24 часа.',
           ),
           findsOneWidget,
         );

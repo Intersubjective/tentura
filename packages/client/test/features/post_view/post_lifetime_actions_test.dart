@@ -1,7 +1,7 @@
 // The author of an open Post shortens its lifetime («Сократить срок») or ends
 // it at once («Завершить сейчас») from ⋮; a member never sees either, and
 // neither does anyone once the Post is archived or the clock has passed
-// `expiresAt` (no refetch). The root lifetime pill and «О посте» read the remaining time
+// `expiresAt` (no refetch). The root lifetime pill and «О чате» read the remaining time
 // off the same clock. UI copy is asserted verbatim in Russian.
 
 import 'package:auto_route/auto_route.dart';
@@ -566,9 +566,9 @@ void main() {
     });
   });
 
-  group('«О посте» lifetime line', () {
+  group('«О чате» lifetime line', () {
     Future<void> openInfo(WidgetTester tester) async {
-      final title = find.descendant(of: _inAppBar, matching: find.text('Пост'));
+      final title = find.descendant(of: _inAppBar, matching: find.text('Чат'));
       expect(title, findsOneWidget);
       await tester.tap(title);
       await _settle(tester);
@@ -668,7 +668,7 @@ void main() {
         'сейчас»', (tester) async {
       await openSheetWith(tester, const Duration(hours: 5));
 
-      expect(find.text('Когда закрыть пост?'), findsOneWidget);
+      expect(find.text('Когда закрыть чат?'), findsOneWidget);
       expect(inOneHour, findsOneWidget);
       expect(inSixHours, findsNothing);
       expect(inDay, findsNothing);
@@ -766,7 +766,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.text('Завершить пост?'),
+          matching: find.text('Завершить чат?'),
         ),
         findsOneWidget,
       );
@@ -774,7 +774,7 @@ void main() {
         find.descendant(
           of: find.byType(AlertDialog),
           matching: find.text(
-            'Пост уйдёт в архив, писать в него будет нельзя. '
+            'Чат уйдёт в архив, писать в него будет нельзя. '
             'Отменить это нельзя.',
           ),
         ),

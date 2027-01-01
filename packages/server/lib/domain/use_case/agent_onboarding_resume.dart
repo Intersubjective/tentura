@@ -906,10 +906,10 @@ abstract final class _Reason {
   static const checkExternalDraft =
       'Check whether the external draft exists before retrying; the link '
       'is kept and the invitation is not marked sent.';
-  static const postDeleted = 'The Post draft was deleted.';
-  static const postPublished = 'The Post was published.';
+  static const postDeleted = 'The Chat draft was deleted.';
+  static const postPublished = 'The Chat was published.';
   static const postEdited =
-      'You changed the Post draft since the run wrote it.';
+      'You changed the Chat draft since the run wrote it.';
 }
 
 /// Only an active run has the operation and lease needed by write steps.

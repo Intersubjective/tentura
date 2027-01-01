@@ -77,7 +77,7 @@ class _RequestsAuthor extends Fake implements ProfileCubit {
 
 const _mePage = Key('me-page');
 const _phone = Size(375, 667);
-const _english = ['Posts', 'Requests', 'Field', 'Activity', 'Profile'];
+const _english = ['Chats', 'Requests', 'Field', 'Activity', 'Profile'];
 
 /// Retain the real shell and Requests top bar while isolating unrelated tabs
 /// and supplying the loading Requests state in place of account-scoped DI.
@@ -324,7 +324,7 @@ void main() {
         Object readDisk() {
           expect(tester.takeException(), isNull);
           expectRailWidth(tester, extended: size == expandedWindow);
-          const labels = ['Посты', 'Запросы', 'Поле', 'Активность', 'Профиль'];
+          const labels = ['Чаты', 'Запросы', 'Поле', 'Активность', 'Профиль'];
           final widget = tester.widget<NavigationRail>(rail);
           expect(
             widget.destinations.map((d) => (d.label as Text).data),
@@ -603,7 +603,7 @@ void main() {
       final l10n = L10n.of(tester.element(rail))!;
       final positions = <int?>[];
       for (final (label, tab, path) in const [
-        ('Posts', HomeTab.conversations, '/home/conversations'),
+        ('Chats', HomeTab.conversations, '/home/conversations'),
         ('Requests', HomeTab.work, '/home/work'),
         ('Field', HomeTab.constellation, '/home/constellation'),
         ('Activity', HomeTab.inbox, '/home/inbox'),

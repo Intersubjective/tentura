@@ -55,7 +55,7 @@ Future<void> exerciseRailPausedStatus(
         .widget<NavigationRail>(rail)
         .destinations
         .map((d) => (d.label as Text).data),
-    ['Posts', 'Requests', 'Field', 'Activity', 'Profile'],
+    ['Chats', 'Requests', 'Field', 'Activity', 'Profile'],
   );
   expectRailFab(tester);
   await tester.ensureVisible(railFab);

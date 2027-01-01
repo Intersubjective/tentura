@@ -1,5 +1,5 @@
 // A room message with `system_message_kind = 4` (the author converted a Post
-// into a Request) renders as the one-line notice «‹author› превратил пост в
+// into a Request) renders as the one-line notice «‹author› превратил(а) чат в
 // запрос»; the other system kinds keep their existing rendering.
 
 import 'dart:convert';
@@ -99,7 +99,7 @@ Finder _text(String s) => find.text(s, findRichText: true);
 
 void main() {
   group('converted-to-request notice in the room', () {
-    testWidgets('a kind-4 system message reads «<author> превратил пост в '
+    testWidgets('a kind-4 system message reads «<author> превратил(а) чат в '
         'запрос»', (tester) async {
       await _pumpTile(
         tester,
@@ -109,7 +109,7 @@ void main() {
         ),
       );
 
-      expect(_text('Олег превратил пост в запрос'), findsOneWidget);
+      expect(_text('Олег превратил(а) чат в запрос'), findsOneWidget);
     });
 
     testWidgets('names whoever authored the kind-4 message', (tester) async {
@@ -122,8 +122,8 @@ void main() {
         ),
       );
 
-      expect(_text('Дима превратил пост в запрос'), findsOneWidget);
-      expect(_text('Олег превратил пост в запрос'), findsNothing);
+      expect(_text('Дима превратил(а) чат в запрос'), findsOneWidget);
+      expect(_text('Олег превратил(а) чат в запрос'), findsNothing);
     });
 
     testWidgets('a closure story keeps its centered card with title and '
@@ -140,7 +140,7 @@ void main() {
       expect(find.byType(RoomClosureStoryCard), findsOneWidget);
       expect(find.text(l10n.closureStoryRoomTitle), findsOneWidget);
       expect(find.text('Всё получилось, спасибо'), findsOneWidget);
-      expect(find.textContaining('превратил пост в запрос'), findsNothing);
+      expect(find.textContaining('превратил(а) чат в запрос'), findsNothing);
     });
 
     testWidgets('a hierarchy lifecycle notice keeps its one-line notice', (
@@ -167,7 +167,7 @@ void main() {
 
       expect(find.byType(BeaconHierarchyNotice), findsOneWidget);
       expect(find.textContaining('Дочерний запрос закрыт 4'), findsOneWidget);
-      expect(find.textContaining('превратил пост в запрос'), findsNothing);
+      expect(find.textContaining('превратил(а) чат в запрос'), findsNothing);
     });
 
     testWidgets('an ordinary message is not turned into the notice', (
@@ -179,7 +179,7 @@ void main() {
         find.textContaining('Привет всем', findRichText: true),
         findsWidgets,
       );
-      expect(find.textContaining('превратил пост в запрос'), findsNothing);
+      expect(find.textContaining('превратил(а) чат в запрос'), findsNothing);
     });
   });
 }

@@ -72,9 +72,9 @@ class BeaconNotificationBatchAggregator {
     final isPost = beaconKind == BeaconKind.post;
     return switch (kind) {
       NotificationKind.newRelay when isPost =>
-        '$n posts shared with you$suffix',
-      NotificationKind.postExpiringSoon => '$n posts are about to expire',
-      NotificationKind.postFirstResponse => '$n replies to your posts$suffix',
+        '$n chats shared with you$suffix',
+      NotificationKind.postExpiringSoon => '$n chats are about to expire',
+      NotificationKind.postFirstResponse => '$n replies in your chats$suffix',
       NotificationKind.needsMe => '$n items need you$suffix',
       NotificationKind.promiseMade => '$n new promises$suffix',
       NotificationKind.coordinationChanged => '$n coordination updates$suffix',
@@ -88,7 +88,7 @@ class BeaconNotificationBatchAggregator {
       NotificationKind.reviewReady => '$n requests ready to review$suffix',
       NotificationKind.staleRemind => '$n items need attention$suffix',
       NotificationKind.roomMention => '$n mentions of you$suffix',
-      _ => '$n ${isPost ? 'post' : 'request'} updates$suffix',
+      _ => '$n ${isPost ? 'chat' : 'request'} updates$suffix',
     };
   }
 

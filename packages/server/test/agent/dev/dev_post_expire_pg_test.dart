@@ -110,7 +110,7 @@ Future<void> main() => DevPuppetPgFixture.register('post_expire', (fixture) {
       ('an unknown UUID', false),
       ('a Request ID', true),
     ]) {
-      test('reports Post not found for $label without writes', () async {
+      test('reports Chat not found for $label without writes', () async {
         final id = isRequest
             ? await _seedRequest(
                 db,

@@ -25,8 +25,8 @@ Finder _close() => inPostDetails(
   ),
 );
 
-const _reach = 'How the post reached people';
-const _fieldHint = 'Show this post on the Field';
+const _reach = 'How the chat reached people';
+const _fieldHint = 'Show this chat on the Field';
 const _quickLabels = ['Forward', 'Mute', 'Pin', 'On field'];
 const _quickIcons = [
   Icons.north_east,
@@ -56,12 +56,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Post details'));
+          await tester.tap(find.text('Chat details'));
           await tester.pumpAndSettle();
 
           expect(find.byType(PostInfoSheet), findsOneWidget);
           expect(_text(postFixtureBody), findsNothing);
-          expect(_text('Post details').hitTestable(), findsOneWidget);
+          expect(_text('Chat details').hitTestable(), findsOneWidget);
           expect(_close().hitTestable(), findsOneWidget);
         },
       );
@@ -78,7 +78,7 @@ void main() {
           expect(dialog, findsOneWidget);
           final title = find.descendant(
             of: dialog,
-            matching: find.text('Post details'),
+            matching: find.text('Chat details'),
           );
           expect(title.hitTestable(), findsOneWidget);
           final titleRow = find
@@ -157,7 +157,7 @@ void main() {
         );
         expect(
           tester.getBottomLeft(row).dy,
-          lessThanOrEqualTo(tester.getTopLeft(_text('About this post')).dy),
+          lessThanOrEqualTo(tester.getTopLeft(_text('About this chat')).dy),
         );
       },
     );
@@ -168,12 +168,12 @@ void main() {
         await showFixturePostDetails(tester, surface: const Size(1000, 900));
         final positions = <double>[];
         for (final label in [
-          'About this post',
+          'About this chat',
           'On field',
           'Facts',
           'People',
           _reach,
-          'Delete post',
+          'Delete chat',
         ]) {
           final finder = inPostDetails(
             find.textContaining(
@@ -266,7 +266,7 @@ void main() {
       (tester) async {
         await showFixturePostDetails(tester);
         expect(_text('Allow forwarding'), findsNothing);
-        expect(_text('Participants can forward this post.'), findsOneWidget);
+        expect(_text('Participants can forward this chat.'), findsOneWidget);
       },
     );
 
@@ -426,13 +426,13 @@ void main() {
             reason: 'the end of the forwarding fact is not clipped',
           );
           expect(renderedLines.length, greaterThan(1));
-          final end = _text('Удалить пост');
+          final end = _text('Удалить чат');
           await tester.ensureVisible(end);
           await tester.pumpAndSettle();
           expect(end.hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
           expect(
-            _text('О посте'),
+            _text('О чате'),
             findsOneWidget,
             reason: 'the titled Details sheet is the surface being checked',
           );
@@ -540,7 +540,7 @@ void main() {
           findsOneWidget,
         );
         final reachBottom = tester.getBottomLeft(inPostDetails(reach)).dy;
-        final delete = _text('Delete post');
+        final delete = _text('Delete chat');
         final deleteRow = find.ancestor(
           of: delete,
           matching: find.byWidgetPredicate(
@@ -563,8 +563,8 @@ void main() {
         await expectPostDetailResult(tester, result, PostAction.forwardsGraph);
 
         for (final (label, action) in [
-          ('Delete post', PostAction.delete),
-          ('Leave post', PostAction.leave),
+          ('Delete chat', PostAction.delete),
+          ('Leave chat', PostAction.leave),
           ('Report', PostAction.complain),
         ]) {
           final (:result) = await showFixturePostDetails(

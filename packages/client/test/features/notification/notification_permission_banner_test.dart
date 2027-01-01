@@ -245,12 +245,12 @@ void main() {
               in locale.languageCode == 'ru'
                   ? [
                       'отправят запрос',
-                      'ответят в вашем чате',
+                      'ответят в обсуждении запроса',
                       'примут ваше предложение',
                     ]
                   : [
                       'sends you a request',
-                      'replies in your chat',
+                      'replies in a request discussion',
                       'accepts your offer',
                     ]) {
             expect(text, contains(example));
@@ -523,14 +523,14 @@ void main() {
   });
 
   // #271: the explanation says what will be sent: a request sent to you, a
-  // reply in your chat, your offer accepted.
+  // reply in a request discussion, your offer accepted.
   testWidgets('banner body names all three things that will be sent', (
     tester,
   ) async {
     await _pump(tester, NotificationPermissionStatus.notDetermined);
     for (final item in [
       'sends you a request',
-      'replies in your chat',
+      'replies in a request discussion',
       'accepts your offer',
     ]) {
       expect(find.textContaining(item), findsOneWidget, reason: item);
@@ -547,7 +547,7 @@ void main() {
     );
     for (final item in [
       'отправят запрос',
-      'ответят в вашем чате',
+      'ответят в обсуждении запроса',
       'примут ваше предложение',
     ]) {
       expect(find.textContaining(item), findsOneWidget, reason: item);
@@ -827,7 +827,7 @@ void main() {
           expect(
             find.textContaining(
               RegExp(
-                'sends? you a request|replies in your chat|accepts your offer',
+                'sends? you a request|replies in a request discussion|accepts your offer',
                 caseSensitive: false,
               ),
             ),

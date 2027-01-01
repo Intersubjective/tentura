@@ -28,7 +28,7 @@ final anySearchRow = find.byWidgetPredicate(
 /// Group headers and row IDs of the search view, from top to bottom. Home's
 /// own navigation has destinations of the same names.
 List<String> searchOutline() {
-  const headers = {'People', 'Closest statements', 'Requests', 'Posts'};
+  const headers = {'People', 'Closest statements', 'Requests', 'Chats'};
   String? entryOf(Widget widget) => switch (widget) {
     Widget(key: ValueKey<String>(:final value)) =>
       _rowKey.firstMatch(value)?.group(1),

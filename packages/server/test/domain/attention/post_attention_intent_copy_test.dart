@@ -44,7 +44,7 @@ void main() {
     test('a Post arrival says a post was shared with the recipient', () async {
       expect(
         await relayBody(harness.intents, beaconKind: BeaconKind.post),
-        'Actor shared a post with you',
+        'Actor shared a chat with you',
       );
     });
 
@@ -78,7 +78,7 @@ void main() {
     }
 
     test('without text says the actor replied to the post', () async {
-      expect(await firstResponseBody(''), 'Actor replied to your post');
+      expect(await firstResponseBody(''), 'Actor replied in your chat');
     });
 
     test('with text shows the text', () async {

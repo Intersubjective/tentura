@@ -762,7 +762,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       messageId: rootId,
     );
     if (root == null) {
-      throw const BeaconFetchException('The Post text is unavailable');
+      throw const BeaconFetchException('The Chat text is unavailable');
     }
     return (
       root.body,

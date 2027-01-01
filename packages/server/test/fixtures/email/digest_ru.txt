@@ -1,11 +1,11 @@
-Subject: Tentura: «Пост: Walk in the park» и ещё 2
+Subject: Tentura: «Чат: Walk in the park» и ещё 2
 
 Вот что ждёт вас и что изменилось, пока вас не было.
 
-Вам переслали посты
-Пост: Walk in the park
+Вам переслали чаты
+Чат: Walk in the park
   https://t.example/#/post/view/Bdgpost
-- Anna делится с вами постом: Join us
+- Anna делится с вами чатом: Join us
 
 Ждёт вашего ответа
 Fix the roof

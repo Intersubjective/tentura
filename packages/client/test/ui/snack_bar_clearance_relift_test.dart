@@ -1,6 +1,6 @@
 // #605 (from #406): a notice bar is placed once, when it is shown. If the
 // screen's body-bottom action (the room composer, a Forward bar) only appears
-// after the bar is up — the "X shared a post with you" bar is shown while the
+// after the bar is up — the "X shared a chat with you" bar is shown while the
 // post is still loading — or grows while it is up (a second line typed into
 // the composer), the bar stayed where it was and covered the action.
 //
@@ -28,7 +28,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'snack_bar_clearance_support.dart';
 
-const _notice = 'Alice shared a post with you.';
+const _notice = 'Alice shared a chat with you.';
 
 final _bodyKey = GlobalKey(debugLabel: 'screen body');
 
@@ -128,7 +128,7 @@ Future<void> _showBar(WidgetTester tester, {VoidCallback? onOpen}) async {
   showSnackBar(
     tester.element(find.byKey(_bodyKey)),
     text: _notice,
-    action: SnackBarAction(label: 'Open post', onPressed: onOpen ?? () {}),
+    action: SnackBarAction(label: 'Open chat', onPressed: onOpen ?? () {}),
   );
   await _settleBar(tester);
 }
@@ -149,7 +149,7 @@ void _expectClear(WidgetTester tester) {
     ),
     findsOneWidget,
   );
-  expect(find.text('Open post'), findsOneWidget);
+  expect(find.text('Open chat'), findsOneWidget);
 }
 
 void main() {
@@ -192,7 +192,7 @@ void main() {
     _actionHeight.value = 72;
     await _settleBar(tester);
     _expectClear(tester);
-    await tester.tap(find.text('Open post'));
+    await tester.tap(find.text('Open chat'));
     await tester.pump();
 
     expect(opened, 1);
@@ -224,7 +224,7 @@ void main() {
       final controller = showSnackBar(
         tester.element(find.byKey(_bodyKey)),
         text: _notice,
-        action: SnackBarAction(label: 'Open post', onPressed: () {}),
+        action: SnackBarAction(label: 'Open chat', onPressed: () {}),
       )!;
       var closed = false;
       unawaited(controller.closed.then((_) => closed = true));

@@ -420,8 +420,8 @@ VALUES ('$emptyPost', '$alice', '$_bob')
     }
 
     for (final (locale, label) in [
-      ('en', 'Post · Alice'),
-      ('ru', 'Пост · Alice'),
+      ('en', 'Chat · Alice'),
+      ('ru', 'Чат · Alice'),
     ]) {
       test('$locale: a share push is titled «$label»', () async {
         await seedEmptyPost();

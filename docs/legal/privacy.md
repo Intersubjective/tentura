@@ -34,11 +34,11 @@ We receive information from you, other members, sign-in providers you choose, an
 | --- | --- |
 | Account and profile | Account identifier, display name, optional handle, biography and profile photo, sign-in and linked email addresses, credentials and preferences. |
 | Authentication | Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. If you sign in with Telegram, we receive a sign-in identifier and, if supplied, your numeric Telegram user ID, name, username and profile picture URL. We store the sign-in identifier and any username with your sign-in method. We also store the numeric Telegram user ID, if supplied, as a permanent identifier of the linked account, so that you can later choose to match Telegram contacts or connect bots; neither happens without your choice. We use your name, when available, as your initial display name. We discard the picture URL. We do not request your phone number or permission to message you. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps. |
-| Content and participation | Requests, Posts, drafts, Chat and discussion messages, Questions, images, files, mentions, reactions, polls, help offers, participation, forwards and read or seen status. Other people can include information about you in their content. |
+| Content and participation | Requests, Chats, drafts, Chat and discussion messages, Questions, images, files, mentions, reactions, polls, help offers, participation, forwards and read or seen status. Other people can include information about you in their content. |
 | Statements about people | Statement text, the people who wrote it and whom it describes, optional linked Requests, review decisions, private return notes and restricted moderation copies of reported text. |
 | Relationships and personal maps | Directional trust links, scores derived from relationships, shared participation, blocks, suggested connections, tags, map placement, and private names, notes and photos saved about people. Candidate assessments can include familiarity, supporting relationship information, help offers and flags. |
 | Imported contacts | Selected names and email addresses from a vCard or Google Contacts CSV file; optional retained phone numbers and plain-text email addresses; photos supplied by a vCard. Email matching uses keyed hashes, which remain personal data. Phone numbers are contact details rather than the matching field. |
-| Invitations and forwards | People or entries involved, associated Requests or Posts, accompanying notes, invitation identifiers and acceptance status. |
+| Invitations and forwards | People or entries involved, associated Requests or Chats, accompanying notes, invitation identifiers and acceptance status. |
 | Location | Coordinates and an optional label saved to a Request; location searches and selected places; low-accuracy device location when you allow access. |
 | Notifications and email | Notification preferences, Firebase Cloud Messaging registration tokens, app or platform identifiers, delivery information and activity used to prepare notifications or digests. |
 | Technical and diagnostic information | IP addresses, browser, device, operating-system and app-version information, access logs, errors, diagnostic logs and performance information. |
@@ -108,7 +108,7 @@ For access, correction, objection or erasure, email [privacy@tentura.io](mailto:
 
 ## Visibility, sharing and public media
 
-### Profiles, Requests, Posts and discussions
+### Profiles, Requests, Chats and discussions
 
 Visible profiles can show names, handles, biographies and profile photos. Trust relationships, shared participation and blocks affect visibility. Members can control email discoverability in Settings.
 
@@ -116,7 +116,7 @@ Requests can become accessible through forwarding, help offers, admission, permi
 
 Questions can be read by eligible Request recipients, offerers and participants, and by discoverable viewers while the applicable access rules permit. Those people can see other eligible participants’ Questions and answers without joining the main discussion. Blocks, removal and the Request’s state can restrict access.
 
-Posts are shared with selected people. Forwarding can give another person access to a Post and its Chat. Eligible members can continue reading closed Posts and their Chat history.
+Chats are shared with selected people. Forwarding can give another person access to a Chat. Eligible members can continue reading the message history of closed Chats.
 
 A person holding a valid invitation link can see a limited preview before signing in. The preview depends on the invitation’s type and state. Accepting an invitation can create a connection or grant access.
 
@@ -142,7 +142,7 @@ Within the permissions you grant, a connected assistant can read the same statem
 
 ### Public image URLs and attachments
 
-**Profile photos and images in Requests, Posts and Chats are served only to signed-in users through an access-checked route.** Anyone signed in who has the image URL can view it, even if they cannot open the related Request, Post or Chat. The standard avatar and Request placeholder pictures remain public.
+**Profile photos and images in Requests and Chats are served only to signed-in users through an access-checked route.** Anyone signed in who has the image URL can view it, even if they cannot open the related Request or Chat. The standard avatar and Request placeholder pictures remain public.
 
 Non-image room attachments use private storage and an access-checked download route. Private map photos use private storage and an owner-checked route.
 
@@ -230,7 +230,7 @@ An assistant connection can involve an international transfer even though Tentur
 | --- | --- |
 | Accounts, credentials and profiles | While the account exists, subject to erasure and applicable legal exceptions. |
 | Closed Requests and discussions | A Request author’s account lifetime governs retention of that author’s Request content. Each contributor’s ordinary messages are subject to that contributor’s account erasure. Closing a Request is not deletion; erasing one account does not automatically erase everyone else’s contributions. |
-| Posts and associated Chats | Posts close after the author’s selected duration: 6 hours, 24 hours or 72 hours, with 72 hours as the default. They then remain readable to eligible members in an archive that is **never automatically cleaned up**. There is no scheduled age-based deletion. Individual erasure, objections and manual removal of information no longer needed remain available. |
+| Chats | Chats close after the author’s selected duration: 6 hours, 24 hours or 72 hours, with 72 hours as the default. They then remain readable to eligible members in an archive that is **never automatically cleaned up**. There is no scheduled age-based deletion. Individual erasure, objections and manual removal of information no longer needed remain available. |
 | Statements | Kept until the author’s account or the account of the person described is erased. Withdrawal and review expiry do not delete the stored text. |
 | Return notes | 90 days, or until earlier erasure of the associated statement on account deletion. |
 | Moderation copies of reported text | 90 days from the report, even if the source text or an associated account is erased sooner. |
@@ -262,7 +262,7 @@ The in-app form sends a request for operator handling; it does not instantly era
 
 An operator verifies the request and carries out justified erasure without undue delay, normally within one calendar month. Where the law permits an extension, we explain it within the original deadline.
 
-Account erasure removes the account, its credentials, verified contacts and server sessions, owned drafts and ordinary messages authored by that account. Published Requests and Posts owned by the account are scrubbed and can remain as deleted-item placeholders. Images and non-image attachments covered by the erasure are queued for storage removal.
+Account erasure removes the account, its credentials, verified contacts and server sessions, owned drafts and ordinary messages authored by that account. Published Requests and Chats owned by the account are scrubbed and can remain as deleted-item placeholders. Images and non-image attachments covered by the erasure are queued for storage removal.
 
 Other people’s messages, some system history and records with removed author references can remain. Private records held by other members require separate assessment; they are not automatically exempt from your rights. Provider-held records also receive the applicable deletion or restricted-retention handling.
 

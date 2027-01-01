@@ -476,7 +476,7 @@ void main() {
         ),
       );
       await _settle(tester);
-      final details = find.text('Post details');
+      final details = find.text('Chat details');
       expect(details, findsOneWidget);
       await tester.tap(details);
       await _settle(tester);

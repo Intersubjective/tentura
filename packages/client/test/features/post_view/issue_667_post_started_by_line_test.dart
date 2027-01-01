@@ -1,4 +1,4 @@
-// Issue #667: a recipient of a new Post sees "<author> sent you this post"
+// Issue #667: a recipient of a new Post sees "<author> sent you this chat"
 // (#720: "post", not "chat") in the pinned strip, not "<author> forwarded
 // this to you". The copy exists in every locale and is translated.
 
@@ -27,7 +27,7 @@ void main() {
     });
 
     test('English and Russian copy say sent, not forwarded', () {
-      expect(_arb('en')[_key], '{name} sent you this post');
+      expect(_arb('en')[_key], '{name} sent you this chat');
       final ru = _arb('ru')[_key] as String;
       expect(ru, contains('отправил'));
       expect(ru, isNot(contains('переслал')));

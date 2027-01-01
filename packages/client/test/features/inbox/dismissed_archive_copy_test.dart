@@ -18,13 +18,13 @@ void main() {
       expect(en.inboxRejectedTitle, 'Dismissed');
     });
 
-    test('English empty state talks about dismissed requests and posts', () {
+    test('English empty state talks about dismissed requests and chats', () {
       expect(
         en.inboxRejectedEmptyHint,
-        'Requests and posts you dismissed from Activity land here. You can bring any of them back.',
+        'Requests and chats you dismissed from Activity land here. You can bring any of them back.',
       );
       expect(en.inboxTabRejectedEmpty.toLowerCase(), contains('dismissed'));
-      expect(en.inboxTabRejectedEmpty.toLowerCase(), contains('post'));
+      expect(en.inboxTabRejectedEmpty.toLowerCase(), contains('chat'));
       for (final s in [
         en.inboxRejectedTitle,
         en.inboxTabRejectedEmpty,

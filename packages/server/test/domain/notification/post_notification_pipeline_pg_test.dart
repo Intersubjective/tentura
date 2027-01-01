@@ -561,7 +561,7 @@ Future<void> main() async {
             sender.digests.single.rendered.text
                 .split('\n')
                 .where((line) => line.startsWith('- ')),
-            ['- Bob shared a post with you: $laterNote'],
+            ['- Bob shared a chat with you: $laterNote'],
           );
           // One Post group holding the one later share.
           expect(
@@ -865,7 +865,7 @@ Future<void> main() async {
           final job = forRecipient(jobs, recipient).single;
           expect(job.kind, NotificationKind.newRelay);
           expect(job.title, 'Alice');
-          expect(job.body, 'Alice shared a post with you');
+          expect(job.body, 'Alice shared a chat with you');
         }
       });
 
@@ -875,7 +875,7 @@ Future<void> main() async {
 
         final sent = await pushed([job]);
 
-        expect(sent.single.body, 'Alice shared a post with you');
+        expect(sent.single.body, 'Alice shared a chat with you');
         expect(
           sent.single.actionUrl,
           '/#/post/view/$_beacon?is_deep_link=true',
@@ -893,7 +893,7 @@ Future<void> main() async {
             locales: const {_bob: 'ru'},
           );
 
-          expect(sent.single.body, 'Alice делится с вами постом');
+          expect(sent.single.body, 'Alice делится с вами чатом');
         },
       );
 
@@ -907,14 +907,14 @@ Future<void> main() async {
         );
         final arrivals = forRecipient(await claimJobs(), _carol);
         expect(arrivals.map((job) => job.body), [
-          'Alice shared a post with you',
-          'Bob shared a post with you',
+          'Alice shared a chat with you',
+          'Bob shared a chat with you',
         ]);
 
         final sent = await pushed(arrivals);
 
         expect(sent, hasLength(1));
-        expect(sent.single.body, startsWith('2 posts shared with you'));
+        expect(sent.single.body, startsWith('2 chats shared with you'));
       });
     });
 
@@ -953,7 +953,7 @@ Future<void> main() async {
         final sent = await pushed(responses);
 
         expect(sent, hasLength(1));
-        expect(sent.single.body, startsWith('2 replies to your posts'));
+        expect(sent.single.body, startsWith('2 replies in your chats'));
       });
     });
 

@@ -430,7 +430,7 @@ void main() {
         clock: () => roomClock,
       );
       expect(
-        inPostDetails(find.text('How the post reached people')),
+        inPostDetails(find.text('How the chat reached people')),
         findsOneWidget,
       );
       for (final label in ['Invite', 'Add fact', 'Allow forwarding']) {

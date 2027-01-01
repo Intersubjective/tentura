@@ -695,7 +695,7 @@ SELECT phantom_id, state FROM public.phantom_pending_forward WHERE beacon_id = @
               isA<BeaconCreateException>().having(
                 (e) => e.description,
                 'description',
-                'Post is not an editable draft',
+                'Chat is not an editable draft',
               ),
             ),
           );
@@ -894,7 +894,7 @@ SELECT phantom_id, state FROM public.phantom_pending_forward WHERE beacon_id = @
             isA<BeaconCreateException>().having(
               (e) => e.description,
               'description',
-              'A Post needs text or an attachment',
+              'A Chat needs text or an attachment',
             ),
             reason: '$post: removal won, so Send must refuse an empty Post',
           );

@@ -84,8 +84,8 @@ class NotificationCopyRenderer {
       ),
       NotificationCategory.ambient => ('New activity', 'Новая активность'),
       NotificationCategory.postsSharedWithMe => (
-        'A post was shared with you',
-        'С вами поделились постом',
+        'A chat was shared with you',
+        'С вами поделились чатом',
       ),
     };
     return (title: 'Tentura', body: ru ? ruBody : en);
@@ -159,10 +159,10 @@ class NotificationCopyRenderer {
       final name = _text(facts['displayName']);
       if (identity.entityKind == NotificationEntityKind.post) {
         return NotificationCopy(
-          headline: t('Forward post', 'Переслать пост'),
+          headline: t('Forward chat', 'Переслать чат'),
           sentence: t(
-            'Forward this post to $name now?',
-            'Переслать этот пост для $name сейчас?',
+            'Forward this chat to $name now?',
+            'Переслать этот чат сейчас? Получатель: $name',
           ),
         );
       }
@@ -233,10 +233,10 @@ class NotificationCopyRenderer {
       AttentionEventType.relayReceived =>
         identity.entityKind == NotificationEntityKind.post
             ? (
-                t('Post shared', 'Поделились постом'),
+                t('Chat shared', 'Поделились чатом'),
                 t(
-                  '$actor shared a post with you',
-                  '$actor делится с вами постом',
+                  '$actor shared a chat with you',
+                  '$actor делится с вами чатом',
                 ),
               )
             : (
@@ -312,14 +312,14 @@ class NotificationCopyRenderer {
             : t('$actor sent a message', '$actor: новое сообщение'),
       ),
       AttentionEventType.postFirstResponse => (
-        t('Reply to your post', 'Ответ на ваш пост'),
-        withX(t('$actor replied to your post', '$actor отвечает на ваш пост')),
+        t('Reply in your chat', 'Ответ в вашем чате'),
+        withX(t('$actor replied in your chat', '$actor отвечает в вашем чате')),
       ),
       AttentionEventType.postExpiringSoon => (
-        t('Your post expires soon', 'Ваш пост скоро исчезнет'),
+        t('Your chat expires soon', 'Ваш чат скоро закроется'),
         switch (_hoursLeft(facts['expiresAt'], now)) {
-              final h? => t('Expires in $h h. ', 'Исчезнет через $h ч. '),
-              null => t('Expires soon. ', 'Скоро исчезнет. '),
+              final h? => t('Expires in $h h. ', 'Закроется через $h ч. '),
+              null => t('Expires soon. ', 'Скоро закроется. '),
             } +
             t(
               'Turn it into a request to keep it going',
@@ -328,7 +328,7 @@ class NotificationCopyRenderer {
       ),
       AttentionEventType.postRequestCreated => (
         t('Request created', 'Запрос создан'),
-        t('You created a request from a post', 'Вы создали запрос из поста'),
+        t('You created a request from a chat', 'Вы создали запрос из чата'),
       ),
       AttentionEventType.requestStatusChanged => (
         t('Status changed', 'Статус изменён'),
@@ -737,7 +737,7 @@ class NotificationCopyRenderer {
     final isPost = identity.entityKind == NotificationEntityKind.post;
     if (identity.tombstone) {
       return isPost
-          ? (ru ? 'Удалённый пост' : 'Deleted post')
+          ? (ru ? 'Удалённый чат' : 'Deleted chat')
           : (ru ? 'Удалённый запрос' : 'Deleted request');
     }
     if (!identity.readable) return null;
@@ -745,12 +745,12 @@ class NotificationCopyRenderer {
     if (!isPost) return label.isEmpty ? null : label;
     if (label.isNotEmpty) {
       final text = NotificationText.truncate(label, _postLabelLimit);
-      return ru ? 'Пост: $text' : 'Post: $text';
+      return ru ? 'Чат: $text' : 'Chat: $text';
     }
-    if (identity.hasImage) return ru ? 'Пост с фото' : 'Post with a photo';
+    if (identity.hasImage) return ru ? 'Чат с фото' : 'Chat with a photo';
     final author = _text(identity.authorName);
-    if (author.isEmpty) return ru ? 'Пост' : 'Post';
-    return ru ? 'Пост · $author' : 'Post · $author';
+    if (author.isEmpty) return ru ? 'Чат' : 'Chat';
+    return ru ? 'Чат · $author' : 'Chat · $author';
   }
 
   static String _actor(NotificationIdentity identity, bool ru) {

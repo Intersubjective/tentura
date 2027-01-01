@@ -20,7 +20,7 @@ import 'snack_bar_clearance_support.dart';
 
 const _compact = Size(390, 844);
 
-const _labels = ['Requests', 'Posts', 'Activity', 'Field', 'People'];
+const _labels = ['Requests', 'Chats', 'Activity', 'Field', 'People'];
 
 const _notice = 'Invite saved';
 

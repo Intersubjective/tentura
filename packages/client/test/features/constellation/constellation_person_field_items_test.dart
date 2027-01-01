@@ -637,7 +637,7 @@ void main() {
                       'оба|вместе|обоих|обе',
                       'участв',
                       'пересыл',
-                      '(общ|совместн)[а-яё]* (пост|публикац)',
+                      '(общ|совместн)[а-яё]* (чат|публикац)',
                       'не (показ|отображ|включ|перечисл)|нет|без ',
                     ]
                   : [
@@ -645,7 +645,7 @@ void main() {
                       'both|together',
                       'take part|participat|involved',
                       'forward',
-                      'shared posts',
+                      'shared chats',
                       "not |n’t |n't |excluded|omitted",
                     ]) {
             expect(line, matches(RegExp(concept)));
@@ -999,7 +999,7 @@ void main() {
     setUpAll(loadBundledBodyFont);
     for (final post in [false, true]) {
       testWidgets(
-        'a ${post ? 'Post' : 'Request'} missing from the Field opens detail',
+        'a ${post ? 'Chat' : 'Request'} missing from the Field opens detail',
         (
           tester,
         ) async {

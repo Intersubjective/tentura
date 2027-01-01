@@ -64,10 +64,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Create request'), findsOneWidget);
-    expect(find.text('Browse Posts'), findsOneWidget);
+    expect(find.text('Browse Chats'), findsOneWidget);
 
     await tester.tap(find.text('Create request'));
-    await tester.tap(find.text('Browse Posts'));
+    await tester.tap(find.text('Browse Chats'));
     expect(createTapped, isTrue);
     expect(postsTapped, isTrue);
   });

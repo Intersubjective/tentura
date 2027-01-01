@@ -759,7 +759,7 @@ Future<void> main() async {
         final email = await deliverEmail(await postShared());
         expect(
           email.subject,
-          'Anna shared a post with you — Post: Walk in the park',
+          'Anna shared a chat with you — Chat: Walk in the park',
         );
         expect(email.subject, isNot(contains('«')));
         expect(graphemes(email.subject), lessThanOrEqualTo(78));
@@ -771,7 +771,7 @@ Future<void> main() async {
       final email = await deliverEmail(await postShared());
       expect(
         email.subject,
-        'Anna делится с вами постом — Пост: Walk in the park',
+        'Anna делится с вами чатом — Чат: Walk in the park',
       );
       expect(email.subject, isNot(contains('«')));
     });
@@ -783,7 +783,7 @@ Future<void> main() async {
       expect(email.text, contains('Join us <now>'));
       expect(
         email.subject,
-        'Anna shared a post with you — Post: Walk in the park',
+        'Anna shared a chat with you — Chat: Walk in the park',
       );
     });
   });

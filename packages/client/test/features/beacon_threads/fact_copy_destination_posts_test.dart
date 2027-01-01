@@ -35,7 +35,7 @@ import 'room_cubit_fakes.dart';
 
 const _factId = 'Fkey00000001';
 const _factText = 'Key is under the mat';
-const _useElsewhere = 'Use in another Request or Post';
+const _useElsewhere = 'Use in another Request or Chat';
 const _oldUseElsewhere = 'Use in another Request';
 const _note = 'It will be visible in that discussion only.';
 
@@ -183,7 +183,7 @@ void main() {
 
       final ru = russianFor(_useElsewhere);
       expect(hasCyrillic(ru), isTrue);
-      expect(ru.toLowerCase(), contains('пост'));
+      expect(ru.toLowerCase(), contains('чат'));
       expect(find.text(ru), findsOneWidget);
       expect(find.text(_useElsewhere), findsNothing);
     });
@@ -258,7 +258,7 @@ void main() {
       await _openPicker(tester, _CopyRepo());
 
       final empty = l10n.beaconFactCopyEmpty;
-      expect(empty, matches(RegExp(r'\bPosts?\b')));
+      expect(empty, matches(RegExp(r'\bChats?\b')));
       expect(find.text(empty), findsOneWidget);
     });
 
@@ -268,7 +268,7 @@ void main() {
 
       final empty = l10n.beaconFactCopyEmpty;
       expect(hasCyrillic(empty), isTrue);
-      expect(empty.toLowerCase(), matches(RegExp('(^|[^а-яё])пост')));
+      expect(empty.toLowerCase(), matches(RegExp('(^|[^а-яё])чат')));
       expect(find.text(empty), findsOneWidget);
     });
 

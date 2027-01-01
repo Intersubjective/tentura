@@ -48,8 +48,8 @@ void main() {
   group(floatingFieldTestGroup, () {
     for (final (locale, label, baseline) in [
       (const Locale('en'), 'Show fewer', 220.0),
-      (const Locale('en'), 'Show fewer posts', 304.0),
-      (const Locale('ru'), 'Свернуть посты', 276.0),
+      (const Locale('en'), 'Show fewer chats', 304.0),
+      (const Locale('ru'), 'Свернуть чаты', 262.0),
     ]) {
       testWidgets(
         'keeps the measured footprint for $label when painted as a floating pill',

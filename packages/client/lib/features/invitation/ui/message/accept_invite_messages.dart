@@ -158,10 +158,10 @@ final class _OpenPostActionLabel extends LocalizableMessage {
   const _OpenPostActionLabel();
 
   @override
-  String get toEn => 'Open post';
+  String get toEn => 'Open chat';
 
   @override
-  String get toRu => 'Открыть пост';
+  String get toRu => 'Открыть чат';
 }
 
 final class _OpenBeaconActionLabel extends LocalizableMessage {
@@ -198,8 +198,8 @@ final class BeaconInviteAcceptedMessage extends LocalizableActionMessage {
     final who = inviterName.isEmpty ? 'Someone' : inviterName;
     if (isPost) {
       return beaconTitle.isEmpty
-          ? '$who shared a post with you.'
-          : '$who shared the post «$beaconTitle» with you.';
+          ? '$who shared a chat with you.'
+          : '$who shared the chat «$beaconTitle» with you.';
     }
     final title = beaconTitle.isEmpty ? 'a request' : beaconTitle;
     final activityHint = requestAlreadyOpen ? '' : " It's in your Activity.";
@@ -211,8 +211,8 @@ final class BeaconInviteAcceptedMessage extends LocalizableActionMessage {
     final who = inviterName.isEmpty ? 'Кто-то' : inviterName;
     if (isPost) {
       return beaconTitle.isEmpty
-          ? '$who поделился(ась) с вами постом.'
-          : '$who поделился(ась) с вами постом «$beaconTitle».';
+          ? '$who поделился(ась) с вами чатом.'
+          : '$who поделился(ась) с вами чатом «$beaconTitle».';
     }
     final title = beaconTitle.isEmpty ? 'запрос' : beaconTitle;
     final activityHint = requestAlreadyOpen ? '' : ' Он в вашей Активности.';

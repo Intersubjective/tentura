@@ -639,11 +639,11 @@
   "@beaconCreateInviteMakeLiveConfirmBody": {
     "description": "Body for the make-live confirm when starting the invite flow from a draft on the recipients step."
   },
-  "beaconCreateInvitePostMakeLiveConfirmTitle": "Publish this post?",
+  "beaconCreateInvitePostMakeLiveConfirmTitle": "Start this chat?",
   "@beaconCreateInvitePostMakeLiveConfirmTitle": {
     "description": "Title before make-live when inviting someone new from the new-Post recipients step on a draft."
   },
-  "beaconCreateInvitePostMakeLiveConfirmBody": "Inviting someone who is not on Tentura yet requires a live post. It will be published without sending to anyone you select on this step.",
+  "beaconCreateInvitePostMakeLiveConfirmBody": "To invite someone who isn’t on Tentura yet, start the chat first. No one selected in this step will receive it yet.",
   "@beaconCreateInvitePostMakeLiveConfirmBody": {
     "description": "Body for the make-live confirm when starting the invite flow from a Post draft on the recipients step."
   },
@@ -835,7 +835,7 @@
   "copySourcePickerFromOthers": "From others",
   "copySourcePickerArchive": "Archive",
   "copySourcePickerNoRequests": "No Requests to copy",
-  "copySourcePickerNoPosts": "No Posts to copy",
+  "copySourcePickerNoPosts": "No Chats to copy",
   "beaconCopiedFromBanner": "Copied from ‘{title}’",
   "@beaconCopiedFromBanner": {
     "context": "BeaconCreateScreen: one-line note above a «Create from this request» copy (#493)",
@@ -1019,8 +1019,8 @@
   "@inviteAcceptBeaconAccessBody": {
     "context": "InvitationAcceptDialog"
   },
-  "inviteAcceptPostTitle": "Accept invitation to view the post?",
-  "inviteAcceptPostAccessBody": "Accepting gives you access to this post.",
+  "inviteAcceptPostTitle": "Accept the invitation to the chat?",
+  "inviteAcceptPostAccessBody": "Accepting gives you access to this chat.",
   "inviteAcceptBeaconBody": "Accepting connects you with {name} and adds this request to your Activity.",
   "@inviteAcceptBeaconBody": {
     "context": "InvitationAcceptDialog",
@@ -1103,7 +1103,7 @@
   "@forwardsGraphView": {
     "context": "ForwardsGraphScreen"
   },
-  "forwardsGraphViewPost": "How this post spread",
+  "forwardsGraphViewPost": "How this chat spread",
   "@forwardsGraphViewPost": {
     "context": "ForwardsGraphScreen — opened for a Post"
   },
@@ -1223,7 +1223,7 @@
   "@graphLegendForwardMarkerOpened": {
     "context": "ForwardsGraphScreen legend"
   },
-  "graphLegendForwardMarkerOpenedPost": "R — opened the Post",
+  "graphLegendForwardMarkerOpenedPost": "R — opened the Chat",
   "@graphLegendForwardMarkerOpenedPost": {
     "context": "ForwardsGraphScreen legend — Post forwards (#501)"
   },
@@ -1235,7 +1235,7 @@
   "@graphLegendForwardForwardedOn": {
     "context": "ForwardsGraphScreen legend"
   },
-  "graphLegendForwardForwardedOnPost": "Forward icon — this person forwarded the Post onward",
+  "graphLegendForwardForwardedOnPost": "Forward icon — this person forwarded the Chat onward",
   "@graphLegendForwardForwardedOnPost": {
     "context": "ForwardsGraphScreen legend — Post (#501)"
   },
@@ -1541,7 +1541,7 @@
   "@constellationPersonSharedTitle": {
     "context": "ConstellationField"
   },
-  "constellationPersonSharedCaption": "Requests you both take part in. Help offers, forwards and shared Posts are not listed here.",
+  "constellationPersonSharedCaption": "Requests you both take part in. Help offers, forwards and shared Chats are not listed here.",
   "@constellationPersonSharedCaption": {
     "context": "ConstellationField"
   },
@@ -1666,7 +1666,7 @@
       }
     }
   },
-  "constellationMorePosts": "{count, plural, one{+{count} more post} other{+{count} more posts}}",
+  "constellationMorePosts": "{count, plural, one{+{count} more chat} other{+{count} more chats}}",
   "@constellationMorePosts": {
     "placeholders": {
       "count": {
@@ -1674,11 +1674,11 @@
       }
     }
   },
-  "constellationFewerPosts": "Show fewer posts",
+  "constellationFewerPosts": "Show fewer chats",
   "@constellationFewerPosts": {
     "context": "ConstellationOverflowGroup"
   },
-  "constellationMorePostsByAuthor": "{count, plural, one{1 more post by {name}} other{{count} more posts by {name}}}",
+  "constellationMorePostsByAuthor": "{count, plural, one{1 more chat by {name}} other{{count} more chats by {name}}}",
   "@constellationMorePostsByAuthor": {
     "placeholders": {
       "count": {
@@ -2335,7 +2335,7 @@
   "@settingsFieldActivity": {
     "context": "SettingsScreen"
   },
-  "settingsFieldActivityHint": "Brief impulses show when people act on requests and posts you can see.",
+  "settingsFieldActivityHint": "Brief impulses show when people act on requests and chats you can see.",
   "@settingsFieldActivityHint": {
     "context": "SettingsScreen"
   },
@@ -2805,7 +2805,7 @@
   "notificationCatAsksOfMeDesc": "Things waiting on you; you're blocking others",
   "notificationCatUnblocksMe": "Resolutions",
   "notificationCatUnblocksMeDesc": "Updates that let you move forward",
-  "notificationCatPostsSharedWithMe": "Posts shared with me",
+  "notificationCatPostsSharedWithMe": "Chats shared with me",
   "notificationCatCoordination": "Coordination",
   "notificationCatCoordinationDesc": "Activity in request discussions you're part of, including @mentions",
   "notificationCatConnections": "Connections",
@@ -2889,11 +2889,11 @@
       }
     }
   },
-  "inboxTabRejectedEmpty": "No dismissed requests or posts",
+  "inboxTabRejectedEmpty": "No dismissed requests or chats",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
   },
-  "inboxRejectedEmptyHint": "Requests and posts you dismissed from Activity land here. You can bring any of them back.",
+  "inboxRejectedEmptyHint": "Requests and chats you dismissed from Activity land here. You can bring any of them back.",
   "@inboxRejectedEmptyHint": {
     "context": "InboxScreen"
   },
@@ -3033,7 +3033,7 @@
   "@forwardBeaconTitle": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardPostTitle": "Forward post",
+  "forwardPostTitle": "Forward chat",
   "@forwardPostTitle": {
     "context": "ForwardBeaconScreen",
     "description": "Title of the forward screen when the item forwarded is a post."
@@ -3143,7 +3143,7 @@
     }
   },
   "forwardRequestNotAllowed": "You can’t forward this Request.",
-  "forwardPostNotAllowed": "You can’t forward this Post.",
+  "forwardPostNotAllowed": "You can’t forward this Chat.",
   "forwardToCount": "Forward · {count, plural, one{{count} recipient} other{{count} recipients}}",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
@@ -3275,7 +3275,7 @@
     "context": "ForwardBeaconScreen",
     "description": "Second line of the invite row."
   },
-  "forwardInviteNewPersonHintPost": "They get a link to this post",
+  "forwardInviteNewPersonHintPost": "They get a link to this chat",
   "@forwardInviteNewPersonHintPost": {
     "context": "ForwardBeaconScreen",
     "description": "Second line of the invite row for a post."
@@ -3588,7 +3588,7 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyBrowsePosts": "Browse Posts",
+  "myWorkEmptyBrowsePosts": "Browse Chats",
   "myWorkEmptyDraftsShortcut": "Drafts ({count})",
   "@myWorkEmptyDraftsShortcut": {
     "context": "MyWorkScreen",
@@ -3642,7 +3642,7 @@
     "context": "HowTenturaWorksContent",
     "description": "Section heading for the interactive navigation map"
   },
-  "orientationWherePosts": "Conversations with the people you choose.",
+  "orientationWherePosts": "Chats with the people you choose.",
   "@orientationWherePosts": {
     "context": "HowTenturaWorksContent",
     "description": "Nav-map description for the Posts tab"
@@ -4309,8 +4309,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
-  "postViewUnavailableTitle": "Post unavailable",
-  "postViewUnavailableBody": "We couldn't load this post. It may have been removed, or your account may not have access.",
+  "postViewUnavailableTitle": "Chat unavailable",
+  "postViewUnavailableBody": "We couldn't load this chat. It may have been removed, or your account may not have access.",
   "beaconViewLoadErrorBody": "Something went wrong while loading this request. Check your connection and try again.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"
@@ -5822,7 +5822,7 @@
   "beaconRoomAttachPickFiles": "Files",
   "beaconRoomAttachPickFact": "Fact",
   "beaconRoomFactPickerTitle": "Pick a fact to quote",
-  "beaconRoomFactPickerTitlePost": "In this Post",
+  "beaconRoomFactPickerTitlePost": "In this Chat",
   "@beaconRoomFactPickerTitlePost": {"description": "Fact picker heading in a Post room: the Post's own facts"},
   "beaconRoomFactPickerTabRequest": "In this Request",
   "@beaconRoomFactPickerTabRequest": {"description": "Fact picker tab in a Request room: the Request's own facts"},
@@ -6367,7 +6367,7 @@
       }
     }
   },
-  "updatesPostFirstResponseHeadline": "{name} replied to your post",
+  "updatesPostFirstResponseHeadline": "{name} replied in your chat",
   "@updatesPostFirstResponseHeadline": {
     "description": "Updates row headline: someone replied to the reader's post (#736)",
     "placeholders": {
@@ -6492,19 +6492,19 @@
   "updatesFallbackBodyStatementResponse": "There is a private message for you in Activity",
   "updatesFallbackTitleStaleReminder": "Still needs attention",
   "updatesFallbackBodyStaleReminder": "Something in a request thread needs attention.",
-  "updatesFallbackTitlePostFirstResponse": "Reply on your post",
+  "updatesFallbackTitlePostFirstResponse": "Reply in your chat",
   "@updatesFallbackTitlePostFirstResponse": {
     "description": "Updates row headline when the server stores no title on a postFirstResponse receipt."
   },
-  "updatesFallbackBodyPostFirstResponse": "Someone replied to your post.",
+  "updatesFallbackBodyPostFirstResponse": "Someone replied in your chat.",
   "@updatesFallbackBodyPostFirstResponse": {
     "description": "Updates row body fallback for postFirstResponse when the server sends no excerpt."
   },
-  "updatesFallbackTitlePostExpiringSoon": "Your post expires soon",
+  "updatesFallbackTitlePostExpiringSoon": "Your chat expires soon",
   "@updatesFallbackTitlePostExpiringSoon": {
     "description": "Updates row headline (#700) for the server-titled postExpiringSoon receipt: the author's Post expires soon. Push and email use the same words."
   },
-  "updatesFallbackBodyPostExpiringSoon": "Your post expires in under 3 hours.",
+  "updatesFallbackBodyPostExpiringSoon": "Your chat expires in under 3 hours.",
   "@updatesFallbackBodyPostExpiringSoon": {
     "description": "Updates row body fallback for postExpiringSoon when the server body is blank."
   },
@@ -7337,7 +7337,7 @@
   "@closureStoryRoomTitle": {
     "description": "Heading of the closure story system card in the room."
   },
-  "postRowSharedBy": "{author} shared a post",
+  "postRowSharedBy": "{author} shared a chat",
   "@postRowSharedBy": {
     "description": "Headline of a For You row when someone shared a Post with the viewer.",
     "placeholders": {
@@ -7346,7 +7346,7 @@
       }
     }
   },
-  "postRowSharedByFrom": "{author} shared a post · forwarded by {sender}",
+  "postRowSharedByFrom": "{author} shared a chat · forwarded by {sender}",
   "@postRowSharedByFrom": {
     "description": "Headline of a For You Post row when the sender differs from the author.",
     "placeholders": {
@@ -7358,23 +7358,23 @@
       }
     }
   },
-  "postRowReplied": "Post · you got a reply",
+  "postRowReplied": "Chat · you got a reply",
   "@postRowReplied": {
     "description": "Headline of a For You Post row: someone replied to the viewer."
   },
-  "postRowMentioned": "Post · you were mentioned",
+  "postRowMentioned": "Chat · you were mentioned",
   "@postRowMentioned": {
     "description": "Headline of a For You Post row: someone @mentioned the viewer."
   },
-  "postRowFirstResponses": "Your post got responses",
+  "postRowFirstResponses": "People replied in your chat",
   "@postRowFirstResponses": {
     "description": "Headline of a For You Post row for the author: first responses arrived."
   },
-  "postExpiringPushTitle": "Post is about to close",
+  "postExpiringPushTitle": "Chat closes soon",
   "@postExpiringPushTitle": {
     "description": "Headline of a For You Post row for the author: the Post expires soon."
   },
-  "postRowRepliesOnYourPost": "{count, plural, one{{count} reply on your post} other{{count} replies on your post}}",
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} reply in your chat} other{{count} replies in your chat}}",
   "@postRowRepliesOnYourPost": {
     "description": "Activity headline for a group of replies on the viewer's own Post.",
     "placeholders": {"count": {"type": "int"}}
@@ -7398,7 +7398,7 @@
       }
     }
   },
-  "activityTabConversations": "Posts",
+  "activityTabConversations": "Chats",
   "@activityTabConversations": {
     "description": "Activity tab listing the Posts the viewer is in."
   },
@@ -7406,13 +7406,13 @@
   "@postsTabArchive": {
     "description": "Posts filter for posts that are closed or past their lifetime."
   },
-  "postsEmptyActiveTitle": "No active posts",
-  "postsEmptyActiveBody": "Share something with your trusted people. Posts last up to 3 days.",
-  "postsEmptyMineTitle": "You have no posts yet",
+  "postsEmptyActiveTitle": "No active chats",
+  "postsEmptyActiveBody": "Share something with people you trust. Chats last up to 3 days.",
+  "postsEmptyMineTitle": "You have no chats yet",
   "postsEmptyDraftsTitle": "No drafts",
-  "postsEmptyDraftsBody": "Posts you save without publishing appear here.",
-  "postsEmptyArchivedTitle": "No archived posts",
-  "postsEmptyArchivedBody": "Posts appear here when their time ends.",
+  "postsEmptyDraftsBody": "Chats you save without sending appear here.",
+  "postsEmptyArchivedTitle": "No archived chats",
+  "postsEmptyArchivedBody": "Chats appear here when they expire.",
   "postDraftEyebrow": "Draft",
   "postDraftEdited": "edited {age}",
   "@postDraftEdited": {
@@ -7488,7 +7488,7 @@
       }
     }
   },
-  "postConversationYours": "Your post",
+  "postConversationYours": "Your chat",
   "@postConversationYours": {
     "description": "Addressing line of a conversations row for the viewer's own Post."
   },
@@ -7535,7 +7535,7 @@
   "@postMenuAllowForwarding": {
     "description": "Post overflow (author, forwarding closed): allow forwarding."
   },
-  "postMenuDelete": "Delete post",
+  "postMenuDelete": "Delete chat",
   "@postMenuDelete": {
     "description": "Post overflow (author): delete the Post."
   },
@@ -7543,7 +7543,7 @@
   "@postAllowForwardingTitle": {
     "description": "Title of the allow-forwarding confirmation."
   },
-  "postAllowForwardingBody": "Any member will be able to forward the post to people in their circle, and they will be able to take part. This cannot be switched off again.",
+  "postAllowForwardingBody": "Any member will be able to forward the chat to people in their circle, and they will be able to take part. This cannot be switched off again.",
   "@postAllowForwardingBody": {
     "description": "Body of the allow-forwarding confirmation."
   },
@@ -7551,11 +7551,11 @@
   "@postAllowForwardingAction": {
     "description": "Confirm button of the allow-forwarding confirmation."
   },
-  "postDeleteConfirmTitle": "Delete post?",
+  "postDeleteConfirmTitle": "Delete chat?",
   "@postDeleteConfirmTitle": {
     "description": "Title of the confirmation shown before the Post root message is deleted."
   },
-  "postDeleteConfirmBody": "The post and all its messages will be deleted permanently.",
+  "postDeleteConfirmBody": "The chat and all its messages will be deleted permanently.",
   "@postDeleteConfirmBody": {
     "description": "Body of the confirmation shown before the Post root message is deleted."
   },
@@ -7580,7 +7580,7 @@
       }
     }
   },
-  "postStartedByLine": "{name} sent you this post",
+  "postStartedByLine": "{name} sent you this chat",
   "@postStartedByLine": {
     "description": "Pinned strip line for a recipient the Post author sent the Post to (a New chat); not a forward.",
     "placeholders": {
@@ -7589,7 +7589,7 @@
       }
     }
   },
-  "postStartedByLineWithNote": "{name} sent you this post: “{note}”",
+  "postStartedByLineWithNote": "{name} sent you this chat: “{note}”",
   "@postStartedByLineWithNote": {
     "description": "Pinned strip line for a recipient the Post author sent the Post to with a personal note (#667).",
     "placeholders": {
@@ -7605,7 +7605,7 @@
   "@postParticipantAuthor": {
     "description": "Label next to the Post author in the participants sheet."
   },
-  "postParticipantsInConversation": "In the post · {count}",
+  "postParticipantsInConversation": "In the chat · {count}",
   "@postParticipantsInConversation": {
     "description": "Heading of the Post participants list for members who are in the conversation.",
     "placeholders": {
@@ -7653,15 +7653,15 @@
   "@postParticipantsInvite": {
     "description": "Participants screen button that opens the forward flow."
   },
-  "postParticipantsInviteSemantics": "Invite someone to this post",
+  "postParticipantsInviteSemantics": "Invite someone to this chat",
   "@postParticipantsInviteSemantics": {
     "description": "Screen reader name of the participants screen Invite button, distinct from the rows' «invited by» text (#723)."
   },
-  "postParticipantsForwardsGraph": "How the post reached people",
+  "postParticipantsForwardsGraph": "How the chat reached people",
   "@postParticipantsForwardsGraph": {
     "description": "Participants screen link to the forwarding graph."
   },
-  "roomConvertedToRequestNotice": "{author} turned the post into a request",
+  "roomConvertedToRequestNotice": "{author} turned the chat into a request",
   "@roomConvertedToRequestNotice": {
     "description": "One-line room notice shown when a Post was converted into a Request.",
     "placeholders": {
@@ -7674,7 +7674,7 @@
   "@postCreateAllowForwarding": {
     "description": "Switch on the new-Post screen: recipients may forward the Post."
   },
-  "postCreateLifetimeLabel": "How long the post lives",
+  "postCreateLifetimeLabel": "How long the chat lasts",
   "@postCreateLifetimeLabel": {
     "description": "Label of the lifetime picker on the new-Post screen."
   },
@@ -7690,7 +7690,7 @@
   "@postCreateLifetime3d": {
     "description": "Lifetime picker segment on the new-Post screen: 3 days (the default)."
   },
-  "postCreateLifetimeHint": "Then the post moves to the archive. It can't be extended, but it can be shortened.",
+  "postCreateLifetimeHint": "Then the chat moves to the archive. It can't be extended, but it can be shortened.",
   "@postCreateLifetimeHint": {
     "description": "Hint under the lifetime picker on the new-Post screen."
   },
@@ -7698,11 +7698,11 @@
   "@postCreatePasteShort": {
     "description": "Short label of «Paste image» in the attachment row of the new-Post form on a phone; the full label is its tooltip."
   },
-  "postCreateTextHint": "What's your post about?",
+  "postCreateTextHint": "What's your chat about?",
   "@postCreateTextHint": {
     "description": "Hint of the text field on the first step of the new-Post form."
   },
-  "postCreateReplyLifetimeHint": "Everyone you send it to can reply under it. It lives up to {lifetime}.",
+  "postCreateReplyLifetimeHint": "Everyone you invite can reply in the chat. It lasts up to {lifetime}.",
   "@postCreateReplyLifetimeHint": {
     "description": "Helper under the post card on the new-Post form; {lifetime} is the selected segment label.",
     "placeholders": {
@@ -7745,7 +7745,7 @@
   "@postCreateDiscardTitle": {
     "description": "Title of the confirmation shown when closing the new-Post screen with content."
   },
-  "postCreateDiscardBody": "The post has not been sent yet. Its text and photos will not be kept.",
+  "postCreateDiscardBody": "The chat has not been sent yet. Its text and photos will not be kept.",
   "@postCreateDiscardBody": {
     "description": "Body of the discard-draft confirmation on the new-Post screen."
   },
@@ -7757,7 +7757,7 @@
   "@postCreateNeedHelp": {
     "description": "Overflow link on the new-Post screen leading to the Request form."
   },
-  "postCreateMenuPost": "Post",
+  "postCreateMenuPost": "Chat",
   "@postCreateMenuPost": {
     "description": "My Work «+» menu entry that starts a Post."
   },
@@ -7778,7 +7778,7 @@
       }
     }
   },
-  "constellationOpenPost": "Open post",
+  "constellationOpenPost": "Open chat",
   "constellationComposerAddPerson": "Choose people on the map",
   "constellationComposerCreate": "Create",
   "@constellationComposerCreate": {
@@ -7793,7 +7793,7 @@
       }
     }
   },
-  "postMenuPin": "Pin in Posts",
+  "postMenuPin": "Pin in Chats",
   "@postMenuPin": {
     "description": "Post overflow: pin the Post among conversations."
   },
@@ -7825,15 +7825,15 @@
   "@postMuteForever": {
     "description": "Mute duration: no end."
   },
-  "postMenuLeave": "Leave post",
+  "postMenuLeave": "Leave chat",
   "@postMenuLeave": {
     "description": "Post overflow (recipient): leave the conversation."
   },
-  "postLeaveConfirmTitle": "Leave post?",
+  "postLeaveConfirmTitle": "Leave chat?",
   "@postLeaveConfirmTitle": {
     "description": "Title of the leave-conversation confirmation."
   },
-  "postLeaveConfirmBody": "Messages will stop coming and the post will disappear from Posts. You can return from “Not interested”.",
+  "postLeaveConfirmBody": "You’ll stop receiving messages and the chat will disappear from Chats. You can return from “Not interested”.",
   "@postLeaveConfirmBody": {
     "description": "Body of the leave-conversation confirmation."
   },
@@ -7841,31 +7841,31 @@
   "@postLeaveConfirmAction": {
     "description": "Confirm button of the leave-conversation confirmation."
   },
-  "postOriginCardTitle": "Post participant",
+  "postOriginCardTitle": "Participant from a chat",
   "@postOriginCardTitle": {
     "description": "Request header card for a former Post member who has not offered help yet."
   },
-  "postOriginCardBody": "You're in the chat. To take part in the work, offer help.",
+  "postOriginCardBody": "You're in the request discussion. To take part in the work, offer help.",
   "@postOriginCardBody": {
     "description": "Explains the intermediate state of a former Post member on the Request screen."
   },
-  "postOriginLeaveChat": "Leave chat",
+  "postOriginLeaveChat": "Leave discussion",
   "@postOriginLeaveChat": {
-    "description": "Former Post member leaves the Request chat (postLeave)."
+    "description": "Former Post member leaves the Request discussion (postLeave)."
   },
-  "postOriginPeopleSection": "From post · {count}",
+  "postOriginPeopleSection": "From chat · {count}",
   "@postOriginPeopleSection": {
-    "description": "Author People tab section: former Post members still in the chat.",
+    "description": "Author People tab section: former Post members still in the discussion.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Open post details",
-  "postScreenTitle": "Post",
-  "postMenuDetails": "Post details",
-  "postYourPostLabel": "Your post",
+  "postHeaderOpenInfo": "Open chat details",
+  "postScreenTitle": "Chat",
+  "postMenuDetails": "Chat details",
+  "postYourPostLabel": "Your chat",
   "postRootPeopleCanForward": "{count, plural, one{{count} person} other{{count} people}} · Can be forwarded",
   "@postRootPeopleCanForward": {
     "placeholders": {
@@ -7916,7 +7916,7 @@
     }
   },
   "postMenuUnmuteForever": "Turn sound on · muted for good",
-  "postInfoForwardingOpen": "Participants can forward this post.",
+  "postInfoForwardingOpen": "Participants can forward this chat.",
   "postInfoForwardingClosed": "Only the author can invite people.",
   "postInfoMutedUntil": "Muted until {time}",
   "@postInfoMutedUntil": {
@@ -8573,7 +8573,7 @@
       }
     }
   },
-  "attentionCardPostFirstReply": "First reply to your post · {name}",
+  "attentionCardPostFirstReply": "First reply in your chat · {name}",
   "@attentionCardPostFirstReply": {
     "context": "For You Request card (#189)",
     "placeholders": {
@@ -8761,11 +8761,11 @@
   "@postBudInviteExplanation": {
     "description": "Explanation above the invite list of the bud form."
   },
-  "postBudInvitePrivacyHint": "Only the people you pick will get an invitation. The Post stays as it is: open.",
+  "postBudInvitePrivacyHint": "Only the people you pick will get an invitation. The chat will stay open.",
   "@postBudInvitePrivacyHint": {
     "description": "Privacy hint in the bud invite step, above the recipient list."
   },
-  "postBudInvitePrivacyHintClosingPost": "Only the people you pick will get an invitation. The Post will close once the Request is created.",
+  "postBudInvitePrivacyHintClosingPost": "Only the people you pick will get an invitation. The Chat will close once the Request is created.",
   "@postBudInvitePrivacyHintClosingPost": {
     "description": "Privacy and source Post consequence in the bud invite step when the close-Post checkbox is checked."
   },
@@ -8782,19 +8782,19 @@
   "@postBudInviteNoteHint": {
     "description": "Hint of the per-invitee note field in the bud invite step."
   },
-  "postBudClosePost": "Close the post and continue in the request",
+  "postBudClosePost": "Close the chat and continue in the request",
   "@postBudClosePost": {
     "description": "Checkbox in the bud invite step."
   },
-  "postCloseForbiddenError": "Only the author of the post can close it",
+  "postCloseForbiddenError": "Only the author of the chat can close it",
   "@postCloseForbiddenError": {
     "description": "Error when someone other than the Post author tries to close the Post."
   },
-  "postBudDiscoverableWarning": "Only the post's members saw the post. If you make the request visible to everyone, others will see it too.",
+  "postBudDiscoverableWarning": "Only members could see the chat. If you make the request visible to everyone, others will see it too.",
   "@postBudDiscoverableWarning": {
     "description": "Warning under the discoverability control of the bud form."
   },
-  "postBudForwardingWarning": "Forwarding was off in the post. The request can be forwarded.",
+  "postBudForwardingWarning": "Forwarding was off in the chat. The request can be forwarded.",
   "@postBudForwardingWarning": {
     "description": "Shown in the bud form when the Post's forwarding was off."
   },
@@ -8834,7 +8834,7 @@
       }
     }
   },
-  "roomPostClosedNotice": "The post is closed. Continue in the request «{title}».",
+  "roomPostClosedNotice": "The chat is closed. Continue in the request «{title}».",
   "@roomPostClosedNotice": {
     "description": "Post room notice once the Post was closed by budding a Request.",
     "placeholders": {
@@ -8851,16 +8851,16 @@
   "@postArchivedMarker": {
     "description": "Marker on a Post in Conversations that is closed or past its lifetime."
   },
-  "roomPostExpiredNotice": "The post has expired. It is archived.",
+  "roomPostExpiredNotice": "The chat has expired. It is archived.",
   "@roomPostExpiredNotice": {
     "description": "Post room notice once the Post was archived because its lifetime ran out."
   },
-  "roomPostClosedByAuthorNotice": "The author ended the post. It is archived.",
+  "roomPostClosedByAuthorNotice": "The author ended the chat. It is archived.",
   "@roomPostClosedByAuthorNotice": {
     "description": "Post room notice once the author closed the Post early."
   },
-  "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue in a request.",
-  "postExpiredComposerNotice": "This post has expired. Replies are read-only.",
+  "postArchivedComposerHint": "The chat is archived, so you can't write here. You can continue in a request.",
+  "postExpiredComposerNotice": "This chat has expired. Replies are read-only.",
   "@postArchivedComposerHint": {
     "description": "Archived Post room: shown instead of the composer, above the «Make a request» button."
   },
@@ -8885,7 +8885,7 @@
   "@inviteDecline": {
     "description": "Activity invite card: decline the author invite."
   },
-  "beaconGrewFromPost": "Grew from a post",
+  "beaconGrewFromPost": "Grew from a chat",
   "@beaconGrewFromPost": {
     "description": "Child Request header: link to the Post it was budded from."
   },
@@ -10095,9 +10095,9 @@
   "@notificationExampleRequest": {
     "description": "Notification explanation: push example, a request sent to the person."
   },
-  "notificationExampleReply": "Someone replies in your chat",
+  "notificationExampleReply": "Someone replies in a request discussion",
   "@notificationExampleReply": {
-    "description": "Notification explanation: push example, a reply in their chat."
+    "description": "Notification explanation: push example, a reply in a Request discussion."
   },
   "notificationExampleAccept": "Someone accepts your offer",
   "@notificationExampleAccept": {
@@ -10269,7 +10269,7 @@
   "@forwardSearchNoMatches": {
     "description": "Recipient picker: the name search matched nobody (filtered-empty, #252)."
   },
-  "postBudInviteEmpty": "No one else in this post to invite",
+  "postBudInviteEmpty": "No one else in this chat to invite",
   "@postBudInviteEmpty": {
     "description": "Post→Request invite step: the recipient picker's empty state when the post has no other member to invite."
   },
@@ -10455,15 +10455,15 @@
       }
     }
   },
-  "forwardAuthorPost": "Post author",
+  "forwardAuthorPost": "Chat author",
   "@forwardAuthorPost": {
     "description": "Forward picker relation line for the author of a Post (#501)."
   },
-  "forwardInviteDialogTitlePost": "Invite someone to see this post",
+  "forwardInviteDialogTitlePost": "Invite someone to see this chat",
   "@forwardInviteDialogTitlePost": {
     "description": "Forward picker invite dialog title when forwarding a Post (#501)."
   },
-  "forwardInviteDialogBodyPost": "They'll join Tentura as your connection and see this post. The link works once and expires in {days, plural, =1{1 day} other{{days} days}}.",
+  "forwardInviteDialogBodyPost": "They'll join Tentura as your connection and see this chat. The link works once and expires in {days, plural, =1{1 day} other{{days} days}}.",
   "@forwardInviteDialogBodyPost": {
     "description": "Forward picker invite dialog body when forwarding a Post (#501).",
     "placeholders": {
@@ -10472,7 +10472,7 @@
       }
     }
   },
-  "postChatReadOnlyHint": "This post is read-only",
+  "postChatReadOnlyHint": "This chat is read-only",
   "@postChatReadOnlyHint": {
     "description": "Composer hint in a Post's chat when the viewer cannot write (#501)."
   },
@@ -10707,7 +10707,7 @@
     "description": "Section header for Requests in Field search results",
     "context": "ConstellationField"
   },
-  "constellationFieldSearchPosts": "Posts",
+  "constellationFieldSearchPosts": "Chats",
   "@constellationFieldSearchPosts": {
     "description": "Section header for Posts in Field search results",
     "context": "ConstellationField"
@@ -10948,7 +10948,7 @@
   "@constellationFieldUnreadLegend": {
     "context": "Field legend: ambient glow under unread Requests and Posts (#256 xdle.3)"
   },
-  "constellationFieldUnreadLegendHint": "Something new here: a Request or Post you haven't opened, or new messages in it.",
+  "constellationFieldUnreadLegendHint": "Something new here: a Request or Chat you haven't opened, or new messages in it.",
   "@constellationFieldUnreadLegendHint": {
     "context": "Field legend: one-sentence hint for unread Requests and Posts on the map and list (#256)"
   },
@@ -11017,7 +11017,7 @@
       }
     }
   },
-  "constellationTrustChainSharedPost": "On your field because you share the Post “{title}”",
+  "constellationTrustChainSharedPost": "On your field because you share the Chat “{title}”",
   "@constellationTrustChainSharedPost": {
     "context": "Field map: person panel line when no chain reaches the person and they are on the field through a Post they share with the viewer (#779)",
     "placeholders": {
@@ -11038,11 +11038,11 @@
   "@constellationShowRequestsHint": {
     "context": "Field: tooltip of the Requests show/hide switch (#645)"
   },
-  "constellationShowPosts": "Posts",
+  "constellationShowPosts": "Chats",
   "@constellationShowPosts": {
     "context": "Field: switch that shows or hides all Posts on the map and in the list (#645)"
   },
-  "constellationShowPostsHint": "Show or hide all Posts, pinned ones too",
+  "constellationShowPostsHint": "Show or hide all Chats, pinned ones too",
   "@constellationShowPostsHint": {
     "context": "Field: tooltip of the Posts show/hide switch (#645)"
   },
@@ -11321,7 +11321,7 @@
   "@constellationShowDegreeFirst": {
     "context": "Field: switch for people the viewer trusts directly (#645)"
   },
-  "constellationShowDegreeFirstHint": "People you trust directly, with their Requests and Posts",
+  "constellationShowDegreeFirstHint": "People you trust directly, with their Requests and Chats",
   "@constellationShowDegreeFirstHint": {
     "context": "Field: tooltip of the 1st-degree switch (#645)"
   },
@@ -11329,7 +11329,7 @@
   "@constellationShowDegreeSecond": {
     "context": "Field: switch for people two trust steps away from the viewer (#645)"
   },
-  "constellationShowDegreeSecondHint": "People two trust steps away from you, with their Requests and Posts",
+  "constellationShowDegreeSecondHint": "People two trust steps away from you, with their Requests and Chats",
   "@constellationShowDegreeSecondHint": {
     "context": "Field: tooltip of the 2nd-degree switch (#645)"
   },
@@ -11337,7 +11337,7 @@
   "@constellationShowDegreeFurther": {
     "context": "Field: switch for people three or more trust steps away, or with no chain of trust the viewer can see (#645)"
   },
-  "constellationShowDegreeFurtherHint": "People three or more trust steps away, or with no chain of trust you can see, with their Requests and Posts",
+  "constellationShowDegreeFurtherHint": "People three or more trust steps away, or with no chain of trust you can see, with their Requests and Chats",
   "@constellationShowDegreeFurtherHint": {
     "context": "Field: tooltip of the 3rd+ degree switch (#645)"
   },
@@ -11382,11 +11382,11 @@
       }
     }
   },
-  "constellationSelectionHint": "Draw a box or tap people, Requests and Posts. Move the map with two fingers.",
+  "constellationSelectionHint": "Draw a box or tap people, Requests and Chats. Move the map with two fingers.",
   "@constellationSelectionHint": {
     "context": "Field map: selection bar while the select toggle is on and nothing is selected yet (#642)"
   },
-  "constellationSelectionHintMouse": "Drag a box or click people, Requests and Posts. Shift-drag works without this mode.",
+  "constellationSelectionHintMouse": "Drag a box or click people, Requests and Chats. Shift-drag works without this mode.",
   "@constellationSelectionHintMouse": {
     "context": "Field map: selection bar while the select toggle is on and nothing is selected yet, when a mouse or trackpad is connected (#681)"
   },
@@ -11402,7 +11402,7 @@
   "@constellationArrangeSector": {
     "context": "Field map: action that places the selected people, Requests and Posts evenly in rings inside a sector whose centre, radius, direction and width the user drags on the map (#644)"
   },
-  "constellationArrangeNeedsTwo": "Select at least two people, Requests or Posts",
+  "constellationArrangeNeedsTwo": "Select at least two people, Requests or Chats",
   "@constellationArrangeNeedsTwo": {
     "context": "Field map: why «Arrange in a sector» is unavailable (#644)"
   },
@@ -12584,13 +12584,13 @@
     }
   },
   "postActionShorten": "Shorten the lifetime",
-  "postShortenTitle": "When should the post end?",
+  "postShortenTitle": "When should the chat end?",
   "postShortenIn1h": "In 1 hour",
   "postShortenIn6h": "In 6 hours",
   "postShortenIn24h": "In 24 hours",
   "postActionCloseNow": "End now",
-  "postCloseNowConfirmTitle": "End the post?",
-  "postCloseNowConfirmBody": "The post moves to the archive and no one can write in it. This can't be undone.",
+  "postCloseNowConfirmTitle": "End the chat?",
+  "postCloseNowConfirmBody": "The chat moves to the archive and no one can write in it. This can't be undone.",
   "constellationPinNoAccess": "No access",
   "constellationPinUnpublished": "Unpublished",
   "constellationPinDeleted": "Deleted",
@@ -12613,13 +12613,13 @@
   "postsSummaryArchived": "Read-only after their time ends",
   "beaconRoomFactsBroughtOneFromRequest": "{actor} brought a fact from another Request",
   "@beaconRoomFactsBroughtOneFromRequest": {"placeholders": {"actor": {"type": "String"}}},
-  "beaconRoomFactsBroughtOneFromPost": "{actor} brought a fact from another Post",
+  "beaconRoomFactsBroughtOneFromPost": "{actor} brought a fact from another Chat",
   "@beaconRoomFactsBroughtOneFromPost": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtOneNoOrigin": "{actor} brought a fact",
   "@beaconRoomFactsBroughtOneNoOrigin": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtManyFromRequest": "{count, plural, other{{actor} brought {count} facts from another Request}}",
   "@beaconRoomFactsBroughtManyFromRequest": {"placeholders": {"actor": {"type": "String"}, "count": {"type": "int"}}},
-  "beaconRoomFactsBroughtManyFromPost": "{count, plural, other{{actor} brought {count} facts from another Post}}",
+  "beaconRoomFactsBroughtManyFromPost": "{count, plural, other{{actor} brought {count} facts from another Chat}}",
   "@beaconRoomFactsBroughtManyFromPost": {"placeholders": {"actor": {"type": "String"}, "count": {"type": "int"}}},
   "beaconRoomFactsBroughtManyNoOrigin": "{count, plural, other{{actor} brought {count} facts}}",
   "@beaconRoomFactsBroughtManyNoOrigin": {"placeholders": {"actor": {"type": "String"}, "count": {"type": "int"}}},
@@ -12632,7 +12632,7 @@
   "buttonEdit": "Edit",
   "beaconRoomFactOriginFromRequest": "Brought from another Request",
   "@beaconRoomFactOriginFromRequest": {"description": "Origin line under a copied fact's provenance; no source title or names (fact continuity D6)"},
-  "beaconRoomFactOriginFromPost": "Brought from another Post",
+  "beaconRoomFactOriginFromPost": "Brought from another Chat",
   "@beaconRoomFactOriginFromPost": {"description": "Origin line under a fact copied from a Post"},
   "beaconRoomFactOriginUnavailable": "The original isn't available to you",
   "@beaconRoomFactOriginUnavailable": {"description": "Snackbar when the viewer may not open a copied fact's source (hidden, unpinned or deleted alike)"},
@@ -12640,7 +12640,7 @@
   "@beaconRoomFactChangedSinceCopied": {"description": "Note on the source fact reached from a copy whose text changed after the copy"},
   "beaconRoomFactSeeCopiedVersion": "See the copied version",
   "@beaconRoomFactSeeCopiedVersion": {"description": "Opens the source fact's history at the revision that was copied"},
-  "beaconRoomFactCardActionUseElsewhere": "Use in another Request or Post",
+  "beaconRoomFactCardActionUseElsewhere": "Use in another Request or Chat",
   "@beaconRoomFactCardActionUseElsewhere": {"description": "Fact actions sheet tile: copy this fact into another Request or Post"},
   "beaconRoomFactCardActionSave": "Save to my facts",
   "@beaconRoomFactCardActionSave": {"description": "Fact actions sheet tile: save this fact to the viewer's own facts"},
@@ -12660,7 +12660,7 @@
   "@beaconFactCopyCopiedTo": {"description": "Snackbar after a fact was copied into a Request", "placeholders": {"title": {"type": "String"}}},
   "beaconFactCopyAlreadyThere": "Already there",
   "@beaconFactCopyAlreadyThere": {"description": "Snackbar: the fact was already copied into that Request"},
-  "beaconFactCopyEmpty": "You have no open Request or Post to copy into",
+  "beaconFactCopyEmpty": "You have no open Request or Chat to copy into",
   "@beaconFactCopyEmpty": {"description": "Destination picker: nothing to copy into"},
   "beaconFactCopyUnavailable": "This fact is no longer available",
   "@beaconFactCopyUnavailable": {"description": "Snackbar: the source fact is gone or unreadable"},
@@ -12877,7 +12877,7 @@
       }
     }
   },
-  "updatesPostLabel": "Post: {text}",
+  "updatesPostLabel": "Chat: {text}",
   "@updatesPostLabel": {
     "description": "Updates row label naming a Post by its opening text",
     "placeholders": {
@@ -12886,7 +12886,7 @@
       }
     }
   },
-  "updatesPostLabelByAuthor": "Post · {author}",
+  "updatesPostLabelByAuthor": "Chat · {author}",
   "@updatesPostLabelByAuthor": {
     "description": "Updates row label naming a Post that has no text, by its author",
     "placeholders": {
@@ -12895,7 +12895,7 @@
       }
     }
   },
-  "updatesPostReplyHeadline": "{name} replied to your post",
+  "updatesPostReplyHeadline": "{name} replied in your chat",
   "@updatesPostReplyHeadline": {
     "description": "Updates row headline on a Post: someone replied to the reader's post",
     "placeholders": {
@@ -12976,9 +12976,9 @@
   "mapsConsentAllow": "Allow",
   "mapsConsentDecline": "Not now",
   "postRoomEmptyRepliesHint": "Write the first reply below.",
-  "postInfoAboutHeading": "About this post",
+  "postInfoAboutHeading": "About this chat",
   "postInfoNoFacts": "No facts yet",
-  "postInfoActionFieldHint": "Show this post on the Field",
+  "postInfoActionFieldHint": "Show this chat on the Field",
   "postInfoLifetimeExpires": "{left} · expires {date}",
   "postInfoLifetimeExpired": "Archived · expired {date}",
   "@postInfoLifetimeExpires": {
@@ -13008,7 +13008,7 @@
   "@myFactsEmptyBody": {"description": "«My facts» empty state: how to save a fact; quotes the fact menu action"},
   "myFactsFromRequest": "From a Request",
   "@myFactsFromRequest": {"description": "«My facts» row: the saved fact lives in a Request"},
-  "myFactsFromPost": "From a Post",
+  "myFactsFromPost": "From a Chat",
   "@myFactsFromPost": {"description": "«My facts» row: the saved fact lives in a Post"},
   "profileStatementsTitle": "How {name} can help",
   "@profileStatementsTitle": {

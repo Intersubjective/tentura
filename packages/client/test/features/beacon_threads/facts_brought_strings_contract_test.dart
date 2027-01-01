@@ -33,13 +33,13 @@ void main() {
       r'^\{\w+\} brought a fact from another Request$',
     ),
     'single fact from a Post': RegExp(
-      r'^\{\w+\} brought a fact from another Post$',
+      r'^\{\w+\} brought a fact from another Chat$',
     ),
     'several facts from a Request': RegExp(
       r'^\{\w+, plural,.*\{\w+\} facts from another Request\}',
     ),
     'several facts from a Post': RegExp(
-      r'^\{\w+, plural,.*\{\w+\} facts from another Post\}',
+      r'^\{\w+, plural,.*\{\w+\} facts from another Chat\}',
     ),
     'history «brought this here»': RegExp(r'^\{\w+\} brought this here$'),
   };

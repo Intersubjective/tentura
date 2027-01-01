@@ -1728,6 +1728,7 @@ const _serverCannedBodies = {
   'The author ended your participation in this request',
   'Something in the request thread needs attention',
   'Open General to see your new assignment',
+  'Your chat expires in under 3 hours',
   'Your post expires in under 3 hours',
   'You are now connected on Tentura.',
   // Written by the account-deletion scrub (m0193), which also empties the
@@ -1779,7 +1780,8 @@ const _serverCannedTitles = {
   'Someone trusts you less',
   'Someone reviewed you',
   'Ancestor request status changed',
-  // postExpiringSoon (#700): push and email say «Пост скоро истечёт».
+  // Keep recognizing earlier push titles so old receipts localize too.
+  'Your chat is about to expire',
   'Your post is about to expire',
   'Child request status changed',
   // The server titles these without a name (closure_cancelled, plan_change_pending).
