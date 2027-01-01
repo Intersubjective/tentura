@@ -47,7 +47,6 @@ void main() {
       await withPostsTab(
         tester,
         size: kPhoneSurface,
-        locale: const Locale('ru'),
         wire: wire,
         body: (_) async {
           expect(find.text('Посты'), findsOneWidget);
@@ -106,8 +105,8 @@ void main() {
         notOpenedCount: 2,
         unreadCount: 1,
         previewParticipants: const [
-          PostParticipantPreview(id: 'U1', displayName: 'Борис', avatar: ''),
-          PostParticipantPreview(id: 'U2', displayName: 'Вера', avatar: ''),
+          PostParticipantPreview(id: 'U1', displayName: 'Борис'),
+          PostParticipantPreview(id: 'U2', displayName: 'Вера'),
         ],
       );
       tester.view.physicalSize = kPhoneSurface;
@@ -153,14 +152,14 @@ void main() {
         await withPostsTab(
           tester,
           size: const Size(375, 667),
-          locale: const Locale('ru'),
           textScale: 1.3,
           wire: oneDraftPostsWire(),
           body: (_) async {
             final row = PostsFilterRowProbe(tester, _russianFilters);
             expect(row.horizontal?.maxScrollExtent, greaterThan(0.5));
-            row.recordFades('start at 1.3×');
-            row.expectRecordedFades();
+            row
+              ..recordFades('start at 1.3×')
+              ..expectRecordedFades();
           },
         );
       },
