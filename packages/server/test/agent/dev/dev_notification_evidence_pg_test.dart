@@ -172,7 +172,9 @@ Future<NotificationCopy> _renderRow(
     identity: identities.single,
     locale: locale,
     tzOffsetMinutes: 0,
-    now: row[3]! as DateTime,
+    // The server renders relative to the current time, not to when the row was
+    // created: they fall in different years on 1 January.
+    now: DateTime.timestamp(),
   );
 }
 

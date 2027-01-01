@@ -145,6 +145,22 @@ void fixture_vector(uint32_t kind, const uint8_t *text, size_t length,
   }
   float norm = (float)sqrt(sum);
   for (int i = 0; i < DIMENSION; i++) values[i] /= norm;
+  /* The server drops weak neighbours, so the one query that has to find the
+   * unrelated text by meaning ("telescope" for "Repaired a bicycle", or a Post that
+   * starts with the late-root filler, or the text
+   * the Request under test is searched for) gets a direction close to it.
+   * Every other pair stays nearly orthogonal. */
+  if (memmem(text, length, "telescope", 9) ||
+      memmem(text, length, "Repaired a bicycle", 18) ||
+      memmem(text, length, "Morning news ", 13) ||
+      memmem(text, length, "PostgreSQL setup", 16)) {
+    for (int i = 0; i < DIMENSION; i++) values[i] *= 0.3f;
+    values[0] += 1.0f;
+    norm = 0;
+    for (int i = 0; i < DIMENSION; i++) norm += values[i] * values[i];
+    norm = (float)sqrt(norm);
+    for (int i = 0; i < DIMENSION; i++) values[i] /= norm;
+  }
 }
 
 static Vectors *encode(const Request *request) {

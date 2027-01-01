@@ -97,7 +97,7 @@ void registerHybridSearchTests({
       (seekerId, person),
       (otherAuthorId, person),
     ]);
-    final ids = await indexed(oneTerm, 0.3, by: otherAuthorId, about: person);
+    final ids = await indexed(oneTerm, 0.75, by: otherAuthorId, about: person);
     Matcher shown([String reason = 'keyword']) => isQuoted(
       person,
       reason,
@@ -112,7 +112,7 @@ void registerHybridSearchTests({
   Future<Map<String, double>> addMixedMatches() async {
     final similarities = <String, double>{};
     for (final (i, (text, similarity)) in const [
-      (bothTerms, 0.3),
+      (bothTerms, 0.75),
       (oneTerm, 0.9),
       (_unrelated, 0.8),
     ].indexed) {
@@ -508,12 +508,13 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()
     /// the query than to any other. Neither the similarity alone nor the IDs
     /// give that order, except for two equals on both sides of the page end.
     /// The rank follows similarity - mean, which falls by 0.01 with each step
-    /// while the similarity itself rises by 0.02.
+    /// while the similarity itself rises by 0.01.
+    /// Every hit stays above the similarity and lift floors of the ranking.
     Future<List<({String person, StatementIds statement})>> addPeople() async {
       final found = <({String person, StatementIds statement})>[];
       for (var rank = 0; rank < 23; rank++) {
         final step = rank == pageSize ? rank - 1 : rank;
-        final similarity = 0.3 + 0.02 * step;
+        final similarity = 0.75 + 0.01 * step;
         // The earlier ranks get the larger IDs, but not within the tie.
         final person = await forward.acquaintance(switch (rank - pageSize) {
           -1 => 80,
@@ -524,7 +525,7 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()
           _unrelated,
           similarity,
           about: person,
-          mean: similarity - (0.25 - 0.01 * step),
+          mean: similarity - (0.30 - 0.01 * step),
         );
         found.add((person: person, statement: statement));
       }
