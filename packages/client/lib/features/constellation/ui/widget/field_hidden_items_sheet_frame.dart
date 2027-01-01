@@ -93,6 +93,7 @@ class HiddenItemRow extends StatelessWidget {
     required this.onShow,
     this.hiddenOn,
     this.actionKey,
+    this.stackAction = false,
     super.key,
   });
 
@@ -103,11 +104,17 @@ class HiddenItemRow extends StatelessWidget {
   final String actionLabel;
   final VoidCallback? onShow;
   final Key? actionKey;
+  final bool stackAction;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final hiddenOn = this.hiddenOn;
+    final action = FilledButton.tonal(
+      key: actionKey,
+      onPressed: onShow,
+      child: Text(actionLabel),
+    );
     return Card(
       child: Padding(
         padding: tt.cardPadding,
@@ -127,15 +134,16 @@ class HiddenItemRow extends StatelessWidget {
                     SizedBox(height: tt.tightGap / 2),
                     Text(hiddenOn, style: TenturaText.bodySmall(tt.textFaint)),
                   ],
+                  if (stackAction)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: action,
+                    ),
                 ],
               ),
             ),
             if (hiddenOn != null) SizedBox(width: tt.tightGap),
-            FilledButton.tonal(
-              key: actionKey,
-              onPressed: onShow,
-              child: Text(actionLabel),
-            ),
+            if (!stackAction) action,
           ],
         ),
       ),

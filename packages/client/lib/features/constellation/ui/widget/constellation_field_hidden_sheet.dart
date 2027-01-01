@@ -9,24 +9,33 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../domain/use_case/constellation_field_hide_case.dart';
 import '../bloc/constellation_cubit.dart';
+import 'constellation_field_item_actions.dart';
 import 'field_hidden_items_sheet_frame.dart';
 
 Future<void> showConstellationFieldHiddenSheet(
   BuildContext context, {
-  required ConstellationCubit cubit,
+  ConstellationCubit? cubit,
+  ConstellationFieldHideCase? hideCase,
 }) {
   return showTenturaAdaptiveSheet<void>(
     context: context,
-    builder: (_) => BlocProvider.value(
-      value: cubit,
-      child: const ConstellationFieldHiddenSheetBody(),
+    builder: (_) => ConstellationFieldHiddenSheetBody(
+      hideCase: hideCase ?? cubit?.fieldHideCase,
+      cubit: cubit,
     ),
   );
 }
 
 class ConstellationFieldHiddenSheetBody extends StatefulWidget {
-  const ConstellationFieldHiddenSheetBody({super.key});
+  const ConstellationFieldHiddenSheetBody({
+    this.hideCase,
+    this.cubit,
+    super.key,
+  });
+  final ConstellationFieldHideCase? hideCase;
+  final ConstellationCubit? cubit;
 
   @override
   State<ConstellationFieldHiddenSheetBody> createState() =>
@@ -37,132 +46,68 @@ class _ConstellationFieldHiddenSheetBodyState
     extends State<ConstellationFieldHiddenSheetBody> {
   static const _pageSize = 25;
 
-  final _items = <ConstellationFieldHiddenItem>[];
   final _scrollController = ScrollController();
+  ConstellationFieldHideCase? _hides;
+  StreamSubscription<void>? _changes;
+  Timer? _ticker;
   var _loading = true;
-  var _loadingMore = false;
-  var _showing = false;
-  String? _nextCursor;
-  Object? _loadError;
+  // The unbounded server response already has the stable (time,kind,id)
+  // order. Page locally: a timestamp-only cursor would skip simultaneous rows.
+  int _cursor = _pageSize;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    unawaited(_loadInitial());
+    _hides =
+        widget.hideCase ??
+        widget.cubit?.fieldHideCase ??
+        context.read<ConstellationCubit?>()?.fieldHideCase;
+    _changes = _hides?.changes.listen((_) => _update());
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    await _hides?.refresh();
+    _loading = false;
+    _update();
+  }
+
+  void _update() {
+    if (!mounted) return;
+    _ticker?.cancel();
+    if (_hides?.items.any((item) => item.expiresAt != null) ?? false) {
+      _ticker = Timer(const Duration(minutes: 1), _update);
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
+    _ticker?.cancel();
+    unawaited(_changes?.cancel());
     _scrollController.dispose();
     super.dispose();
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients || _loadingMore || _nextCursor == null) {
-      return;
-    }
-    final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent - 200) {
-      unawaited(_loadMore());
+    if (_scrollController.position.extentAfter < 200 &&
+        _cursor < (_hides?.items.length ?? 0)) {
+      setState(() => _cursor += _pageSize);
     }
   }
 
-  Future<void> _loadInitial() async {
-    final hideCase = context.read<ConstellationCubit>().fieldHideCase;
-    if (hideCase == null) {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _loadError = null;
-      _items.clear();
-      _nextCursor = null;
-    });
-    try {
-      final batch = await hideCase.fetchHiddenItems();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _items.addAll(batch);
-        _loading = false;
-        _nextCursor = batch.length >= _pageSize && batch.isNotEmpty
-            ? batch.last.hiddenAt.toUtc().toIso8601String()
-            : null;
-      });
-    } on Object catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _loading = false;
-        _loadError = error;
-      });
-    }
+  String _term(L10n l10n, DateTime? expiresAt) {
+    if (expiresAt == null) return l10n.hideRequestForever;
+    final left = expiresAt.difference(_hides!.now);
+    if (left.inDays >= 1) return l10n.hideDaysLeft(left.inDays);
+    if (left.inHours >= 1) return l10n.hideHoursLeft(left.inHours);
+    return l10n.hideMinutesLeft(left.inMinutes < 1 ? 1 : left.inMinutes);
   }
 
-  Future<void> _loadMore() async {
-    final cursor = _nextCursor;
-    final hideCase = context.read<ConstellationCubit>().fieldHideCase;
-    if (cursor == null || hideCase == null || _loadingMore) {
-      return;
-    }
-    setState(() => _loadingMore = true);
-    try {
-      final batch = await hideCase.fetchHiddenItems(cursor: cursor);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        final seen = {
-          for (final item in _items) (item.targetKind, item.targetId),
-        };
-        for (final item in batch) {
-          final key = (item.targetKind, item.targetId);
-          if (seen.add(key)) {
-            _items.add(item);
-          }
-        }
-        _loadingMore = false;
-        _nextCursor = batch.length >= _pageSize && batch.isNotEmpty
-            ? batch.last.hiddenAt.toUtc().toIso8601String()
-            : null;
-      });
-    } on Object {
-      if (mounted) {
-        setState(() => _loadingMore = false);
-      }
-    }
-  }
-
-  Future<void> _onShow(ConstellationFieldHiddenItem item) async {
-    if (_showing) {
-      return;
-    }
-    setState(() => _showing = true);
-    final cubit = context.read<ConstellationCubit>();
-    final ok = await cubit.showHiddenFieldItem(item);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _showing = false;
-      if (ok) {
-        _items.removeWhere(
-          (row) =>
-              row.targetKind == item.targetKind &&
-              row.targetId == item.targetId,
-        );
-      }
-    });
-  }
-
-  String _authorLabel(ConstellationCubit cubit, String authorId) {
-    final field = cubit.state.field;
+  String _authorLabel(String authorId) {
+    final field =
+        (widget.cubit ?? context.read<ConstellationCubit?>())?.state.field;
     if (field == null) {
       return authorId;
     }
@@ -174,40 +119,55 @@ class _ConstellationFieldHiddenSheetBodyState
     return authorId;
   }
 
-  IconData _kindIcon(ConstellationFieldTargetKind kind) =>
-      switch (kind) {
-        ConstellationFieldTargetKind.person => Icons.person_outline,
-        ConstellationFieldTargetKind.post => Icons.article_outlined,
-        ConstellationFieldTargetKind.request => Icons.assignment_outlined,
-      };
+  IconData _kindIcon(ConstellationFieldTargetKind kind) => switch (kind) {
+    ConstellationFieldTargetKind.person => Icons.person_outline,
+    ConstellationFieldTargetKind.post => Icons.article_outlined,
+    ConstellationFieldTargetKind.request => Icons.assignment_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final cubit = context.read<ConstellationCubit>();
+    final items =
+        _hides?.items.take(_cursor).toList() ??
+        const <ConstellationFieldHiddenItem>[];
     return FieldHiddenItemsSheetFrame(
       title: l10n.constellationHiddenByYouTitle,
       emptyTitle: l10n.constellationHiddenByYouEmpty,
       loading: _loading,
-      hasError: _loadError != null,
+      hasError: _hides?.failed ?? false,
       controller: _scrollController,
-      itemCount: _items.length,
-      loadingMore: _loadingMore,
+      itemCount: items.length,
       fillHeight: true,
       itemBuilder: (context, index) {
-        final item = _items[index];
+        final item = items[index];
+        final request = item.targetKind == ConstellationFieldTargetKind.request;
+        final date = l10n.constellationHiddenByYouHiddenOn(
+          dateFormatDay(item.hiddenAt, locale: l10n.localeName),
+        );
         return HiddenItemRow(
           icon: _kindIcon(item.targetKind),
           title: item.title,
           subtitle: item.targetKind == ConstellationFieldTargetKind.person
               ? l10n.profile
-              : _authorLabel(cubit, item.authorId),
-          hiddenOn: l10n.constellationHiddenByYouHiddenOn(
-            dateFormatDay(item.hiddenAt, locale: l10n.localeName),
-          ),
+              : item.authorName ?? _authorLabel(item.authorId),
+          hiddenOn: request ? '$date · ${_term(l10n, item.expiresAt)}' : date,
+          stackAction: request,
           actionKey: TestIds.key(TestIds.constellationHiddenByYouShow),
-          actionLabel: l10n.constellationHiddenByYouShow,
-          onShow: _showing ? null : () => unawaited(_onShow(item)),
+          actionLabel: request
+              ? l10n.constellationShowAgain
+              : l10n.constellationHiddenByYouShow,
+          onShow: _hides!.pending(item.targetKind.wireValue, item.targetId)
+              ? null
+              : () => unawaited(
+                  hideFieldItem(
+                    context,
+                    hideCase: _hides,
+                    beaconId: item.targetId,
+                    targetKind: item.targetKind,
+                    restore: true,
+                  ),
+                ),
         );
       },
     );

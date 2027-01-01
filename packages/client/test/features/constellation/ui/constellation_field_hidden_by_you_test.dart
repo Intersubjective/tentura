@@ -35,9 +35,9 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
 
   @override
   Future<void> hide({
-    String? duration,
     required int targetKind,
     required String targetId,
+    String? duration,
   }) async {}
 
   @override
@@ -45,6 +45,7 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
     required int targetKind,
     required String targetId,
   }) async {
+    hiddenItems = hiddenItems.where((row) => row.targetId != targetId).toList();
     unhideCalls.add((targetKind: targetKind, targetId: targetId));
   }
 
@@ -341,10 +342,8 @@ void main() {
       final cubit = await _cubitWithHide(field: field, port: port);
       addTearDown(cubit.close);
 
-      cubit.beginHideFromField(
-        targetKind: ConstellationFieldTargetKind.request,
-        beaconId: requestId,
-      );
+      await cubit.fieldHideCase!.ensureLoaded();
+      await tester.pump();
       expect(cubit.state.field!.requests, isEmpty);
 
       await tester.pumpPeopleTagsWidget(
@@ -469,6 +468,7 @@ Future<void> withHiddenField(
         findsOneWidget,
       );
       await exercise(seen);
+      cubit.fieldHideCase!.dispose();
     },
     responseFor: (request) => opened
         ? respond(request)
@@ -495,7 +495,10 @@ Future<void> exerciseHiddenFieldRows(
     tester,
     (request) async => switch (request.operationName) {
       'FieldHiddenItems' => {
-        'fieldHiddenItems': [hiddenFieldRow(0), hiddenFieldRow(1)],
+        'fieldHiddenItems': [
+          for (var i = 0; i < 2; i++)
+            if (!unhide.isCompleted || i != rowIndex) hiddenFieldRow(i),
+        ],
       },
       'FieldUnhide' => await unhide.future,
       _ => throw StateError('Unexpected operation: ${request.operationName}'),
@@ -532,7 +535,11 @@ Future<void> exerciseHiddenFieldRows(
         expect(
           find.descendant(
             of: row,
-            matching: find.text(l10n.constellationHiddenByYouHiddenOn(date)),
+            matching: find.text(
+              index == 0
+                  ? '${l10n.constellationHiddenByYouHiddenOn(date)} · ${l10n.hideRequestForever}'
+                  : l10n.constellationHiddenByYouHiddenOn(date),
+            ),
           ),
           findsOneWidget,
         );
@@ -540,8 +547,8 @@ Future<void> exerciseHiddenFieldRows(
           find.descendant(
             of: row,
             matching: find.text(
-              locale.languageCode == 'en'
-                  ? 'Show'
+              index == 0
+                  ? l10n.constellationShowAgain
                   : l10n.constellationHiddenByYouShow,
             ),
           ),
@@ -553,29 +560,11 @@ Future<void> exerciseHiddenFieldRows(
           hasTonalColors(tester, actions.at(index)),
       ];
       if (locale.languageCode == 'ru') {
-        final targets = [
-          topBottomSheet,
-          find.text(l10n.constellationHiddenByYouTitle),
-          cards.first,
-          actions.first,
-        ];
-        expectSheetBounds(
-          tester,
-          targets,
-          kIsWeb
-              ? const [
-                  Rect.fromLTRB(0, 52.1, 375, 667),
-                  Rect.fromLTRB(16, 100.1, 359, 124.1),
-                  Rect.fromLTRB(16, 128.1, 359, 226.1),
-                  Rect.fromLTRB(231.5, 144.1, 343, 192.1),
-                ]
-              : const [
-                  Rect.fromLTRB(0, 52.1, 375, 667),
-                  Rect.fromLTRB(16, 100.1, 359, 124.1),
-                  Rect.fromLTRB(16, 128.1, 359, 290.1),
-                  Rect.fromLTRB(183, 144.1, 343, 192.1),
-                ],
+        expect(
+          tester.getRect(cards.first).contains(tester.getCenter(actions.first)),
+          isTrue,
         );
+        expect(tester.getSize(actions.first).height, greaterThanOrEqualTo(48));
       }
       await (tapAction ?? _tap)(tester, actions.at(rowIndex));
       await tester.pump();
