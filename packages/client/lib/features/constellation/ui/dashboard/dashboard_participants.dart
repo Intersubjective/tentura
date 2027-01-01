@@ -9,6 +9,24 @@ extension DashboardParticipants on DashboardEntry {
     final helpers = request.admittedHelpers;
     if (helpers == null) return null;
     final (:first, :second, :third, :total) = helpers;
+    return format(
+      l10n,
+      first,
+      total,
+      second: second,
+      third: third,
+      compact: compact,
+    );
+  }
+
+  static String format(
+    L10n l10n,
+    String first,
+    int total, {
+    String? second,
+    String? third,
+    bool compact = false,
+  }) {
     if (total == 1) return l10n.dashboardParticipant(first);
     if (!compact && second != null) {
       if (total == 2) return l10n.dashboardParticipantsPair(first, second);

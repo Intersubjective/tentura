@@ -20,6 +20,27 @@ final class DashboardActions {
     _open(entry.id, entry.id);
   }
 
+  void openResult(String id) {
+    if (cubit.isClosed) return;
+    final result = cubit.state.results.items
+        .where((r) => r.beaconId == id)
+        .firstOrNull;
+    if (result == null) return;
+    final closure = cubit.state.news
+        .where(
+          (e) =>
+              e.type == DashboardEventType.closure &&
+              e.beaconId == id &&
+              e.occurredAt?.isAtSameMomentAs(result.closedAt) == true,
+        )
+        .firstOrNull;
+    if (closure != null) {
+      openEvent(closure);
+    } else {
+      unawaited(GetIt.I<AppNavigator>().openBeacon(id));
+    }
+  }
+
   void openEvent(DashboardEvent event) {
     if (cubit.isClosed || !cubit.state.news.any((e) => e.id == event.id)) {
       return;

@@ -138,6 +138,7 @@ const tenturaDirectOperationNames = {
   'ContactDelete',
   'ContactSet',
   'CreateComplaint',
+  'DashboardResults',
   'DeclineHelpOffer',
   'DeclineRemainingHelpOffers',
   'DismissOfferAccepted',

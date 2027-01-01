@@ -6,18 +6,26 @@ import '../entity/constellation_field.dart';
 import '../entity/field_dashboard.dart';
 import '../port/constellation_field_events_port.dart';
 import '../port/dashboard_read_port.dart';
+import '../entity/dashboard_result.dart';
+import '../port/dashboard_results_port.dart';
 
 @lazySingleton
 final class FieldDashboardCase {
-  const FieldDashboardCase(this._marks) : _events = null;
+  const FieldDashboardCase(this._marks) : _events = null, _results = null;
 
   @factoryMethod
   const FieldDashboardCase.withEvents(
     this._marks,
     ConstellationFieldEventsPort events,
+    this._results,
   ) : _events = events;
 
   final DashboardReadPort _marks;
+  final DashboardResultsPort? _results;
+
+  Future<DashboardSlice<DashboardResult>> fetchResults() async =>
+      await _results?.results(limit: 2) ??
+      (items: const <DashboardResult>[], continuation: null);
   final ConstellationFieldEventsPort? _events;
 
   Future<ConstellationFieldEvents<ImageEntity>> fetchEvents() async =>
@@ -35,6 +43,7 @@ final class FieldDashboardCase {
     required DateTime selectedDay,
     DashboardFilter filter = DashboardFilter.all,
     int cardIndex = 0,
+    DashboardSection<DashboardResult> results = const DashboardSection(),
     ConstellationFieldEvents<ImageEntity> events = (
       events: const [],
       capped: false,
@@ -61,6 +70,7 @@ final class FieldDashboardCase {
     ];
     return FieldDashboard(
       entries: entries,
+      results: results,
       events: events,
       readIds: readIds,
       undoIds: undoIds,

@@ -4,6 +4,7 @@ import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../../domain/entity/field_dashboard.dart';
+import '../../domain/entity/dashboard_result.dart';
 import '../../domain/use_case/field_dashboard_case.dart';
 
 export '../../domain/entity/field_dashboard.dart';
@@ -28,7 +29,10 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
        ) {
     ready = _load();
     _scheduleMidnight();
-    if (initial != null) unawaited(_refreshEvents());
+    if (initial != null) {
+      unawaited(_refreshEvents());
+      unawaited(refreshResults());
+    }
   }
   final FieldDashboardCase _case;
   final String viewerId;
@@ -40,6 +44,8 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   );
   ConstellationFieldEvents<ImageEntity> _events = _noEvents;
   int _eventsGeneration = 0;
+  int _resultsGeneration = 0;
+  DashboardSection<DashboardResult> _results = const DashboardSection();
   late final Future<void> ready;
   Timer? _midnight;
   Set<String>? _read;
@@ -75,9 +81,31 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     _field = field;
     if (field == null) {
       _eventsGeneration++;
+      _resultsGeneration++;
+      _results = const DashboardSection();
       _events = _noEvents;
     } else {
       unawaited(_refreshEvents());
+      unawaited(refreshResults());
+    }
+    _refresh();
+  }
+
+  Future<void> refreshResults() async {
+    if (_field == null || isClosed) return;
+    final generation = ++_resultsGeneration;
+    _results = const DashboardSection(loading: true);
+    _refresh();
+    try {
+      final page = await _case.fetchResults();
+      if (isClosed || generation != _resultsGeneration) return;
+      _results = DashboardSection(
+        items: page.items,
+        continuation: page.continuation,
+      );
+    } on Object {
+      if (isClosed || generation != _resultsGeneration) return;
+      _results = const DashboardSection(failed: true);
     }
     _refresh();
   }
@@ -120,6 +148,7 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
       filter: filter ?? state.filter,
       cardIndex: index ?? state.cardIndex,
       events: _events,
+      results: _results,
       undoIds: _undo,
     );
     _undo = next.undoableIds;
