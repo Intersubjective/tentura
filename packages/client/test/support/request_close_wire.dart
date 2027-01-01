@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -43,6 +44,9 @@ class _Viewer extends Fake implements ProfileCubit {
 }
 
 class _Work extends Fake implements MyWorkCubit {
+  @override
+  bool canHide(Beacon beacon) => false;
+
   @override
   MyWorkState get state => const MyWorkState();
   @override
