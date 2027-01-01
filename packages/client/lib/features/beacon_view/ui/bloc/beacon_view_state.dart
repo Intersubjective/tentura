@@ -455,6 +455,9 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     /// Closure snapshot when lifecycle is wrapping up (author status sheet).
     ClosureState? closureState,
 
+    /// Preselect the author's last failed submission for the next close only.
+    @Default(false) bool retryCloseSuccess,
+
     /// Server-derived display projection for author gate fields.
     BeaconDisplayStatusDto? displayStatus,
 

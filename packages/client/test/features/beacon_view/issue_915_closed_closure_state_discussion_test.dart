@@ -669,7 +669,10 @@ class _WireTransitionClosureRepository extends ClosureRepository {
   bool closed = false;
 
   @override
-  Future<BeaconCloseResult> beaconClose({required String beaconId}) async {
+  Future<BeaconCloseResult> beaconClose({
+    required String beaconId,
+    bool successConfirmed = false,
+  }) async {
     closed = true;
     return BeaconCloseResult(beaconId: beaconId, state: 1);
   }

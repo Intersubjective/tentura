@@ -43,7 +43,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'beacon_hud_author_confirm_sheets.dart';
 import 'package:tentura/ui/beacon/beacon_surface.dart';
 import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart'
-    show showBeaconCloseConfirmSheet;
+    show BeaconCloseChoice, showBeaconCloseConfirmSheet;
 
 /// Withdraw dialog (reason required) + [BeaconViewCubit.withdraw]; shared by
 /// More actions and the showcase's "Withdraw offer" (#527).
@@ -129,13 +129,20 @@ Future<void> beaconViewRunAuthorCloseSheet({
     return;
   }
 
+  final choice = BeaconCloseChoice(
+    successConfirmed: cubit.state.retryCloseSuccess,
+  );
+  if (choice.successConfirmed) cubit.clearCloseRetry();
+
   Future<bool> confirm() => showBeaconCloseConfirmSheet(
     context: context,
+    choice: choice,
     summary: buildClosureConfirmationSummary(cubit.state),
     isLoading: cubit.state.isLoading,
     onCloseBeacon: (expected) async {
       final result = await cubit.closeBeacon(
         expectedRequiresReviewWindow: expected,
+        successConfirmed: choice.successConfirmed,
       );
       if (!context.mounted || result == null) return false;
       return result.branchMismatch ? confirm() : true;

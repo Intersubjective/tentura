@@ -223,10 +223,17 @@ class ClosureRepository {
       .firstLinkResponse(label: _label)
       .then((r) => r.dataOrThrow(label: _label));
 
-  Future<void> close(String beaconId) => _remoteApiService
-      .request(GBeaconCloseReq((b) => b.vars.beaconId = beaconId))
-      .firstLinkResponse(label: _label)
-      .then((r) => r.dataOrThrow(label: _label));
+  Future<void> close(String beaconId, {bool successConfirmed = false}) =>
+      _remoteApiService
+          .request(
+            GBeaconCloseReq(
+              (b) => b.vars
+                ..beaconId = beaconId
+                ..successConfirmed = successConfirmed,
+            ),
+          )
+          .firstLinkResponse(label: _label)
+          .then((r) => r.dataOrThrow(label: _label));
 
   Future<void> closeNow({
     required String beaconId,
@@ -285,8 +292,11 @@ class ClosureRepository {
   // The request-view and My Work callers carry no epoch, so each of these
   // reads the closure state first and reports the state it ends in.
 
-  Future<BeaconCloseResult> beaconClose({required String beaconId}) async {
-    await close(beaconId);
+  Future<BeaconCloseResult> beaconClose({
+    required String beaconId,
+    bool successConfirmed = false,
+  }) async {
+    await close(beaconId, successConfirmed: successConfirmed);
     final closure = await fetchState(beaconId);
     return BeaconCloseResult(
       beaconId: beaconId,

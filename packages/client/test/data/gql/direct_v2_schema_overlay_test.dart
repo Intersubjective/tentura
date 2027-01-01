@@ -95,7 +95,7 @@ void main() {
       'closureResultForViewer(beaconId: String!): v2_ClosureResult',
     ];
     const mutations = [
-      'beaconClose(beaconId: String!): Boolean!',
+      'beaconClose(beaconId: String!, successConfirmed: Boolean): Boolean!',
       'beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!',
       'beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!',
       'beaconReopen(beaconId: String!, expectedEpoch: Int!): Boolean!',

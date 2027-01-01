@@ -628,16 +628,20 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
+  void clearCloseRetry() => emit(state.copyWith(retryCloseSuccess: false));
+
   Future<BeaconCloseResult?> closeBeacon({
     required bool expectedRequiresReviewWindow,
+    bool successConfirmed = false,
   }) async {
-    if (state.status == StateStatus.isLoading) return null;
+    if (_closingBeacon || state.isLoading) return null;
     _closingBeacon = true;
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       final result = await _case.beaconClose(
         beaconId: state.beacon.id,
         expectedRequiresReviewWindow: expectedRequiresReviewWindow,
+        successConfirmed: successConfirmed,
       );
       _case.notifyBeaconUpdated(
         state.beacon.copyWith(status: result.beaconStatus),
@@ -648,6 +652,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       );
       return result;
     } catch (e) {
+      if (!isClosed && successConfirmed) {
+        emit(state.copyWith(retryCloseSuccess: true));
+      }
       _showSnackError(e);
       return null;
     } finally {

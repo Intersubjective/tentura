@@ -41,6 +41,8 @@ import 'package:tentura/domain/attention/request_card_room_attention.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_card_attention_indicators.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_last_event_row.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_latest_message_line.dart';
+import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart'
+    show BeaconCloseChoice;
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
@@ -56,32 +58,6 @@ bool myWorkCloseBeaconEnabled(MyWorkCardViewModel vm) =>
 /// `Beacon.viewerCanForward`).
 bool myWorkNeedsForwardCta(MyWorkCardViewModel vm) =>
     vm.beacon.viewerCanForward;
-
-Future<void> _confirmAndCloseMyWorkBeacon(
-  BuildContext context,
-  ClosureRepository repository,
-  String beaconId,
-) async {
-  await Future<void>.delayed(Duration.zero);
-  if (!context.mounted) return;
-  final l10n = L10n.of(context)!;
-  final confirmed = await TenturaConfirmDialog.show(
-    context: context,
-    title: l10n.confirmBeaconClose,
-    useRootNavigator: true,
-    confirmLabel: l10n.closeBeacon,
-    cancelLabel: l10n.buttonCancel,
-    confirmKey: TestIds.key(TestIds.beaconCloseConfirm),
-  );
-  if (confirmed != true || !context.mounted) return;
-  try {
-    await repository.beaconClose(beaconId: beaconId);
-  } catch (e) {
-    if (context.mounted) {
-      showSnackBar(context, isError: true, text: e.toString(), error: e);
-    }
-  }
-}
 
 Future<void> _confirmAndDeleteMyWorkBeacon(
   BuildContext context, {
@@ -109,7 +85,7 @@ Future<void> _confirmAndDeleteMyWorkBeacon(
   }
 }
 
-class MyWorkCardRouter extends StatelessWidget {
+class MyWorkCardRouter extends StatefulWidget {
   const MyWorkCardRouter({
     required this.vm,
     this.attentionMarked = false,
@@ -120,7 +96,59 @@ class MyWorkCardRouter extends StatelessWidget {
   final bool attentionMarked;
 
   @override
+  State<MyWorkCardRouter> createState() => _MyWorkCardRouterState();
+}
+
+class _MyWorkCardRouterState extends State<MyWorkCardRouter> {
+  bool _retrySuccess = false;
+  bool _closing = false;
+
+  @override
+  void didUpdateWidget(MyWorkCardRouter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.vm.beaconId != oldWidget.vm.beaconId) _retrySuccess = false;
+  }
+
+  Future<void> _confirmAndCloseMyWorkBeacon() async {
+    if (_closing) return;
+    _closing = true;
+    final beaconId = widget.vm.beaconId;
+    final choice = BeaconCloseChoice(successConfirmed: _retrySuccess);
+    _retrySuccess = false;
+    try {
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted || widget.vm.beaconId != beaconId) return;
+      final l10n = L10n.of(context)!;
+      final confirmed = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.confirmBeaconClose,
+        extraContent: choice.content(l10n.beaconCloseSuccessAfterClose),
+        useRootNavigator: true,
+        confirmLabel: l10n.closeBeacon,
+        cancelLabel: l10n.buttonCancel,
+        confirmKey: TestIds.key(TestIds.beaconCloseConfirm),
+      );
+      if (confirmed != true || !mounted || widget.vm.beaconId != beaconId) {
+        return;
+      }
+      await GetIt.I<ClosureRepository>().beaconClose(
+        beaconId: beaconId,
+        successConfirmed: choice.successConfirmed,
+      );
+    } catch (e) {
+      if (mounted && widget.vm.beaconId == beaconId) {
+        _retrySuccess = choice.successConfirmed;
+        showSnackBar(context, isError: true, text: e.toString(), error: e);
+      }
+    } finally {
+      _closing = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final vm = widget.vm;
+    final attentionMarked = widget.attentionMarked;
     final currentUserId = context.read<ProfileCubit>().state.profile.id;
     return switch (vm.kind) {
       MyWorkCardKind.authoredDraft => _DraftAuthoredCard(
@@ -129,6 +157,7 @@ class MyWorkCardRouter extends StatelessWidget {
         attentionMarked: attentionMarked,
       ),
       MyWorkCardKind.authoredActive => _AuthoredActiveCard(
+        onClose: _confirmAndCloseMyWorkBeacon,
         vm: vm,
         currentUserId: currentUserId,
         attentionMarked: attentionMarked,
@@ -139,6 +168,7 @@ class MyWorkCardRouter extends StatelessWidget {
         attentionMarked: attentionMarked,
       ),
       MyWorkCardKind.authoredFinished => _FinishedAuthoredCard(
+        onClose: _confirmAndCloseMyWorkBeacon,
         vm: vm,
         currentUserId: currentUserId,
         attentionMarked: attentionMarked,
@@ -149,6 +179,7 @@ class MyWorkCardRouter extends StatelessWidget {
         attentionMarked: attentionMarked,
       ),
       MyWorkCardKind.authoredArchived => _FinishedAuthoredCard(
+        onClose: _confirmAndCloseMyWorkBeacon,
         vm: vm,
         currentUserId: currentUserId,
         attentionMarked: attentionMarked,
@@ -159,11 +190,13 @@ class MyWorkCardRouter extends StatelessWidget {
         attentionMarked: attentionMarked,
       ),
       MyWorkCardKind.obligationActive => _AuthoredActiveCard(
+        onClose: _confirmAndCloseMyWorkBeacon,
         vm: vm,
         currentUserId: currentUserId,
         attentionMarked: attentionMarked,
       ),
       MyWorkCardKind.obligationArchived => _FinishedAuthoredCard(
+        onClose: _confirmAndCloseMyWorkBeacon,
         vm: vm,
         currentUserId: currentUserId,
         attentionMarked: attentionMarked,
@@ -785,7 +818,10 @@ Future<void> _withdrawMyWorkOffer(BuildContext context, String beaconId) async {
 }
 
 class _AuthoredActiveCard extends StatelessWidget {
+  final Future<void> Function() onClose;
+
   const _AuthoredActiveCard({
+    required this.onClose,
     required this.vm,
     required this.currentUserId,
     required this.attentionMarked,
@@ -948,7 +984,7 @@ class _AuthoredActiveCard extends StatelessWidget {
         beacon: b,
         closeActionLabel: l10n.requestCloseAction,
         onCloseBeacon: !refreshing && myWorkCloseBeaconEnabled(vm)
-            ? () => _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
+            ? onClose
             : null,
         onCancelBeacon:
             !refreshing &&
@@ -1234,7 +1270,10 @@ class _DraftAuthoredCard extends StatelessWidget {
 }
 
 class _FinishedAuthoredCard extends StatelessWidget {
+  final Future<void> Function() onClose;
+
   const _FinishedAuthoredCard({
+    required this.onClose,
     required this.vm,
     required this.currentUserId,
     required this.attentionMarked,
@@ -1266,10 +1305,7 @@ class _FinishedAuthoredCard extends StatelessWidget {
             currentUserId: currentUserId,
             menu: BeaconOverflowMenu(
               beacon: b,
-              onCloseBeacon: myWorkCloseBeaconEnabled(vm)
-                  ? () =>
-                        _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
-                  : null,
+              onCloseBeacon: myWorkCloseBeaconEnabled(vm) ? onClose : null,
               onCancelBeacon:
                   beaconAllowsCancel(
                     b,

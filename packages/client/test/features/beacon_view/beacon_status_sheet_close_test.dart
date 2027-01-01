@@ -41,6 +41,7 @@ class _RecordingCloseCubit extends BeaconViewCubit {
   @override
   Future<BeaconCloseResult?> closeBeacon({
     required bool expectedRequiresReviewWindow,
+    bool successConfirmed = false,
   }) async {
     requests.add(expectedRequiresReviewWindow);
     return BeaconCloseResult(

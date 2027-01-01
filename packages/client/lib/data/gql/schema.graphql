@@ -3908,7 +3908,7 @@ type mutation_root {
   beaconCancel(id: String!): v2_BeaconCancelResult!
   beaconCantHelp(id: String!, message: String): Boolean!
   beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates = {}, description: String, draft: Boolean, endAt: String, parentBeaconId: String!, heroColorId: String, heroIconId: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
-  beaconClose(beaconId: String!): Boolean!
+  beaconClose(beaconId: String!, successConfirmed: Boolean): Boolean!
   beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!
   beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload = {}, isDiscoverable: Boolean, kind: Int, heroColorId: String, heroIconId: String, startAt: String, tags: String, title: String): v2_Beacon!
   beaconDeleteById(id: String!): Boolean!

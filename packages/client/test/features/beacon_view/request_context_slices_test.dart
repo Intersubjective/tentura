@@ -156,7 +156,10 @@ class _Closure extends FakeBeaconViewClosureRepository {
   void Function(BeaconStatus)? onTransition;
 
   @override
-  Future<BeaconCloseResult> beaconClose({required String beaconId}) async {
+  Future<BeaconCloseResult> beaconClose({
+    required String beaconId,
+    bool successConfirmed = false,
+  }) async {
     onTransition?.call(BeaconStatus.reviewOpen);
     return BeaconCloseResult(
       beaconId: beaconId,

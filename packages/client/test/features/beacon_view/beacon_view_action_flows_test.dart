@@ -38,6 +38,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../support/request_close_choices.dart' show disclosure;
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -683,6 +684,65 @@ void main() {
     }
   }
 
+  for (final startsWithReview in [false, true]) {
+    for (final checked in [true, false]) {
+      testWidgets(
+        'switching to ${startsWithReview ? 'immediate closure' : 'final check'} keeps the ${checked ? 'checked' : 'unchecked'} result choice through reconfirmation',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(1280, 800);
+          addTearDown(tester.view.reset);
+          final cubit = _CloseBranchCubit(
+            startsWithReview: startsWithReview,
+            mismatch: true,
+          );
+          final l = lookupL10n(_locale);
+          await _mountAction(
+            tester,
+            (context) =>
+                beaconViewRunAuthorCloseSheet(context: context, cubit: cubit),
+          );
+          final box = find.byType(Checkbox);
+          final confirm = find.byKey(TestIds.key(TestIds.beaconCloseConfirm));
+          final branches = [startsWithReview, !startsWithReview];
+          for (final review in branches) {
+            final reopened = review != startsWithReview;
+            expect(
+              find.text(
+                review
+                    ? l.beaconCloseSheetBranchWrappingUp
+                    : l.beaconCloseSheetBranchClosedImmediate,
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.text(
+                review
+                    ? l.beaconCloseSheetBranchClosedImmediate
+                    : l.beaconCloseSheetBranchWrappingUp,
+              ),
+              findsNothing,
+            );
+            expect(box, findsOneWidget);
+            expect(tester.widget<Checkbox>(box).value, reopened && checked);
+            disclosure(_locale, card: false, review: review);
+            if (!reopened && checked) {
+              await tester.ensureVisible(box);
+              await tester.tap(box);
+              await tester.pumpAndSettle();
+            }
+            await tester.ensureVisible(confirm);
+            await tester.tap(confirm);
+            await tester.pumpAndSettle();
+          }
+          expect(confirm, findsNothing);
+          expect(cubit.confirmedReviewWindows, branches);
+          expect(cubit.submittedResults, [checked, checked]);
+        },
+      );
+    }
+  }
+
   group('offer help sheet footer labels', () {
     setUpAll(() async {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -1056,6 +1116,7 @@ class _CloseBranchCubit extends Mock implements BeaconViewCubit {
       ),
   ];
   final confirmedReviewWindows = <bool>[];
+  final submittedResults = <bool?>[];
 
   @override
   BeaconViewState get state => _current;
@@ -1066,7 +1127,9 @@ class _CloseBranchCubit extends Mock implements BeaconViewCubit {
   @override
   Future<BeaconCloseResult?> closeBeacon({
     required bool expectedRequiresReviewWindow,
+    bool? successConfirmed,
   }) async {
+    submittedResults.add(successConfirmed);
     confirmedReviewWindows.add(expectedRequiresReviewWindow);
     if (mismatch && confirmedReviewWindows.length == 1) {
       // The refreshed Request now requires the other close branch.

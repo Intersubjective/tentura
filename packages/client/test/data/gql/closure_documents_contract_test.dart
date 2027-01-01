@@ -31,7 +31,8 @@ const _signatures = {
   'closureState': 'closureState(beaconId: String!): v2_ClosureState!',
   'closureResultForViewer':
       'closureResultForViewer(beaconId: String!): v2_ClosureResult',
-  'beaconClose': 'beaconClose(beaconId: String!): Boolean!',
+  'beaconClose':
+      'beaconClose(beaconId: String!, successConfirmed: Boolean): Boolean!',
   'beaconCloseNow':
       'beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!',
   'beaconExtendClosure':
@@ -113,6 +114,26 @@ void main() {
 
   setUpAll(() {
     schema = GqlSchema(File('lib/data/gql/schema.graphql').readAsStringSync());
+  });
+
+  test('BeaconClose passes the optional result choice to the mutation', () {
+    final op = GqlOperation.parse(
+      File(
+        'lib/features/closure/data/gql/beacon_close.graphql',
+      ).readAsStringSync(),
+    );
+    expect(op.kind, 'mutation');
+    expect(op.name, 'BeaconClose');
+    expect(op.rootField, 'beaconClose');
+    expect(op.variables, {
+      'beaconId': 'String!',
+      'successConfirmed': 'Boolean',
+    });
+    expect(op.args, {
+      'beaconId': 'beaconId',
+      'successConfirmed': 'successConfirmed',
+    });
+    expect(schema.validateOperation(op), isEmpty);
   });
 
   group('documents validate against the fetched schema', () {
