@@ -44,10 +44,10 @@ bool _isPaneContent(Widget widget) {
 }
 
 Future<void> _scrollRussianDetails(WidgetTester tester) async {
-  final about = tester.element(_inside(_details, find.text('Об этом посте')));
+  final about = tester.element(_inside(_details, find.text('Об этом чате')));
   expect(MediaQuery.textScalerOf(about).scale(10), 13);
   final scrollable = Scrollable.of(about);
-  final unseen = {'Переслать', 'Факты', 'Люди', 'Удалить пост'};
+  final unseen = {'Переслать', 'Факты', 'Люди', 'Удалить чат'};
   // Overlap successive viewports and check each layout, not just the end.
   for (var step = 0; step < 20; step++) {
     expect(tester.takeException(), isNull);
@@ -69,7 +69,7 @@ Future<void> _scrollRussianDetails(WidgetTester tester) async {
   expect(scrollable.position.extentAfter, 0);
   expect(unseen, isEmpty, reason: 'Each section must come into view');
   expect(
-    _inside(_details, find.text('Удалить пост')).hitTestable(),
+    _inside(_details, find.text('Удалить чат')).hitTestable(),
     findsOneWidget,
   );
 }
@@ -87,7 +87,7 @@ void _expectInlineDetails() {
 Future<int> _selectDetails(
   WidgetTester tester,
   PostScreenHarness screen, {
-  String label = 'Post details',
+  String label = 'Chat details',
 }) async {
   await tester.tap(_inside(find.byType(AppBar), find.byIcon(Icons.more_vert)));
   await tester.pumpAndSettle();
@@ -212,7 +212,7 @@ void main() {
                 expect(primary.right, lessThanOrEqualTo(pane.left));
                 expect(pane.width, 360);
                 expect(
-                  _paneText('About this post').hitTestable(),
+                  _paneText('About this chat').hitTestable(),
                   findsOneWidget,
                 );
                 expect(tester.takeException(), isNull);
@@ -231,11 +231,11 @@ void main() {
         await _openDesktop(tester);
         _expectInlineDetails();
         expect(_inside(_pane, find.byType(TenturaSheetHeader)), findsNothing);
-        expect(_paneText('Post details'), findsNothing);
+        expect(_paneText('Chat details'), findsNothing);
         expect(_inside(_pane, find.byType(TenturaDismissButton)), findsNothing);
         expect(_paneText('Close'), findsNothing);
         expect(_inside(_pane, find.byTooltip('Close')), findsNothing);
-        final about = _paneText('About this post');
+        final about = _paneText('About this chat');
         expect(about.hitTestable(), findsOneWidget);
         final top = tester.getTopLeft(about).dy;
         final content = _inside(_pane, find.byWidgetPredicate(_isPaneContent));
@@ -308,7 +308,7 @@ void main() {
     );
 
     testWidgets(
-      'Post details in overflow hides and restores the pane in place',
+      'Chat details in overflow hides and restores the pane in place',
       (
         tester,
       ) async {
@@ -329,7 +329,7 @@ void main() {
         );
         expect(await _selectDetails(tester, screen), 0);
         _expectInlineDetails();
-        expect(_paneText('About this post').hitTestable(), findsOneWidget);
+        expect(_paneText('About this chat').hitTestable(), findsOneWidget);
         expect(screen.screenPops, 0);
       },
     );
@@ -423,8 +423,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(_pane, findsNothing);
           expect(_details, findsNothing);
-          final title = russian ? 'О посте' : 'Post details';
-          final about = russian ? 'Об этом посте' : 'About this post';
+          final title = russian ? 'О чате' : 'Chat details';
+          final about = russian ? 'Об этом чате' : 'About this chat';
           expect(await _selectDetails(tester, screen, label: title), 1);
           final modal = find.byType(host);
           expectSharedContent(modal);

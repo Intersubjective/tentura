@@ -716,7 +716,7 @@ final class ForwardCase extends UseCaseBase {
     final post = await _beaconRepository.getBeaconById(beaconId: beaconId);
     if (post.author.id != authorId) {
       throw const UnauthorizedException(
-        description: 'Only the author can publish a Post',
+        description: 'Only the author can publish a Chat',
       );
     }
     if (post.kind != BeaconKind.post || !post.isActive) {
@@ -860,7 +860,7 @@ final class ForwardCase extends UseCaseBase {
     }
     if (!BeaconForwardPolicy.canForward(beacon: beacon, senderId: senderId)) {
       throw const UnauthorizedException(
-        description: 'Forwarding is off for this post',
+        description: 'Forwarding is off for this chat',
       );
     }
     return beacon;

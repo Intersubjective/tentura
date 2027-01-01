@@ -40,8 +40,8 @@ void main() {
 
       for (final operation in ['ForwardBeacon', 'InvitationCreate']) {
         for (final (locale, expected) in [
-          ('en', 'This post is archived'),
-          ('ru', 'Пост в архиве'),
+          ('en', 'This chat is archived'),
+          ('ru', 'Чат в архиве'),
         ]) {
           testWidgets(
             '$operation displays the archived Post message in $locale',

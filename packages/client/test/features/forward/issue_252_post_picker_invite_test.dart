@@ -348,11 +348,11 @@ void main() {
           final prompt = tester.widget<TenturaConfirmDialog>(
             find.byType(TenturaConfirmDialog),
           );
-          // A whole word «пост»/«post» (not «постоянный»), never «запрос».
+          // The whole word «чат»/«chat», never «запрос».
           final post = RegExp(
             locale.languageCode == 'ru'
-                ? r'(^|[^а-яё])пост(а|у|ом|е|ы|ов)?([^а-яё]|$)'
-                : r'\bposts?\b',
+                ? r'(^|[^а-яё])чат(а|у|ом|е|ы|ов)?([^а-яё]|$)'
+                : r'\bchats?\b',
           );
           final request = locale.languageCode == 'ru' ? 'запрос' : 'request';
           for (final text in [prompt.title, prompt.content]) {

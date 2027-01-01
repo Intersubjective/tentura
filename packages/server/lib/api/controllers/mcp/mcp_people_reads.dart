@@ -557,7 +557,7 @@ final class McpPeopleReads {
       },
     ),
     'tentura_post_state': _readTool(
-      'Read my participation and visible Post state',
+      'Read my participation and visible Chat state',
       _postState,
       properties: const {
         'post_id': {'type': 'string'},
@@ -578,7 +578,7 @@ final class McpPeopleReads {
       },
     ),
     'tentura_post_first_responses': _readTool(
-      'List first responder IDs on my Post',
+      'List first responder IDs on my Chat',
       _firstResponders,
       properties: const {
         'post_id': {'type': 'string'},
@@ -598,7 +598,7 @@ final class McpPeopleReads {
       },
     ),
     'tentura_post_get': _readTool(
-      'Read an addressed Post summary',
+      'Read an addressed Chat summary',
       _post,
       properties: const {
         'post_id': {'type': 'string'},
@@ -615,13 +615,13 @@ final class McpPeopleReads {
       outputProperties: const {'pinnedAt': _activityNullableString},
     ),
     'tentura_post_list': _readTool(
-      'List my Posts, including my drafts',
+      'List my Chats, including my drafts',
       _postList,
       properties: _pageProperties,
       outputFields: const ['items', 'nextCursor'],
     ),
     'tentura_post_recipients': _readTool(
-      'Preview eligible recipients of my Post',
+      'Preview eligible recipients of my Chat',
       (agent, args) => _post(agent, args, recipients: true),
       properties: const {
         'post_id': {'type': 'string'},

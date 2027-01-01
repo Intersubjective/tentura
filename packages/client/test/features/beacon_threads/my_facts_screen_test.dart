@@ -383,8 +383,8 @@ void main() {
 
   group('origin', () {
     for (final (locale, fromRequest, fromPost) in [
-      (_en, 'From a Request', 'From a Post'),
-      (_ru, 'Из запроса', 'Из поста'),
+      (_en, 'From a Request', 'From a Chat'),
+      (_ru, 'Из запроса', 'Из чата'),
     ]) {
       testWidgets(
         'each available row says «$fromRequest» or «$fromPost»; an '

@@ -531,7 +531,7 @@ void main() {
     testWidgets('title and invite hint speak of the post', (tester) async {
       await _pump(tester, BeaconKind.post);
 
-      expect(find.text('Forward post'), findsOneWidget);
+      expect(find.text('Forward chat'), findsOneWidget);
       final l10n = lookupL10n(const Locale('en'));
       expect(find.text(l10n.forwardInviteNewPersonHintPost), findsOneWidget);
       expect(find.text(l10n.forwardInviteNewPersonHint), findsNothing);

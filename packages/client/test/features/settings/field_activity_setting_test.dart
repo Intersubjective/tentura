@@ -38,13 +38,13 @@ import 'settings_reset_counters_support.dart';
 const _en = (
   title: 'Show activity on the Field',
   hint:
-      'Brief impulses show when people act on requests and posts you can see.',
+      'Brief impulses show when people act on requests and chats you can see.',
 );
 const _ru = (
   title: 'Показывать активность на Поле',
   hint:
       'Короткие импульсы показывают, когда люди что-то делают '
-      'с запросами и постами, которые вам видны.',
+      'с запросами и чатами, которые вам видны.',
 );
 
 void main() {

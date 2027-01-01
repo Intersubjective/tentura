@@ -5,7 +5,7 @@ import 'package:tentura/features/home/ui/widget/how_tentura_works_content.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
 const orientationDestinations = [
-  ('Posts', 'Посты', HomeTab.conversations),
+  ('Chats', 'Чаты', HomeTab.conversations),
   ('Requests', 'Запросы', HomeTab.work),
   ('Field', 'Поле', HomeTab.constellation),
   ('Activity', 'Активность', HomeTab.inbox),

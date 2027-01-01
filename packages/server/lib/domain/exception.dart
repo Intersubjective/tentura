@@ -721,7 +721,7 @@ final class PostChildRequiresBudException extends ExceptionBase {
           BeaconExceptionCode.postChildRequiresBud,
         ),
         description:
-            description ?? 'A Request under a Post is created by budding only',
+            description ?? 'Create the Request from the Chat instead',
       );
 }
 
@@ -742,7 +742,7 @@ final class PostNotOpenException extends ExceptionBase {
   const PostNotOpenException({String? description})
     : super(
         code: const BeaconExceptionCodes(BeaconExceptionCode.postNotOpen),
-        description: description ?? 'The Post is not open',
+        description: description ?? 'The Chat is not open',
       );
 }
 
@@ -753,7 +753,7 @@ final class PostCloseForbiddenException extends ExceptionBase {
         code: const BeaconExceptionCodes(
           BeaconExceptionCode.postCloseForbidden,
         ),
-        description: description ?? 'Only the author of the Post can close it',
+        description: description ?? 'Only the author of the Chat can close it',
       );
 }
 
@@ -764,7 +764,7 @@ final class PostLifetimeInvalidException extends ExceptionBase {
         code: const BeaconExceptionCodes(
           BeaconExceptionCode.postLifetimeInvalid,
         ),
-        description: description ?? 'A Post lifetime is between 1 and 72 hours',
+        description: description ?? 'A Chat lifetime is between 1 and 72 hours',
       );
 }
 
@@ -776,7 +776,7 @@ final class PostLifetimeExtendException extends ExceptionBase {
         code: const BeaconExceptionCodes(
           BeaconExceptionCode.postLifetimeExtend,
         ),
-        description: description ?? 'A Post lifetime can only be shortened',
+        description: description ?? 'A Chat lifetime can only be shortened',
       );
 }
 

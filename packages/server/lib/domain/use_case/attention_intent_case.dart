@@ -589,7 +589,7 @@ class AttentionIntentCase {
     sourceEventKey: sourceEventKey,
     kind: NotificationKind.postFirstResponse,
     emptyTitle: 'New response',
-    emptyBody: 'replied to your post',
+    emptyBody: 'replied in your chat',
     bodyPrefixedWithActor: true,
     eventType: AttentionEventType.postFirstResponse,
     reason: AttentionRecipientReason.postAuthor,
@@ -609,8 +609,8 @@ class AttentionIntentCase {
       actorUserId: null,
       priority: NotificationPriority.high,
       kind: NotificationKind.postExpiringSoon,
-      title: 'Your post is about to expire',
-      body: 'Your post expires in under 3 hours',
+      title: 'Your chat is about to expire',
+      body: 'Your chat expires in under 3 hours',
       actionUrl:
           '/#$kPathPostView/${Uri.encodeQueryComponent(beaconId)}'
           '?is_deep_link=true',

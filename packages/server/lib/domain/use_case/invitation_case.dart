@@ -112,7 +112,7 @@ final class InvitationCase extends UseCaseBase {
       }
       if (!BeaconForwardPolicy.canForward(beacon: beacon, senderId: userId)) {
         throw const UnauthorizedException(
-          description: 'Forwarding is off for this post',
+          description: 'Forwarding is off for this chat',
         );
       }
       final inbound = await _forwardEdgeRepository.fetchActiveInboundEdges(
@@ -162,7 +162,7 @@ final class InvitationCase extends UseCaseBase {
       senderId: invitation.issuer.id,
     )) {
       throw const UnauthorizedException(
-        description: 'Forwarding is off for this post',
+        description: 'Forwarding is off for this chat',
       );
     }
     return beacon;

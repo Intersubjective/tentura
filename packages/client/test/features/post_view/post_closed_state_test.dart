@@ -347,11 +347,11 @@ void main() {
 
     expect(_forwardButton, findsOneWidget);
     expect(
-      find.text('Этот пост доступен только для чтения'),
+      find.text('Этот чат доступен только для чтения'),
       findsNothing,
     );
     await _openOverflow(tester);
-    expect(find.text('Выйти из поста'), findsOneWidget);
+    expect(find.text('Выйти из чата'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await _settle(tester);
 
@@ -375,7 +375,7 @@ void main() {
     expect(_forwardButton, findsNothing);
 
     await _openOverflow(tester);
-    expect(find.text('Выйти из поста'), findsOneWidget);
+    expect(find.text('Выйти из чата'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await _settle(tester);
 

@@ -74,7 +74,7 @@ String _webRole(SemanticsNode node) {
 }
 
 const _destinationLabels = [
-  'Posts',
+  'Chats',
   'Requests',
   'Field',
   'Activity',
@@ -204,7 +204,7 @@ void main() {
         [
           for (final d in _rail(tester).destinations) (d.label as Text).data,
         ],
-        ['Posts', 'Requests', 'Field', 'Activity', 'Profile'],
+        ['Chats', 'Requests', 'Field', 'Activity', 'Profile'],
       );
       expect(_rail(tester).selectedIndex, 0);
       expectRailAvatar(tester, selected: false);

@@ -317,7 +317,7 @@ void main() {
       (navigator) async {
         final post = await _tapPostGroup(
           tester,
-          _postHeadline('Пост · вам ответили'),
+          _postHeadline('Чат · вам ответили'),
           navigator,
         );
         final requestEvent = find.descendant(
@@ -351,10 +351,10 @@ void main() {
         ]),
       ],
       (navigator) async {
-        expect(_postHeadline('Борис отвечает на ваш пост'), findsNothing);
+        expect(_postHeadline('Борис отвечает в вашем чате'), findsNothing);
         final group = await _tapPostGroup(
           tester,
-          _postHeadline('Вера отвечает на ваш пост'),
+          _postHeadline('Вера отвечает в вашем чате'),
           navigator,
         );
         _expectPostMessage(group, 'M2');
@@ -369,7 +369,7 @@ void main() {
       kind: 'roomMention',
       eventType: 'roomMessagePosted',
       key: 'room_message_posted',
-      headline: 'Пост · вас упомянули',
+      headline: 'Чат · вас упомянули',
     ),
     (
       name: 'first response',
@@ -377,7 +377,7 @@ void main() {
       kind: 'postFirstResponse',
       eventType: 'postFirstResponse',
       key: 'post_first_response',
-      headline: 'На ваш пост откликнулись',
+      headline: 'В вашем чате появились ответы',
     ),
   ]) {
     testWidgets('a Post opens the message behind its newest ${scenario.name}', (
@@ -432,7 +432,7 @@ void main() {
     ]) {
       await _withActivity(tester, [_group(_postId, events)], (navigator) async {
         final target = name == 'expiry'
-            ? _postHeadline('Пост скоро закроется')
+            ? _postHeadline('Чат скоро закроется')
             : find.byType(PostAttentionRow);
         openedGroups[name] = await _tapPostGroup(
           tester,

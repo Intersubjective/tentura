@@ -401,7 +401,7 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = compact ? 1.3 : 1;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await app.openAt(kPathHome, locale: const Locale('ru'));
-        const labels = ['Посты', 'Запросы', 'Поле', 'Активность', 'Профиль'];
+        const labels = ['Чаты', 'Запросы', 'Поле', 'Активность', 'Профиль'];
         if (compact) {
           expect(_rail, findsNothing);
           expect(

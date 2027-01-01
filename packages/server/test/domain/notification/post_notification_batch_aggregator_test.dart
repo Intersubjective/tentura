@@ -24,35 +24,35 @@ void main() {
   }
 
   group('Post batches', () {
-    test('two Post arrivals read as posts shared with you', () {
+    test('two Post arrivals read as chats shared with you', () {
       final copy = collapse(
         kindCounts: {NotificationKind.newRelay: 2},
         beaconKind: BeaconKind.post,
       );
 
-      expect(copy.body, '2 posts shared with you');
+      expect(copy.body, '2 chats shared with you');
     });
 
     test('keeps the latest text after the Post arrival count', () {
       final copy = collapse(
         kindCounts: {NotificationKind.newRelay: 2},
         beaconKind: BeaconKind.post,
-        latestBody: 'Alice shared a post with you',
+        latestBody: 'Alice shared a chat with you',
       );
 
       expect(
         copy.body,
-        '2 posts shared with you, including: Alice shared a post with you',
+        '2 chats shared with you, including: Alice shared a chat with you',
       );
     });
 
-    test('first responses read as replies to your posts', () {
+    test('first responses read as replies in your chats', () {
       final copy = collapse(
         kindCounts: {NotificationKind.postFirstResponse: 3},
         beaconKind: BeaconKind.post,
       );
 
-      expect(copy.body, '3 replies to your posts');
+      expect(copy.body, '3 replies in your chats');
     });
 
     test('a kind without specific wording falls back to post updates', () {
@@ -61,7 +61,7 @@ void main() {
         beaconKind: BeaconKind.post,
       );
 
-      expect(copy.body, '2 post updates');
+      expect(copy.body, '2 chat updates');
     });
   });
 

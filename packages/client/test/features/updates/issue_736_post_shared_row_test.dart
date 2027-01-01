@@ -21,7 +21,7 @@ AttentionReceipt _postShared() => AttentionReceipt(
   kind: 'newRelay',
   priority: 'low',
   title: 'Q1030 Alice',
-  body: 'Q1030 Alice shared a post with you',
+  body: 'Q1030 Alice shared a chat with you',
   actionUrl: '/#/view?id=B1',
   createdAt: DateTime.utc(2026, 10, 30, 12, 10),
   collapsedCount: 1,
@@ -69,7 +69,7 @@ void main() {
     await _pump(tester, const Locale('en'));
 
     expect(
-      find.text('Q1030 Alice shared a post', findRichText: true),
+      find.text('Q1030 Alice shared a chat', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('QA736 r3 garden post'), findsOneWidget);
@@ -81,7 +81,7 @@ void main() {
     await _pump(tester, const Locale('ru'));
 
     expect(
-      find.text('Q1030 Alice поделился(ась) постом', findRichText: true),
+      find.text('Q1030 Alice поделился(ась) чатом', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('QA736 r3 garden post'), findsOneWidget);

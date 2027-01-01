@@ -1,5 +1,5 @@
 // #605 (from #406): after joining a Post through an invite, the bar
-// "Alice shared a post with you. [Open post]" was drawn over the room's
+// "Alice shared a chat with you. [Open chat]" was drawn over the room's
 // message composer, the first thing the person wants to use. The composer
 // is the room's body-bottom action, so a notice bar must sit above it —
 // also when the bar was shown before the room (and its composer) came in.
@@ -21,7 +21,7 @@ import 'package:tentura/ui/widget/basic_chat_body.dart';
 
 import '../snack_bar_clearance_support.dart';
 
-const _notice = 'Alice shared a post with you.';
+const _notice = 'Alice shared a chat with you.';
 
 class _TestProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -110,7 +110,7 @@ Future<void> _showInviteBar(WidgetTester tester) async {
   showSnackBar(
     tester.element(find.byKey(_bodyKey)),
     text: _notice,
-    action: SnackBarAction(label: 'Open post', onPressed: () {}),
+    action: SnackBarAction(label: 'Open chat', onPressed: () {}),
   );
   await _settleBar(tester);
 }

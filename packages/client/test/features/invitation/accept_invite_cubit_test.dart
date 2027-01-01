@@ -270,9 +270,9 @@ void main() {
         beaconTitle: '',
         isPost: dest!.isPost,
       );
-      expect(message.toEn, 'Alice shared a post with you.');
-      expect(message.toRu, 'Alice поделился(ась) с вами постом.');
-      expect(message.label.toEn, 'Open post');
+      expect(message.toEn, 'Alice shared a chat with you.');
+      expect(message.toRu, 'Alice поделился(ась) с вами чатом.');
+      expect(message.label.toEn, 'Open chat');
       expect(
         InvitePreviewBeacon.fromJson(const {'id': 'B1', 'title': 'x'}).isPost,
         isFalse,

@@ -152,7 +152,7 @@ void main() {
       _expectRelatedBannerWithoutPostCopy(
         _english,
         postCopy: RegExp(
-          "you're in the post|it grew from|Open the post|$_excerpt",
+          "you're in the chat|it grew from|Open the chat|$_excerpt",
         ),
       );
     },
@@ -166,7 +166,7 @@ void main() {
       await usePhoneSurface(tester);
       const ru = Locale('ru');
       final postCopy = RegExp(
-        'участвуете в посте|из которого он вырос|Открыть пост|$_excerpt',
+        'участвуете в чате|из которого он вырос|Открыть чат|$_excerpt',
       );
       await _pumpBanner(
         tester,

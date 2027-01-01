@@ -404,21 +404,21 @@ void main() {
     for (final (filter, title, body, offersNewPost) in [
       (
         'Active',
-        'No active posts',
-        'Share something with your trusted people. Posts last up to 3 days.',
+        'No active chats',
+        'Share something with people you trust. Chats last up to 3 days.',
         true,
       ),
-      ('Mine', 'You have no posts yet', null, true),
+      ('Mine', 'You have no chats yet', null, true),
       (
         'Drafts',
         'No drafts',
-        'Posts you save without publishing appear here.',
+        'Chats you save without sending appear here.',
         false,
       ),
       (
         'Archived',
-        'No archived posts',
-        'Posts appear here when their time ends.',
+        'No archived chats',
+        'Chats appear here when they expire.',
         false,
       ),
     ]) {
@@ -516,7 +516,7 @@ void main() {
             await settlePostsTab(tester);
             expect(selectedPostsChip('Drafts'), findsOneWidget);
             expect(postRowWith(excerpt), findsOneWidget);
-            expect(title, 'No active posts');
+            expect(title, 'No active chats');
           },
         );
       },

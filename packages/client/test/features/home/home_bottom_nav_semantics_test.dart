@@ -18,7 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
-const _labels = ['Posts', 'Requests', 'Field', 'Activity', 'People'];
+const _labels = ['Chats', 'Requests', 'Field', 'Activity', 'People'];
 
 Future<void> _pump(
   WidgetTester tester,
@@ -164,10 +164,10 @@ void main() {
     await _pump(tester, _bar(), locale: const Locale('ru'));
 
     final position = MaterialLocalizations.of(
-      tester.element(find.text('Posts')),
+      tester.element(find.text('Chats')),
     ).tabLabel(tabIndex: 1, tabCount: 5);
     expect(position, isNot(contains('Tab')));
-    expect(_tile(tester, 'Posts').label, 'Posts\n$position');
+    expect(_tile(tester, 'Chats').label, 'Chats\n$position');
     semantics.dispose();
   });
 

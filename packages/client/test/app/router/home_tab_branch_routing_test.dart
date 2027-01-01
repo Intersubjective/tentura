@@ -890,8 +890,8 @@ void main() {
     // only if the payload's own `link` resolves to the Post named by its
     // `beaconId`.
     const pushData = <String, String>{
-      'title': 'Your post is about to expire',
-      'body': 'Your post expires in under 3 hours',
+      'title': 'Your chat is about to expire',
+      'body': 'Your chat expires in under 3 hours',
       'link': '/#$kPathBeaconView/Bpost000000001?is_deep_link=true',
       'kind': 'postExpiringSoon',
       'beaconId': 'Bpost000000001',

@@ -538,7 +538,7 @@ void main() {
     expect(find.text('Dismissed'), findsOneWidget);
     expect(
       find.text(
-        'Requests and posts you dismissed from Activity land here. You can bring any of them back.',
+        'Requests and chats you dismissed from Activity land here. You can bring any of them back.',
       ),
       findsOneWidget,
     );

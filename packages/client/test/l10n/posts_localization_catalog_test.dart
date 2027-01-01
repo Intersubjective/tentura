@@ -18,7 +18,7 @@ const _russianCatalogCopy = {
   'postCardOpen': ruOpen,
   'postCardAddressedToYou': 'вам',
   'postCardForwardedVia': 'переслано: {name}',
-  'postConversationYours': 'Ваш пост',
+  'postConversationYours': 'Ваш чат',
   'postDraftEyebrow': ruDraftEyebrow,
   'postDraftEdited': 'Изменён {age}',
   'postDraftUntitled': ruDraftUntitled,
@@ -28,12 +28,12 @@ const _russianCatalogCopy = {
   'postCardView': ruView,
   'postsEmptyActiveTitle': ruActiveEmptyTitle,
   'postsEmptyActiveBody':
-      'Поделитесь чем-нибудь с людьми, которым доверяете. Посты доступны до 3 дней.',
-  'postsEmptyMineTitle': 'У вас пока нет постов',
+      'Поделитесь чем-нибудь с людьми, которым доверяете. Чаты активны до 3 дней.',
+  'postsEmptyMineTitle': 'У вас пока нет чатов',
   'postsEmptyDraftsTitle': 'Нет черновиков',
-  'postsEmptyDraftsBody': 'Здесь появятся посты, сохранённые без публикации.',
-  'postsEmptyArchivedTitle': 'Нет архивных постов',
-  'postsEmptyArchivedBody': 'Здесь появятся посты, срок которых истёк.',
+  'postsEmptyDraftsBody': 'Здесь появятся чаты, сохранённые без отправки.',
+  'postsEmptyArchivedTitle': 'Нет архивных чатов',
+  'postsEmptyArchivedBody': 'Здесь появятся чаты, срок которых истёк.',
 };
 
 const _pluralKeys = [
@@ -90,7 +90,7 @@ void main() {
       expect(ru.postCardEndedOn('4 дек.'), ruEndedDecember4);
       expect(ru.postsSummaryActive(2), '2 активных · каждый до 3 дней');
       expect(ru.postsSummaryDrafts(2), '2 черновика');
-      expect(ru.postsSummaryMine(2), '2 ваших поста');
+      expect(ru.postsSummaryMine(2), '2 ваших чата');
       expect(ru.postCardReplies(3), '3 ответа');
       expect(ru.postCardNewReplies(1), '1 новый');
       expect(ru.postRemainingSpokenDays(2), 'осталось 2 дня');

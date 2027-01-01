@@ -82,14 +82,14 @@ void main() {
     for (final (language, post, closed, creation, open) in [
       (
         'en',
-        r'\bpost\b',
+        r'\bchat\b',
         r'will (?:be )?clos(?:e|ed)\b|\bcloses?\b',
         r'\b(?:request\b.*\bcreat\w*|creat\w*\b.*\brequest)\b',
         r'(?:stays?|remains?|keeps?|left|leave|leaves)\b.*\bopen\b|will not (?:be )?clos',
       ),
       (
         'ru',
-        'пост',
+        'чат',
         'будет закрыт|закроется|закроет',
         'запрос.*созда|созда.*запрос',
         '(?:останется|остаётся|остав[а-яё]+).*открыт|не (?:будет закрыт|закроется)',

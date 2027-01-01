@@ -100,11 +100,11 @@ final class ForwardPostSentMessage extends LocalizableMessage {
 
   @override
   String get toEn =>
-      'Post forwarded.${_forwardSkipSuffixEn(skippedName: skippedName, skippedCount: skippedCount, alreadyForwardedNames: alreadyForwardedNames, blockedNames: blockedNames)}';
+      'Chat forwarded.${_forwardSkipSuffixEn(skippedName: skippedName, skippedCount: skippedCount, alreadyForwardedNames: alreadyForwardedNames, blockedNames: blockedNames)}';
 
   @override
   String get toRu =>
-      'Пост переслан.${_forwardSkipSuffixRu(skippedName: skippedName, skippedCount: skippedCount, alreadyForwardedNames: alreadyForwardedNames, blockedNames: blockedNames)}';
+      'Чат переслан.${_forwardSkipSuffixRu(skippedName: skippedName, skippedCount: skippedCount, alreadyForwardedNames: alreadyForwardedNames, blockedNames: blockedNames)}';
 }
 
 final class ForwardSentMessage extends LocalizableMessage {

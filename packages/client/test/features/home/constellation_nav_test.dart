@@ -352,7 +352,7 @@ void main() {
 
       final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
       expect(rail.destinations.map((d) => (d.label as Text).data), [
-        'Posts',
+        'Chats',
         'Requests',
         'Field',
         'Activity',
@@ -375,7 +375,7 @@ void main() {
           find.byType(HomeBottomNavigationBar),
         );
         expect(bar.destinations.map((d) => d.label), [
-          'Posts',
+          'Chats',
           'Requests',
           'Field',
           'Activity',
@@ -412,7 +412,7 @@ void main() {
 
         for (final label in const [
           'Requests',
-          'Posts',
+          'Chats',
           'Activity',
           'Field',
           'Profile',

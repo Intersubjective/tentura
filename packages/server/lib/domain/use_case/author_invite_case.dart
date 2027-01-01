@@ -397,7 +397,7 @@ class AuthorInviteCase {
     final postId = child.parentBeaconId;
     if (child.kind != BeaconKind.request || postId == null) {
       throw const AuthorInviteNotFoundException(
-        description: 'Not a Request budded from a Post',
+        description: 'Not a Request created from a Chat',
       );
     }
     return postId;

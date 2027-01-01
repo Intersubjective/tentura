@@ -171,7 +171,7 @@ extension _ChildReads on McpPeopleReads {
       },
     ),
     'tentura_request_invite_candidates': _participantTool(
-      'List Post members I can still consider inviting to my grown Request',
+      'List Chat members I can still consider inviting to my grown Request',
       (viewer, id, _, page) async {
         final (:items, :nextCursor) = _anchoredPage(
           page,
@@ -190,7 +190,7 @@ extension _ChildReads on McpPeopleReads {
       },
     ),
     'tentura_post_request_candidates': _readTool(
-      'List Post members I can invite when growing a Request from the Post',
+      'List Chat members I can invite when growing a Request from the Chat',
       (agent, args) async {
         final id = _stringArgument(args, 'post_id');
         if (id == null) throw const FormatException('Expected post_id');

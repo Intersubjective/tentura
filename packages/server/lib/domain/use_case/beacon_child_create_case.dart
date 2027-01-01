@@ -714,7 +714,7 @@ final class BeaconChildCreateCase extends UseCaseBase
     final post = await _beaconRepository.getBeaconById(beaconId: postId);
     if (post.kind != BeaconKind.post) {
       throw const BeaconChildCreateForbiddenException(
-        description: 'Only a Post can be budded',
+        description: 'Only a Chat can be turned into a Request',
       );
     }
     // An archived (closed) Post can still be budded from.

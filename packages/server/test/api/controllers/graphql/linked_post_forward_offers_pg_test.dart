@@ -92,7 +92,7 @@ Future<void> main() => postDeliveryGroup(
     for (final photoOnly in [false, true]) {
       for (final locale in ['en', 'ru']) {
         test(
-          'Activity calls a ${photoOnly ? 'photo-only' : 'text'} Post a post in $locale',
+          'Activity calls a ${photoOnly ? 'photo-only' : 'text'} Post a chat in $locale',
           () async {
             final saved = await db.publish(photoOnly: photoOnly);
             await app.link(saved.contact);
@@ -571,8 +571,8 @@ String _refused(DeliveryRow reply, {String? code}) {
 
 void expectPostCopy(NotificationCopy copy, String locale) {
   final term = locale == 'ru'
-      ? r'(?<![\p{L}\p{N}_])пост(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?![\p{L}\p{N}_])'
-      : r'\bposts?\b';
+      ? r'(?<![\p{L}\p{N}_])чат(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?![\p{L}\p{N}_])'
+      : r'\bchats?\b';
   final post = RegExp(term, caseSensitive: false, unicode: true);
   for (final text in [copy.headline, copy.sentence]) {
     expect(

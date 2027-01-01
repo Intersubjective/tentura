@@ -419,8 +419,8 @@ void main() {
       (name: 'desktop 1440×900', size: const Size(1440, 900)),
     ]) {
       for (final (language, action, posts, active, mine, scale) in [
-        ('en', 'New chat', 'Posts', 'Active', 'Mine', 1.0),
-        ('ru', 'Новый чат', 'Посты', 'Активные', 'Мои', 1.3),
+        ('en', 'New chat', 'Chats', 'Active', 'Mine', 1.0),
+        ('ru', 'Новый чат', 'Чаты', 'Активные', 'Мои', 1.3),
       ]) {
         final locale = Locale(language);
         final size = viewport.size;
@@ -684,8 +684,8 @@ void main() {
   });
 
   for (final (locale, title, scale) in [
-    (const Locale('en'), 'Posts', 1.0),
-    (const Locale('ru'), 'Посты', 1.3),
+    (const Locale('en'), 'Chats', 1.0),
+    (const Locale('ru'), 'Чаты', 1.3),
   ]) {
     testWidgets(
       'the Posts page heading scrolls away with the feed in ${locale.languageCode}',
@@ -970,8 +970,8 @@ void main() {
       final pane = find.byKey(PostsFilterPane.paneKey);
       final feed = find.byType(PostsTabView);
       expect(find.byType(TenturaFilterChipRow<PostsFilter>), findsNothing);
-      expect(titleIn(feed, 'Посты'), findsNothing);
-      expect(titleIn(pane, 'Посты'), findsOneWidget);
+      expect(titleIn(feed, 'Чаты'), findsNothing);
+      expect(titleIn(pane, 'Чаты'), findsOneWidget);
       expect(
         tester.getTopRight(pane).dx,
         lessThan(tester.getTopLeft(feed).dx),

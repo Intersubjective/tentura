@@ -9,15 +9,15 @@ void main() {
       final l10n = lookupL10n(const Locale('en'));
       expect(
         l10n.postCreateReplyLifetimeHint(l10n.postCreateLifetime6h),
-        'Everyone you send it to can reply under it. It lives up to 6 hours.',
+        'Everyone you invite can reply in the chat. It lasts up to 6 hours.',
       );
       expect(
         l10n.postCreateReplyLifetimeHint(l10n.postCreateLifetime24h),
-        'Everyone you send it to can reply under it. It lives up to 24 hours.',
+        'Everyone you invite can reply in the chat. It lasts up to 24 hours.',
       );
       expect(
         l10n.postCreateReplyLifetimeHint(l10n.postCreateLifetime3d),
-        'Everyone you send it to can reply under it. It lives up to 3 days.',
+        'Everyone you invite can reply in the chat. It lasts up to 3 days.',
       );
     });
 
@@ -25,18 +25,18 @@ void main() {
       final l10n = lookupL10n(const Locale('ru'));
       expect(
         l10n.postCreateReplyLifetimeHint(l10n.postCreateLifetime6h),
-        'Все, кому вы отправите, смогут ответить под постом. '
-        'Срок жизни: 6 часов.',
+        'Все, кого вы пригласите, смогут отвечать в чате. '
+        'Срок действия: 6 часов.',
       );
       expect(
         l10n.postCreateReplyLifetimeHint(l10n.postCreateLifetime24h),
-        'Все, кому вы отправите, смогут ответить под постом. '
-        'Срок жизни: 24 часа.',
+        'Все, кого вы пригласите, смогут отвечать в чате. '
+        'Срок действия: 24 часа.',
       );
       expect(
         l10n.postCreateReplyLifetimeHint(l10n.postCreateLifetime3d),
-        'Все, кому вы отправите, смогут ответить под постом. '
-        'Срок жизни: 3 дня.',
+        'Все, кого вы пригласите, смогут отвечать в чате. '
+        'Срок действия: 3 дня.',
       );
     });
   });

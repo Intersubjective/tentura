@@ -1,7 +1,7 @@
 // A Post's ⋮ menu mutes («Заглушить» → 1 ч / 3 ч / день / 3 дня / навсегда,
 // «Включить звук» when muted), pins in conversations («Закрепить в
 // разговорах» / «Открепить», the existing favorites pin) and leaves
-// («Выйти из поста», recipients only, behind a confirm). The «Не
+// («Выйти из чата», recipients only, behind a confirm). The «Не
 // интересно» archive brings a Post row back through `postReturn` and a
 // Request row through the plain status change.
 // UI copy is asserted verbatim in Russian (docs/plans/post-ux-mockups.md, M10).
@@ -554,18 +554,18 @@ void main() {
         await showFixturePostDetails(tester, viewer: viewer, viewerRole: role);
         final author = viewer == postFixtureAuthor;
         expect(
-          inPostDetails(find.text('Delete post')),
+          inPostDetails(find.text('Delete chat')),
           author ? findsOneWidget : findsNothing,
         );
         expect(
-          inPostDetails(find.text('Leave post')),
+          inPostDetails(find.text('Leave chat')),
           canLeave ? findsOneWidget : findsNothing,
         );
         expect(
           inPostDetails(find.text('Report')),
           author ? findsNothing : findsOneWidget,
         );
-        expect(inPostDetails(find.text('Post details')), findsOneWidget);
+        expect(inPostDetails(find.text('Chat details')), findsOneWidget);
       });
     }
   });
@@ -688,12 +688,12 @@ void main() {
   });
 
   group('Pinning a Post in conversations from its ⋮ menu', () {
-    testWidgets('«Закрепить в «Постах»» pins through favorites', (
+    testWidgets('«Закрепить в разделе «Чаты»» pins through favorites', (
       tester,
     ) async {
       final h = await _pumpPost(tester, viewer: _reader);
 
-      await _pickMenuItem(tester, 'Закрепить в «Постах»');
+      await _pickMenuItem(tester, 'Закрепить в разделе «Чаты»');
 
       expect(h.favorites.pinCalls, [_postId]);
       expect(h.favorites.unpinCalls, isEmpty);
@@ -709,7 +709,7 @@ void main() {
       );
 
       await _openOverflow(tester);
-      expect(find.textContaining('Закрепить в «Постах»'), findsNothing);
+      expect(find.textContaining('Закрепить в разделе «Чаты»'), findsNothing);
       expect(find.textContaining('Открепить'), findsOneWidget);
 
       await tester.tap(find.textContaining('Открепить'));
@@ -724,10 +724,10 @@ void main() {
     testWidgets('asks first and leaves only after «Выйти»', (tester) async {
       final h = await _pumpPost(tester, viewer: _reader);
 
-      await _pickMenuItem(tester, 'Выйти из поста');
+      await _pickMenuItem(tester, 'Выйти из чата');
 
       expect(_confirmDialog(), findsOneWidget);
-      expect(_inDialog(find.text('Выйти из поста?')), findsOneWidget);
+      expect(_inDialog(find.text('Выйти из чата?')), findsOneWidget);
       expect(h.membership.postLeaveCalls, isEmpty);
 
       await tester.tap(_inDialog(find.byType(FilledButton)));
@@ -741,7 +741,7 @@ void main() {
         'the Post', (tester) async {
       final h = await _pumpPost(tester, viewer: _reader);
 
-      await _pickMenuItem(tester, 'Выйти из поста');
+      await _pickMenuItem(tester, 'Выйти из чата');
       await tester.tap(_inDialog(find.byType(FilledButton)));
       await _settle(tester);
 
@@ -766,7 +766,7 @@ void main() {
     testWidgets('cancelling the confirm does not leave', (tester) async {
       final h = await _pumpPost(tester, viewer: _reader);
 
-      await _pickMenuItem(tester, 'Выйти из поста');
+      await _pickMenuItem(tester, 'Выйти из чата');
       await tester.tap(_inDialog(find.byType(TextButton)));
       await _settle(tester);
 
@@ -785,11 +785,11 @@ void main() {
       await _openOverflow(tester);
 
       // Positive anchor: the menu is open and has the shared items.
-      expect(find.text('О посте'), findsOneWidget);
+      expect(find.text('О чате'), findsOneWidget);
       expect(find.textContaining('Выйти'), findsNothing);
     });
 
-    testWidgets('the author is not offered «Выйти из поста»', (
+    testWidgets('the author is not offered «Выйти из чата»', (
       tester,
     ) async {
       await _pumpPost(tester, viewer: _author);
@@ -797,7 +797,7 @@ void main() {
       await _openOverflow(tester);
 
       // Positive anchor: the menu is open and has the author's own items.
-      expect(find.text('О посте'), findsOneWidget);
+      expect(find.text('О чате'), findsOneWidget);
       expect(find.textContaining('Выйти'), findsNothing);
     });
   });

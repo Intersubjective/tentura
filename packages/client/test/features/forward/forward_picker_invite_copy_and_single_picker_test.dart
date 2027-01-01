@@ -16,8 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../integration_test/support/text_input_sheet_scenario.dart';
 import '../../support/phone_surface.dart';
 
-const _inviteEmptyEn = 'No one else in this post to invite';
-const _inviteEmptyRu = 'В посте больше некого позвать';
+const _inviteEmptyEn = 'No one else in this chat to invite';
+const _inviteEmptyRu = 'В чате больше некого позвать';
 
 const _forwardWidgetDir = 'lib/features/forward/ui/widget';
 

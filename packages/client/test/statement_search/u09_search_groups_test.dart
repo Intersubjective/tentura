@@ -304,7 +304,7 @@ void main() {
           _boris.id,
           'Requests',
           'B-direct',
-          'Posts',
+          'Chats',
           'P-direct',
         ]);
         expect(
@@ -334,8 +334,8 @@ void main() {
 
   group('Results in content only', () {
     for (final (locale, requests, posts) in const [
-      (_en, 'Requests', 'Posts'),
-      (_ru, 'Запросы', 'Посты'),
+      (_en, 'Requests', 'Chats'),
+      (_ru, 'Запросы', 'Чаты'),
     ]) {
       _searchTest(
         'fill the Requests and Posts groups and label only matches by meaning as related in ${locale.languageCode}',
@@ -430,7 +430,7 @@ void main() {
         'Requests',
         'B-z',
         alex.id,
-        'Posts',
+        'Chats',
         'P-z',
         'P-a',
       ]);
@@ -445,7 +445,7 @@ void main() {
         'B-z',
         alex.id,
         'B-a',
-        'Posts',
+        'Chats',
         'P-z',
         'P-a',
         'P-m',
@@ -521,7 +521,7 @@ void main() {
             alex.id,
             'Requests',
             'B-1',
-            'Posts',
+            'Chats',
             'P-1',
           ]);
           expect(search.textOf(_person(alex)), contains(_marias));
@@ -572,7 +572,7 @@ void main() {
           alex.id,
           'Requests',
           'B-1',
-          'Posts',
+          'Chats',
           'P-1',
         ]);
         expect(search.read, contains(_weakHint));
@@ -748,7 +748,7 @@ void main() {
           await search.tester.tap(_more(), warnIfMissed: false);
           await search.app.settle();
         }
-        expect(search.outline, ['People', alex.id, 'Posts', 'P-1']);
+        expect(search.outline, ['People', alex.id, 'Chats', 'P-1']);
         second.complete();
         await search.app.settle();
 
@@ -758,7 +758,7 @@ void main() {
           _dina.id,
           'Requests',
           'B-1',
-          'Posts',
+          'Chats',
           'P-1',
         ]);
         await search.loadMore();

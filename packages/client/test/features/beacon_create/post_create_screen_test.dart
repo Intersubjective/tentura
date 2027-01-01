@@ -551,7 +551,7 @@ void main() {
 
         expect(find.text('Новый чат'), findsOneWidget);
         expect(_textField, findsOneWidget);
-        expect(find.text('О чём ваш пост?'), findsOneWidget);
+        expect(find.text('О чём ваш чат?'), findsOneWidget);
         expect(find.text('Фото'), findsOneWidget);
         expect(find.text('Файлы'), findsOneWidget);
         expect(find.text('Вставить изображение'), findsOneWidget);

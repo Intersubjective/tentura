@@ -493,7 +493,7 @@ const _privacyKey = 'postBudInvitePrivacyHint';
 Matcher _privacyCopy(Locale locale) => switch (locale.languageCode) {
   'ru' => allOf(
     matches(r'приглашение получат только (?:отмеч|выбран)[а-яё]*'),
-    matches(r'пост остан[а-яё]* как есть'),
+    matches(r'чат остан[а-яё]* открытым'),
     isNot(matches(r'не узна|не увид')),
     isNot(contains('просьб')),
     isNot(contains('маяк')),
@@ -501,7 +501,7 @@ Matcher _privacyCopy(Locale locale) => switch (locale.languageCode) {
   ),
   _ => allOf(
     matches(r'\bonly the people you (?:pick|tick)\b.*\binvitation\b'),
-    matches(r'\bpost stays as it is\b'),
+    matches(r'\bchat will stay open\b'),
     isNot(matches(r'(?:not|won[’\x27]t) (?:know|learn|see)')),
     isNot(contains('beacon')),
   ),
@@ -849,7 +849,7 @@ void main() {
       if (profile == ForwardTargetProfile.postBudInvite) continue;
       final target = profile == ForwardTargetProfile.request
           ? 'Request'
-          : 'Post';
+          : 'Chat';
       testWidgets('the privacy line belongs to budding and is absent when '
           'forwarding a $target', (tester) async {
         await _pumpInviteStep(tester, _Server(members: twelve));
@@ -1317,7 +1317,7 @@ void main() {
         find.text(_ru.postBudInviteEmpty, skipOffstage: false),
         findsOneWidget,
       );
-      expect(_ru.postBudInviteEmpty, 'В посте больше некого позвать');
+      expect(_ru.postBudInviteEmpty, 'В чате больше некого позвать');
       _expectParagraphNotTruncated(tester, _ru.postBudInviteEmpty);
       expect(_overflowExceptions(tester), isEmpty);
     });
@@ -1355,7 +1355,7 @@ void main() {
       );
       expect(
         _en.postBudClosePost,
-        'Close the post and continue in the request',
+        'Close the chat and continue in the request',
       );
       _expectParagraphNotTruncated(tester, _en.postBudClosePost);
       expect(find.text(_en.unknownPerson, skipOffstage: false), findsNothing);

@@ -294,7 +294,7 @@ Finder get _enabledComposer => find.byWidgetPredicate(
 
 void main() {
   group('Participants opener when the Post scope closes while loading', () {
-    testWidgets('no error and no «О посте» sheet', (tester) async {
+    testWidgets('no error and no «О чате» sheet', (tester) async {
       final beacons = _GatedBeaconRepository();
       await _open(
         tester,
@@ -328,7 +328,7 @@ void main() {
   });
 
   group('Participants opener when the Post loads', () {
-    testWidgets('opens «О посте» exactly once, scrolled to participants', (
+    testWidgets('opens «О чате» exactly once, scrolled to participants', (
       tester,
     ) async {
       final beacons = _GatedBeaconRepository();
@@ -374,7 +374,7 @@ void main() {
       expect(find.byType(PostInfoSheet), findsNothing);
     });
 
-    testWidgets('does not open «О посте» for the Post that failed to load', (
+    testWidgets('does not open «О чате» for the Post that failed to load', (
       tester,
     ) async {
       await _open(tester, openParticipantsWhenReady: true);

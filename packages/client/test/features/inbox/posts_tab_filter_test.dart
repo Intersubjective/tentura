@@ -454,7 +454,7 @@ void _expectSummary(WidgetTester tester, Pattern copy) {
   final title = find.descendant(
     of: find.byType(TenturaPageTitle),
     matching: find.byWidgetPredicate(
-      (w) => w is Text && (w.data == 'Posts' || w.data == 'Посты'),
+      (w) => w is Text && (w.data == 'Chats' || w.data == 'Чаты'),
     ),
   );
   expect(title.hitTestable(), findsOneWidget);
@@ -659,7 +659,7 @@ void _registerChromeTests() {
           textScale: textScale,
           wire: PostsTabWire(_mixedRows()),
           body: (h) async {
-            final heading = find.text('Посты');
+            final heading = find.text('Чаты');
             expect(heading.hitTestable(), findsOneWidget);
             final context = tester.element(heading);
             expect(Localizations.localeOf(context), const Locale('ru'));

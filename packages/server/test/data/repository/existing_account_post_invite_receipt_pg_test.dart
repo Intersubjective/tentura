@@ -179,7 +179,7 @@ VALUES (@bob, @invitee, 1), (@invitee, @bob, 1)
           expect(firstReceipts.single['payload_sender_id'], _bob);
           expect(firstReceipts.single['beacon_author_id'], _alice);
           expect(firstReceipts.single['payload_beacon_kind'], 'post');
-          expect(firstReceipts.single['body'], 'Bob shared a post with you');
+          expect(firstReceipts.single['body'], 'Bob shared a chat with you');
           Future<List<String>> forwardEdgeIds() async => (await writer.execute(
             Sql.named('''
 SELECT id FROM public.beacon_forward_edge

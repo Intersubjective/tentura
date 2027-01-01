@@ -433,7 +433,7 @@ void main() {
 
     testWidgets('one fact from a Post says Post', (tester) async {
       await _pump(tester, _broughtMessage(count: 1, originBeaconKind: 1));
-      expect(find.text('Bob brought a fact from another Post'), findsOneWidget);
+      expect(find.text('Bob brought a fact from another Chat'), findsOneWidget);
       expect(find.text(_kFactText), findsOneWidget);
     });
 
@@ -450,7 +450,7 @@ void main() {
     ) async {
       await _pump(tester, _broughtMessage(count: 3, originBeaconKind: 1));
       expect(
-        find.text('Bob brought 3 facts from another Post'),
+        find.text('Bob brought 3 facts from another Chat'),
         findsOneWidget,
       );
       expect(find.text(_kFactText), findsNothing);
@@ -631,7 +631,7 @@ void main() {
     });
 
     testWidgets('one fact from a Post', (tester) async {
-      await expectLine(tester, 1, 1, ' факт из другого поста');
+      await expectLine(tester, 1, 1, ' факт из другого чата');
     });
 
     testWidgets('one fact of unknown origin', (tester) async {

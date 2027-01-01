@@ -269,7 +269,7 @@ void main() {
     ) async {
       expect(
         await lineFor(tester, postBondField, 'b'),
-        'On your field because you share the Post “Garden notes”',
+        'On your field because you share the Chat “Garden notes”',
       );
     });
 
@@ -360,7 +360,7 @@ void main() {
     ) async {
       expect(
         await lineFor(tester, postBondField, 'b', locale: 'ru'),
-        'На вашем поле, потому что у вас общий пост «Garden notes»',
+        'На вашем поле, потому что у вас общий чат «Garden notes»',
       );
     });
 

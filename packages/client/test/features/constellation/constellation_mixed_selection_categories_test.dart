@@ -325,8 +325,8 @@ void main() {
 
 void _categoryTests() {
   for (final (language, people, requests, posts) in const [
-    ('en', 'People', 'Requests', 'Posts'),
-    ('ru', 'Люди', 'Запросы', 'Посты'),
+    ('en', 'People', 'Requests', 'Chats'),
+    ('ru', 'Люди', 'Запросы', 'Чаты'),
   ]) {
     testWidgets('category names use the Field translations in $language', (
       tester,
@@ -399,7 +399,7 @@ void _categoryTests() {
           posts: 1,
           arranging: arranging,
         );
-        await tapCategory(tester, 'Posts', arranging: arranging);
+        await tapCategory(tester, 'Chats', arranging: arranging);
         expect(h.selection.state.targets, orderedEquals([account, phantom]));
         expectSelectionCategories(tester, people: 2, arranging: arranging);
         await tapCategory(tester, 'People', arranging: arranging);

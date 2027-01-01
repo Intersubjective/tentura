@@ -57,7 +57,7 @@ const _keys = [
 const _expectedEn = {
   'beaconRoomFactPickerTabRequest': 'In this Request',
   'beaconRoomFactPickerTabSaved': 'Saved',
-  'beaconRoomFactPickerTitlePost': 'In this Post',
+  'beaconRoomFactPickerTitlePost': 'In this Chat',
   'factPickerTabAll': 'All my facts',
   'beaconFactsAddMenuNew': 'New fact',
   'beaconFactsAddMenuPick': 'Pick from available',
@@ -71,7 +71,7 @@ const _expectedEn = {
 const _expectedRu = {
   'beaconRoomFactPickerTabRequest': 'В запросе',
   'beaconRoomFactPickerTabSaved': 'Сохранённые',
-  'beaconRoomFactPickerTitlePost': 'В посте',
+  'beaconRoomFactPickerTitlePost': 'В чате',
   'factPickerTabAll': 'Все мои факты',
   'beaconFactsAddMenuNew': 'Новый факт',
   'beaconFactsAddMenuPick': 'Выбрать из доступных',
@@ -372,14 +372,14 @@ void main() {
 
     test('scope labels name Request and Post', () {
       expect(enL10n.beaconRoomFactPickerTabRequest, contains('Request'));
-      expect(enL10n.beaconRoomFactPickerTitlePost, contains('Post'));
+      expect(enL10n.beaconRoomFactPickerTitlePost, contains('Chat'));
       expect(
         ruL10n.beaconRoomFactPickerTabRequest.toLowerCase(),
         contains('запрос'),
       );
       expect(
         ruL10n.beaconRoomFactPickerTitlePost.toLowerCase(),
-        contains('пост'),
+        contains('чат'),
       );
     });
   });
@@ -437,7 +437,7 @@ void main() {
       });
 
       for (final isPost in [false, true]) {
-        testWidgets('quote picker in a ${isPost ? 'Post' : 'Request'} shows '
+        testWidgets('quote picker in a ${isPost ? 'Chat' : 'Request'} shows '
             'every scope label in full', (tester) async {
           _registerLogger();
           registerFactRepository(FakeBeaconFactCardRepository());

@@ -233,12 +233,12 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale
 
   /// The Post group heading (spec §4.1): `Post: {root text ≤ 40}`.
   String postLabel(String locale, String body) =>
-      '${locale == 'ru' ? 'Пост' : 'Post'}: '
+      '${locale == 'ru' ? 'Чат' : 'Chat'}: '
       '${NotificationText.truncate(body, 40)}';
 
   String shared(String locale, String name) => locale == 'ru'
-      ? '$name делится с вами постом'
-      : '$name shared a post with you';
+      ? '$name делится с вами чатом'
+      : '$name shared a chat with you';
 
   /// The HTML of each section by heading.
   Map<String, String> sectionsOf(String html) => {
@@ -295,7 +295,7 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale
             );
             final email = await deliver(locale);
             final expected = length <= 40 ? body : '${body.substring(0, 39)}…';
-            final prefix = locale == 'ru' ? 'Пост' : 'Post';
+            final prefix = locale == 'ru' ? 'Чат' : 'Chat';
             expect(email.text, contains('$prefix: $expected\n'));
             if (length > 40) {
               for (final part in [email.html, email.text]) {
@@ -403,13 +403,13 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale
           final email = await deliver(locale);
           final postHeadings = locale == 'ru'
               ? [
-                  'Вам переслали посты',
-                  'Ответы на ваши посты',
+                  'Вам переслали чаты',
+                  'Ответы в ваших чатах',
                   'Скоро истекают',
                 ]
               : [
-                  'Posts shared with you',
-                  'Replies to your posts',
+                  'Chats shared with you',
+                  'Replies in your chats',
                   'Expiring soon',
                 ];
           final headings = RegExp(
@@ -567,18 +567,18 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale
       for (final (kind, en, ru) in [
         (
           'newRelay',
-          'Alice shared a post with you: A personal note',
-          'Alice делится с вами постом: A personal note',
+          'Alice shared a chat with you: A personal note',
+          'Alice делится с вами чатом: A personal note',
         ),
         (
           'postFirstResponse',
-          'Alice replied to your post',
-          'Alice отвечает на ваш пост',
+          'Alice replied in your chat',
+          'Alice отвечает в вашем чате',
         ),
         (
           'postExpiringSoon',
           'Expires soon. Turn it into a request to keep it going',
-          'Скоро исчезнет. Оформите запрос, чтобы продолжить',
+          'Скоро закроется. Оформите запрос, чтобы продолжить',
         ),
       ]) {
         test(

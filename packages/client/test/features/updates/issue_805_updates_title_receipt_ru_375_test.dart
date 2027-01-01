@@ -98,8 +98,8 @@ AttentionReceipt _postExpiringReceipt() => AttentionReceipt(
   category: 'requestProgress',
   kind: 'postExpiringSoon',
   priority: 'high',
-  title: 'Your post is about to expire',
-  body: 'Your post expires in under 3 hours',
+  title: 'Your chat is about to expire',
+  body: 'Your chat expires in under 3 hours',
   actionUrl: '/#/view/P1?is_deep_link=true',
   createdAt: DateTime.utc(2026, 10, 30, 12),
   collapsedCount: 1,
@@ -199,7 +199,7 @@ void main() {
     final titleRect = tester.getRect(title);
     expect(titleRect.right, lessThanOrEqualTo(kPhoneSurface.width));
     expect(titleRect.left, greaterThanOrEqualTo(0));
-    expect(find.textContaining('Ваш пост скоро исчезнет'), findsOneWidget);
+    expect(find.textContaining('Ваш чат скоро закроется'), findsOneWidget);
     expect(find.textContaining('about to expire'), findsNothing);
     expect(find.byType(UpdatesFeedTile), findsOneWidget);
     expect(tester.takeException(), isNull);

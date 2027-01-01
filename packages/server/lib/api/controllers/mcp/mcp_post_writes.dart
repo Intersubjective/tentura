@@ -65,7 +65,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
       setPinned,
     ),
   _draft: (
-    title: 'Save a private text Post draft',
+    title: 'Save a private text Chat draft',
     requiredScopes: const ['requests.write'],
     readOnlyHint: false,
     openWorldHint: false,
@@ -92,7 +92,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
           id is! String? ||
           body is! String ||
           hours is! int?) {
-        throw const FormatException('Invalid Post draft');
+        throw const FormatException('Invalid Chat draft');
       }
       final policy = switch (args['forward_policy']) {
         0 => BeaconForwardPolicyValue.closed,
@@ -153,7 +153,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
     },
   ),
   mcpPostPublishName: (
-    title: 'Publish a text Post to the selected recipients',
+    title: 'Start a text Chat with the selected recipients',
     requiredScopes: const ['requests.write'],
     readOnlyHint: false,
     openWorldHint: true,
@@ -309,14 +309,14 @@ Map<String, McpPrincipalTool> mcpPostWrites(
 /// Membership and lifetime affect the conversation. Only notification
 /// preferences and pins are private; none of these operations deletes history.
 enum McpPostChange {
-  leave('leave', 'Leave an addressed Post'),
-  returnTo('return', 'Return to a Post I left'),
-  mute('mute', 'Mute my Post notifications', private: true),
-  unmute('unmute', 'Clear my Post mute', private: true),
-  pin('pin', 'Pin a Post in my list', private: true),
-  unpin('unpin', 'Remove my Post pin', private: true),
-  shorten('shorten', 'End my open Post earlier'),
-  close('close', 'Close my open Post now');
+  leave('leave', 'Leave an addressed Chat'),
+  returnTo('return', 'Return to a Chat I left'),
+  mute('mute', 'Mute my Chat notifications', private: true),
+  unmute('unmute', 'Clear my Chat mute', private: true),
+  pin('pin', 'Pin a Chat in my list', private: true),
+  unpin('unpin', 'Remove my Chat pin', private: true),
+  shorten('shorten', 'End my open Chat earlier'),
+  close('close', 'Close my open Chat now');
 
   const McpPostChange(this.suffix, this.title, {this.private = false});
   final String suffix;
@@ -370,7 +370,7 @@ McpPrincipalTool _lifecycle(
     invoke: (agent, args) async {
       final id = args['post_id'];
       if (id is! String || id.isEmpty || !args.keys.every(fields.containsKey)) {
-        throw const FormatException('Invalid Post arguments');
+        throw const FormatException('Invalid Chat arguments');
       }
       final user = agent.principal.userId;
       try {

@@ -86,8 +86,8 @@ Future<SwitchListTile> _emailRow(
 ) async {
   await _pumpSettings(tester, cubit, locale);
   final title = locale == 'en'
-      ? 'Posts shared with me'
-      : 'Посты, которыми поделились со мной';
+      ? 'Chats shared with me'
+      : 'Чаты, которыми поделились со мной';
   final l10n = L10n.of(
     tester.element(find.byType(NotificationSettingsScreen)),
   )!;

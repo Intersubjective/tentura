@@ -587,8 +587,8 @@
   "beaconMakeLiveWithoutSending": "Опубликовать без отправки",
   "beaconCreateInviteMakeLiveConfirmTitle": "Опубликовать запрос?",
   "beaconCreateInviteMakeLiveConfirmBody": "Чтобы пригласить человека, которого ещё нет в Тентуре, запрос нужно сначала опубликовать. Отправки выбранным здесь людям не будет — только публикация.",
-  "beaconCreateInvitePostMakeLiveConfirmTitle": "Опубликовать пост?",
-  "beaconCreateInvitePostMakeLiveConfirmBody": "Чтобы пригласить человека, которого ещё нет в Тентуре, пост нужно сначала опубликовать. Отправки выбранным здесь людям не будет — только публикация.",
+  "beaconCreateInvitePostMakeLiveConfirmTitle": "Начать чат?",
+  "beaconCreateInvitePostMakeLiveConfirmBody": "Чтобы пригласить человека, которого ещё нет в Тентуре, сначала начните чат. Тем, кого вы выбрали на этом шаге, мы его пока не отправим.",
   "liveRequestTitle": "Открытый запрос",
   "@liveRequestTitle": {
     "context": "BeaconCreateScreen"
@@ -769,7 +769,7 @@
   "copySourcePickerFromOthers": "От других",
   "copySourcePickerArchive": "Архив",
   "copySourcePickerNoRequests": "Нет запросов для копирования",
-  "copySourcePickerNoPosts": "Нет постов для копирования",
+  "copySourcePickerNoPosts": "Нет чатов для копирования",
   "beaconCopiedFromBanner": "Скопировано из «{title}»",
   "beaconCreateLeaveTitle": "Сохранить черновик?",
   "beaconCreateLeaveBody": "Его можно будет дописать позже в черновиках.",
@@ -920,8 +920,8 @@
   "@inviteAcceptBeaconAccessBody": {
     "context": "InvitationAcceptDialog"
   },
-  "inviteAcceptPostTitle": "Принять приглашение к просмотру поста?",
-  "inviteAcceptPostAccessBody": "Принятие приглашения даст вам доступ к этому посту.",
+  "inviteAcceptPostTitle": "Принять приглашение в чат?",
+  "inviteAcceptPostAccessBody": "Принятие приглашения даст вам доступ к этому чату.",
   "inviteAcceptBeaconBody": "Принятие свяжет вас с {name} и добавит этот запрос в «Активность».",
   "@inviteAcceptBeaconBody": {
     "context": "InvitationAcceptDialog",
@@ -986,7 +986,7 @@
   "@forwardsGraphView": {
     "context": "ForwardsGraphScreen"
   },
-  "forwardsGraphViewPost": "Как расходился пост",
+  "forwardsGraphViewPost": "Как пересылали чат",
   "@forwardsGraphViewPost": {
     "context": "ForwardsGraphScreen — opened for a Post"
   },
@@ -1106,7 +1106,7 @@
   "@graphLegendForwardMarkerOpened": {
     "context": "ForwardsGraphScreen legend"
   },
-  "graphLegendForwardMarkerOpenedPost": "R — открыл пост",
+  "graphLegendForwardMarkerOpenedPost": "R — открыл чат",
   "@graphLegendForwardMarkerOpenedPost": {
     "context": "ForwardsGraphScreen legend — пересылка поста (#501)"
   },
@@ -1118,7 +1118,7 @@
   "@graphLegendForwardForwardedOn": {
     "context": "ForwardsGraphScreen legend"
   },
-  "graphLegendForwardForwardedOnPost": "Значок пересылки — этот человек переслал пост дальше",
+  "graphLegendForwardForwardedOnPost": "Значок пересылки — этот человек переслал чат дальше",
   "@graphLegendForwardForwardedOnPost": {
     "context": "ForwardsGraphScreen legend — пересылка поста (#501)"
   },
@@ -1360,7 +1360,7 @@
     "context": "GraphPersonContextPanel"
   },
   "constellationPersonSharedTitle": "Общие запросы",
-  "constellationPersonSharedCaption": "Запросы, в которых вы участвуете вместе. Предложения помощи, пересылки и общие посты здесь не показаны.",
+  "constellationPersonSharedCaption": "Запросы, в которых вы участвуете вместе. Предложения помощи, пересылки и общие чаты здесь не показаны.",
   "constellationPersonSharedMore": "Общих запросов может быть больше. Открыть профиль",
   "constellationPersonItemsActive": "Активные",
   "constellationPersonItemsClosed": "Закрытые",
@@ -1429,7 +1429,7 @@
       }
     }
   },
-  "constellationMorePosts": "{count, plural, one{ещё {count} пост} few{ещё {count} поста} many{ещё {count} постов} other{ещё {count} постов}}",
+  "constellationMorePosts": "{count, plural, one{ещё {count} чат} few{ещё {count} чата} many{ещё {count} чатов} other{ещё {count} чатов}}",
   "@constellationMorePosts": {
     "placeholders": {
       "count": {
@@ -1437,11 +1437,11 @@
       }
     }
   },
-  "constellationFewerPosts": "Свернуть посты",
+  "constellationFewerPosts": "Свернуть чаты",
   "@constellationFewerPosts": {
     "context": "ConstellationOverflowGroup"
   },
-  "constellationMorePostsByAuthor": "{count, plural, one{Ещё {count} пост от {name}} few{Ещё {count} поста от {name}} many{Ещё {count} постов от {name}} other{Ещё {count} поста от {name}}}",
+  "constellationMorePostsByAuthor": "{count, plural, one{Ещё {count} чат от {name}} few{Ещё {count} чата от {name}} many{Ещё {count} чатов от {name}} other{Ещё {count} чата от {name}}}",
   "@constellationMorePostsByAuthor": {
     "placeholders": {
       "count": {
@@ -2083,7 +2083,7 @@
   "@settingsFieldActivity": {
     "context": "SettingsScreen"
   },
-  "settingsFieldActivityHint": "Короткие импульсы показывают, когда люди что-то делают с запросами и постами, которые вам видны.",
+  "settingsFieldActivityHint": "Короткие импульсы показывают, когда люди что-то делают с запросами и чатами, которые вам видны.",
   "@settingsFieldActivityHint": {
     "context": "SettingsScreen"
   },
@@ -2481,7 +2481,7 @@
   "notificationCatAsksOfMeDesc": "Ждут вашего ответа; вы блокируете других",
   "notificationCatUnblocksMe": "Разблокировки",
   "notificationCatUnblocksMeDesc": "Обновления, позволяющие двигаться дальше",
-  "notificationCatPostsSharedWithMe": "Посты, которыми поделились со мной",
+  "notificationCatPostsSharedWithMe": "Чаты, которыми поделились со мной",
   "notificationCatCoordination": "Координация",
   "notificationCatCoordinationDesc": "Активность в обсуждениях запросов, где вы участвуете, включая @упоминания",
   "notificationCatConnections": "Связи",
@@ -2548,11 +2548,11 @@
       }
     }
   },
-  "inboxTabRejectedEmpty": "Нет убранных запросов и постов",
+  "inboxTabRejectedEmpty": "Нет убранных запросов и чатов",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
   },
-  "inboxRejectedEmptyHint": "Сюда попадают запросы и посты, которые вы убрали из «Активности». Любой из них можно вернуть.",
+  "inboxRejectedEmptyHint": "Сюда попадают запросы и чаты, которые вы убрали из «Активности». Любой из них можно вернуть.",
   "@inboxRejectedEmptyHint": {
     "context": "InboxScreen"
   },
@@ -2692,7 +2692,7 @@
   "@forwardBeaconTitle": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardPostTitle": "Переслать пост",
+  "forwardPostTitle": "Переслать чат",
   "@forwardPostTitle": {
     "context": "ForwardBeaconScreen"
   },
@@ -2801,7 +2801,7 @@
     }
   },
   "forwardRequestNotAllowed": "Вы не можете переслать этот запрос.",
-  "forwardPostNotAllowed": "Вы не можете переслать этот пост.",
+  "forwardPostNotAllowed": "Вы не можете переслать этот чат.",
   "forwardToCount": "Переслать · {count, plural, one{{count} получатель} few{{count} получателя} many{{count} получателей} other{{count} получателя}}",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
@@ -2916,7 +2916,7 @@
     "context": "ForwardBeaconScreen",
     "description": "Second line of the invite row."
   },
-  "forwardInviteNewPersonHintPost": "Получит ссылку на этот пост",
+  "forwardInviteNewPersonHintPost": "Получит ссылку на этот чат",
   "@forwardInviteNewPersonHintPost": {
     "context": "ForwardBeaconScreen",
     "description": "Second line of the invite row for a post."
@@ -3227,7 +3227,7 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyBrowsePosts": "Посмотреть посты",
+  "myWorkEmptyBrowsePosts": "Посмотреть чаты",
   "myWorkEmptyDraftsShortcut": "Черновики ({count})",
   "@myWorkEmptyDraftsShortcut": {
     "context": "MyWorkScreen",
@@ -3281,7 +3281,7 @@
     "context": "HowTenturaWorksContent",
     "description": "Section heading for the interactive navigation map"
   },
-  "orientationWherePosts": "Разговоры с людьми, которых вы выбрали.",
+  "orientationWherePosts": "Чаты с людьми, которых вы выбрали.",
   "@orientationWherePosts": {
     "context": "HowTenturaWorksContent",
     "description": "Nav-map description for the Posts tab"
@@ -3835,8 +3835,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
-  "postViewUnavailableTitle": "Пост недоступен",
-  "postViewUnavailableBody": "Не удалось загрузить этот пост. Возможно, он удалён или у вашего аккаунта нет доступа.",
+  "postViewUnavailableTitle": "Чат недоступен",
+  "postViewUnavailableBody": "Не удалось загрузить этот чат. Возможно, он удалён или у вашего аккаунта нет доступа.",
   "beaconViewLoadErrorBody": "При загрузке запроса произошла ошибка. Проверьте подключение и повторите попытку.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"
@@ -5056,7 +5056,7 @@
   "beaconRoomAttachPickFiles": "Файлы",
   "beaconRoomAttachPickFact": "Факт",
   "beaconRoomFactPickerTitle": "Выберите факт для цитаты",
-  "beaconRoomFactPickerTitlePost": "В посте",
+  "beaconRoomFactPickerTitlePost": "В чате",
   "beaconRoomFactPickerTabRequest": "В запросе",
   "beaconRoomFactPickerTabSaved": "Сохранённые",
   "beaconRoomFactPickerRemoveSaved": "Убрать из сохранённых",
@@ -5393,7 +5393,7 @@
       }
     }
   },
-  "updatesPostFirstResponseHeadline": "{name} ответил(а) на ваш пост",
+  "updatesPostFirstResponseHeadline": "{name} ответил(а) в вашем чате",
   "@updatesPostFirstResponseHeadline": {
     "description": "Updates row headline: someone replied to the reader's post (#736)",
     "placeholders": {
@@ -5487,19 +5487,19 @@
   "updatesFallbackBodyStatementResponse": "В «Активности» есть личное сообщение для вас",
   "updatesFallbackTitleStaleReminder": "Всё ещё ждёт внимания",
   "updatesFallbackBodyStaleReminder": "В теме запроса нужно внимание.",
-  "updatesFallbackTitlePostFirstResponse": "Отклик на ваш пост",
+  "updatesFallbackTitlePostFirstResponse": "Ответ в вашем чате",
   "@updatesFallbackTitlePostFirstResponse": {
     "description": "Updates row headline when the server stores no title on a postFirstResponse receipt."
   },
-  "updatesFallbackBodyPostFirstResponse": "Кто-то откликнулся на ваш пост.",
+  "updatesFallbackBodyPostFirstResponse": "Кто-то ответил в вашем чате.",
   "@updatesFallbackBodyPostFirstResponse": {
     "description": "Updates row body fallback for postFirstResponse when the server sends no excerpt."
   },
-  "updatesFallbackTitlePostExpiringSoon": "Ваш пост скоро исчезнет",
+  "updatesFallbackTitlePostExpiringSoon": "Ваш чат скоро закроется",
   "@updatesFallbackTitlePostExpiringSoon": {
     "description": "Updates row headline (#700) for the server-titled postExpiringSoon receipt: the author's Post expires soon. Push and email use the same words."
   },
-  "updatesFallbackBodyPostExpiringSoon": "Пост истекает меньше чем через 3 часа.",
+  "updatesFallbackBodyPostExpiringSoon": "Чат закроется менее чем через 3 часа.",
   "@updatesFallbackBodyPostExpiringSoon": {
     "description": "Updates row body fallback for postExpiringSoon when the server body is blank."
   },
@@ -5895,25 +5895,25 @@
   "closureResultDraftLastEdit": "В расчёте прошлая версия, последняя правка не вошла",
   "closureResultMarksTitle": "Твои закладки",
   "closureStoryRoomTitle": "Итоги от автора",
-  "postRowSharedBy": "{author} поделился(ась) постом",
-  "postRowSharedByFrom": "{author} поделился(ась) постом · переслал(а): {sender}",
-  "postRowReplied": "Пост · вам ответили",
-  "postRowMentioned": "Пост · вас упомянули",
-  "postRowFirstResponses": "На ваш пост откликнулись",
-  "postExpiringPushTitle": "Пост скоро закроется",
-  "postRowRepliesOnYourPost": "{count, plural, one{{count} ответ на ваш пост} few{{count} ответа на ваш пост} many{{count} ответов на ваш пост} other{{count} ответа на ваш пост}}",
+  "postRowSharedBy": "{author} поделился(ась) чатом",
+  "postRowSharedByFrom": "{author} поделился(ась) чатом · переслал(а): {sender}",
+  "postRowReplied": "Чат · вам ответили",
+  "postRowMentioned": "Чат · вас упомянули",
+  "postRowFirstResponses": "В вашем чате появились ответы",
+  "postExpiringPushTitle": "Чат скоро закроется",
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} ответ в вашем чате} few{{count} ответа в вашем чате} many{{count} ответов в вашем чате} other{{count} ответа в вашем чате}}",
   "activityActorPair": "{first} и {second}",
   "activityActorsAndMore": "{more, plural, =0{{names}} one{{names} и ещё {more} ответ} few{{names} и ещё {more} ответа} many{{names} и ещё {more} ответов} other{{names} и ещё {more} ответа}}",
   "postRowMoreMessages": "и ещё {count, plural, one{1 сообщение} few{{count} сообщения} many{{count} сообщений} other{{count} сообщения}}",
-  "activityTabConversations": "Посты",
+  "activityTabConversations": "Чаты",
   "postsTabArchive": "Архив",
-  "postsEmptyActiveTitle": "Нет активных постов",
-  "postsEmptyActiveBody": "Поделитесь чем-нибудь с людьми, которым доверяете. Посты доступны до 3 дней.",
-  "postsEmptyMineTitle": "У вас пока нет постов",
+  "postsEmptyActiveTitle": "Нет активных чатов",
+  "postsEmptyActiveBody": "Поделитесь чем-нибудь с людьми, которым доверяете. Чаты активны до 3 дней.",
+  "postsEmptyMineTitle": "У вас пока нет чатов",
   "postsEmptyDraftsTitle": "Нет черновиков",
-  "postsEmptyDraftsBody": "Здесь появятся посты, сохранённые без публикации.",
-  "postsEmptyArchivedTitle": "Нет архивных постов",
-  "postsEmptyArchivedBody": "Здесь появятся посты, срок которых истёк.",
+  "postsEmptyDraftsBody": "Здесь появятся чаты, сохранённые без отправки.",
+  "postsEmptyArchivedTitle": "Нет архивных чатов",
+  "postsEmptyArchivedBody": "Здесь появятся чаты, срок которых истёк.",
   "postDraftEyebrow": "Черновик",
   "postDraftEdited": "Изменён {age}",
   "postDraftUntitled": "Черновик без названия",
@@ -5930,7 +5930,7 @@
   "postRemainingSpokenDays": "{count, plural, one{остался {count} день} few{осталось {count} дня} many{осталось {count} дней} other{осталось {count} дня}}",
   "postRemainingSpokenHours": "{count, plural, one{остался {count} час} few{осталось {count} часа} many{осталось {count} часов} other{осталось {count} часа}}",
   "postRemainingSpokenMinutes": "{count, plural, one{осталась {count} минута} few{осталось {count} минуты} many{осталось {count} минут} other{осталось {count} минуты}}",
-  "postConversationYours": "Ваш пост",
+  "postConversationYours": "Ваш чат",
   "postConversationMuted": "Звук выключен",
   "postConversationOnlyYou": "Только вы",
   "postConversationPeople": "{count, plural, one{{count} человек} few{{count} человека} many{{count} человек} other{{count} человека}}",
@@ -5938,12 +5938,12 @@
   "postConversationDeclined": "{count, plural, one{{count} отказался} few{{count} отказались} many{{count} отказались} other{{count} отказались}}",
   "postMenuParticipants": "Участники",
   "postMenuAllowForwarding": "Разрешить пересылку",
-  "postMenuDelete": "Удалить пост",
+  "postMenuDelete": "Удалить чат",
   "postAllowForwardingTitle": "Разрешить пересылку?",
-  "postAllowForwardingBody": "Любой участник сможет переслать пост людям из своего круга, и они смогут участвовать. Выключить это будет нельзя.",
+  "postAllowForwardingBody": "Любой участник сможет переслать чат людям из своего круга, и они смогут участвовать. Выключить это будет нельзя.",
   "postAllowForwardingAction": "Разрешить",
-  "postDeleteConfirmTitle": "Удалить пост?",
-  "postDeleteConfirmBody": "Пост и все его сообщения будут удалены без возможности восстановления.",
+  "postDeleteConfirmTitle": "Удалить чат?",
+  "postDeleteConfirmBody": "Чат и все его сообщения будут удалены без возможности восстановления.",
   "postForwardedByLine": "{sender} переслал(а) вам: «{note}»",
   "@postForwardedByLine": {
     "placeholders": {
@@ -5963,7 +5963,7 @@
       }
     }
   },
-  "postStartedByLine": "{name} отправил(а) вам этот пост",
+  "postStartedByLine": "{name} отправил(а) вам этот чат",
   "@postStartedByLine": {
     "placeholders": {
       "name": {
@@ -5971,7 +5971,7 @@
       }
     }
   },
-  "postStartedByLineWithNote": "{name} отправил(а) вам этот пост: «{note}»",
+  "postStartedByLineWithNote": "{name} отправил(а) вам этот чат: «{note}»",
   "@postStartedByLineWithNote": {
     "placeholders": {
       "name": {
@@ -5983,7 +5983,7 @@
     }
   },
   "postParticipantAuthor": "Автор",
-  "postParticipantsInConversation": "В посте · {count}",
+  "postParticipantsInConversation": "В чате · {count}",
   "@postParticipantsInConversation": {
     "placeholders": {
       "count": {
@@ -6018,9 +6018,9 @@
   },
   "postParticipantViaYou": "переслали вы",
   "postParticipantsInvite": "Позвать",
-  "postParticipantsInviteSemantics": "Позвать кого-нибудь в этот пост",
-  "postParticipantsForwardsGraph": "Как пост дошёл до людей",
-  "roomConvertedToRequestNotice": "{author} превратил пост в запрос",
+  "postParticipantsInviteSemantics": "Позвать кого-нибудь в этот чат",
+  "postParticipantsForwardsGraph": "Как чат дошёл до людей",
+  "roomConvertedToRequestNotice": "{author} превратил(а) чат в запрос",
   "@roomConvertedToRequestNotice": {
     "placeholders": {
       "author": {
@@ -6029,14 +6029,14 @@
     }
   },
   "postCreateAllowForwarding": "Можно пересылать",
-  "postCreateLifetimeLabel": "Сколько живёт пост",
+  "postCreateLifetimeLabel": "Срок действия чата",
   "postCreateLifetime6h": "6 часов",
   "postCreateLifetime24h": "24 часа",
   "postCreateLifetime3d": "3 дня",
-  "postCreateLifetimeHint": "Потом пост уйдёт в архив. Продлить нельзя, сократить можно.",
+  "postCreateLifetimeHint": "Потом чат уйдёт в архив. Продлить нельзя, сократить можно.",
   "postCreatePasteShort": "Вставить",
-  "postCreateTextHint": "О чём ваш пост?",
-  "postCreateReplyLifetimeHint": "Все, кому вы отправите, смогут ответить под постом. Срок жизни: {lifetime}.",
+  "postCreateTextHint": "О чём ваш чат?",
+  "postCreateReplyLifetimeHint": "Все, кого вы пригласите, смогут отвечать в чате. Срок действия: {lifetime}.",
   "@postCreateReplyLifetimeHint": {
     "placeholders": {
       "lifetime": {
@@ -6050,18 +6050,18 @@
   "beaconCreateSendToCount": "Отправить ({count})",
   "beaconCreateRecipientNoteHint": "Добавьте заметку для этого человека (необязательно)",
   "postCreateDiscardTitle": "Сбросить черновик?",
-  "postCreateDiscardBody": "Пост ещё не отправлен. Текст и фото не сохранятся.",
+  "postCreateDiscardBody": "Чат ещё не отправлен. Текст и фото не сохранятся.",
   "postCreateDiscardConfirm": "Сбросить",
   "postCreateNeedHelp": "Нужна помощь? Создать запрос ›",
-  "postCreateMenuPost": "Пост",
+  "postCreateMenuPost": "Чат",
   "postCreateMenuPerson": "Человек",
   "postCreateMenuRequest": "Запрос",
   "constellationComposerRecipients": "Получат · {count}",
-  "constellationOpenPost": "Открыть пост",
+  "constellationOpenPost": "Открыть чат",
   "constellationComposerAddPerson": "Выбирать людей на карте",
   "constellationComposerCreate": "Создать",
   "constellationComposerRemoveRecipient": "Убрать: {name}",
-  "postMenuPin": "Закрепить в «Постах»",
+  "postMenuPin": "Закрепить в разделе «Чаты»",
   "postMenuUnpin": "Открепить",
   "postMenuMute": "Заглушить",
   "postMuteHour": "На 1 час",
@@ -6069,18 +6069,18 @@
   "postMuteDay": "На день",
   "postMuteThreeDays": "На 3 дня",
   "postMuteForever": "Навсегда",
-  "postMenuLeave": "Выйти из поста",
-  "postLeaveConfirmTitle": "Выйти из поста?",
-  "postLeaveConfirmBody": "Сообщения перестанут приходить, пост исчезнет из «Постов». Вернуться можно из «Не интересно».",
+  "postMenuLeave": "Выйти из чата",
+  "postLeaveConfirmTitle": "Выйти из чата?",
+  "postLeaveConfirmBody": "Вы перестанете получать сообщения, а чат исчезнет из раздела «Чаты». Вернуться можно из раздела «Не интересно».",
   "postLeaveConfirmAction": "Выйти",
-  "postOriginCardTitle": "Участник из поста",
-  "postOriginCardBody": "Вы в чате. Чтобы участвовать в деле — предложите помощь.",
-  "postOriginLeaveChat": "Выйти из чата",
-  "postOriginPeopleSection": "Из поста · {count}",
-  "postHeaderOpenInfo": "Открыть сведения о посте",
-  "postScreenTitle": "Пост",
-  "postMenuDetails": "О посте",
-  "postYourPostLabel": "Ваш пост",
+  "postOriginCardTitle": "Участник из чата",
+  "postOriginCardBody": "Вы в обсуждении запроса. Чтобы участвовать в деле, предложите помощь.",
+  "postOriginLeaveChat": "Выйти из обсуждения",
+  "postOriginPeopleSection": "Из чата · {count}",
+  "postHeaderOpenInfo": "Открыть сведения о чате",
+  "postScreenTitle": "Чат",
+  "postMenuDetails": "О чате",
+  "postYourPostLabel": "Ваш чат",
   "postRootPeopleCanForward": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · можно пересылать",
   "@postRootPeopleCanForward": {
     "placeholders": {
@@ -6106,7 +6106,7 @@
     }
   },
   "postMenuUnmuteForever": "Включить звук · заглушено навсегда",
-  "postInfoForwardingOpen": "Участники могут пересылать этот пост другим людям.",
+  "postInfoForwardingOpen": "Участники могут пересылать этот чат другим людям.",
   "postInfoForwardingClosed": "Только автор может позвать людей.",
   "postInfoMutedUntil": "Звук выключен до {time}",
   "@postInfoMutedUntil": {
@@ -6363,7 +6363,7 @@
   "attentionCardOfferAccepted": "Ваша помощь принята · {name}",
   "attentionCardOfferDeclined": "Помощь не понадобилась · {name}",
   "attentionCardOfferDeclinedWithReason": "{name} отклонил(а) ваше предложение: {reason}",
-  "attentionCardPostFirstReply": "Первый ответ на ваш пост · {name}",
+  "attentionCardPostFirstReply": "Первый ответ в вашем чате · {name}",
   "attentionCardInviteReceived": "{name} зовёт вас помочь",
   "attentionCardInviteAccepted": "{name} принял(а) приглашение",
   "attentionCardInviteDeclined": "{name} не сможет",
@@ -6388,8 +6388,8 @@
   "postBudAction": "Оформить запрос",
   "postBudInviteTitle": "Кого позвать",
   "postBudInviteExplanation": "Позванные получат приглашение в запрос и сами решат, участвовать ли.",
-  "postBudInvitePrivacyHint": "Приглашение получат только выбранные люди. Пост останется как есть: открытым.",
-  "postBudInvitePrivacyHintClosingPost": "Приглашение получат только выбранные люди. Пост закроется после создания запроса.",
+  "postBudInvitePrivacyHint": "Приглашение получат только выбранные люди. Чат останется открытым.",
+  "postBudInvitePrivacyHintClosingPost": "Приглашение получат только выбранные люди. Чат закроется после создания запроса.",
   "postBudInviteManyWarning": "Каждый отмеченный получит запрос. Отмечено: {count}",
   "@postBudInviteManyWarning": {
     "placeholders": {
@@ -6399,10 +6399,10 @@
     }
   },
   "postBudInviteNoteHint": "Почему зовёте (необязательно)",
-  "postBudClosePost": "Закрыть пост и продолжить в запросе",
-  "postCloseForbiddenError": "Закрыть пост может только его автор",
-  "postBudDiscoverableWarning": "Пост видели только его участники. Если сделать запрос видимым для всех, его увидят и другие.",
-  "postBudForwardingWarning": "В посте пересылка была выключена. Запрос можно пересылать.",
+  "postBudClosePost": "Закрыть чат и продолжить в запросе",
+  "postCloseForbiddenError": "Закрыть чат может только его автор",
+  "postBudDiscoverableWarning": "Чат видели только его участники. Если сделать запрос видимым для всех, его увидят и другие.",
+  "postBudForwardingWarning": "В чате пересылка была выключена. Запрос можно пересылать.",
   "postBudNotInvitedSnack": "Не удалось позвать: {names}",
   "@postBudNotInvitedSnack": {
     "placeholders": {
@@ -6436,7 +6436,7 @@
       }
     }
   },
-  "roomPostClosedNotice": "Пост закрыт. Продолжить можно в запросе «{title}».",
+  "roomPostClosedNotice": "Чат закрыт. Продолжить можно в запросе «{title}».",
   "@roomPostClosedNotice": {
     "placeholders": {
       "title": {
@@ -6446,10 +6446,10 @@
   },
   "postClosedMarker": "закрыт",
   "postArchivedMarker": "в архиве",
-  "roomPostExpiredNotice": "Срок поста истёк. Пост в архиве.",
-  "roomPostClosedByAuthorNotice": "Автор завершил пост. Пост в архиве.",
-  "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить можно в запросе.",
-  "postExpiredComposerNotice": "Срок действия поста истёк. Ответы доступны только для чтения.",
+  "roomPostExpiredNotice": "Срок действия чата истёк. Чат в архиве.",
+  "roomPostClosedByAuthorNotice": "Автор завершил чат. Чат в архиве.",
+  "postArchivedComposerHint": "Чат в архиве — писать нельзя. Продолжить можно в запросе.",
+  "postExpiredComposerNotice": "Срок действия чата истёк. Ответы доступны только для чтения.",
   "inviteCardTitle": "{name} зовёт вас помочь",
   "@inviteCardTitle": {
     "placeholders": {
@@ -6461,7 +6461,7 @@
   "inviteAccept": "Принять",
   "inviteJoinAsHelper": "Присоединиться как помощник",
   "inviteDecline": "Не смогу",
-  "beaconGrewFromPost": "Вырос из поста",
+  "beaconGrewFromPost": "Вырос из чата",
   "inviteAction": "Позвать",
   "inviteStatusPending": "приглашён(а)",
   "inviteStatusDeclined": "не сможет",
@@ -6656,7 +6656,7 @@
   "notificationPromptTitle": "Включить уведомления?",
   "notificationPromptBody": "Чтобы не пропустить, когда вы кому-то нужны. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
   "notificationExampleRequest": "Вам отправят запрос",
-  "notificationExampleReply": "Вам ответят в вашем чате",
+  "notificationExampleReply": "Вам ответят в обсуждении запроса",
   "notificationExampleAccept": "Другие примут ваше предложение помощи",
   "notificationPromptPromise": "Напишем только о том, что касается вас. Никакой рекламы. Что присылать, можно выбрать в настройках, там же всё можно отключить в любой момент.",
   "notificationPromptAllow": "Включить",
@@ -6745,7 +6745,7 @@
   "trustWidensReachHint": "Люди, которым вы доверяете и которые доверяют вам, расширяют круг тех, кого вы видите и кому можете отправлять.",
   "emptyInviteSomeoneAction": "Пригласить того, кому доверяете",
   "forwardSearchNoMatches": "Среди ваших людей никого не нашли.",
-  "postBudInviteEmpty": "В посте больше некого позвать",
+  "postBudInviteEmpty": "В чате больше некого позвать",
   "constellationInvitePeopleWithoutAccounts": "Пригласить тех, кто ещё не здесь",
   "constellationNoAccountsTitle": "В «Поле» пока нет контактов с аккаунтами",
   "constellationNoContactsTitle": "В «Поле» пока никого нет",
@@ -6795,10 +6795,10 @@
   "orientationInviterTitle": "За вас поручились: {name}",
   "orientationInviterIntro": "Посмотрите, что нужно этому человеку, или попросите о помощи сами.",
   "orientationSeeWhatInviterNeeds": "Посмотреть запросы: {name}",
-  "forwardAuthorPost": "Автор поста",
-  "forwardInviteDialogTitlePost": "Пригласите человека посмотреть этот пост",
-  "forwardInviteDialogBodyPost": "Человек присоединится к Тентуре как ваш контакт и увидит этот пост. Ссылка сработает один раз и действует {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}.",
-  "postChatReadOnlyHint": "Этот пост доступен только для чтения",
+  "forwardAuthorPost": "Автор чата",
+  "forwardInviteDialogTitlePost": "Пригласите человека посмотреть этот чат",
+  "forwardInviteDialogBodyPost": "Человек присоединится к Тентуре как ваш контакт и увидит этот чат. Ссылка сработает один раз и действует {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}.",
+  "postChatReadOnlyHint": "Этот чат доступен только для чтения",
   "beaconPublishWithoutSendingHiddenChildHint": "Не виден в «Поле»: его увидят только участники запроса, к которому он относится, и те, кому его отправят или перешлют.",
   "beaconRoutingBannerChild": "Пока вы его не отправите, этот запрос увидят только участники запроса, к которому он относится.",
   "beaconLobbyTitle": "Вопросы",
@@ -6842,7 +6842,7 @@
   "constellationFieldSearchHint": "Поиск по «Полю»",
   "constellationFieldSearchPeople": "Люди",
   "constellationFieldSearchRequests": "Запросы",
-  "constellationFieldSearchPosts": "Посты",
+  "constellationFieldSearchPosts": "Чаты",
   "constellationFieldSearchEmpty": "На вашем «Поле» ничего не найдено.",
   "constellationFieldSearchPrompt": "Начните вводить текст, чтобы искать по «Полю».",
   "constellationFieldSearchMinChars": "Введите не меньше двух символов.",
@@ -6864,7 +6864,7 @@
   "constellationFieldSearchStatusClosed": "Закрыто",
   "constellationResetPositions": "Сбросить позиции",
   "constellationResetPositionsTitle": "Сбросить все позиции?",
-  "constellationResetPositionsBody": "Все люди, запросы и посты, которые вы переместили на поле, вернутся на свои автоматические места — в том числе скрытые фильтрами и те, что за краем экрана, — на всех ваших устройствах.",
+  "constellationResetPositionsBody": "Все люди, запросы и чаты, которые вы переместили на поле, вернутся на свои автоматические места — в том числе скрытые фильтрами и те, что за краем экрана, — на всех ваших устройствах.",
   "constellationAutomaticLayout": "Автоматическая расстановка",
   "constellationArrange": "Расставить",
   "constellationUndo": "Отменить",
@@ -6893,7 +6893,7 @@
   "constellationFieldNewLegendHint": "Человек, который появился на вашем поле за последнюю неделю и которого вы ещё не открывали.",
   "constellationFieldNewSemantics": "{name}, новый на вашем поле",
   "constellationFieldUnreadLegend": "Непрочитанное",
-  "constellationFieldUnreadLegendHint": "Здесь есть новое: запрос или пост, который вы ещё не открывали, или новые сообщения в нём.",
+  "constellationFieldUnreadLegendHint": "Здесь есть новое: запрос или чат, который вы ещё не открывали, или новые сообщения в нём.",
   "constellationFieldUnreadBeaconSemantics": "{title}, непрочитано",
   "constellationFieldUnreadAuthorSemantics": "{name}, есть непрочитанное",
   "constellationTrustChainThrough": "Через: {chain}",
@@ -6903,12 +6903,12 @@
   "constellationTrustChainForwardedUnnamed": "На вашем поле, потому что кто-то переслал вам свой запрос",
   "constellationTrustChainPinned": "Вы закрепили этого человека на своём поле",
   "constellationTrustChainSharedRequest": "На вашем поле, потому что у вас общий запрос «{title}»",
-  "constellationTrustChainSharedPost": "На вашем поле, потому что у вас общий пост «{title}»",
+  "constellationTrustChainSharedPost": "На вашем поле, потому что у вас общий чат «{title}»",
   "constellationShowSection": "Показывать на поле",
   "constellationShowRequests": "Запросы",
   "constellationShowRequestsHint": "Показать или скрыть все запросы, в том числе закреплённые",
-  "constellationShowPosts": "Посты",
-  "constellationShowPostsHint": "Показать или скрыть все посты, в том числе закреплённые",
+  "constellationShowPosts": "Чаты",
+  "constellationShowPostsHint": "Показать или скрыть все чаты, в том числе закреплённые",
   "constellationShowPhantoms": "Пока не здесь",
   "constellationShowPhantomsHint": "Показать или скрыть тех, кого ещё нет в Тентуре",
   "personCreateCanvasAction": "Добавить человека, которого ещё нет в Тентуре",
@@ -7042,11 +7042,11 @@
   "personPanelRemoveBody": "Вы сможете снова добавить {name} позже.",
   "personPanelJoining": "{name} сейчас присоединяется к Тентуре",
   "constellationShowDegreeFirst": "1-й круг",
-  "constellationShowDegreeFirstHint": "Те, кому вы доверяете напрямую, с их запросами и постами",
+  "constellationShowDegreeFirstHint": "Те, кому вы доверяете напрямую, с их запросами и чатами",
   "constellationShowDegreeSecond": "2-й круг",
-  "constellationShowDegreeSecondHint": "Люди в двух шагах доверия от вас, с их запросами и постами",
+  "constellationShowDegreeSecondHint": "Люди в двух шагах доверия от вас, с их запросами и чатами",
   "constellationShowDegreeFurther": "3-й круг и дальше",
-  "constellationShowDegreeFurtherHint": "Люди в трёх и более шагах доверия или без видимой вам цепочки доверия, с их запросами и постами",
+  "constellationShowDegreeFurtherHint": "Люди в трёх и более шагах доверия или без видимой вам цепочки доверия, с их запросами и чатами",
   "constellationSelectMany": "Выбрать несколько",
   "constellationArrangeEntry": "Расположить…",
   "constellationArrangingTitle": "Расположение",
@@ -7056,12 +7056,12 @@
   "constellationArrangingHintMouse": "Перетащите узел, чтобы сдвинуть",
   "constellationFieldHoldHint": "Удерживайте человека или запрос, чтобы сдвинуть. Удерживайте пустое место, чтобы создать что-то здесь.",
   "constellationSelectionCount": "Выбрано: {count}",
-  "constellationSelectionHint": "Обведите рамкой или нажмите на людей, запросы и посты. Поле двигается двумя пальцами.",
-  "constellationSelectionHintMouse": "Обведите рамкой или щёлкните по людям, запросам и постам. Без этого режима рамку можно обвести с зажатым Shift.",
+  "constellationSelectionHint": "Обведите рамкой или нажмите на людей, запросы и чаты. Поле двигается двумя пальцами.",
+  "constellationSelectionHintMouse": "Обведите рамкой или щёлкните по людям, запросам и чатам. Без этого режима рамку можно обвести с зажатым Shift.",
   "constellationSelectionClear": "Снять выделение",
   "constellationSelectionDone": "Готово",
   "constellationArrangeSector": "Расставить сектором",
-  "constellationArrangeNeedsTwo": "Выберите хотя бы два объекта: людей, запросы или посты",
+  "constellationArrangeNeedsTwo": "Выберите хотя бы два объекта: людей, запросы или чаты",
   "constellationArrangeTooMany": "За один раз можно расставить не больше {max}",
   "constellationArrangeEditHint": "Перетащите сектор, чтобы сдвинуть его. Ничего не сдвинется, пока вы не нажмёте «Расставить».",
   "constellationArrangeSkipped": "{count, plural, one{{count} выбранный объект нельзя расставить — он останется на месте} few{{count} выбранных объекта нельзя расставить — они останутся на месте} many{{count} выбранных объектов нельзя расставить — они останутся на месте} other{{count} выбранного объекта нельзя расставить — они останутся на месте}}",
@@ -7344,13 +7344,13 @@
   "postRemainingHours": "осталось {count} ч",
   "postRemainingMinutes": "осталось {count} мин",
   "postActionShorten": "Сократить срок",
-  "postShortenTitle": "Когда закрыть пост?",
+  "postShortenTitle": "Когда закрыть чат?",
   "postShortenIn1h": "Через час",
   "postShortenIn6h": "Через 6 часов",
   "postShortenIn24h": "Через 24 часа",
   "postActionCloseNow": "Завершить сейчас",
-  "postCloseNowConfirmTitle": "Завершить пост?",
-  "postCloseNowConfirmBody": "Пост уйдёт в архив, писать в него будет нельзя. Отменить это нельзя.",
+  "postCloseNowConfirmTitle": "Завершить чат?",
+  "postCloseNowConfirmBody": "Чат уйдёт в архив, писать в него будет нельзя. Отменить это нельзя.",
   "constellationPinNoAccess": "Нет доступа",
   "constellationPinUnpublished": "Не опубликован",
   "constellationPinDeleted": "Удалён",
@@ -7368,18 +7368,18 @@
   "@postsSummaryActive": {"placeholders": {"count": {"type": "int"}}},
   "postsSummaryDrafts": "{count, plural, one{{count} черновик} few{{count} черновика} many{{count} черновиков} other{{count} черновика}}",
   "@postsSummaryDrafts": {"placeholders": {"count": {"type": "int"}}},
-  "postsSummaryMine": "{count, plural, one{{count} ваш пост} few{{count} ваших поста} many{{count} ваших постов} other{{count} вашего поста}}",
+  "postsSummaryMine": "{count, plural, one{{count} ваш чат} few{{count} ваших чата} many{{count} ваших чатов} other{{count} вашего чата}}",
   "@postsSummaryMine": {"placeholders": {"count": {"type": "int"}}},
   "postsSummaryArchived": "Только для чтения по истечении срока",
   "beaconRoomFactsBroughtOneFromRequest": "{actor} принёс(ла) факт из другого запроса",
   "@beaconRoomFactsBroughtOneFromRequest": {"placeholders": {"actor": {"type": "String"}}},
-  "beaconRoomFactsBroughtOneFromPost": "{actor} принёс(ла) факт из другого поста",
+  "beaconRoomFactsBroughtOneFromPost": "{actor} принёс(ла) факт из другого чата",
   "@beaconRoomFactsBroughtOneFromPost": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtOneNoOrigin": "{actor} принёс(ла) факт",
   "@beaconRoomFactsBroughtOneNoOrigin": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtManyFromRequest": "{count, plural, one{{actor} принёс(ла) {count} факт из другого запроса} few{{actor} принёс(ла) {count} факта из другого запроса} many{{actor} принёс(ла) {count} фактов из другого запроса} other{{actor} принёс(ла) {count} факта из другого запроса}}",
   "@beaconRoomFactsBroughtManyFromRequest": {"placeholders": {"actor": {"type": "String"}, "count": {"type": "int"}}},
-  "beaconRoomFactsBroughtManyFromPost": "{count, plural, one{{actor} принёс(ла) {count} факт из другого поста} few{{actor} принёс(ла) {count} факта из другого поста} many{{actor} принёс(ла) {count} фактов из другого поста} other{{actor} принёс(ла) {count} факта из другого поста}}",
+  "beaconRoomFactsBroughtManyFromPost": "{count, plural, one{{actor} принёс(ла) {count} факт из другого чата} few{{actor} принёс(ла) {count} факта из другого чата} many{{actor} принёс(ла) {count} фактов из другого чата} other{{actor} принёс(ла) {count} факта из другого чата}}",
   "@beaconRoomFactsBroughtManyFromPost": {"placeholders": {"actor": {"type": "String"}, "count": {"type": "int"}}},
   "beaconRoomFactsBroughtManyNoOrigin": "{count, plural, one{{actor} принёс(ла) {count} факт} few{{actor} принёс(ла) {count} факта} many{{actor} принёс(ла) {count} фактов} other{{actor} принёс(ла) {count} факта}}",
   "@beaconRoomFactsBroughtManyNoOrigin": {"placeholders": {"actor": {"type": "String"}, "count": {"type": "int"}}},
@@ -7389,11 +7389,11 @@
   "myWorkLatestFactsBrought": "{count, plural, one{принёс(ла) {count} факт} few{принёс(ла) {count} факта} many{принёс(ла) {count} фактов} other{принёс(ла) {count} факта}}",
   "buttonEdit": "Изменить",
   "beaconRoomFactOriginFromRequest": "Принесён из другого запроса",
-  "beaconRoomFactOriginFromPost": "Принесён из другого поста",
+  "beaconRoomFactOriginFromPost": "Принесён из другого чата",
   "beaconRoomFactOriginUnavailable": "Оригинал вам недоступен",
   "beaconRoomFactChangedSinceCopied": "Изменён после копирования",
   "beaconRoomFactSeeCopiedVersion": "Посмотреть скопированную версию",
-  "beaconRoomFactCardActionUseElsewhere": "Использовать в другом запросе или посте",
+  "beaconRoomFactCardActionUseElsewhere": "Использовать в другом запросе или чате",
   "beaconRoomFactCardActionSave": "Сохранить в мои факты",
   "beaconRoomFactCardActionUnsave": "Убрать из моих фактов",
   "beaconFactSavedLimit": "У вас уже 200 сохранённых фактов; сначала уберите лишние",
@@ -7403,7 +7403,7 @@
   "beaconFactCopySearchHint": "Поиск запросов",
   "beaconFactCopyCopiedTo": "Скопировано в «{title}»",
   "beaconFactCopyAlreadyThere": "Уже там",
-  "beaconFactCopyEmpty": "У вас нет открытого запроса или поста, куда можно скопировать",
+  "beaconFactCopyEmpty": "У вас нет открытого запроса или чата, куда можно скопировать",
   "beaconFactCopyUnavailable": "Этот факт больше недоступен",
   "beaconFactCopyAttachmentUnavailable": "Одно из вложений больше недоступно",
   "beaconFactCopyNotAllowed": "Вы не можете добавлять туда факты",
@@ -7431,10 +7431,10 @@
   "updatesDeadlineRemovedByHeadline": "{name} убрал(а) срок",
   "updatesDeadlineReminderHeadline": "Срок: {date}",
   "updatesRoomMessageNoTextBody": "{name}: новое сообщение",
-  "updatesPostLabel": "Пост: {text}",
-  "updatesPostLabelByAuthor": "Пост · {author}",
-  "updatesPostReplyHeadline": "{name} отвечает на ваш пост",
-  "updatesPostExpiresInBody": "Исчезнет через {hours} ч. Оформите запрос, чтобы продолжить",
+  "updatesPostLabel": "Чат: {text}",
+  "updatesPostLabelByAuthor": "Чат · {author}",
+  "updatesPostReplyHeadline": "{name} отвечает в вашем чате",
+  "updatesPostExpiresInBody": "Закроется через {hours} ч. Оформите запрос, чтобы продолжить",
   "updatesLinkedRequestStatusNamed": "Связанный запрос «{title}» {status, select, closed{закрыт} cancelled{отменён} reviewOpen{на подведении итогов} deleted{удалён} other{изменён}}",
   "updatesLinkedRequestStatusUnnamed": "Связанный запрос {status, select, closed{закрыт} cancelled{отменён} reviewOpen{на подведении итогов} deleted{удалён} other{изменён}}",
   "updatesClosureCancelledByHeadline": "{name} отменил(а) подведение итогов",
@@ -7447,9 +7447,9 @@
   "mapsConsentAllow": "Разрешить",
   "mapsConsentDecline": "Не сейчас",
   "postRoomEmptyRepliesHint": "Напишите первый ответ ниже.",
-  "postInfoAboutHeading": "Об этом посте",
+  "postInfoAboutHeading": "Об этом чате",
   "postInfoNoFacts": "Фактов пока нет",
-  "postInfoActionFieldHint": "Показать этот пост на поле",
+  "postInfoActionFieldHint": "Показать этот чат на поле",
   "postInfoLifetimeExpires": "{left} · до {date}",
   "postInfoLifetimeExpired": "В архиве · срок истёк {date}",
   "profileUnavailableTitle": "Профиль недоступен",
@@ -7458,7 +7458,7 @@
   "myFactsEmptyTitle": "Сохранённых фактов пока нет",
   "myFactsEmptyBody": "Чтобы факт появился здесь, выберите «Сохранить в мои факты» в его меню.",
   "myFactsFromRequest": "Из запроса",
-  "myFactsFromPost": "Из поста",
+  "myFactsFromPost": "Из чата",
   "profileStatementsTitle": "Чем может помочь {name}",
   "statementByViewer": "Ваша запись",
   "profileStatementSelfDescription": "{name} · О себе",

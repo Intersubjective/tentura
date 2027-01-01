@@ -35,9 +35,9 @@ const _third = 'Mreplythird1';
 const _rootText = 'Ladder for Saturday';
 final _pastDeadline = DateTime.utc(2026, 11, 14, 11);
 const _system = Profile();
-const _expiryHintEn = 'This post has expired. Replies are read-only.';
+const _expiryHintEn = 'This chat has expired. Replies are read-only.';
 const _expiryHintRu =
-    'Срок действия поста истёк. Ответы доступны только для чтения.';
+    'Срок действия чата истёк. Ответы доступны только для чтения.';
 const _closeReasons = ['expired', 'closedByAuthor', 'budded'];
 
 Map<String, dynamic> _closeNotice(String reason) => {

@@ -118,7 +118,7 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
 Finder _inAppBar(Finder f) =>
     find.descendant(of: find.byType(AppBar), matching: f);
 
-Finder _titleText([String label = 'Пост']) => _inAppBar(find.text(label));
+Finder _titleText([String label = 'Чат']) => _inAppBar(find.text(label));
 
 Future<void> _openOverflow(WidgetTester tester) async {
   final button = _inAppBar(find.byIcon(Icons.more_vert));
@@ -133,15 +133,15 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 500));
 }
 
-/// ⋮ → «О посте».
+/// ⋮ → «О чате».
 Future<void> _openInfo(WidgetTester tester) async {
   await _openOverflow(tester);
-  await tester.tap(find.text('О посте'));
+  await tester.tap(find.text('О чате'));
   await _settle(tester);
   expect(find.byType(PostInfoSheet), findsOneWidget);
 }
 
-/// Taps [target] inside «О посте», scrolling it into view first.
+/// Taps [target] inside «О чате», scrolling it into view first.
 Future<void> _tapInSheet(WidgetTester tester, Finder target) async {
   final inSheet = find.descendant(
     of: find.byType(PostInfoSheet),
@@ -269,7 +269,7 @@ void main() {
                 expect(
                   inside(
                     find.text(
-                      language == 'ru' ? 'Пост недоступен' : 'Post unavailable',
+                      language == 'ru' ? 'Чат недоступен' : 'Chat unavailable',
                     ),
                   ),
                   findsOneWidget,
@@ -287,7 +287,7 @@ void main() {
                   findsNothing,
                 );
                 expect(
-                  _titleText(language == 'ru' ? 'Пост' : 'Post'),
+                  _titleText(language == 'ru' ? 'Чат' : 'Chat'),
                   findsNothing,
                 );
                 expect(find.byIcon(Icons.north_east), findsNothing);
@@ -545,7 +545,7 @@ void main() {
           surface: const Size(1280, 800),
           locale: const Locale('en'),
         );
-        expect(_titleText('Post'), findsOneWidget);
+        expect(_titleText('Chat'), findsOneWidget);
         expect(_inAppBar(find.textContaining('2 participants')), findsNothing);
         expect(
           find.descendant(
@@ -673,7 +673,7 @@ void main() {
       expect(find.text('1 person · Can be forwarded'), findsOneWidget);
     });
 
-    testWidgets('tapping the title opens «О посте»', (tester) async {
+    testWidgets('tapping the title opens «О чате»', (tester) async {
       await pumpPostScreen(
         tester,
         beacon: fixturePost(),
@@ -716,7 +716,7 @@ void main() {
     void expectMenuTones(WidgetTester tester, String destructiveLabel) {
       final rows = <(Widget?, String, bool)>[];
       for (final (label, destructive) in [
-        ('О посте', false),
+        ('О чате', false),
         (destructiveLabel, true),
       ]) {
         final text = find.text(label);
@@ -903,7 +903,7 @@ void main() {
       });
     }
 
-    testWidgets('keeps «О посте», mute, pin and «Жалоба» for a member', (
+    testWidgets('keeps «О чате», mute, pin and «Жалоба» for a member', (
       tester,
     ) async {
       await pumpPostScreen(
@@ -913,9 +913,9 @@ void main() {
       );
       await _openOverflow(tester);
 
-      expect(find.text('О посте'), findsOneWidget);
+      expect(find.text('О чате'), findsOneWidget);
       expect(find.text('Заглушить ›'), findsOneWidget);
-      expect(find.text('Закрепить в «Постах»'), findsOneWidget);
+      expect(find.text('Закрепить в разделе «Чаты»'), findsOneWidget);
       expect(find.text('Жалоба'), findsOneWidget);
       // #715: the participants are one tap away from ⋮ too.
       expect(find.text('Участники'), findsOneWidget);
@@ -923,13 +923,13 @@ void main() {
         'Граф пересылок',
         'Показать на поле',
         'Переслать',
-        'Удалить пост',
+        'Удалить чат',
       ]) {
         expect(find.text(moved), findsNothing, reason: moved);
       }
     });
 
-    testWidgets('#715 «Участники» opens «О посте» at the participants', (
+    testWidgets('#715 «Участники» opens «О чате» at the participants', (
       tester,
     ) async {
       await pumpPostScreen(
@@ -981,7 +981,7 @@ void main() {
       );
     });
 
-    testWidgets('author sees «Удалить пост» and no «Жалоба»', (tester) async {
+    testWidgets('author sees «Удалить чат» and no «Жалоба»', (tester) async {
       await pumpPostScreen(
         tester,
         beacon: fixturePost(),
@@ -989,11 +989,11 @@ void main() {
       );
       await _openOverflow(tester);
 
-      expect(find.text('Удалить пост'), findsOneWidget);
+      expect(find.text('Удалить чат'), findsOneWidget);
       expect(find.text('Жалоба'), findsNothing);
     });
 
-    testWidgets('«Удалить пост» asks «Удалить пост?» first', (tester) async {
+    testWidgets('«Удалить чат» asks «Удалить чат?» first', (tester) async {
       final h = await pumpPostScreen(
         tester,
         beacon: fixturePost(),
@@ -1001,15 +1001,15 @@ void main() {
       );
       await _openOverflow(tester);
 
-      await tester.tap(find.text('Удалить пост'));
+      await tester.tap(find.text('Удалить чат'));
       await _settle(tester);
 
-      expect(find.text('Удалить пост?'), findsOneWidget);
+      expect(find.text('Удалить чат?'), findsOneWidget);
       expect(h.room.deletedMessageIds, isEmpty);
     });
   });
 
-  group('«О посте»', () {
+  group('«О чате»', () {
     testWidgets('the shortcuts fit a narrow phone with large text', (
       tester,
     ) async {
@@ -1040,14 +1040,14 @@ void main() {
       expect(find.widgetWithText(TenturaSectionHeader, 'Люди'), findsOneWidget);
       // The author's row carries the «автор» note.
       expect(find.text('Автор'), findsOneWidget);
-      expect(find.text('Как пост дошёл до людей'), findsOneWidget);
+      expect(find.text('Как чат дошёл до людей'), findsOneWidget);
       expect(
-        find.text('Участники могут пересылать этот пост другим людям.'),
+        find.text('Участники могут пересылать этот чат другим людям.'),
         findsOneWidget,
       );
     });
 
-    testWidgets('«О посте» participant rows have no inline trust switch', (
+    testWidgets('«О чате» participant rows have no inline trust switch', (
       tester,
     ) async {
       await pumpPostScreen(
@@ -1060,7 +1060,7 @@ void main() {
       expect(find.byType(Switch), findsNothing);
     });
 
-    testWidgets('«Как пост дошёл до людей» opens the forwarding graph', (
+    testWidgets('«Как чат дошёл до людей» opens the forwarding graph', (
       tester,
     ) async {
       final h = await pumpPostScreen(
@@ -1070,7 +1070,7 @@ void main() {
       );
       await _openInfo(tester);
 
-      await _tapInSheet(tester, find.text('Как пост дошёл до людей'));
+      await _tapInSheet(tester, find.text('Как чат дошёл до людей'));
 
       expect(
         h.effects.emitted.whereType<NavigatePush>().map((e) => e.path),
@@ -1150,7 +1150,7 @@ void main() {
       expect(
         find.descendant(
           of: dialog,
-          matching: find.text('Пригласите человека посмотреть этот пост'),
+          matching: find.text('Пригласите человека посмотреть этот чат'),
         ),
         findsOneWidget,
       );
@@ -1191,7 +1191,7 @@ void main() {
       expect(invitations.deleted, ['Ipostinvite01']);
     });
 
-    testWidgets('author sees «Удалить пост» and no in-place conversion', (
+    testWidgets('author sees «Удалить чат» and no in-place conversion', (
       tester,
     ) async {
       await pumpPostScreen(
@@ -1203,7 +1203,7 @@ void main() {
 
       // The in-place Post→Request conversion is gone (budding E1).
       expect(find.text('Превратить в запрос'), findsNothing);
-      expect(find.text('Удалить пост'), findsOneWidget);
+      expect(find.text('Удалить чат'), findsOneWidget);
       expect(find.text('Жалоба'), findsNothing);
     });
   });
@@ -1242,7 +1242,7 @@ void main() {
       );
       await _openInfo(tester);
 
-      expect(find.text('Как пост дошёл до людей'), findsOneWidget);
+      expect(find.text('Как чат дошёл до людей'), findsOneWidget);
       expect(find.text('Разрешить пересылку'), findsNothing);
     });
 
@@ -1267,7 +1267,7 @@ void main() {
         expect(
           _inDialog(
             find.text(
-              'Любой участник сможет переслать пост людям из своего круга, '
+              'Любой участник сможет переслать чат людям из своего круга, '
               'и они смогут участвовать. Выключить это будет нельзя.',
             ),
           ),
@@ -1330,7 +1330,7 @@ void main() {
 
       await _openInfo(tester);
 
-      expect(find.text('Как пост дошёл до людей'), findsOneWidget);
+      expect(find.text('Как чат дошёл до людей'), findsOneWidget);
       expect(find.text('Разрешить пересылку'), findsNothing);
     });
   });
@@ -1475,7 +1475,7 @@ void main() {
         find.descendant(
           of: find.byType(BasicChatBody),
           matching: find.textContaining(
-            'Олег отправил(а) вам этот пост',
+            'Олег отправил(а) вам этот чат',
             findRichText: true,
           ),
         ),
@@ -1486,7 +1486,7 @@ void main() {
       expect(_stripExcerptText(), findsOneWidget);
     });
 
-    testWidgets('in English: «Theo sent you this post», no forward', (
+    testWidgets('in English: «Theo sent you this chat», no forward', (
       tester,
     ) async {
       const theo = Profile(id: 'Uauthor', displayName: 'Theo');
@@ -1504,7 +1504,7 @@ void main() {
         find.descendant(
           of: find.byType(BasicChatBody),
           matching: find.textContaining(
-            'Theo sent you this post',
+            'Theo sent you this chat',
             findRichText: true,
           ),
         ),
@@ -1515,7 +1515,7 @@ void main() {
     });
 
     // #667 review: the author's personal note on the send was dropped.
-    testWidgets('keeps the author note next to sent you this post', (
+    testWidgets('keeps the author note next to sent you this chat', (
       tester,
     ) async {
       await pumpPostScreen(
@@ -1535,7 +1535,7 @@ void main() {
         find.descendant(
           of: find.byType(BasicChatBody),
           matching: find.textContaining(
-            'Олег отправил(а) вам этот пост: «ты же хотел»',
+            'Олег отправил(а) вам этот чат: «ты же хотел»',
             findRichText: true,
           ),
         ),
@@ -1567,7 +1567,7 @@ void main() {
         find.descendant(
           of: find.byType(BasicChatBody),
           matching: find.textContaining(
-            'Theo sent you this post: “thought of you”',
+            'Theo sent you this chat: “thought of you”',
             findRichText: true,
           ),
         ),
@@ -1609,7 +1609,7 @@ void main() {
         find.descendant(
           of: find.byType(BasicChatBody),
           matching: find.textContaining(
-            'Олег отправил(а) вам этот пост',
+            'Олег отправил(а) вам этот чат',
             findRichText: true,
           ),
         ),
@@ -1642,7 +1642,7 @@ void main() {
       );
 
       expect(find.textContaining('Дима переслал(а) вам'), findsOneWidget);
-      expect(find.textContaining('отправил(а) вам этот пост'), findsNothing);
+      expect(find.textContaining('отправил(а) вам этот чат'), findsNothing);
       expect(_stripExcerptText(), findsOneWidget);
     });
   });
@@ -1669,7 +1669,7 @@ void main() {
       await tester.tap(deleteAction());
     }
 
-    testWidgets('asks «Удалить пост?» before the Post root is deleted', (
+    testWidgets('asks «Удалить чат?» before the Post root is deleted', (
       tester,
     ) async {
       final h = await pumpPostScreen(
@@ -1683,7 +1683,7 @@ void main() {
       await tapDelete(tester);
       await _settle(tester);
 
-      expect(find.text('Удалить пост?'), findsOneWidget);
+      expect(find.text('Удалить чат?'), findsOneWidget);
       expect(h.room.deletedMessageIds, isEmpty);
     });
 
@@ -1698,7 +1698,7 @@ void main() {
       await openRootActions(tester);
       await tapDelete(tester);
       await _settle(tester);
-      expect(find.text('Удалить пост?'), findsOneWidget);
+      expect(find.text('Удалить чат?'), findsOneWidget);
 
       await _tapDialogConfirm(tester);
 
@@ -1714,7 +1714,7 @@ void main() {
       await openRootActions(tester);
       await tapDelete(tester);
       await _settle(tester);
-      expect(find.text('Удалить пост?'), findsOneWidget);
+      expect(find.text('Удалить чат?'), findsOneWidget);
 
       await _tapDialogCancel(tester);
 
@@ -1781,11 +1781,11 @@ void _postReadingTests() {
     tearDown(() => RelativeTimestampTicker.debugClock = null);
 
     for (final (locale, title, menu, ownerLabel) in [
-      (english, 'Post', 'Post details', 'Your post'),
-      (const Locale('ru'), 'Пост', 'О посте', 'Ваш пост'),
+      (english, 'Chat', 'Chat details', 'Your chat'),
+      (const Locale('ru'), 'Чат', 'О чате', 'Ваш чат'),
     ]) {
       testWidgets(
-        '${locale.languageCode}: the first overflow action opens Post details',
+        '${locale.languageCode}: the first overflow action opens Chat details',
         (tester) async {
           await pumpPostScreen(
             tester,
@@ -1868,9 +1868,9 @@ void _postReadingTests() {
       expect(_mutedIndicator(), findsNothing);
       expect(_inAppBar(find.byIcon(Icons.push_pin)), findsNothing);
       expect(_inAppBar(find.byIcon(Icons.push_pin_outlined)), findsNothing);
-      final title = _inAppBar(find.text('Post'));
+      final title = _inAppBar(find.text('Chat'));
       expect(title, findsOneWidget);
-      expect(inRoot(find.text('Your post')), findsNothing);
+      expect(inRoot(find.text('Your chat')), findsNothing);
       await tester.tap(title);
       await _settle(tester);
       expect(details, findsOneWidget);
@@ -2252,7 +2252,7 @@ void _postReadingTests() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(_inAppBar(find.text('Post')), findsOneWidget);
+          expect(_inAppBar(find.text('Chat')), findsOneWidget);
           expect(pill, findsOneWidget);
           expect(
             inRoot(find.text('2 people · Can be forwarded')),

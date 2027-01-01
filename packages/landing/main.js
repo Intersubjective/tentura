@@ -119,7 +119,7 @@ function beaconOverlay(p) {
     el(
       'div',
       { class: 'beacon-title' },
-      () => p.beacon.title || (p.beacon.kind === 'post' ? t('a post') : t('a request')),
+      () => p.beacon.title || (p.beacon.kind === 'post' ? t('a chat') : t('a request')),
     ),
   ];
   if (initialBody) children.push(body);
@@ -686,8 +686,8 @@ function renderExistingUser(p) {
     heading = () => t('{name} shared a request with you', { name: inviterName(p) });
     body = () => t('Accepting the invite in the app only gives you access to this request.');
   } else if (p.beacon?.kind === 'post') {
-    heading = () => t('{name} shared a post with you', { name: inviterName(p) });
-    body = () => t('Accept the invite in the app to open the post.');
+    heading = () => t('{name} shared a chat with you', { name: inviterName(p) });
+    body = () => t('Accept the invite in the app to open the chat.');
   } else if (p.phantomInvite === true) {
     heading = () => t("Accept the invitation and you'll be on {name}'s map.", { name: inviterName(p) });
   } else {

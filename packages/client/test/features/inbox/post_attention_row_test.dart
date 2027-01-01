@@ -92,7 +92,7 @@ void main() {
       final otherPost = _postRow('Bpost000000002');
       expect(_leadingProfileIds(tester, otherPost), [_otherAuthorId]);
       expect(
-        _inRow(otherPost, find.textContaining('replies on your post')),
+        _inRow(otherPost, find.textContaining('replies in your chat')),
         findsNothing,
       );
       final ownPostAvatars = _leadingProfileIds(tester, _postRow(_postId));
@@ -115,7 +115,7 @@ void main() {
 
       final row = _postRow(_postId);
       final title = _inRow(row, find.text(_replyPostTitle));
-      final headline = _inRow(row, find.text('3 replies on your post'));
+      final headline = _inRow(row, find.text('3 replies in your chat'));
       expect(headline, findsOneWidget);
       expect(
         _inRow(
@@ -185,7 +185,7 @@ void main() {
       );
 
       final row = _postRow(_postId);
-      final headline = _inRow(row, find.text('3 replies on your post'));
+      final headline = _inRow(row, find.text('3 replies in your chat'));
       final title = _inRow(row, find.text('Weekend <b>ride</b> a<b and c>d'));
       final meta = _inRow(row, find.text('$age · Anna, Joris and 1 more'));
       expect(meta, findsOneWidget);
@@ -226,7 +226,7 @@ void main() {
             if (widget is! Text || widget.data == null) return false;
             final text = widget.data!;
             return number.hasMatch(text) &&
-                text.toLowerCase().contains('пост') &&
+                text.toLowerCase().contains('чат') &&
                 !RegExp('[·{}]').hasMatch(text);
           }),
         );
@@ -673,7 +673,7 @@ void main() {
     // event of kind roomMention); only the actor's name is added.
     for (final (name, eventOf, headline)
         in <(String, Map<String, dynamic> Function(String), String)>[
-          ('reply', _replyEvent, 'Anna отвечает на ваш пост'),
+          ('reply', _replyEvent, 'Anna отвечает в вашем чате'),
           ('mention', _mentionEvent, 'Anna упоминает вас'),
         ]) {
       testWidgets('a $name row headline names the actor and the row shows '
@@ -712,7 +712,7 @@ void main() {
           find.descendant(
             of: row,
             matching: find.textContaining(
-              'Пост: Кто в субботу на велопрогулку?',
+              'Чат: Кто в субботу на велопрогулку?',
             ),
           ),
           findsOneWidget,
@@ -736,7 +736,7 @@ void main() {
     });
 
     testWidgets("the first responses to the viewer's own Post say "
-        '«На ваш пост откликнулись» above the root excerpt', (tester) async {
+        '«В вашем чате появились ответы» above the root excerpt', (tester) async {
       await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
@@ -747,7 +747,7 @@ void main() {
       ]);
 
       expect(find.byType(PostAttentionRow), findsOneWidget);
-      expect(find.textContaining('На ваш пост откликнулись'), findsOneWidget);
+      expect(find.textContaining('В вашем чате появились ответы'), findsOneWidget);
       expect(
         find.textContaining('Смотрите, какой кот у нас поселился'),
         findsOneWidget,
@@ -837,7 +837,7 @@ void main() {
 
       expect(find.byType(PostAttentionRow), findsOneWidget);
       expect(find.byType(RequestAttentionCard), findsNothing);
-      expect(find.textContaining('Пост скоро закроется'), findsOneWidget);
+      expect(find.textContaining('Чат скоро закроется'), findsOneWidget);
       expect(find.textContaining('Отдам даром шкаф'), findsOneWidget);
       expect(find.textContaining('поделил'), findsNothing);
     });
@@ -865,7 +865,7 @@ void main() {
         '/post/view/<id>', (tester) async {
       final harness = await _pumpFeed(tester, [warning]);
 
-      await tester.tap(find.textContaining('Пост скоро закроется'));
+      await tester.tap(find.textContaining('Чат скоро закроется'));
       await tester.pump();
 
       final opened = harness.navigator.openedReceipts.single;
@@ -887,7 +887,7 @@ void main() {
 
       expect(find.byType(PostAttentionRow), findsOneWidget);
       expect(find.text('Оформить запрос'), findsNothing);
-      expect(find.textContaining('Пост скоро закроется'), findsNothing);
+      expect(find.textContaining('Чат скоро закроется'), findsNothing);
     });
   });
 

@@ -72,8 +72,8 @@ void main() {
         await showRoom(BeaconStatus.cancelled, post: true);
         expectReadOnlyComposer(
           ru
-              ? 'Этот пост доступен только для чтения'
-              : 'This post is read-only',
+              ? 'Этот чат доступен только для чтения'
+              : 'This chat is read-only',
         );
         await showRoom(BeaconStatus.closed, post: false);
         expectReadOnlyComposer(

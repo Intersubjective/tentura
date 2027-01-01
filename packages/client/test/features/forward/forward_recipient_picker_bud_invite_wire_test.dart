@@ -361,7 +361,7 @@ void main() {
         'state', (tester) async {
       await _pumpLoadedPicker(tester, empty: true);
 
-      expect(find.text('No one else in this post to invite'), findsOneWidget);
+      expect(find.text('No one else in this chat to invite'), findsOneWidget);
       expect(
         find.text(
           lookupL10n(const Locale('en')).forwardEmptyNoContactsTitle,

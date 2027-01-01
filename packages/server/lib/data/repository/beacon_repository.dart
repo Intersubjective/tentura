@@ -874,7 +874,7 @@ WHERE id = $1
     );
     if (affected == 0) {
       throw const BeaconCreateException(
-        description: 'Post is not an editable draft',
+        description: 'Chat is not an editable draft',
       );
     }
   });

@@ -22,7 +22,7 @@ final _activeQuiets = <String, List<Map<String, Object?>>>{
   ])
     for (final (kindName, kind) in [
       ('Requests', QuietWire.request),
-      ('Posts', QuietWire.post),
+      ('Chats', QuietWire.post),
     ])
       '$name, for $kindName only': [
         QuietPeer.quietRow(alexForwards.id, kind, source, _farFuture),

@@ -214,7 +214,7 @@ Finder _topBarText(bool Function(String text) test) => find.descendant(
   ),
 );
 
-final _postWord = RegExp(r'\bposts?\b', caseSensitive: false);
+final _postWord = RegExp(r'\bchats?\b', caseSensitive: false);
 final _requestWord = RegExp(r'\brequests?\b', caseSensitive: false);
 
 void main() {
@@ -235,7 +235,7 @@ void main() {
       expect(_topBarText((t) => t == 'Weekend picnic'), findsOneWidget);
     });
 
-    testWidgets('Russian: the title says «пост», not «запрос»', (
+    testWidgets('Russian: the title says «чат», not «запрос»', (
       tester,
     ) async {
       await _pumpScreen(
@@ -251,7 +251,7 @@ void main() {
         findsNothing,
       );
       expect(
-        _topBarText((t) => t.toLowerCase().contains('пост')),
+        _topBarText((t) => t.toLowerCase().contains('чат')),
         findsOneWidget,
       );
     });
@@ -269,7 +269,7 @@ void main() {
       expect(tooltip, matches(_postWord));
     });
 
-    testWidgets('Russian: the focused post node says «пост», not «запрос»', (
+    testWidgets('Russian: the focused post node says «чат», not «запрос»', (
       tester,
     ) async {
       final beacon = _beacon(kind: BeaconKind.post, id: 'Bpost1');
@@ -284,7 +284,7 @@ void main() {
       final tooltip = _openDetailsTooltip(tester).toLowerCase();
       expect(tooltip, isNot(l10n.openBeacon.toLowerCase()));
       expect(tooltip, isNot(contains('запрос')));
-      expect(tooltip, contains('пост'));
+      expect(tooltip, contains('чат'));
     });
 
     testWidgets('the legend does not say people can forward requests', (
@@ -377,7 +377,7 @@ void main() {
       expect(_topBarText(_requestWord.hasMatch), findsNothing);
     });
 
-    testWidgets('Russian: «пост» while the beacon is still loading', (
+    testWidgets('Russian: «чат» while the beacon is still loading', (
       tester,
     ) async {
       await _pumpScreen(
@@ -393,7 +393,7 @@ void main() {
         findsNothing,
       );
       expect(
-        _topBarText((t) => t.toLowerCase().contains('пост')),
+        _topBarText((t) => t.toLowerCase().contains('чат')),
         findsOneWidget,
       );
     });

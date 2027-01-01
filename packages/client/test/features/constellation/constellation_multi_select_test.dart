@@ -3592,8 +3592,8 @@ void main() {
         }
 
         for (final (count, reason) in const [
-          (0, 'Select at least two people, Requests or Posts'),
-          (1, 'Select at least two people, Requests or Posts'),
+          (0, 'Select at least two people, Requests or Chats'),
+          (1, 'Select at least two people, Requests or Chats'),
           (257, 'You can arrange up to 256 at a time'),
         ]) {
           testWidgets('with $count selected there is no arrange action and no '

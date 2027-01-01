@@ -574,11 +574,11 @@ void _postWording(WidgetTester tester, Locale locale, L10n l10n) {
   final dialog = tester.widget<TenturaConfirmDialog>(
     find.byType(TenturaConfirmDialog),
   );
-  // A whole word «пост»/«post» (not «постоянный»), never «запрос»/«request».
+  // The whole word «чат»/«chat», never «запрос»/«request».
   final post = RegExp(
     locale.languageCode == 'ru'
-        ? r'(^|[^а-яё])пост(а|у|ом|е|ы|ов)?([^а-яё]|$)'
-        : r'\bposts?\b',
+        ? r'(^|[^а-яё])чат(а|у|ом|е|ы|ов)?([^а-яё]|$)'
+        : r'\bchats?\b',
   );
   final request = locale.languageCode == 'ru' ? 'запрос' : 'request';
   for (final text in [dialog.title, dialog.content]) {

@@ -511,17 +511,17 @@ void main() {
                 ? ruPostsEmpty
                 : {
                     PostsFilter.active: (
-                      'No active posts',
-                      'Share something with your trusted people. Posts last up to 3 days.',
+                      'No active chats',
+                      'Share something with people you trust. Chats last up to 3 days.',
                     ),
-                    PostsFilter.authored: ('You have no posts yet', null),
+                    PostsFilter.authored: ('You have no chats yet', null),
                     PostsFilter.drafts: (
                       'No drafts',
-                      'Posts you save without publishing appear here.',
+                      'Chats you save without sending appear here.',
                     ),
                     PostsFilter.archived: (
-                      'No archived posts',
-                      'Posts appear here when their time ends.',
+                      'No archived chats',
+                      'Chats appear here when they expire.',
                     ),
                   };
             for (final MapEntry(key: filter, value: (title, body))
@@ -554,7 +554,7 @@ void main() {
     ) async {
       await tester.pumpWidget(postCardHost(_post(isAuthor: true), now: _now));
       expect(find.text('QA Alice'), findsOneWidget);
-      expect(find.text('Your post'), findsOneWidget);
+      expect(find.text('Your chat'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\bvia\b|\bto you\b')), findsNothing);
 
       final avatar = find.byType(TenturaAvatar);

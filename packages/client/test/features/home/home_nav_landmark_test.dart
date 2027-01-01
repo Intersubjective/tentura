@@ -42,7 +42,7 @@ import '../my_work/my_work_test_support.dart';
 import 'ui/rail_expectations.dart' show railLabel;
 
 const _destinationLabels = [
-  'Posts',
+  'Chats',
   'Requests',
   'Field',
   'Activity',

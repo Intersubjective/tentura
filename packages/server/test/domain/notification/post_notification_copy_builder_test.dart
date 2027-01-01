@@ -50,7 +50,7 @@ void main() {
       );
 
       expect(copy.title, 'Jordan');
-      expect(copy.body, 'Jordan shared a post with you');
+      expect(copy.body, 'Jordan shared a chat with you');
     });
 
     test('a Request arrival still says a request was forwarded', () {
@@ -86,7 +86,7 @@ void main() {
       );
 
       expect(copy.title, 'Sam');
-      expect(copy.body, 'Sam replied to your post');
+      expect(copy.body, 'Sam replied in your chat');
     });
 
     test('with an excerpt shows the excerpt', () {
@@ -115,7 +115,7 @@ void main() {
       );
 
       expect(copy.title, 'Иван');
-      expect(copy.body, 'Иван поделился постом с вами');
+      expect(copy.body, 'Иван делится с вами чатом');
     });
 
     test('a first response without an excerpt says the actor replied', () {
@@ -128,7 +128,7 @@ void main() {
         locale: 'ru',
       );
 
-      expect(copy.body, 'Иван откликнулся на ваш пост');
+      expect(copy.body, 'Иван ответил(а) в вашем чате');
     });
 
     test('a regional Russian locale code gets the same copy', () {
@@ -141,7 +141,7 @@ void main() {
         locale: 'ru-RU',
       );
 
-      expect(copy.body, 'Иван поделился постом с вами');
+      expect(copy.body, 'Иван делится с вами чатом');
     });
 
     test('an English locale keeps the English copy', () {
@@ -154,7 +154,7 @@ void main() {
         locale: 'en',
       );
 
-      expect(copy.body, 'Ivan shared a post with you');
+      expect(copy.body, 'Ivan shared a chat with you');
     });
   });
 }

@@ -128,8 +128,8 @@ void main() {
     final retry = ru ? 'Повторить' : 'Try again';
     final back = ru ? 'Назад' : 'Go back';
     final requestUnavailable = ru ? 'Запрос недоступен' : 'Request unavailable';
-    final postUnavailable = ru ? 'Пост недоступен' : 'Post unavailable';
-    final postTitle = ru ? 'Пост' : 'Post';
+    final postUnavailable = ru ? 'Чат недоступен' : 'Chat unavailable';
+    final postTitle = ru ? 'Чат' : 'Chat';
     final requestLabel = ru ? 'Запрос' : 'Request';
     final noConnection = ru ? 'Нет соединения' : 'No connection';
 

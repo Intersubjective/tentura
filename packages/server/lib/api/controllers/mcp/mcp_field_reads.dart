@@ -154,7 +154,7 @@ extension _FieldReads on McpPeopleReads {
       outputFields: const ['items', 'counts', 'nextCursor'],
     ),
     'tentura_field_search': _readTool(
-      'Search Field people, Requests and posts (limit per section)',
+      'Search Field people, Requests and Chats (limit per section)',
       _fieldSearch,
       properties: const {
         ..._fieldPage,

@@ -545,7 +545,7 @@ void main() {
       'A soft green pulse means this person is online. '
           'The person panel also shows Online.',
       'Someone who appeared on your Field in the last week and you have not opened yet.',
-      "Something new here: a Request or Post you haven't opened, or new messages in it.",
+      "Something new here: a Request or Chat you haven't opened, or new messages in it.",
     ]);
 
     await tester.ensureVisible(find.text('Wider network reach'));

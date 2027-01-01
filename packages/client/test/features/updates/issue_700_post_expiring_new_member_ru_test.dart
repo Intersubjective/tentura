@@ -1,5 +1,5 @@
 // #700 QA re-check, RU Updates:
-// 1. «Your post is about to expire» (postExpiringSoon; the server writes the
+// 1. «Your chat is about to expire» (postExpiringSoon; the server writes the
 //    English title in AttentionIntentCase) stayed English in Russian, while
 //    push and email already say «Пост скоро истечёт». It is now one of the
 //    server-titled rows the client reads in the locale.
@@ -21,8 +21,8 @@ import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 /// The literal title and body `AttentionIntentCase.postExpiringSoon` writes.
-const _serverTitle = 'Your post is about to expire';
-const _serverBody = 'Your post expires in under 3 hours';
+const _serverTitle = 'Your chat is about to expire';
+const _serverBody = 'Your chat expires in under 3 hours';
 const _payload = '{"eventType":"postExpiringSoon","beaconId":"P1"}';
 
 AttentionReceipt _expiringReceipt() => AttentionReceipt(
@@ -46,7 +46,7 @@ void main() {
   final en = lookupL10n(const Locale('en'));
 
   group('postExpiringSoon headline', () {
-    test('RU: reads «Ваш пост скоро исчезнет»', () {
+    test('RU: reads «Ваш чат скоро закроется»', () {
       final copy = resolveUpdatesFeedRowCopy(
         title: _serverTitle,
         body: _serverBody,
@@ -54,12 +54,12 @@ void main() {
         presentationPayloadJson: _payload,
         l10n: ru,
       );
-      expect(copy.headline, 'Ваш пост скоро исчезнет');
+      expect(copy.headline, 'Ваш чат скоро закроется');
       // The English server sentence does not survive as the second line.
       expect(copy.body, isNot(contains('expire')));
     });
 
-    test('EN: reads «Your post expires soon»', () {
+    test('EN: reads «Your chat expires soon»', () {
       final copy = resolveUpdatesFeedRowCopy(
         title: _serverTitle,
         body: _serverBody,
@@ -67,7 +67,7 @@ void main() {
         presentationPayloadJson: _payload,
         l10n: en,
       );
-      expect(copy.headline, 'Your post expires soon');
+      expect(copy.headline, 'Your chat expires soon');
     });
 
     test('RU: a row with a blank title falls back to the same words', () {
@@ -78,10 +78,10 @@ void main() {
         presentationPayloadJson: _payload,
         l10n: ru,
       );
-      expect(copy.headline, 'Ваш пост скоро исчезнет');
+      expect(copy.headline, 'Ваш чат скоро закроется');
     });
 
-    testWidgets('RU Updates row shows «Ваш пост скоро исчезнет»', (
+    testWidgets('RU Updates row shows «Ваш чат скоро закроется»', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -103,7 +103,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('Ваш пост скоро исчезнет'), findsOneWidget);
+      expect(find.textContaining('Ваш чат скоро закроется'), findsOneWidget);
       expect(find.textContaining('about to expire'), findsNothing);
       expect(find.textContaining('expires in under'), findsNothing);
       expect(tester.takeException(), isNull);

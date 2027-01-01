@@ -420,7 +420,7 @@ void main() {
     });
 
     testWidgets('«Pick from available» opens the picker on Saved and All my '
-        'facts, without an «In this Post» scope', (tester) async {
+        'facts, without an «In this Chat» scope', (tester) async {
       await _openInfoSheet(tester, wire: _Wire(const []));
 
       await _openMenu(tester);
@@ -437,7 +437,7 @@ void main() {
       expect(tabs.tabs, hasLength(2));
       expect(tabs.tabs[0], contains('Saved'));
       expect(tabs.tabs[1], 'All my facts');
-      expect(find.text('In this Post'), findsNothing);
+      expect(find.text('In this Chat'), findsNothing);
     });
 
     testWidgets('picking a saved fact copies it into the Post and the section '
@@ -527,8 +527,8 @@ void main() {
       );
     });
 
-    testWidgets('picking a saved fact from another Post shows «Brought from '
-        'another Post»', (tester) async {
+    testWidgets('picking a saved fact from another Chat shows «Brought from '
+        'another Chat»', (tester) async {
       final wire = _Wire(const [])..savedKind = BeaconKind.post.value;
       await _openInfoSheet(tester, wire: wire);
 
@@ -545,7 +545,7 @@ void main() {
 
       expect(wire.copyVars?['destinationBeaconId'], _postId);
       expect(_inSheet(find.text(_savedText)), findsOneWidget);
-      expect(_inSheet(find.text('Brought from another Post')), findsOneWidget);
+      expect(_inSheet(find.text('Brought from another Chat')), findsOneWidget);
     });
 
     for (final dismiss in ['Cancel button', 'tap outside']) {
@@ -653,7 +653,7 @@ void main() {
       await _settleLong(tester);
 
       expect(find.text('Edit history'), findsOneWidget);
-      expect(find.text('Use in another Request or Post'), findsOneWidget);
+      expect(find.text('Use in another Request or Chat'), findsOneWidget);
       expect(find.text('Copy text'), findsOneWidget);
       expect(_inSheet(_addButton), findsNothing);
     });

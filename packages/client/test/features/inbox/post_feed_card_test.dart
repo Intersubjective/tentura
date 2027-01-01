@@ -171,7 +171,7 @@ void main() {
           find.textContaining(forwarded, findRichText: true),
           findsNothing,
         );
-        expect(find.text('Your post'), findsNothing);
+        expect(find.text('Your chat'), findsNothing);
 
         await _pumpRow(tester, forwardedPost!, locale);
         expect(find.text(author), findsOneWidget);
@@ -180,7 +180,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining(direct, findRichText: true), findsNothing);
-        expect(find.text('Your post'), findsNothing);
+        expect(find.text('Your chat'), findsNothing);
       },
     );
 
@@ -218,7 +218,7 @@ void main() {
           );
 
           await _pumpRow(tester, ownPost!, locale);
-          expect(find.bySemanticsLabel(announces('Your post')), findsOneWidget);
+          expect(find.bySemanticsLabel(announces('Your chat')), findsOneWidget);
           expect(
             find.bySemanticsLabel(RegExp(r'\bvia\b|\bto you\b')),
             findsNothing,

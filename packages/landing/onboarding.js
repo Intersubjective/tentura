@@ -30,7 +30,7 @@ const RU = {
   Someone: 'Кто-то',
   'A friend': 'Друг',
   '{name} shared': '{name} делится',
-  'a post': 'пост',
+  'a chat': 'чатом',
   'a request': 'запрос',
   'Show more': 'Показать полностью',
   'Show less': 'Свернуть',
@@ -96,9 +96,9 @@ const RU = {
   '{name} shared a request with you': '{name} поделился с вами запросом',
   'Accepting the invite in the app only gives you access to this request.':
     'Принятие приглашения в приложении даст вам доступ только к этому запросу.',
-  '{name} shared a post with you': '{name} делится с вами постом',
-  'Accept the invite in the app to open the post.':
-    'Примите приглашение в приложении, чтобы открыть пост.',
+  '{name} shared a chat with you': '{name} делится с вами чатом',
+  'Accept the invite in the app to open the chat.':
+    'Примите приглашение в приложении, чтобы открыть чат.',
   "Accept the invitation and you'll be on {name}'s map.":
     'Примите приглашение, и вы будете на карте пользователя {name}.',
   '{name} wants to connect': '{name} хочет добавить вас в свою сеть',
@@ -152,8 +152,8 @@ const RU = {
     'Вы пришли по личному приглашению, как и все остальные: пригласивший вас друг уже в вашей сети. Добавляйте людей, которым доверяете, и публикуйте запрос, когда нужна помощь.',
   'Tentura is where you ask for help and offer yours — no public feed, no likes, no noise.':
     'Tentura — это место, где вы просите о помощи и помогаете сами: без общей ленты, лайков и шума.',
-  '{name} shared the post above with you. Join to read it and reply in its chat.':
-    '{name} делится с вами постом выше. Присоединяйтесь, чтобы прочитать его и ответить в чате.',
+  '{name} shared the chat above with you. Join to read and reply.':
+    '{name} делится с вами чатом выше. Присоединяйтесь, чтобы читать сообщения и отвечать.',
   '{name} wants your help with the request above. Join to see it, offer help or pass it on.':
     '{name} просит вашей помощи с запросом выше. Присоединяйтесь, чтобы увидеть его, предложить помощь или передать дальше.',
   '{name} wants you in their network, so you can ask each other for a hand.':
@@ -408,7 +408,7 @@ export function inviteLandingCopy({
   let why;
   if (hasRequest && isPost) {
     why = t(
-      '{name} shared the post above with you. Join to read it and reply in its chat.',
+      '{name} shared the chat above with you. Join to read and reply.',
       { name },
     );
   } else if (hasRequest) {

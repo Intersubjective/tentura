@@ -77,32 +77,32 @@ Future<void> main() async {
     }
 
     test(
-      'is «Post · {author}» in English',
+      'is «Chat · {author}» in English',
       () async {
         final rendered = await copy('en');
-        expect(rendered.entityLabel, 'Post · Alice');
+        expect(rendered.entityLabel, 'Chat · Alice');
         expect(
           const NotificationCopyRenderer().emailSubject(
             rendered,
             quoteLabel: false,
           ),
-          contains('Post · Alice'),
+          contains('Chat · Alice'),
         );
       },
       skip: skipReason,
     );
 
     test(
-      'is «Пост · {author}» in Russian',
+      'is «Чат · {author}» in Russian',
       () async {
         final rendered = await copy('ru');
-        expect(rendered.entityLabel, 'Пост · Alice');
+        expect(rendered.entityLabel, 'Чат · Alice');
         expect(
           const NotificationCopyRenderer().emailSubject(
             rendered,
             quoteLabel: false,
           ),
-          contains('Пост · Alice'),
+          contains('Чат · Alice'),
         );
       },
       skip: skipReason,
@@ -114,10 +114,10 @@ Future<void> main() async {
       'room_message_posted',
     ]) {
       test(
-        '$key names the Post «Post · {author}» / «Пост · {author}»',
+        '$key names the Post «Chat · {author}» / «Чат · {author}»',
         () async {
-          expect((await copy('en', key: key)).entityLabel, 'Post · Alice');
-          expect((await copy('ru', key: key)).entityLabel, 'Пост · Alice');
+          expect((await copy('en', key: key)).entityLabel, 'Chat · Alice');
+          expect((await copy('ru', key: key)).entityLabel, 'Чат · Alice');
         },
         skip: skipReason,
       );

@@ -256,7 +256,7 @@ Map<String, McpPrincipalTool> mcpMedia(
 
   return {
     mcpPostAttachName: (
-      title: 'Attach a file to my Post draft',
+      title: 'Attach a file to my Chat draft',
       requiredScopes: const ['requests.write'],
       readOnlyHint: false,
       openWorldHint: false,
@@ -314,7 +314,7 @@ Map<String, McpPrincipalTool> mcpMedia(
       },
     ),
     mcpPostDetachName: (
-      title: 'Remove a file from my Post draft',
+      title: 'Remove a file from my Chat draft',
       requiredScopes: const ['requests.write'],
       readOnlyHint: false,
       openWorldHint: false,

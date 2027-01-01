@@ -93,7 +93,7 @@ extension _PlanWrites on McpRequestWrites {
       reportsRevision: false,
     ),
     '${mcpPlanWritePrefix}step_cant_make': _planTool(
-      'Report that I cannot make my Plan step; chat does not post a message',
+      'Report that I cannot make my Plan step; the "chat" option does not send a discussion message',
       const {
         'step_id': _string,
         'base_revision_seq': _seq,

@@ -199,7 +199,7 @@ void main() {
       title: '',
       excerpt: 'The original Post text',
       authorName: 'Alex',
-      expected: 'Alex shared a post',
+      expected: 'Alex shared a chat',
     ),
     (
       kind: BeaconKind.request,
@@ -213,14 +213,14 @@ void main() {
       title: '',
       excerpt: '',
       authorName: 'Alex',
-      expected: 'Alex shared a post',
+      expected: 'Alex shared a chat',
     ),
     (
       kind: BeaconKind.post,
       title: '',
       excerpt: '   ',
       authorName: 'Alex',
-      expected: 'Alex shared a post',
+      expected: 'Alex shared a chat',
     ),
   ]) {
     testWidgets('dismissed ${example.kind.name} labels ${example.expected}', (

@@ -13,19 +13,19 @@ const ruView = 'Посмотреть';
 const ruClosedMarker = 'закрыт';
 const ruForwardedViaJoris = 'переслано: Joris';
 
-const ruActiveEmptyTitle = 'Нет активных постов';
+const ruActiveEmptyTitle = 'Нет активных чатов';
 const ruPostsEmpty = <PostsFilter, (String, String?)>{
   PostsFilter.active: (
     ruActiveEmptyTitle,
-    'Поделитесь чем-нибудь с людьми, которым доверяете. Посты доступны до 3 дней.',
+    'Поделитесь чем-нибудь с людьми, которым доверяете. Чаты активны до 3 дней.',
   ),
-  PostsFilter.authored: ('У вас пока нет постов', null),
+  PostsFilter.authored: ('У вас пока нет чатов', null),
   PostsFilter.drafts: (
     'Нет черновиков',
-    'Здесь появятся посты, сохранённые без публикации.',
+    'Здесь появятся чаты, сохранённые без отправки.',
   ),
   PostsFilter.archived: (
-    'Нет архивных постов',
-    'Здесь появятся посты, срок которых истёк.',
+    'Нет архивных чатов',
+    'Здесь появятся чаты, срок которых истёк.',
   ),
 };

@@ -149,10 +149,10 @@ final class PostNotOpenException extends BeaconHierarchyException
   static const codeNumber = 1332;
 
   @override
-  String get toEn => 'This post is archived';
+  String get toEn => 'This chat is archived';
 
   @override
-  String get toRu => 'Пост в архиве';
+  String get toRu => 'Чат в архиве';
 
   @override
   String toL10n(String? locale) => switch (locale) {
