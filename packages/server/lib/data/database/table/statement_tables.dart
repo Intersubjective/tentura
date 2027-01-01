@@ -91,8 +91,8 @@ class StatementDecisions extends Table with _RevisionKey {
   String get tableName => 'statement_decision';
 }
 
-/// One document for the current approval. SQL owns the composite FK to the
-/// decision and refreshes the keys in the transaction changing eligibility.
+/// One document for each current, non-withdrawn revision. SQL maintains the
+/// composite FK and keys; the search reader enforces publication or authorship.
 class StatementDocuments extends Table with _RevisionKey {
   late final keys = customType(PgTypes.textArray)();
 

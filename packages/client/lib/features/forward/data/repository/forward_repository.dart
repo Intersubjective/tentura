@@ -292,6 +292,7 @@ class ForwardRepository {
                 null => null,
                 final quote => ConstellationFieldSearchQuote(
                   authorId: quote.authorId,
+                  source: SearchQuoteSource.fromWire(quote.source),
                   text: quote.text,
                 ),
               },

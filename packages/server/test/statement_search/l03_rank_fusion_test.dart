@@ -214,7 +214,7 @@ List<double> _unit(double similarity) => [
 ];
 
 StatementVectorFixture _vector(
-  VisibleStatementRevision statement,
+  SearchPassage statement,
   double similarity, {
   double mean = 0,
 }) => (statement: statement, vector: _unit(similarity), mean: mean);

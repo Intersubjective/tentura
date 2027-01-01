@@ -13,7 +13,7 @@ import 'owner_graph_unit_of_work.dart';
 final class PersonNoteRepository implements PersonNoteRepositoryPort {
   const PersonNoteRepository(this._database);
 
-  static const _activeMergeJoin = '''
+  static const activeMergeJoin = '''
 LEFT JOIN public.phantom_merge m ON m.id = p.current_merge_id
   AND m.phantom_id = p.id AND m.owner_id = p.owner_id
   AND m.user_id = p.merged_user_id AND m.undone_at IS NULL
@@ -33,7 +33,7 @@ SELECT n.body, p.id AS phantom_id, p.display_name AS phantom_name
 FROM public.person_note n
 LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
 '''
-          '$_activeMergeJoin'
+          '$activeMergeJoin'
           r'''
 WHERE n.owner_id = $1 AND (
   n.subject_user_id = $2 OR p.id = $3 OR m.user_id = $2
@@ -76,7 +76,7 @@ SELECT DISTINCT COALESCE(n.subject_user_id, m.user_id) AS subject_user_id,
   CASE WHEN m.id IS NULL THEN n.subject_phantom_id END AS subject_phantom_id
 FROM public.person_note n
 LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
-$_activeMergeJoin
+$activeMergeJoin
 '''
             r'''
 WHERE n.owner_id = $1 AND n.body ILIKE $2 ESCAPE '!'

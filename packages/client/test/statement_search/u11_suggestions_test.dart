@@ -689,16 +689,23 @@ void main() {
     },
   );
 
-  for (final (locale, query, label) in const [
-    (Locale('ru'), 'ui', 'Ваша запись'),
-    (_en, 'тестировка', 'Your statement'),
+  for (final (locale, query, source, label) in const [
+    (Locale('ru'), 'ui', null, 'Ваша запись'),
+    (_en, 'тестировка', 'published', 'Your statement'),
+    (Locale('ru'), 'проверка', 'ownNote', 'Ваша личная заметка'),
+    (Locale('ru'), 'интерфейс', 'ownUnapproved', 'Ваш отзыв · Не одобрен'),
+    (_en, 'auditing', 'ownNote', 'Your private note'),
+    (_en, 'interface', 'ownUnapproved', 'Your review · Not approved'),
   ]) {
     testWidgets('Can help attributes the viewer’s own quote for $query', (
       t,
     ) async {
       const text = 'Тестировщик UI';
       final w = _Wire()
-        ..quotes[_alex] = searchQuote(forwardViewer, text)
+        ..quotes[_alex] = {
+          ...searchQuote(forwardViewer, text),
+          'source': ?source,
+        }
         ..rank = (q) => q == query ? [_alex] : [];
       await w.open(
         t,

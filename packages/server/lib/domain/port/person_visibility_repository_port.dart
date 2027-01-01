@@ -8,7 +8,7 @@ typedef SharedContext = ({String beaconId, String title});
 typedef StatementHighlight = ({int start, int end, String kind});
 
 typedef StatementSearchHit = ({
-  VisibleStatementRevision statement,
+  SearchPassage statement,
   int matchedTerms,
   int totalTerms,
   bool exactPhrase,
@@ -27,7 +27,7 @@ abstract class PersonVisibilityRepositoryPort {
     required String context,
   });
 
-  /// Approved attributions visible to both subject and seeker.
+  /// Published or authored by the seeker, subject to mutual visibility.
   Future<List<VisibleStatementRevision>> discoverStatements({
     required String viewerId,
     required String context,
@@ -41,7 +41,7 @@ abstract class PersonVisibilityRepositoryPort {
     required List<StatementCandidate> candidates,
   });
 
-  /// One hit per discoverable revision matching any distinct query term.
+  /// One hit per discoverable revision or private note matching any distinct query term.
   Future<List<StatementSearchHit>> searchStatements({
     required String viewerId,
     required String context,

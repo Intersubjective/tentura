@@ -3,6 +3,7 @@ query ForwardSuggestions($beaconId: String!, $context: String, $query: String) {
     people {
       id
       quote {
+        source
         authorId
         text
       }

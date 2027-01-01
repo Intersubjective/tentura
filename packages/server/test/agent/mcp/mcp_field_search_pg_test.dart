@@ -9,6 +9,31 @@ import 'mcp_field_tags_fixture.dart';
 final actor = LifecycleActors();
 
 Future<void> main() => fieldTests('field_search', actor, (owner) {
+  test(
+    'Field quotes only the caller’s private note and marks its source',
+    () async {
+      final me = owner();
+      final peer = await me.mutual('Garden helper');
+      final other = await me.mutual('Other gardener');
+      await me.sees(peer);
+      Future<JsonObject> search() => me.read(fieldSearch, {'query': 'Orchard'});
+      final before = await search();
+      for (final writer in [other, me.id]) {
+        await me.people.ownerWrite(
+          writer,
+          'INSERT INTO public.person_note (owner_id, subject_user_id, body) '
+          "VALUES (@owner, @id, 'Orchard pruning')",
+          {'owner': writer, 'id': peer},
+        );
+        if (writer == other) expect(await search(), before);
+      }
+      final response = await search();
+      expect(ids(response['people']), [peer]);
+      final person = (response['people']! as List).single as JsonObject;
+      expect(person['quote'], containsPair('source', 'ownNote'));
+    },
+  );
+
   group('Field content paging', () {
     test('mixed literal and lexical hits page exactly once in app order', () async {
       final me = owner();
