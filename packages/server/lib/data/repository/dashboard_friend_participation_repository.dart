@@ -22,7 +22,7 @@ final class DashboardFriendParticipationRepository
       RequestContext.current?.actor ?? (throw const UnauthorizedException());
 
   @override
-  Future<List<DashboardFriendParticipation>> readFriends() async {
+  Future<List<DashboardFriendParticipation>> readFriends({int? limit}) async {
     final rows = await _database
         .customSelect(
           '''
@@ -31,12 +31,13 @@ $_admissionsSql, ranked AS (
          row_number() OVER (PARTITION BY person_id ORDER BY accepted_at DESC, beacon_id) AS rn
   FROM admissions
 )
-SELECT * FROM ranked WHERE rn = 1 ORDER BY accepted_at DESC, person_id
+SELECT * FROM ranked WHERE rn = 1 ORDER BY accepted_at DESC, person_id LIMIT \$4
 ''',
           variables: [
             Variable.withString(_viewer),
             Variable.withString(kConstellationContext),
             const Variable<String>(null),
+            Variable<int>(limit),
           ],
         )
         .get();
@@ -90,42 +91,55 @@ ORDER BY accepted_at DESC, beacon_id LIMIT $6
         (throw const FormatException('Missing admission time')),
   );
 
-  // The view supplies one current pair, excluding authors and author-helper
-  // blocks. Check content access once per distinct candidate Request. History
+  // Set-wise equivalent of beacon_admitted_helper (m0210) and
+  // user_hidden_for_viewer (m0193): anti-join both block directions instead
+  // of evaluating block_hides for each pair. The batch content wall also
+  // implements beacon_can_read_admitted_helpers. History
   // dates the pair but never grants access; legacy pairs predate the log.
   static final _admissionsSql =
       '''
 WITH $fieldPopulationCtesSql, $fieldPinnedCteSql,
-helpers AS MATERIALIZED (
-  SELECT h.beacon_id, h.user_id
-  FROM public.beacon_admitted_helper h
-  JOIN population p ON p.id = h.user_id
-  JOIN public."user" u ON u.id = h.user_id
-  WHERE h.user_id <> \$1 AND (\$3::text IS NULL OR h.user_id = \$3)
+hidden AS MATERIALIZED (
+  SELECT target_kind, target_id FROM public.field_hidden
+  WHERE viewer_id = \$1 AND public.field_hide_is_effective(\$1, target_kind, target_id, hidden_at)
+), pairs AS MATERIALIZED (
+  SELECT bp.user_id, bp.beacon_id, bp.created_at
+  FROM public.beacon_participant bp
+  JOIN population p ON p.id = bp.user_id
+  JOIN public."user" u ON u.id = bp.user_id
+  WHERE bp.room_access = 3 AND bp.role <> 6 AND bp.user_id <> \$1 AND (\$3::text IS NULL OR bp.user_id = \$3)
+    AND NOT EXISTS (SELECT FROM public.user_block WHERE blocker_id = \$1 AND blocked_id = bp.user_id)
+    AND NOT EXISTS (SELECT FROM public.user_block WHERE blocked_id = \$1 AND blocker_id = bp.user_id)
     AND u.display_name ~ '[^[:space:]]'
-    AND NOT public.user_hidden_for_viewer(u, json_build_object('x-hasura-user-id', \$1::text))
-    AND public.field_item_visible(\$1, 2, h.user_id)
-), readable AS MATERIALIZED (
+    AND NOT EXISTS (SELECT FROM hidden WHERE target_kind = 2 AND target_id = bp.user_id)
+), candidates AS MATERIALIZED (
   SELECT b.id FROM public.beacon b
-  WHERE b.id IN (SELECT beacon_id FROM helpers)
-    AND b.kind = 0 AND b.status IN (
+  JOIN (SELECT DISTINCT beacon_id FROM pairs) d ON b.id = d.beacon_id
+  WHERE b.kind = 0 AND b.status IN (
       ${BeaconStatus.open.smallintValue}, ${BeaconStatus.needsMoreHelp.smallintValue}, ${BeaconStatus.enoughHelp.smallintValue}
     )
     AND b.published_at IS NOT NULL
     AND (b.user_id = \$1 OR $fieldRequestSourceSql)
-    AND public.field_item_visible(\$1, b.kind, b.id)
-    AND public.field_item_visible(\$1, 2, b.user_id)
-    AND public.beacon_can_read_admitted_helpers(b.id, \$1)
-), admissions AS MATERIALIZED (
-  SELECT h.user_id AS person_id, h.beacon_id, coalesce((
-    SELECT e.created_at FROM public.beacon_help_offer_admission_event e
-    WHERE e.beacon_id = h.beacon_id AND e.offer_user_id = h.user_id
-      AND e.action IN (${HelpOfferAdmissionAction.autoAdmit.smallintValue}, ${HelpOfferAdmissionAction.accept.smallintValue})
-    ORDER BY e.seq DESC LIMIT 1
-  ), bp.created_at) AS accepted_at
-  FROM helpers h
-  JOIN readable r ON r.id = h.beacon_id
-  JOIN public.beacon_participant bp USING (beacon_id, user_id)
+    AND NOT EXISTS (SELECT FROM hidden WHERE target_kind = 0 AND target_id = b.id)
+    AND NOT EXISTS (SELECT FROM hidden WHERE target_kind = 2 AND target_id = b.user_id)
+    AND NOT EXISTS (SELECT FROM public.inbox_item WHERE user_id = \$1 AND beacon_id = b.id AND status = 2)
+), readable AS MATERIALIZED (
+  SELECT public.beacon_readable_ids(\$1, ARRAY(SELECT id FROM candidates)) AS id
+), permitted AS MATERIALIZED (
+  SELECT p.* FROM pairs p JOIN readable r ON r.id = p.beacon_id
+  JOIN public.beacon b ON b.id = p.beacon_id AND b.user_id <> p.user_id
+  WHERE NOT EXISTS (SELECT FROM public.user_block WHERE blocker_id = b.user_id AND blocked_id = p.user_id)
+    AND NOT EXISTS (SELECT FROM public.user_block WHERE blocked_id = b.user_id AND blocker_id = p.user_id)
+), latest AS (
+  SELECT DISTINCT ON (e.beacon_id, e.offer_user_id) e.beacon_id, e.offer_user_id, e.created_at
+  FROM public.beacon_help_offer_admission_event e
+  JOIN permitted p ON p.beacon_id = e.beacon_id AND p.user_id = e.offer_user_id
+  WHERE e.action IN (${HelpOfferAdmissionAction.autoAdmit.smallintValue}, ${HelpOfferAdmissionAction.accept.smallintValue})
+  ORDER BY e.beacon_id, e.offer_user_id, e.seq DESC
+), admissions AS (
+  SELECT p.user_id AS person_id, p.beacon_id, coalesce(e.created_at, p.created_at) AS accepted_at
+  FROM permitted p
+  LEFT JOIN latest e ON e.beacon_id = p.beacon_id AND e.offer_user_id = p.user_id
 )
 ''';
 }
