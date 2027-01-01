@@ -79,15 +79,13 @@ class _ReaderRow extends StatelessWidget {
       now: now,
       l10n: l10n,
     );
-    return TenturaListRow(
-      verticalPadding: tt.rowGap,
+    return TenturaListRow.person(
       leading: TenturaAvatar.medium(
         profile: entry.profile,
         size: tt.avatarSize,
       ),
       title: Text(
         entry.profile.displayLabel(l10n.unknownPerson),
-        style: theme.textTheme.bodyMedium,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

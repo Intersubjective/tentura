@@ -183,11 +183,10 @@ class _PersonRow extends StatelessWidget {
     return PersonMenuGestures(
       enabled: hasPersonMenu,
       personId: participant.userId,
-      child: TenturaListRow(
+      child: TenturaListRow.person(
         leading: ExcludeSemantics(
           child: TenturaAvatar.medium(profile: profile),
         ),
-        verticalPadding: tt.rowGap,
         title: Text(
           isViewer
               ? l10n.labelYou
