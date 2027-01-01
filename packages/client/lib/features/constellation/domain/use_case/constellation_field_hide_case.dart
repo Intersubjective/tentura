@@ -83,10 +83,10 @@ final class ConstellationFieldHideCase {
   }
 
   void _publish() {
-    _store.hiddenBeacons = {
+    _store.updateHiddenBeacons({
       for (final (kind, id) in _keys)
         if (kind != 2) id,
-    };
+    });
     _changes.add(null);
   }
 
