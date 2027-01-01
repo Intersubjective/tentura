@@ -353,6 +353,12 @@ Text and photos need no further provider. For **optional voice notes** put both
 in `/etc/tentura/assistant.env` before starting. The bot migrates its database
 on startup.
 
+**Error details in the log** are off by default. To turn them on, set
+`LOG_ERROR_DETAILS=true` in `/etc/tentura/assistant.env` and run `bot up -d`
+(see below); the same image is used, no rebuild. The causes can quote chat
+content, so set it back to `false` after debugging. A plain `restart` does not
+re-read the env file.
+
 Back up `tentura_assistant` and separately escrow `STATE_KEY` and the private
 env files. Do not regenerate the key on restart. Do not use `docker compose
 config` without `-q`, dump container environments, or publish logs with secrets.
