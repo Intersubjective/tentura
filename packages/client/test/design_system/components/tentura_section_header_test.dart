@@ -20,25 +20,13 @@ TenturaSectionHeader _header({
   bool attention = false,
   String? subtitle,
 }) {
-  if (!attention && subtitle == null) {
-    return TenturaSectionHeader(label: _label, count: count);
-  }
-
-  try {
-    return Function.apply(TenturaSectionHeader.new, const [], {
-          #label: _label,
-          #count: ?count,
-          if (attention) #attentionCount: true,
-          #subtitle: ?subtitle,
-        })
-        as TenturaSectionHeader;
-    // Function.apply reports an unavailable named argument this way.
-    // ignore: avoid_catching_errors
-  } on NoSuchMethodError {
-    // Let the current header render with the arguments it accepts so the
-    // widget assertions expose the missing appearance.
-    return TenturaSectionHeader(label: _label, count: count);
-  }
+  return TenturaSectionHeader(
+    spacing: SectionSpacing.separated,
+    label: _label,
+    count: count,
+    attentionCount: attention,
+    subtitle: subtitle,
+  );
 }
 
 const _trailing = 'Дополнительные действия';
@@ -73,8 +61,13 @@ Future<void> _pumpHeading(
               child: SizedBox(
                 width: double.infinity,
                 child: inset == null
-                    ? TenturaSectionHeader(label: _label, trailing: trailing)
+                    ? TenturaSectionHeader(
+                        spacing: SectionSpacing.separated,
+                        label: _label,
+                        trailing: trailing,
+                      )
                     : TenturaSectionHeader(
+                        spacing: SectionSpacing.separated,
                         label: _label,
                         inset: inset,
                         trailing: trailing,
@@ -89,6 +82,26 @@ Future<void> _pumpHeading(
 }
 
 void main() {
+  for (final spacing in [SectionSpacing.flushTop, SectionSpacing.embedded]) {
+    testWidgets('$spacing does not add a second top gap', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme,
+          home: Scaffold(
+            body: TenturaSectionHeader(spacing: spacing, label: _label),
+          ),
+        ),
+      );
+      final heading = tester.getRect(find.byType(TenturaSectionHeader));
+      final label = tester.getRect(find.text(_label));
+      expect(label.top, heading.top);
+      expect(
+        heading.bottom - label.bottom,
+        spacing == SectionSpacing.embedded ? 0 : TenturaSpacing.headingGap,
+      );
+    });
+  }
+
   for (final locale in const [Locale('en'), Locale('ru')]) {
     final ru = locale.languageCode == 'ru';
     final headingLabel = ru ? _label : 'Participants';
@@ -126,6 +139,7 @@ void main() {
                         children: [
                           TenturaTechCard(child: Text(ru ? 'Алиса' : 'Alice')),
                           TenturaSectionHeader(
+                            spacing: SectionSpacing.separated,
                             label: headingLabel,
                             count: 2,
                             subtitle: detail,

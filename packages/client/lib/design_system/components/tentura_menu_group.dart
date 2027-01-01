@@ -30,19 +30,18 @@ extension TenturaMenuKeylines on TenturaTokens {
 class TenturaMenuGroup extends StatefulWidget {
   const TenturaMenuGroup({
     required this.children,
-    this.title,
     this.leadingIcons = true,
     super.key,
-  });
+  }) : title = null;
 
   /// Titled section, including its leading section gap. Do not wrap in an
   /// additional spacer. Untitled surfaces use the unnamed constructor.
   const TenturaMenuGroup.section({
-    required String title,
+    required String this.title,
     required this.children,
     this.leadingIcons = true,
     super.key,
-  }) : title = title;
+  });
 
   /// Section label, rendered by [TenturaSectionHeader] on the icon keyline.
   final String? title;

@@ -869,6 +869,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
           child: TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             label: l10n.activityForYouTitle,
             count: forYouCount,
             semanticsIdentifier: TestIds.activityForYouHeader,
@@ -1084,6 +1085,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       slivers: [
         SliverToBoxAdapter(
           child: TenturaSectionHeader(
+            spacing: SectionSpacing.separated,
             label: l10n.activityQuietGroup(
               senders.map((sender) => sender.name).join(', '),
               quietState.totalCount,

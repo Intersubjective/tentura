@@ -53,6 +53,7 @@ class PostParticipantsList extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         TenturaSectionHeader(
+          spacing: SectionSpacing.separated,
           label: l10n.labelBeaconTabPeople,
           inset: true,
           count: admitted.length,

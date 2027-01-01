@@ -249,7 +249,10 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                 style: theme.textTheme.titleLarge,
               ),
               if (scopes.isNotEmpty) ...[
-                TenturaSectionHeader(label: l10n.assistantGrantPermissions),
+                TenturaSectionHeader(
+                  spacing: SectionSpacing.separated,
+                  label: l10n.assistantGrantPermissions,
+                ),
                 for (final scope in scopes)
                   SwitchListTile(
                     title: Text(_scopeLabel(l10n, scope)),
@@ -260,7 +263,10 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                         : null,
                   ),
               ],
-              TenturaSectionHeader(label: l10n.assistantGrantConfirmation),
+              TenturaSectionHeader(
+                spacing: SectionSpacing.separated,
+                label: l10n.assistantGrantConfirmation,
+              ),
               RadioGroup<AgentConfirmMode>(
                 groupValue: grant.policy.confirmMode,
                 onChanged: (mode) {
@@ -280,7 +286,10 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                   ],
                 ),
               ),
-              TenturaSectionHeader(label: l10n.assistantGrantAdmission),
+              TenturaSectionHeader(
+                spacing: SectionSpacing.separated,
+                label: l10n.assistantGrantAdmission,
+              ),
               DropdownButton<AgentAdmissionMode>(
                 isExpanded: true,
                 value: grant.policy.admissionMode,
@@ -337,7 +346,10 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                       : null,
                 ),
               ],
-              TenturaSectionHeader(label: l10n.assistantActivityTitle),
+              TenturaSectionHeader(
+                spacing: SectionSpacing.separated,
+                label: l10n.assistantActivityTitle,
+              ),
               _buildActivity(l10n),
             ],
           ),

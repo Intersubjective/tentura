@@ -323,6 +323,18 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
 | Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. The Posts list (title, filters, cards, empty state) and an opened Post (text and replies) read as running text: `TenturaReadingScope` caps their column and app bar at `TenturaSpacing.readingMaxWidth` 600. `listPaneWidth` 360. Use available pane width to admit a split. A wide opened Post and Request share one centred frame, `chatPanesMaxWidth` 1008, with the top bar on its edges: the chat (`BeaconChatPane`) leads, a 12 px gap, then the details. In a Request the details open at their minimum, 440, and the handle gives them more; in a Post they are 360. Both split from the same body width, `TenturaSpacing.cardPanesMinWidth`; below it both are one column. A viewer who is not a participant yet gets the Request’s Questions in the same pane; the Questions card then leaves the details. Every chat bubble (text, photo, file, poll, fact, baton) is capped at `chatBubbleMaxWidth` 480, system lines stay centred. |
 
+### Section spacing
+
+Choose one owner for each gap. `TenturaSectionHeader` requires `spacing`:
+`SectionSpacing.separated` supplies `sectionGap` before and `headingGap`
+after. Use `flushTop` when the parent already supplies the top space (first
+heading inside a padded card or list); use `embedded` when the parent owns
+both edges, e.g. an accordion with its own tap target. `inset` affects only
+the horizontal gutter. `TenturaMenuGroup.section` starts a separated section;
+never add another spacer, top padding or `Column.spacing` before it.
+`TenturaMenuGroup` without a title is just a surface. Keep inline field
+labels and nested subgroup labels local, not full section headings.
+
 ### Photo treatment
 
 Use `TenturaPhoto` for tokenized clipping, a 1 px inset `photoHairline` and

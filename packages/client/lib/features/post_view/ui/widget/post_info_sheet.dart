@@ -239,9 +239,9 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
               ],
             ),
           ),
-          SizedBox(height: tt.sectionGap),
         ],
         TenturaSectionHeader(
+          spacing: SectionSpacing.separated,
           label: l10n.postInfoAboutHeading,
           inset: true,
         ),
@@ -321,7 +321,6 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
             },
           ),
         ),
-        SizedBox(height: tt.sectionGap),
         if (room != null)
           BlocBuilder<RoomCubit, RoomState>(
             bloc: room,
@@ -334,7 +333,6 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
               canAdd: roomState.canWriteDiscussion,
             ),
           ),
-        SizedBox(height: tt.sectionGap),
         _RevealOnOpen(
           key: PostInfoSheet.participantsKey,
           request: room == null ? null : widget.participantsRequest,
@@ -396,6 +394,7 @@ class _Facts extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TenturaSectionHeader(
+          spacing: SectionSpacing.separated,
           label: l10n.postInfoFactsHeading,
           count: facts.isEmpty ? null : facts.length,
           inset: true,

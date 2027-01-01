@@ -25,6 +25,7 @@ enum SectionSpacing {
 class TenturaSectionHeader extends StatelessWidget {
   const TenturaSectionHeader({
     required this.label,
+    required this.spacing,
     super.key,
     this.count,
     this.attentionCount = false,
@@ -33,7 +34,6 @@ class TenturaSectionHeader extends StatelessWidget {
     this.helperText,
     this.trailing,
     this.inset = false,
-    this.spacing = SectionSpacing.separated,
     this.semanticsIdentifier,
     this.expanded = false,
     this.onToggle,
@@ -136,7 +136,9 @@ class TenturaSectionHeader extends StatelessWidget {
         start: inset ? tt.screenHPadding : 0,
         end: inset ? tt.screenHPadding : 0,
         top: spacing == SectionSpacing.separated ? tt.sectionGap : 0,
-        bottom: spacing == SectionSpacing.embedded ? 0 : TenturaSpacing.headingGap,
+        bottom: spacing == SectionSpacing.embedded
+            ? 0
+            : TenturaSpacing.headingGap,
       ),
       child: action == null
           ? header

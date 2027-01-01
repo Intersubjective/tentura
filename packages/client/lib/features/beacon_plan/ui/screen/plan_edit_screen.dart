@@ -245,6 +245,7 @@ class PlanEditScreen extends StatelessWidget {
                               if (item is! PlanEditStep) {
                                 final day = (item as PlanListDay).day;
                                 return TenturaSectionHeader(
+                                  spacing: SectionSpacing.separated,
                                   key: ValueKey('day-$i'),
                                   label: planDayLabel(day, l10n.localeName),
                                   inset: true,

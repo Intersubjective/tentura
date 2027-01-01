@@ -176,7 +176,10 @@ class _ConstellationFieldSearchResultsState
     container: true,
     header: true,
     label: label,
-    child: TenturaSectionHeader(label: label),
+    child: TenturaSectionHeader(
+      spacing: SectionSpacing.separated,
+      label: label,
+    ),
   );
 
   Widget _emptyResult(
