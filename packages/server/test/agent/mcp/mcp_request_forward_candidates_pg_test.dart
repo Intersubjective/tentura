@@ -183,6 +183,7 @@ VALUES (@other, @peer, 2, 0, 3)
       blockerId: from,
       blockedId: to,
       cascadeMode: 0,
+      confirmTrustLoss: true,
     );
 
     Future<List<String>> domainIds() async => [

@@ -57,7 +57,13 @@ Future<void> main() => networkTests('network_changes', actor, (viewer) {
         final start = DateTime.utc(2024);
         if (changeTrust) {
           expect(await me.mutate('userSubscribe', 'objectId: "$peer"'), 1);
-          expect(await me.mutate('userUnsubscribe', 'objectId: "$peer"'), 0);
+          expect(
+            await me.mutate(
+              'userUnsubscribe',
+              'objectId: "$peer", confirmTrustLoss: true',
+            ),
+            0,
+          );
         }
         final before = DateTime.timestamp();
         final result = await me.network(

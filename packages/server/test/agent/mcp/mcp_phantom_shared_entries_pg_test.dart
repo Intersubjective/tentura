@@ -14,6 +14,7 @@ import 'mcp_transport_fixture.dart';
 final actor = LifecycleActors();
 
 Future<void> main() => McpPgFixture.register('shared_entries', (fixture) {
+  setUpAll(() => fixture().installStatementSearchOnLegacyTaxonomy());
   late KnowledgeViewer owner;
   late KnowledgeViewer viewer;
   late String source;

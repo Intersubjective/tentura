@@ -65,7 +65,13 @@ Future<void> main() => networkTests('network_statistics', actor, (viewer) {
       }
 
       final before = await capture(2);
-      expect(await alice.mutate('userUnsubscribe', 'objectId: "${me.id}"'), 0);
+      expect(
+        await alice.mutate(
+          'userUnsubscribe',
+          'objectId: "${me.id}", confirmTrustLoss: true',
+        ),
+        0,
+      );
       final after = await capture(1);
       before();
       after();

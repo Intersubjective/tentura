@@ -1,6 +1,8 @@
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
+import 'package:tentura_server/data/database/migration/_migrations.dart';
+
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/disposable_pg_target.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart';
@@ -89,6 +91,16 @@ final class McpPgFixture {
       setUp(() => fixture.oauth.reset());
       tests(() => fixture);
     });
+  }
+
+  /// Keep the retired taxonomy at m0436 for non-disclosure assertions, but
+  /// install the independent statement schema used by today's search readers.
+  Future<void> installStatementSearchOnLegacyTaxonomy() async {
+    for (final migration in [m0443, m0444, m0445, m0455, m0456, m0457]) {
+      for (final sql in migration.statements) {
+        await oauth.writer.execute(sql);
+      }
+    }
   }
 
   Future<IssuedTokens> issue({
