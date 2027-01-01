@@ -153,6 +153,43 @@ void main() {
   });
 
   group('Field hidden sheet from Field filters', () {
+    testWidgets('RU: remaining time and count update on an open sheet', (
+      tester,
+    ) async {
+      await useFieldSheetPhone(tester);
+      final clock = tester.binding.clock;
+      final expiry = clock.now().add(const Duration(minutes: 2, seconds: 30));
+      await withHiddenField(
+        tester,
+        (_) async => {
+          'fieldHiddenItems': [
+            if (clock.now().isBefore(expiry))
+              {
+                ...hiddenFieldRow(0),
+                'expiresAt': expiry.toUtc().toIso8601String(),
+              },
+            hiddenFieldRow(1),
+          ],
+        },
+        (sent) async {
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Осталось 2 минуты'), findsOneWidget);
+          await tester.pump(const Duration(minutes: 1));
+          expect(find.textContaining('Осталась 1 минута'), findsOneWidget);
+          await tester.pump(const Duration(minutes: 2));
+          await tester.pumpAndSettle();
+          expect(find.text('Borrow a drill'), findsNothing);
+          expect(find.text('Post 1'), findsOneWidget);
+          Navigator.of(tester.element(find.text('Post 1'))).pop();
+          await tester.pumpAndSettle();
+          expect(find.text('Скрыто вами (1)'), findsOneWidget);
+          expect(sent.where((r) => r.operationName == 'FieldUnhide'), isEmpty);
+        },
+        locale: const Locale('ru'),
+        now: clock.now,
+      );
+    });
+
     for (final message in [
       null,
       'Something went wrong. Please try again.',
@@ -423,6 +460,7 @@ Future<void> withHiddenField(
   Future<Map<String, dynamic>> Function(WireSent) respond,
   Future<void> Function(List<WireSent>) exercise, {
   Locale locale = const Locale('en'),
+  DateTime Function()? now,
   Future<void> Function(WidgetTester, Finder)? tapEntry,
 }) async {
   if (!GetIt.I.isRegistered<Logger>()) {
@@ -437,6 +475,7 @@ Future<void> withHiddenField(
     (remote) async {
       final fixture = ConstellationStoreFixture(
         _StubFieldRepo(_singleRequestField(requestId: 'hidden-0')),
+        now: now,
         accountId: 'ego',
       );
       final cubit = ConstellationCubit(
