@@ -410,7 +410,7 @@ void main() {
                 .where((request) => request.operationName == 'UserVote')
                 .map((request) => request.variables),
             [
-              {'objectId': _peer.id, 'amount': 0},
+              {'objectId': _peer.id, 'amount': 0, 'confirmTrustLoss': false},
             ],
           );
           expect(find.text(l10n.profileTrustNotYet), findsOneWidget);

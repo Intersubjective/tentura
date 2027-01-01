@@ -93,7 +93,7 @@ class LikeRemoteRepository extends RemoteRepository
     final data = await requestDataOnlineOrThrow(
       GUserVoteReq(
         (b) => b.vars
-          ..confirmTrustLoss = confirmTrustLoss ? true : null
+          ..confirmTrustLoss = confirmTrustLoss
           ..objectId = userId
           ..amount = amount,
       ),

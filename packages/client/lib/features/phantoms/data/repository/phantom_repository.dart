@@ -267,7 +267,7 @@ final class PhantomRepository implements PhantomRepositoryPort {
   }) => _write(
     GPhantomUnmergeReq(
       (builder) => builder.vars
-        ..confirmTrustLoss = confirmTrustLoss ? true : null
+        ..confirmTrustLoss = confirmTrustLoss
         ..phantomId = phantomId
         ..mergeId = mergeId,
     ),

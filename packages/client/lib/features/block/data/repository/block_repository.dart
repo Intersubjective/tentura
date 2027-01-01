@@ -40,7 +40,7 @@ class BlockRepository {
         .request(
           GUserBlockReq(
             (r) => r
-              ..vars.confirmTrustLoss = confirmTrustLoss ? true : null
+              ..vars.confirmTrustLoss = confirmTrustLoss
               ..vars.objectId = objectId
               ..vars.cascadeMode = cascadeMode,
           ),

@@ -284,6 +284,7 @@ void main() {
             expect(requests[0]['variables'], {
               'objectId': _bob.id,
               'amount': 0,
+              'confirmTrustLoss': false,
             });
 
             // Compare each actual request with the independently frozen
@@ -293,7 +294,11 @@ void main() {
                 document.replaceAll(RegExp(r'\s+'), ' ').trim();
             for (final request in requests) {
               expect(request['operationName'], 'UserVote');
-              expect(request['variables'], {'objectId': _bob.id, 'amount': 0});
+              expect(request['variables'], {
+                'objectId': _bob.id,
+                'amount': 0,
+                'confirmTrustLoss': false,
+              });
               expect(
                 normalized(request['query']! as String),
                 normalized(personUntrustMutationDocument),

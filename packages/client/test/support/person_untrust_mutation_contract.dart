@@ -10,5 +10,5 @@ mutation UserVote($objectId: String!, $amount: Int!, $confirmTrustLoss: Boolean)
 Map<String, Object> personUntrustMutationRequest(String personId) => {
   'query': personUntrustMutationDocument,
   'operationName': 'UserVote',
-  'variables': {'objectId': personId, 'amount': 0},
+  'variables': {'objectId': personId, 'amount': 0, 'confirmTrustLoss': false},
 };

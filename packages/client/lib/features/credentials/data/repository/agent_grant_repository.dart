@@ -135,7 +135,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
         .request(
           GAgentOperationUndoReq(
             (request) => request.vars
-              ..confirmTrustLoss = confirmTrustLoss ? true : null
+              ..confirmTrustLoss = confirmTrustLoss
               ..id = id,
           ),
         )
