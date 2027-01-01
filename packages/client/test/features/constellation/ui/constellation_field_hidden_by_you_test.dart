@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -186,6 +187,38 @@ void main() {
         });
       });
     }
+
+    testWidgets('a previous-year date fits the Russian row at large text', (
+      tester,
+    ) async {
+      await useFieldSheetPhone(tester);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const locale = Locale('ru');
+      final hidden = DateTime.utc(_hiddenDate.year - 1, 11, 3);
+      await withHiddenField(
+        tester,
+        (_) async => {
+          'fieldHiddenItems': [
+            {...hiddenFieldRow(0), 'hiddenAt': hidden.toIso8601String()},
+          ],
+        },
+        (_) async {
+          await tester.pumpAndSettle();
+          final date = find.textContaining('${hidden.year}');
+          expect(date, findsOneWidget);
+          expect(
+            tester.renderObject<RenderParagraph>(date).didExceedMaxLines,
+            isFalse,
+          );
+          final card = find.ancestor(of: date, matching: find.byType(Card));
+          final bounds = tester.getRect(date);
+          expect(bounds.intersect(tester.getRect(card)), bounds);
+          expect(tester.takeException(), isNull);
+        },
+        locale: locale,
+      );
+    });
 
     for (final locale in [const Locale('en'), const Locale('ru')]) {
       testWidgets(
