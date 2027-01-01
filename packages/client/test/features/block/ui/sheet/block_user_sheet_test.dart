@@ -9,6 +9,7 @@ import 'package:tentura/app/router/home_tab_branches.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/block/ui/sheet/block_user_sheet.dart';
@@ -24,6 +25,38 @@ import '../../../../support/phone_surface.dart';
 import '../../../../ui/effect/fake_ui_effect_port.dart';
 
 void main() {
+  for (final code in ['1201', '1202']) {
+    testWidgets('375×667 RU: safety block can proceed after $code', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      final copy = lookupL10n(locale);
+      final fake = FakeBlockCase()..warningCode = code;
+      await pumpBlockUserSheet(tester, fakeCase: fake, locale: locale);
+      final block = find.byKey(const Key('block_confirm_button'));
+      await tester.ensureVisible(block);
+      await tester.tap(block);
+      await tester.pumpAndSettle();
+      expect(fake.consents, [false]);
+      expect(
+        find.text(
+          code == '1201' ? copy.blockLastConnection : copy.soleSupportBody,
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TenturaConfirmDialog),
+          matching: find.text(copy.blockConfirmButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(fake.consents, [false, true]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a trust withdrawal is explained in a keyed shared notice', (
     tester,
   ) async {
@@ -436,6 +469,8 @@ class FakeBlockCase implements BlockCase {
   final List<int> previewCalls = [];
   final List<int> blockCalls = [];
   Future<void>? pendingBlock;
+  String? warningCode;
+  final consents = <bool>[];
 
   @override
   Future<void> block({
@@ -444,6 +479,10 @@ class FakeBlockCase implements BlockCase {
     required int cascadeMode,
   }) async {
     blockCalls.add(cascadeMode);
+    consents.add(confirmTrustLoss);
+    if (!confirmTrustLoss && warningCode != null) {
+      throw RemoteApiException('trust warning', code: warningCode);
+    }
     await pendingBlock;
   }
 
