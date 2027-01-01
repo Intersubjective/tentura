@@ -91,7 +91,7 @@ void main() {
       behavior: 'unmerge sends the id of the merged phantom',
       operation: 'PhantomUnmerge',
       field: 'phantomUnmerge',
-      variables: const {'phantomId': _phantomId},
+      variables: const {'phantomId': _phantomId, 'confirmTrustLoss': false},
       result: true,
       call: (repo) => repo.unmerge(phantomId: _phantomId),
     ),
