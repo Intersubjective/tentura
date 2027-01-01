@@ -233,6 +233,7 @@ jobs:
       - name: Build prod web in builder container
         env:
           CLIENT_SENTRY_DSN: ${{ vars.CLIENT_SENTRY_DSN }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           set -euo pipefail
           BUILD_DATE="$(date -u +%Y-%m-%d)"
@@ -246,6 +247,7 @@ jobs:
             --env IMAGE_SERVER="${{ steps.webcfg.outputs.image_server }}" \
             --env CLIENT_SERVER_NAME="${{ steps.webcfg.outputs.client_server_name }}" \
             --env CLIENT_SENTRY_DSN="${CLIENT_SENTRY_DSN:-}" \
+            --env GOOGLE_MAPS_API_KEY \
             "${{ env.BUILDER_IMAGE }}:${{ hashFiles('Dockerfile.builder', '.dockerignore', 'scripts/flutter_patches/**') }}" \
             bash -c "
               set -euo pipefail
