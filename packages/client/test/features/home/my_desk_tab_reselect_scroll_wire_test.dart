@@ -853,10 +853,9 @@ void main() {
                 reason: 'the authored Request reached the desk from GraphQL',
               );
               final screen = find.byType(MyWorkScreen);
-              // The title never scrolls away: a phone has it in the bar, a
-              // wide window in the filter pane beside the cards. Text twice
-              // as large leaves no room for that pane: the title then stands
-              // above the filters until the bar takes it over.
+              // The phone keeps its bar. Desktop keeps the selected rail
+              // label even at 2×, when the pane no longer fits and the
+              // heading above the filters scrolls with the cards.
               final phone = size == kPhoneSurface;
               final pane = !phone && scale < 2;
               expect(
@@ -876,8 +875,16 @@ void main() {
                 expect(controller.offset, offset);
                 expect(
                   titleIn(rootToolbar(screen), l10n.myWork),
-                  phone || !pane && offset > 0 ? findsOneWidget : findsNothing,
+                  phone ? findsOneWidget : findsNothing,
                 );
+                if (!phone) {
+                  expect(rootToolbar(screen), findsNothing);
+                  final rail = tester.widget<NavigationRail>(
+                    find.byType(NavigationRail),
+                  );
+                  final selected = rail.destinations[rail.selectedIndex!];
+                  expect((selected.label as Text).data, l10n.myWork);
+                }
                 expect(
                   titleIn(
                     find.byKey(MyWorkScreen.filterPaneKey),

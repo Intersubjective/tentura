@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/popup_menu_geometry.dart';
@@ -12,9 +13,11 @@ void main() {
     (Size(375, 667), Locale('ru'), 1.3),
     (Size(1024, 768), Locale('en'), 1.0),
     (Size(1440, 900), Locale('en'), 1.0),
+    (Size(1440, 900), Locale('ru'), 1.0),
   ]) {
+    final desktop = size == const Size(1440, 900);
     testWidgets(
-      'Profile overflow uses one icon and one label keyline at $size ($locale)',
+      'Profile account actions use one icon and one label keyline at $size ($locale)',
       (tester) async {
         useProfileViewport(tester, size, scale: scale);
         await mountOwnProfileScreen(
@@ -23,14 +26,22 @@ void main() {
           locale: locale,
         );
         final l10n = lookupL10n(locale);
-        await tapOverflowMenuTrigger(tester, overflowMenuButton);
+        if (!desktop) {
+          await tapOverflowMenuTrigger(tester, overflowMenuButton);
+        }
         final icons = <double>[];
         final labels = <double>[];
         for (final (label, glyph) in [
           (l10n.rating, Icons.leaderboard),
           (l10n.logout, Icons.logout),
         ]) {
-          final row = overflowMenuRowFor(label);
+          final row = desktop
+              ? find.widgetWithText(TenturaMenuTile, label)
+              : overflowMenuRowFor(label);
+          if (desktop) {
+            await tester.ensureVisible(row);
+            await tester.pumpAndSettle();
+          }
           expect(row.hitTestable(), findsOneWidget);
           final icon = tester.getRect(inside(row, find.byIcon(glyph)));
           final text = tester.getRect(inside(row, find.text(label)));

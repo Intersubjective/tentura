@@ -410,9 +410,10 @@ void main() {
     },
   );
 
-  group('Requests toolbar follows accessibility text size', () {
+  group('Requests heading follows accessibility text size', () {
     for (final (surface, size, locale) in [
-      ('desktop', requestsDesktop, const Locale('en')),
+      ('desktop in English', requestsDesktop, const Locale('en')),
+      ('desktop in Russian', requestsDesktop, const Locale('ru')),
       ('375×667 phone in English', kPhoneSurface, const Locale('en')),
       ('375×667 phone in Russian', kPhoneSurface, const Locale('ru')),
     ]) {
@@ -427,31 +428,29 @@ void main() {
             locale: locale,
             textScale: previousScale,
             (_) async {
-              final bar = descendantOf(requestsBar, find.byType(AppBar));
-              final previousHeight = tester.getSize(bar).height;
+              final heading = phone
+                  ? descendantOf(requestsBar, find.byType(AppBar))
+                  : requestsPageTitle;
+              final previousHeight = tester.getSize(heading).height;
 
               tester.platformDispatcher.textScaleFactorTestValue = scale;
               await tester.pumpAndSettle();
               expect(tester.takeException(), isNull);
-              final bounds = tester.getRect(bar);
-
-              if (phone) {
-                final title = titleIn(requestsBar, lookupL10n(locale).myWork);
-                expect(title.hitTestable(), findsOneWidget);
-                expect(
-                  tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
-                  isFalse,
-                  reason: 'The localized Requests heading must not ellipsize.',
-                );
-                expect(titleFits(tester, title, bounds), isTrue);
-              }
-
+              if (!phone) expect(requestsBar, findsNothing);
+              final bounds = tester.getRect(heading);
+              final title = titleIn(heading, lookupL10n(locale).myWork);
+              expect(title.hitTestable(), findsOneWidget);
+              expect(
+                tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+                isFalse,
+                reason: 'The localized Requests heading must not ellipsize.',
+              );
+              expect(titleFits(tester, title, bounds), isTrue);
               expect(
                 bounds.height,
                 greaterThan(previousHeight),
                 reason:
-                    'The rendered toolbar must grow from '
-                    '$previousScale× to $scale×, not just its text.',
+                    'The heading must grow from $previousScale× to $scale×.',
               );
             },
           );
