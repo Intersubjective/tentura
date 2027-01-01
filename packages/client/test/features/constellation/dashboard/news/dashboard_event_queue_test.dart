@@ -10,10 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
-import 'package:tentura/data/database/database.dart' show Database;
+import 'package:tentura/data/database/database.dart' show Database, Value;
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/env.dart';
-import 'package:tentura/features/constellation/data/repository/dashboard_read_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_activity_port.dart';
 import 'package:tentura/features/constellation/ui/dashboard/field_overview.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
@@ -27,7 +26,7 @@ import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/field_journey.dart';
 import '../../../../support/field_search_wire.dart';
 import '../../../../support/statement_app_harness.dart';
-import '../dashboard_fixture.dart';
+import '../dashboard_server_fixture.dart';
 import 'news_expectations.dart';
 
 const _closed = 'Need tools';
@@ -752,13 +751,13 @@ void main() {
       ('enoughHelp', Icons.volunteer_activism_outlined),
     ]) {
       // Neither transition's Request appears in the open snapshot. Both
-      // represent the same Request so a Request-wide read cannot pass.
+      // belong to one Request; the unrelated publication must survive.
       final wire = _EventWire([
         _transition('closure', 'absent-request', _closed),
         _transition('enoughHelp', 'absent-request', _closed),
       ]);
       fieldTest(
-        '$scope: opening $type navigates to its Request and reads only that event without undo',
+        'Server event queue: $scope opening $type consumes both transitions without undo',
         (field) async {
           await field.showOverview();
           expect(
@@ -769,6 +768,7 @@ void main() {
           expect(_titles(surface), ['Bring seeds', _closed, _closed]);
           final row = _rows(surface).at(type == 'closure' ? 1 : 2);
           expect(inSurface(row, find.byIcon(icon)), findsOneWidget);
+          final traffic = DashboardTraffic(field.app);
           final nav = FakeAppNavigator();
           final get = GetIt.I
             ..pushNewScope()
@@ -778,18 +778,12 @@ void main() {
             expect(nav.named('openBeacon').map((intent) => intent.args['id']), [
               'absent-request',
             ]);
-            expect(_titles(surface), ['Bring seeds', _closed]);
+            traffic.expectCommands(['dashboardRequestOpen']);
             expect(
-              inSurface(
-                eventRow(surface, _closed),
-                find.byIcon(
-                  type == 'closure'
-                      ? Icons.volunteer_activism_outlined
-                      : Icons.check,
-                ),
-              ),
-              findsOneWidget,
+              argument(traffic.writes.single, 'beaconId'),
+              'absent-request',
             );
+            expect(_titles(surface), ['Bring seeds']);
             expect(find.text(_undo), findsNothing);
           } finally {
             await get.popScope();
@@ -808,13 +802,18 @@ void main() {
     _transition('enoughHelp', 'shared-request', _shared),
   ]);
   fieldTest(
-    'a locally saved Request ID suppresses only its new event after startup',
+    'a locally saved Request ID suppresses no server event after startup',
     (field) async {
       await field.showOverview();
       expect(_titles(_preview), ['Bring seeds', _shared, _shared]);
-      _count(3);
-      void check(Finder surface) {
-        expect(_titles(surface), ['Bring seeds', _shared, _shared]);
+      _count(4);
+      void check(Finder surface, {bool full = false}) {
+        expect(_titles(surface), [
+          'Bring seeds',
+          _shared,
+          _shared,
+          if (full) _shared,
+        ]);
         _appearance(field, _rows(surface).at(1), _shared, Icons.check);
         _appearance(
           field,
@@ -825,7 +824,7 @@ void main() {
       }
 
       check(_preview);
-      check(await _openAll(field));
+      check(await _openAll(field), full: true);
     },
     before: (app) {
       legacy.install(app);
@@ -836,9 +835,12 @@ void main() {
           NativeDatabase(File('$path/main_db.sqlite')),
         );
         try {
-          await DashboardReadRepository(
-            db,
-          ).update(accountA.id, {'shared-request'}, read: true);
+          await db.managers.settings.create(
+            (row) => row(
+              key: 'constellation:dashboard:read:v1:${accountA.id}',
+              valueText: const Value('["shared-request"]'),
+            ),
+          );
         } finally {
           await db.close();
         }

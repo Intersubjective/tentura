@@ -6,6 +6,38 @@ import 'package:tentura/features/beacon_view/ui/util/beacon_closure_readiness.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+/// A draft for one author confirmation, shared across branch reconfirmations.
+/// Both the Request sheet and My Work use the same accessible control.
+class BeaconCloseChoice {
+  BeaconCloseChoice({this.successConfirmed = false});
+
+  bool successConfirmed;
+
+  Widget content(String disclosure) => StatefulBuilder(
+    builder: (context, setState) {
+      final scheme = Theme.of(context).colorScheme;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(
+              L10n.of(context)!.beaconCloseSuccess,
+              style: TenturaText.body(scheme.onSurface),
+            ),
+            value: successConfirmed,
+            onChanged: (value) =>
+                setState(() => successConfirmed = value ?? false),
+          ),
+          Text(disclosure, style: TenturaText.body(scheme.onSurfaceVariant)),
+        ],
+      );
+    },
+  );
+}
+
 /// Author close confirmation: copy and actions depend on [BeaconClosureReadiness]
 /// and whether closing opens a review window ([BeaconClosureConfirmationSummary.requiresReviewWindow]).
 Future<bool> showBeaconCloseConfirmSheet({
@@ -16,9 +48,10 @@ Future<bool> showBeaconCloseConfirmSheet({
   onCloseBeacon,
   required VoidCallback onOpenPeople,
   VoidCallback? onResolveRoom,
+  BeaconCloseChoice? choice,
 }) async {
-  var confirmed = false;
-  await showTenturaAdaptiveSheet<void>(
+  final draft = choice ?? BeaconCloseChoice();
+  final expectedReview = await showTenturaAdaptiveSheet<bool>(
     context: context,
     routeSettings: const RouteSettings(name: 'beacon.close-confirm'),
     builder: (ctx) {
@@ -34,6 +67,8 @@ Future<bool> showBeaconCloseConfirmSheet({
       // rather than promising an acknowledgement step (#733).
       final noVote = summary.closesWithoutFinalCheck;
       final reviewBranch = summary.requiresReviewWindow && !noVote;
+
+      void confirm() => Navigator.of(ctx).pop(reviewBranch);
 
       final (title, body, branchPreview) = switch ((r, reviewBranch)) {
         (BeaconClosureReadiness.readyToClose, true) => (
@@ -166,9 +201,71 @@ Future<bool> showBeaconCloseConfirmSheet({
         explicitChildNodes: true,
         label: title,
         child: SafeArea(
-          child: TenturaSheetBody(
+          child: TenturaSheetBody.form(
             header: ExcludeSemantics(
               child: TenturaSheetHeader(title: title, showClose: false),
+            ),
+            footer: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isLoading)
+                  const Center(child: TenturaCircularProgress(adaptive: true))
+                else ...[
+                  if (r != BeaconClosureReadiness.blocked) ...[
+                    Semantics(
+                      identifier: TestIds.beaconCloseConfirm,
+                      child: FilledButton(
+                        key: TestIds.key(TestIds.beaconCloseConfirm),
+                        onPressed: confirm,
+                        child: Text(
+                          r != BeaconClosureReadiness.readyToClose
+                              ? anywayLabel
+                              : reviewBranch
+                              ? l10n.beaconCloseSheetActionStartFinalCheck
+                              : l10n.beaconCloseSheetActionCloseBeacon,
+                        ),
+                      ),
+                    ),
+                    if (r == BeaconClosureReadiness.waitingForReview)
+                      TextButton(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          onOpenPeople();
+                        },
+                        child: Text(l10n.beaconCloseSheetActionOpenPeople),
+                      ),
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: Text(
+                        r == BeaconClosureReadiness.premature ||
+                                r == BeaconClosureReadiness.notCloseable
+                            ? l10n.beaconCloseSheetActionKeepActive
+                            : l10n.beaconCloseSheetActionNotNow,
+                      ),
+                    ),
+                  ],
+                  if (r == BeaconClosureReadiness.blocked) ...[
+                    if (onResolveRoom != null)
+                      FilledButton(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          onResolveRoom();
+                        },
+                        child: Text(l10n.beaconCloseSheetActionResolveRoom),
+                      ),
+                    if (kBeaconAllowForceCloseWhenBlocked)
+                      TextButton(
+                        onPressed: confirm,
+                        child: Text(l10n.beaconCloseSheetActionCloseAnyway),
+                      ),
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: Text(l10n.beaconCloseSheetActionNotNow),
+                    ),
+                  ],
+                ],
+              ],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -200,89 +297,12 @@ Future<bool> showBeaconCloseConfirmSheet({
                   ),
                 ],
                 SizedBox(height: tt.sectionGap),
-                if (isLoading)
-                  const Center(child: TenturaCircularProgress(adaptive: true))
-                else ...[
-                  if (r == BeaconClosureReadiness.readyToClose) ...[
-                    Semantics(
-                      identifier: TestIds.beaconCloseConfirm,
-                      child: FilledButton(
-                        key: TestIds.key(TestIds.beaconCloseConfirm),
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          confirmed = await onCloseBeacon(reviewBranch);
-                        },
-                        child: Text(
-                          reviewBranch
-                              ? l10n.beaconCloseSheetActionStartFinalCheck
-                              : l10n.beaconCloseSheetActionCloseBeacon,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(l10n.beaconCloseSheetActionNotNow),
-                    ),
-                  ],
-                  if (r == BeaconClosureReadiness.waitingForReview) ...[
-                    FilledButton(
-                      key: TestIds.key(TestIds.beaconCloseConfirm),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        confirmed = await onCloseBeacon(reviewBranch);
-                      },
-                      child: Text(anywayLabel),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        onOpenPeople();
-                      },
-                      child: Text(l10n.beaconCloseSheetActionOpenPeople),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(l10n.beaconCloseSheetActionNotNow),
-                    ),
-                  ],
-                  if (r == BeaconClosureReadiness.premature ||
-                      r == BeaconClosureReadiness.notCloseable) ...[
-                    FilledButton(
-                      key: TestIds.key(TestIds.beaconCloseConfirm),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        confirmed = await onCloseBeacon(reviewBranch);
-                      },
-                      child: Text(anywayLabel),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(l10n.beaconCloseSheetActionKeepActive),
-                    ),
-                  ],
-                  if (r == BeaconClosureReadiness.blocked) ...[
-                    if (onResolveRoom != null)
-                      FilledButton(
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          onResolveRoom();
-                        },
-                        child: Text(l10n.beaconCloseSheetActionResolveRoom),
-                      ),
-                    if (kBeaconAllowForceCloseWhenBlocked)
-                      TextButton(
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          confirmed = await onCloseBeacon(reviewBranch);
-                        },
-                        child: Text(l10n.beaconCloseSheetActionCloseAnyway),
-                      ),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(l10n.beaconCloseSheetActionNotNow),
-                    ),
-                  ],
-                ],
+                if (!isLoading && r != BeaconClosureReadiness.blocked)
+                  draft.content(
+                    reviewBranch
+                        ? l10n.beaconCloseSuccessReview
+                        : l10n.beaconCloseSuccessImmediate,
+                  ),
               ],
             ),
           ),
@@ -290,7 +310,8 @@ Future<bool> showBeaconCloseConfirmSheet({
       );
     },
   );
-  return confirmed;
+  if (expectedReview == null || !context.mounted) return false;
+  return onCloseBeacon(expectedReview);
 }
 
 Widget _evidenceRow(

@@ -119,7 +119,11 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
             RealtimeEntityKind.constellationField,
           })
           .listen((_) => _hideInvalidations.add(null)),
-      _realtimeSyncCase.catchUps.listen((_) => unawaited(_onCatchUp())),
+      _realtimeSyncCase.catchUps.listen((event) {
+        if (event.accountId == _accountId) {
+          unawaited(_onCatchUp(_state.generation));
+        }
+      }),
     ];
   }
 
@@ -718,12 +722,14 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     await _visibilityChanges.close();
   }
 
-  Future<void> _onCatchUp() async {
+  Future<void> _onCatchUp(int generation) async {
     // Writers hearing the same catch-up register their replay first.
     await Future<void>.value();
     final hold = _catchUpHold?.call();
     if (hold != null) await hold;
-    await requestRefresh(ConstellationRefreshReason.catchUp);
+    if (generation == _state.generation) {
+      await requestRefresh(ConstellationRefreshReason.catchUp);
+    }
   }
 
   void _emit(ConstellationFieldStoreState state) {
@@ -882,7 +888,9 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     _schedule(
       urgent: switch (change.kind) {
         RealtimeEntityKind.constellationField =>
-          change.actorUserId == _accountId,
+          // Global hints include Dashboard reads from our other devices.
+          RealtimeSyncCase.isBlockMarker(change) &&
+              change.actorUserId == _accountId,
         RealtimeEntityKind.roomMessage ||
         RealtimeEntityKind.roomSeen => onField,
         _ => true,

@@ -9,6 +9,7 @@ class TenturaConfirmDialog extends StatelessWidget {
   const TenturaConfirmDialog({
     this.title,
     this.content,
+    this.extraContent,
     this.confirmLabel,
     this.cancelLabel,
     this.destructive = false,
@@ -25,6 +26,7 @@ class TenturaConfirmDialog extends StatelessWidget {
 
   final String? title;
   final String? content;
+  final Widget? extraContent;
   final String? confirmLabel;
   final String? cancelLabel;
   final bool destructive;
@@ -51,6 +53,7 @@ class TenturaConfirmDialog extends StatelessWidget {
     required BuildContext context,
     String? title,
     String? content,
+    Widget? extraContent,
     String? confirmLabel,
     String? cancelLabel,
     bool destructive = false,
@@ -65,6 +68,7 @@ class TenturaConfirmDialog extends StatelessWidget {
     final dialog = TenturaConfirmDialog(
       title: title,
       content: content,
+      extraContent: extraContent,
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
       destructive: destructive,
@@ -131,9 +135,16 @@ class TenturaConfirmDialog extends StatelessWidget {
     final title = this.title;
     final content = this.content;
     final titleWidget = title == null ? null : Text(title);
-    final contentWidget = content == null
+    final text = content == null
         ? null
         : Text(content, style: theme.textTheme.bodyMedium);
+    final contentWidget = text == null || extraContent == null
+        ? text ?? extraContent
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [text, ?extraContent],
+          );
     const constraints = BoxConstraints(
       maxWidth: TenturaSpacing.dialogMaxWidth,
     );

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
+import 'package:tentura/features/constellation/ui/dashboard/calendar/calendar_agenda.dart';
 import 'package:tentura/features/constellation/ui/dashboard/dashboard_actions.dart';
 import 'package:tentura/features/constellation/ui/dashboard/network/dashboard_network.dart';
 import 'package:tentura/features/constellation/ui/dashboard/news/dashboard_news.dart';
@@ -17,6 +20,7 @@ import '../../../../support/statement_app_harness.dart';
 import '../../../../support/unread_marker_expectations.dart';
 import '../../fixtures/field_viewer_session.dart';
 import '../dashboard_fixture.dart';
+import '../event_queue_journey.dart';
 import 'news_expectations.dart';
 
 const _markAll = 'Отметить всё прочитанным';
@@ -181,7 +185,7 @@ void registerFieldNewsContrast() {
               final news = find.byType(DashboardNews);
               final owner = inCarousel ? find.byType(DashboardNetwork) : news;
               final l10n = L10n.of(session.context)!;
-              final label = inCarousel ? l10n.dashboardNewCount('1+') : '1+';
+              final label = inCarousel ? l10n.dashboardNewCount('1') : '1';
               final badge = find.descendant(
                 of: owner,
                 matching: countBadgeWithLabel(label),
@@ -204,6 +208,7 @@ void registerFieldNewsContrast() {
 }
 
 void main() {
+  _serverNews();
   testWidgets(
     'wire → Overview: an unprefixed title and undo after the last event',
     (
@@ -218,7 +223,7 @@ void main() {
         final cubit = session.context.read<FieldDashboardCubit>();
         final news = find.byType(DashboardNews);
         expect(
-          find.descendant(of: news, matching: find.text('1+')),
+          find.descendant(of: news, matching: find.text('1')),
           findsOneWidget,
         );
         expect(
@@ -282,7 +287,7 @@ void main() {
             cubit.state.news.map((entry) => entry.id).toList();
         expect(ids(), original);
         if (!fullPage) {
-          expect(inSurface(news, find.text('9+')), findsOneWidget);
+          expect(inSurface(news, find.text('9')), findsOneWidget);
           _expectTitleOrder(tester, [0, 1, 2]);
           expect(_title(3), findsNothing);
         }
@@ -298,8 +303,8 @@ void main() {
           expect(_title(1), findsNothing);
           _expectTitleOrder(tester, [0, 2, 3]);
           if (!fullPage) {
-            expect(inSurface(news, find.text('9+')), findsNothing);
-            expect(inSurface(news, find.text('8+')), findsOneWidget);
+            expect(inSurface(news, find.text('9')), findsNothing);
+            expect(inSurface(news, find.text('8')), findsOneWidget);
           }
           await tester.tap(find.text(_undo));
           await tester.pumpAndSettle();
@@ -307,7 +312,7 @@ void main() {
           expect(ids(), original);
           _expectTitleOrder(tester, [0, 1, 2]);
           if (!fullPage) {
-            expect(inSurface(news, find.text('9+')), findsOneWidget);
+            expect(inSurface(news, find.text('9')), findsOneWidget);
             expect(_title(3), findsNothing);
           }
         }
@@ -356,7 +361,7 @@ void main() {
         final mark = inSurface(news, find.byTooltip(_markAll));
         expect(cubit.state.news.map((entry) => entry.id), original);
         expect(header, findsOneWidget);
-        expect(inSurface(header, find.text('9+')), findsOneWidget);
+        expect(inSurface(header, find.text('9')), findsOneWidget);
         expect(inSurface(news, _title(3)), findsNothing);
         await tester.tap(mark.hitTestable());
         await session.pump();
@@ -370,7 +375,7 @@ void main() {
         expect(cubit.state.news.map((entry) => entry.id), original);
         _expectTitleOrder(tester, [0, 1, 2], within: news);
         expect(inSurface(news, _title(3)), findsNothing);
-        expect(inSurface(header, find.text('9+')), findsOneWidget);
+        expect(inSurface(header, find.text('9')), findsOneWidget);
         expect(inSurface(header, find.text('События')), findsOneWidget);
       }, compact: true);
     },
@@ -412,7 +417,7 @@ void main() {
     (tester) async {
       final nav = registerFakeAppNavigator();
       final cubit = await _pumpNews(tester, size: const Size(1440, 900));
-      expect(find.text('9+'), findsOneWidget);
+      expect(find.text('9'), findsOneWidget);
       expect(find.byType(TenturaDismissButton), findsNWidgets(3));
       expect(
         tester.getTopLeft(_title(0)).dy,
@@ -461,7 +466,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(_title(1), findsNothing);
-        expect(find.text('8+'), findsOneWidget);
+        expect(find.text('8'), findsOneWidget);
         if (!reduced) {
           await tester.pump(const Duration(milliseconds: 120));
           expect(
@@ -693,5 +698,248 @@ void _expectTitleOrder(
   ];
   for (var i = 1; i < positions.length; i++) {
     expect(positions[i], greaterThan(positions[i - 1]));
+  }
+}
+
+void _serverNews() {
+  queueTest(
+    'the fourth event fills a dismissal while the next spare loads only once',
+    (field, peer) async {
+      final gate = peer.holdWrite = Completer<void>();
+      final page = peer.holdPage = Completer<void>();
+      field.preview(5, 3, ['Сад', 'Сарай', 'Книги']);
+      expect(peer.cursors, isEmpty);
+      await field.dismiss(1);
+      field.preview(4, 3, ['Сад', 'Книги', 'Деревья']);
+      expect(peer.cursors, [nextPage]);
+      page.complete();
+      await field.app.settle();
+      await field.dismiss(1);
+      field.preview(3, 3, ['Сад', 'Деревья', 'Инструменты']);
+      expect(peer.cursors, [nextPage]);
+      expect(peer.commands, [readOne]);
+      gate.complete();
+      await field.app.settle();
+      expect(peer.commands, [readOne, readOne]);
+    },
+    rows: mixedEvents(),
+    pageSize: 4,
+  );
+
+  for (final failOnce in [false, true]) {
+    queueTest(
+      'Events All ${failOnce ? 'retries the failed cursor' : 'continues in server order'} and keeps its offset after reading on page two',
+      (field, peer) async {
+        final tester = field.tester;
+        peer.rejectPage = failOnce;
+        await field.tapQueue(allEvents);
+        final dashboard = tester
+            .element(eventsPanel)
+            .read<FieldDashboardCubit>();
+        final scroll = inSurface(eventsPanel, find.byType(Scrollable)).first;
+        ScrollPosition position() =>
+            tester.state<ScrollableState>(scroll).position;
+        // Each Request occurs once in this feed. Check the order by Request
+        // and the independent event key on the actual dismissal command.
+        Iterable<String> requestIds() =>
+            dashboard.state.news.map((event) => event.beaconId);
+        final order = peer.rows.map((row) => row['beaconId']).toList();
+        expect(requestIds(), order.take(150));
+        expect(dashboard.state.totalUnread, 160);
+        expect(peer.cursors, isEmpty);
+        Future<void> end() async {
+          position().jumpTo(position().maxScrollExtent);
+          await field.app.settle();
+        }
+
+        await end();
+        if (failOnce) {
+          expect(peer.cursors, [nextPage]);
+          expect(requestIds(), order.take(150));
+          expect(dashboard.state.totalUnread, 160);
+          expect(eventText('Заявка 149'), findsOneWidget);
+          position().jumpTo(0);
+          await field.app.settle();
+          peer.rejectPage = false;
+          await end();
+        }
+        final expected = [nextPage, if (failOnce) nextPage];
+        expect(peer.cursors, expected);
+        expect(requestIds(), order);
+        expect(dashboard.state.totalUnread, 160);
+        expect(peer.writes, isEmpty);
+        await end();
+        expect(eventText('Заявка 159').hitTestable(), findsOneWidget);
+        // Stay away from the clamp at the very bottom when the list shrinks.
+        position().jumpTo(position().maxScrollExtent - 170);
+        await field.app.settle();
+        final dismiss = inSurface(
+          eventRow(eventsPanel, 'Заявка 154'),
+          find.byType(TenturaDismissButton),
+        );
+        final offset = position().pixels;
+        expect(offset, greaterThan(0));
+        await tester.tap(dismiss.hitTestable());
+        await field.app.settle();
+        expect(peer.commands, [readOne]);
+        expect(argument(peer.writes.single, 'eventKey'), peer.rows[154]['key']);
+        order.removeAt(154);
+        expect(requestIds(), order);
+        expect(dashboard.state.totalUnread, 159);
+        expect(eventText('Заявка 154'), findsNothing);
+        expect(position().pixels, closeTo(offset, 0.1));
+        expect(eventText('Заявка 155'), findsOneWidget);
+      },
+      rows: [
+        for (var i = 0; i < 160; i++)
+          dashboardEvent('item-$i', title: 'Заявка $i'),
+      ],
+      requests: [onMonday('item-0', 'Заявка 0')],
+    );
+  }
+
+  for (final action in ['X', 'double check', 'event', 'agenda']) {
+    queueTest(
+      'two taps before a frame on $action act once',
+      (field, peer) async {
+        if (action == 'X') {
+          final gate = peer.holdWrite = Completer<void>();
+          await field.tapQueue(crossAt(1), twice: true);
+          field.preview(4, 3, ['Сад', 'Книги', 'Деревья']);
+          final refill = peer.cursors.toList();
+          gate.complete();
+          await field.app.settle();
+          expect(peer.commands, [readOne]);
+          expect(argument(peer.writes.single, 'eventKey'), peer.rows[1]['key']);
+          field.preview(4, 3, ['Сад', 'Книги', 'Деревья']);
+          expect(refill, [nextPage]);
+        } else if (action == 'double check') {
+          final scope = peer.lastSelection;
+          final gate = peer.holdWrite = Completer<void>();
+          await field.tapQueue(markQueue, twice: true);
+          final pending = field.dashboard.state;
+          gate.complete();
+          await field.app.settle();
+          expect(peer.commands, [readAll]);
+          expect(argument(peer.writes.single, 'selection'), scope);
+          field.preview(0, 0, []);
+          await field.tapQueue(undoButton);
+          field.preview(5, 3, ['Сад', 'Сарай', 'Книги']);
+          expect(peer.commands, [readAll, undoRead]);
+          expect([pending.totalUnread, pending.newCount], [0, 0]);
+        } else {
+          final target = action == 'event'
+              ? eventText('Сад')
+              : inSurface(find.byType(CalendarAgenda), find.text('Сад'));
+          await field.openDetails(target, 'garden', peer, twice: true);
+          field.preview(4, 2, ['Сарай', 'Книги', 'Деревья']);
+        }
+      },
+      rows: mixedEvents(),
+      pageSize: 4,
+    );
+  }
+
+  for (final reduced in [false, true]) {
+    queueTest(
+      'middle dismissal ${reduced ? 'moves immediately with reduced motion' : 'closes the gap in 240 ms'} and offers Undo for 6.5 seconds while refilling',
+      (field, peer) async {
+        final tester = field.tester;
+        if (reduced) {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+          await field.app.settle();
+        }
+        final gate = peer.holdWrite = Completer<void>();
+        final y2 = tester.getTopLeft(eventRows.at(1)).dy;
+        final y3 = tester.getTopLeft(eventRows.at(2)).dy;
+        final clock = tester.binding.clock;
+        final start = clock.now();
+        Future<void> pumpUntil(Duration elapsed) async {
+          final remaining = elapsed - clock.now().difference(start);
+          expect(remaining.isNegative, isFalse);
+          await tester.pump(remaining);
+        }
+
+        await tester.tap(crossAt(1));
+        await tester.pump();
+        field.preview(4, 3, ['Сад', 'Книги', 'Деревья']);
+        if (!reduced) {
+          await tester.pump(const Duration(milliseconds: 120));
+          expect(
+            tester.getTopLeft(eventRows.at(1)).dy,
+            inExclusiveRange(y2, y3),
+          );
+          expect(tester.getTopLeft(eventRows.at(2)).dy, greaterThan(y3));
+          await tester.pump(const Duration(milliseconds: 120));
+        }
+        expect(tester.getTopLeft(eventRows.at(1)).dy, closeTo(y2, 0.1));
+        expect(tester.getTopLeft(eventRows.at(2)).dy, closeTo(y3, 0.1));
+        await field.app.settle();
+        final refill = peer.cursors.toList();
+        gate.complete();
+        await field.app.settle();
+        await pumpUntil(const Duration(seconds: 6));
+        expect(undoButton.hitTestable(), findsOneWidget);
+        await pumpUntil(const Duration(seconds: 7));
+        // Let the exit animation finish after the timer expires.
+        await tester.pumpAndSettle();
+        expect(undoButton, findsNothing);
+        expect(refill, [nextPage]);
+      },
+      rows: mixedEvents(),
+      pageSize: 4,
+    );
+  }
+
+  for (final size in [queueWide, queuePhone]) {
+    queueTest(
+      'Events All at $size keeps the title, total, row dismissal and mark all usable',
+      (field, peer) async {
+        final tester = field.tester;
+        await field.tapQueue(allEvents);
+        expect(pushedDashboard, findsOneWidget);
+        expect(
+          inSurface(eventsPanel, find.textContaining('События')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(markQueue.hitTestable(), findsOneWidget);
+        await field.bring(eventText(longTitle));
+        expect(eventText('Сарай'), findsOneWidget);
+        expect(eventText('Книги'), findsOneWidget);
+        int visibleTotal(int count) => inSurface(
+          eventsPanel,
+          find.textContaining(
+            RegExp('(?<![0-9])$count(?![0-9])'),
+            findRichText: true,
+          ),
+        ).hitTestable().evaluate().length;
+        final total = visibleTotal(5);
+        expect(tester.takeException(), isNull);
+        await field.dismiss(1);
+        expect(eventText('Сарай'), findsNothing);
+        expect(peer.commands, [readOne]);
+        expect(argument(peer.writes.single, 'eventKey'), peer.rows[1]['key']);
+        final after = visibleTotal(4);
+        await field.tapQueue(markQueue);
+        expect(eventRows, findsNothing);
+        expect(peer.commands, [readOne, readAll]);
+        expect(undoButton.hitTestable(), findsOneWidget);
+        await field.app.goBack();
+        expect(undoButton, findsNothing);
+        field.preview(0, 0, []);
+        expect(tester.takeException(), isNull);
+        expect(
+          [total, after],
+          [1, 1],
+          reason: 'Visible Events All count before and after the dismissal',
+        );
+      },
+      rows: mixedEvents(firstTitle: longTitle),
+      window: size,
+    );
   }
 }

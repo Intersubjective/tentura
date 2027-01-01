@@ -57,7 +57,10 @@ class _SuccessfulCloseRepository extends FakeBeaconViewClosureRepository {
   final closedIds = <String>[];
 
   @override
-  Future<BeaconCloseResult> beaconClose({required String beaconId}) async {
+  Future<BeaconCloseResult> beaconClose({
+    required String beaconId,
+    bool successConfirmed = false,
+  }) async {
     closedIds.add(beaconId);
     return BeaconCloseResult(
       beaconId: beaconId,

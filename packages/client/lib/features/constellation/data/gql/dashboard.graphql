@@ -1,0 +1,43 @@
+# import './field_event.graphql'
+
+query DashboardEvents($displayedRequestIds: [String!], $continuation: String) {
+  dashboardEvents(displayedRequestIds: $displayedRequestIds, continuation: $continuation) {
+    events {
+      ...FieldEvent
+    }
+    totalUnread
+    openNew
+    unreadRequestIds
+    selection
+    continuation
+  }
+}
+
+fragment DashboardResult on v2_DashboardReadResult {
+  receipt
+  revision
+}
+
+mutation DashboardEventRead($eventKey: String!, $operationId: String!) {
+  dashboardEventRead(eventKey: $eventKey, operationId: $operationId) {
+    ...DashboardResult
+  }
+}
+
+mutation DashboardRequestOpen($beaconId: String!, $selection: String!, $operationId: String!) {
+  dashboardRequestOpen(beaconId: $beaconId, selection: $selection, operationId: $operationId) {
+    ...DashboardResult
+  }
+}
+
+mutation DashboardEventsReadAll($selection: String!, $operationId: String!) {
+  dashboardEventsReadAll(selection: $selection, operationId: $operationId) {
+    ...DashboardResult
+  }
+}
+
+mutation DashboardReadUndo($receipt: String!, $operationId: String!) {
+  dashboardReadUndo(receipt: $receipt, operationId: $operationId) {
+    ...DashboardResult
+  }
+}

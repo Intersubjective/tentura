@@ -1,0 +1,14 @@
+# import '/data/gql/image_model_v2.graphql'
+
+fragment FieldEvent on v2_ConstellationFieldEvent {
+  key
+  type
+  beaconId
+  title
+  occurredAt
+  authorId
+  authorName
+  authorImage {
+    ...ImageModelV2
+  }
+}

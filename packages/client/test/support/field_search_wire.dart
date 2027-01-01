@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:tentura/domain/entity/profile.dart';
 
 import 'constellation_field_wire_fixture.dart';
+import 'field_dashboard_wire.dart';
 import 'statement_app_harness.dart';
 
 typedef FieldSearchCall = ({
@@ -41,6 +42,7 @@ typedef SearchAnswer = FutureOr<Map<String, Object?>> Function();
 class FieldSearchServer {
   FieldSearchServer(StatementPeer peer) {
     peer.intercept = _respond;
+    installDashboardPeer(peer, () => parts);
     peer.surroundings
       ..addAll({
         'constellationField': _field,

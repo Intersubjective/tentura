@@ -176,8 +176,12 @@ final class BeaconViewCase extends UseCaseBase {
   Future<BeaconCloseResult> beaconClose({
     required String beaconId,
     required bool expectedRequiresReviewWindow,
+    bool successConfirmed = false,
   }) async {
-    final result = await _closureRepository.beaconClose(beaconId: beaconId);
+    final result = await _closureRepository.beaconClose(
+      beaconId: beaconId,
+      successConfirmed: successConfirmed,
+    );
     await _beaconRepository.refreshAndNotify(beaconId);
     return result;
   }

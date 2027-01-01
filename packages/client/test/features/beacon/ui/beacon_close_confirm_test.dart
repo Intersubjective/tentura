@@ -18,6 +18,9 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../../support/confirm_flow.dart';
+import '../../../support/request_close_choices.dart'
+    show expectChoice, expectNoChoice;
+import '../../../support/request_close_wire.dart' show CloseWire, ru;
 import '../../beacon_view/beacon_view_screen_harness.dart';
 
 const _author = Profile(id: 'U1', displayName: 'Author');
@@ -45,7 +48,10 @@ class _Closure extends Fake implements ClosureRepository {
   final closed = <String>[];
 
   @override
-  Future<BeaconCloseResult> beaconClose({required String beaconId}) async {
+  Future<BeaconCloseResult> beaconClose({
+    required String beaconId,
+    bool successConfirmed = false,
+  }) async {
     closed.add(beaconId);
     return BeaconCloseResult(beaconId: beaconId, state: 1);
   }
@@ -80,6 +86,7 @@ class _Detail extends Cubit<BeaconViewState> implements BeaconViewCubit {
   @override
   Future<BeaconCloseResult?> closeBeacon({
     required bool expectedRequiresReviewWindow,
+    bool successConfirmed = false,
   }) async {
     closeRequests.add(expectedRequiresReviewWindow);
     return BeaconCloseResult(beaconId: beaconId, state: 1);
@@ -90,6 +97,58 @@ class _Detail extends Cubit<BeaconViewState> implements BeaconViewCubit {
 }
 
 void main() {
+  testWidgets(
+    'the same confirmation actions show a result choice only when My Work supplies it',
+    (tester) async {
+      final l10n = lookupL10n(ru);
+      final key = TestIds.key(TestIds.beaconCloseConfirm);
+      final dialog = find.byType(TenturaConfirmDialog);
+      final cancel = find.text(l10n.buttonCancel);
+      final confirm = find.byKey(key);
+      void expectActions() {
+        expect(dialog, findsOneWidget);
+        for (final item in [
+          find.text(l10n.confirmBeaconClose),
+          cancel,
+          confirm,
+        ]) {
+          expect(find.descendant(of: dialog, matching: item), findsOneWidget);
+        }
+        expect(
+          find.descendant(of: confirm, matching: find.text(l10n.closeBeacon)),
+          findsOneWidget,
+        );
+      }
+
+      // Identical labels and key are not themselves an opt-in to extra content.
+      await tester.pumpWidget(confirmFlowApp(const Scaffold(body: SizedBox())));
+      final decision = TenturaConfirmDialog.show(
+        context: tester.element(find.byType(Scaffold)),
+        title: l10n.confirmBeaconClose,
+        confirmLabel: l10n.closeBeacon,
+        cancelLabel: l10n.buttonCancel,
+        confirmKey: key,
+      );
+      await tester.pumpAndSettle();
+      expectActions();
+      expectNoChoice();
+      await tapAndSettle(tester, cancel);
+      expect(await decision, isFalse);
+      expect(dialog, findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final card = CloseWire(tester, card: true);
+      await card.mount();
+      await card.open();
+      expectActions();
+      expectChoice(tester, false);
+      expect(
+        find.descendant(of: dialog, matching: find.byType(Checkbox)),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('the Request close key closes once and Cancel comes first', (
     tester,
   ) async {

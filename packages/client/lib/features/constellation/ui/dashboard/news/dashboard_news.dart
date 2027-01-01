@@ -53,7 +53,10 @@ class _DashboardNewsState extends State<DashboardNews>
     while (_gap < after.length && after[_gap].id == before[_gap].id) {
       _gap++;
     }
-    if (_gap == after.length || !widget.fullPage && _gap >= 3) return;
+    if (_gap == after.length ||
+        !widget.fullPage && _gap >= FieldDashboard.previewLength) {
+      return;
+    }
     if (MediaQuery.disableAnimationsOf(context)) return;
     _fill.forward(from: 0);
   }
@@ -75,7 +78,6 @@ class _DashboardNewsState extends State<DashboardNews>
     if (news.isEmpty) return const SizedBox.shrink();
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final count = state.eventCount;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -86,7 +88,7 @@ class _DashboardNewsState extends State<DashboardNews>
             mainAxisSize: MainAxisSize.min,
             children: [
               _markAll(context),
-              TenturaCountBadge.unread(count: news.length, text: count),
+              _count(),
               TextButton(
                 onPressed: () => widget.actions.show(DashboardPage.news),
                 style: TextButton.styleFrom(
@@ -109,7 +111,8 @@ class _DashboardNewsState extends State<DashboardNews>
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                for (final (i, entry) in news.take(3).indexed)
+                for (final (i, entry)
+                    in news.take(FieldDashboard.previewLength).indexed)
                   _row(context, i, entry),
               ],
             ),
@@ -118,6 +121,11 @@ class _DashboardNewsState extends State<DashboardNews>
       ],
     );
   }
+
+  Widget _count() => TenturaCountBadge.unread(
+    count: widget.state.totalUnread,
+    text: widget.state.eventCount,
+  );
 
   Widget _markAll(BuildContext context) => IconButton(
     tooltip: L10n.of(context)!.dashboardMarkAll,
@@ -139,7 +147,9 @@ class _DashboardNewsState extends State<DashboardNews>
         context,
         title: Text(l10n.dashboardNews),
         leading: const BackButton(),
-        actions: [if (news.isNotEmpty) _markAll(context)],
+        actions: [
+          if (news.isNotEmpty) ...[_count(), _markAll(context)],
+        ],
       ),
       body: SafeArea(
         child: TenturaContentColumn(
@@ -159,7 +169,12 @@ class _DashboardNewsState extends State<DashboardNews>
                   itemCount: news.length,
                   findChildIndexCallback: (key) =>
                       indices[(key as ValueKey<String>).value],
-                  itemBuilder: (context, i) => _row(context, i, news[i]),
+                  itemBuilder: (context, i) {
+                    if (i == news.length - 1) {
+                      unawaited(widget.actions.cubit.loadMore());
+                    }
+                    return _row(context, i, news[i]);
+                  },
                 ),
         ),
       ),
@@ -178,7 +193,7 @@ class _DashboardNewsState extends State<DashboardNews>
           fullPage: widget.fullPage,
           hasNext:
               index + 1 < widget.state.news.length &&
-              (widget.fullPage || index < 2),
+              (widget.fullPage || index + 1 < FieldDashboard.previewLength),
           open: () => widget.actions.openEvent(entry),
           dismiss: () => _mark(context, widget.actions.cubit, entry.id),
         ),
@@ -218,10 +233,28 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
       messenger.mounted &&
       (route == null || route.isCurrent);
 
-  void retry(VoidCallback action) {
+  // The messenger outlives the signed-in Field. Retire only this action
+  // when its session ends, or when a failed dismissal is no longer relevant.
+  void bind(
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar, {
+    String? retryKey,
+  }) {
+    void remove() {
+      if (messenger.mounted) messenger.removeCurrentSnackBar();
+    }
+
+    final subscription = cubit.stream.listen((state) {
+      if (retryKey != null && !state.news.any((e) => e.id == retryKey)) {
+        remove();
+      }
+    }, onDone: remove);
+    unawaited(bar.closed.then((_) => subscription.cancel()));
+  }
+
+  void retry(VoidCallback action, {String? retryKey}) {
     if (!active()) return;
     messenger.removeCurrentSnackBar();
-    showChoicesSnackBar(
+    final bar = showChoicesSnackBar(
       messenger,
       text: l10n.dashboardReadError,
       choices: [
@@ -231,6 +264,7 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
         ),
       ],
     );
+    bind(bar, retryKey: retryKey);
   }
 
   Future<void> undo() async {
@@ -240,8 +274,10 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
 
   Future<void> mark() async {
     if (!active()) return;
-    final saved = id == null ? cubit.markAll(batch: batch) : cubit.markRead(id);
+    // Retire Retry before the optimistic removal emits. Its listener must
+    // never mistake this new dismissal for a revocation and remove Undo.
     messenger.removeCurrentSnackBar();
+    final saved = id == null ? cubit.markAll(batch: batch) : cubit.markRead(id);
     final bar = showUndoSnackBar(
       null,
       messenger: messenger,
@@ -250,9 +286,10 @@ void _mark(BuildContext context, FieldDashboardCubit cubit, [String? id]) {
       onUndo: undo,
       duration: const Duration(milliseconds: 6500),
     );
+    if (bar != null) bind(bar);
     var current = true;
     unawaited(bar?.closed.then((_) => current = false));
-    if (!await saved && current) retry(mark);
+    if (!await saved && current) retry(mark, retryKey: id);
   }
 
   unawaited(mark());

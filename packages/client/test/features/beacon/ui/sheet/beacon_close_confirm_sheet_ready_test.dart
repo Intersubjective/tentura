@@ -11,6 +11,10 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_closure_readiness.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../../../support/request_close_choices.dart'
+    show expectChoice, expectNoChoice;
+import '../../../../support/request_close_wire.dart' show en;
+
 // #474: with every check passed the close sheet reads as ready (no warning,
 // no «anyway»); the final-check branch names its action one way; the sheet
 // is its own semantics node.
@@ -23,7 +27,7 @@ BeaconClosureConfirmationSummary _summary({
   Set<BeaconClosureCriterion> missingCriteria = const {},
 }) => BeaconClosureConfirmationSummary(
   readiness: readiness,
-  hasOpenBlocker: false,
+  hasOpenBlocker: readiness == BeaconClosureReadiness.blocked,
   unansweredHelpOffersCount: 0,
   relevantHelpOffersCount: 1,
   unsettledRelevantCount: 0,
@@ -71,6 +75,73 @@ Future<void> _openSheet(
 }
 
 void main() {
+  testWidgets('ready immediate closure offers the result choice unchecked', (
+    tester,
+  ) async {
+    await _openSheet(
+      tester,
+      _summary(
+        readiness: BeaconClosureReadiness.readyToClose,
+        requiresReviewWindow: false,
+      ),
+    );
+    for (final line in [
+      _en.beaconCloseSheetReadyTitle,
+      _en.beaconCloseSheetReadyImmediateBody,
+      _en.beaconCloseSheetActionCloseBeacon,
+      _en.beaconCloseSheetActionNotNow,
+    ]) {
+      expect(find.text(line), findsOneWidget);
+    }
+    expectChoice(tester, false, en);
+  });
+
+  testWidgets(
+    'a blocker hides the result choice but a review warning keeps it',
+    (tester) async {
+      await _openSheet(
+        tester,
+        _summary(
+          readiness: BeaconClosureReadiness.blocked,
+          requiresReviewWindow: true,
+        ),
+      );
+      for (final line in [
+        _en.beaconCloseSheetBlockedTitle,
+        _en.beaconCloseSheetBlockedBody,
+        _en.beaconCloseSheetBlockedForceHint,
+        _en.beaconCloseSheetEvidenceOpenBlocker,
+      ]) {
+        expect(find.text(line), findsOneWidget);
+      }
+      expect(find.text(_en.beaconCloseSheetActionCloseAnyway), findsNothing);
+      expectNoChoice();
+      await tester.ensureVisible(find.text(_en.beaconCloseSheetActionNotNow));
+      await tester.tap(find.text(_en.beaconCloseSheetActionNotNow));
+      await tester.pumpAndSettle();
+      await _openSheet(
+        tester,
+        _summary(
+          readiness: BeaconClosureReadiness.waitingForReview,
+          requiresReviewWindow: true,
+          missingCriteria: {BeaconClosureCriterion.enoughHelp},
+        ),
+      );
+      for (final line in [
+        _en.beaconCloseSheetReviewTitle,
+        _en.beaconCloseSheetReviewWrappingUpBody,
+        _en.beaconCloseSheetEvidenceEnoughHelpMissing,
+        _en.beaconCloseSheetEvidenceUsefulOrDone,
+        _en.beaconCloseSheetActionStartFinalCheckAnyway,
+        _en.beaconCloseSheetActionOpenPeople,
+        _en.beaconCloseSheetActionNotNow,
+      ]) {
+        expect(find.text(line), findsOneWidget);
+      }
+      expectChoice(tester, false, en);
+    },
+  );
+
   testWidgets('all checks pass while waiting for review: ready, no anyway', (
     tester,
   ) async {

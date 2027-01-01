@@ -31,7 +31,7 @@ void main() {
                 children: [
                   for (final title in ['Инструменты', 'Ремонт'])
                     DashboardNewsRow(
-                      entry: DashboardEvent.transition(
+                      entry: DashboardEvent(
                         ConstellationFieldEvent(
                           key: title,
                           type: ConstellationFieldEventType.closure,
@@ -42,7 +42,8 @@ void main() {
                           authorImage: null,
                           occurredAt: DateTime.utc(2026),
                         ),
-                      )!,
+                        'selection',
+                      ),
                       fullPage: false,
                       hasNext: title == 'Инструменты',
                       open: () => fail('Dismiss opened the Request'),

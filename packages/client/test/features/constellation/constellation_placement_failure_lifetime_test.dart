@@ -505,7 +505,7 @@ void main() {
       () async {
         await exhaust();
 
-        realtimePort.emitCatchUp();
+        realtimePort.emitCatchUp(accountId: 'viewer');
         await _drain();
         await elapseRetries();
         for (var i = 0; i < anchors.calls.length; i++) {

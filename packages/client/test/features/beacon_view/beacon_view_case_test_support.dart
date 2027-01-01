@@ -199,8 +199,10 @@ class TrackingBeaconRepository implements BeaconRepository {
 
 class FakeBeaconViewClosureRepository implements ClosureRepository {
   @override
-  Future<BeaconCloseResult> beaconClose({required String beaconId}) async =>
-      BeaconCloseResult(beaconId: beaconId, state: 1);
+  Future<BeaconCloseResult> beaconClose({
+    required String beaconId,
+    bool successConfirmed = false,
+  }) async => BeaconCloseResult(beaconId: beaconId, state: 1);
 
   @override
   Future<BeaconLifecycleMutationResult> beaconCancel(String beaconId) async =>
