@@ -1137,6 +1137,30 @@ Future<void> main() => McpPgFixture.register('statement_consent', (mcp) {
     }
 
     test(
+      'pins the reader’s own published cards, newest first per section',
+      () async {
+        final first = await f.appApproved(_words);
+        f.advance(submissionPause);
+        final next = await f.appApproved(_edited);
+        f.advance(const Duration(seconds: 1));
+        final self = await f.appPublish(f.subject, _self);
+        final mine = await f.read(
+          f.author,
+          personStatementsTool,
+          id: f.subject,
+        );
+        expect(
+          rowsOf(mine).map(revisionOf),
+          [next, first, self].map(revisionOf),
+        );
+        expect(
+          (await shown()).map(revisionOf),
+          [self, next, first].map(revisionOf),
+        );
+      },
+    );
+
+    test(
       'are those of the app in its order, only while everyone concerned sees each other',
       () async {
         final second = f.stranger;
