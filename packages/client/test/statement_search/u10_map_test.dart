@@ -476,6 +476,7 @@ void main() {
             'rootExcerpt': '',
             'status': 7,
             'hidden': false,
+            'canHide': true,
             'lastActivityAt': '2026-12-19T10:00:00.000Z',
             'expiresAt': null,
           },
