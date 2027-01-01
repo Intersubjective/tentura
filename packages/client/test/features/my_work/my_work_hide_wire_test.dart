@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 
 import '../../support/remote_wire_harness.dart';
 import 'my_work_offer_wire_support.dart';
@@ -103,6 +104,66 @@ void main() {
       size: phone,
     );
   });
+  testWidgets('A hidden archived offer contributes neither hint nor row', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..archivedAt = '2026-11-12T12:00:00Z'
+      ..hidden = true;
+    await withOfferDesk(
+      tester,
+      server,
+      (desk, sent, _, _) async {
+        expect(desk.state.archivedCountHint, 0);
+        desk.setFilter(MyWorkFilter.archived);
+        await waitForOfferDesk(
+          tester,
+          () => desk.state.archivedDataFetched,
+          reason: 'load archived rows',
+        );
+        expect(desk.state.archivedCards, isEmpty);
+        expect(sent.any((r) => r.operationName == 'MyWorkArchived'), isTrue);
+        await desk.hides!.unhide(targetKind: 0, targetId: offerDeskId);
+        await waitForOfferDesk(
+          tester,
+          () => desk.state.archivedCards.isNotEmpty,
+          reason: 'return both archive sources as one row',
+        );
+        expect(desk.state.archivedCountHint, 1);
+        expect(desk.state.archivedCards.single.beaconId, offerDeskId);
+        expect(desk.state.filter, MyWorkFilter.archived);
+        expect(desk.state.nonArchivedCards, isEmpty);
+        expect(find.text(offerDeskTitle), findsOneWidget);
+      },
+      enableHiding: true,
+      locale: const Locale('ru'),
+      size: phone,
+    );
+  });
+  for (final own in [true, false]) {
+    testWidgets('No hide command for author or admitted helper: own=$own', (
+      tester,
+    ) async {
+      final server = _Server()
+        ..viewerIsAuthor = own
+        ..viewerOfferedHelp = false
+        ..offers = const [DeskWireOffer(firstDeskHelper, firstDeskQuote)];
+      await withOfferDesk(
+        tester,
+        server,
+        (desk, sent, _, _) async {
+          final card = desk.state.nonArchivedCards.single;
+          expect(desk.canHide(card.beacon), isFalse);
+          final menu = find.byType(BeaconOverflowMenu);
+          expect(menu, findsOneWidget);
+          expect(tester.widget<BeaconOverflowMenu>(menu).onHideRequest, isNull);
+        },
+        enableHiding: true,
+        locale: const Locale('ru'),
+        size: phone,
+      );
+    });
+  }
   for (final size in [phone, const Size(1440, 900)]) {
     testWidgets(
       'Hidden list on cold start at $size restores the pending Request',
