@@ -53,7 +53,8 @@ final class DashboardActions {
         )
         .firstOrNull;
     if (closure != null) {
-      openEvent(closure);
+      // Results refer to one closure, not every event for this Request.
+      _open(id, closureId: closure.id);
     } else {
       unawaited(GetIt.I<AppNavigator>().openBeacon(id));
     }
@@ -66,12 +67,16 @@ final class DashboardActions {
     _open(event.beaconId);
   }
 
-  void _open(String beaconId) {
+  void _open(String beaconId, {String? closureId}) {
     // A second tap can reach the same row before navigation paints.
     if (_opening) return;
     _opening = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _opening = false);
-    unawaited(cubit.openRequest(beaconId));
+    unawaited(
+      closureId == null
+          ? cubit.openRequest(beaconId)
+          : cubit.markRead(closureId, undoable: false),
+    );
     unawaited(GetIt.I<AppNavigator>().openBeacon(beaconId));
   }
 }
