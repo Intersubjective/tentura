@@ -28,6 +28,7 @@ import '../../../support/disposable_pg_target.dart';
 import '../../../support/pg_test_public_keys.dart';
 
 const _viewer = 'Ufcsviewer';
+const _other = 'Ufcsother';
 const _peer = 'Ufcspeer';
 final _early = DateTime.utc(2026, 1, 2, 3, 4, 5);
 final _late = DateTime.utc(2026, 2, 3, 4, 5, 6);
@@ -88,7 +89,7 @@ Future<void> main() async {
   setUp(() async {
     await meritRank.reset();
     await session.writer.execute('TRUNCATE public."user" CASCADE');
-    for (final (i, id) in [_viewer, _peer].indexed) {
+    for (final (i, id) in [_viewer, _peer, _other].indexed) {
       await session.writer.execute(
         Sql.named(
           'INSERT INTO public."user" (id, display_name, public_key) '
@@ -240,6 +241,13 @@ VALUES (@subject, @object, 1, 1, @at, @updated)
 
           // Use the production vote/evidence projection path, never insert or
           // delete user_trust_edge rows to manufacture a relationship change.
+          // Independent votes allow either withdrawal without adding any
+          // extra publication work to the pair under test.
+          await session.writer.execute('''
+INSERT INTO public.vote_user (subject, object, amount) VALUES
+  ('$_viewer', '$_other', 1), ('$_other', '$_viewer', 1),
+  ('$_peer', '$_other', 1), ('$_other', '$_peer', 1)
+''');
           await trust(_viewer, _peer, 1);
           await trust(_peer, _viewer, 1);
           final original = await mutualSince();
