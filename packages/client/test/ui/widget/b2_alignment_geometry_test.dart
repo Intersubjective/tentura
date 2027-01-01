@@ -19,7 +19,7 @@ import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
-import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura/ui/util/relative_time.dart';
 
 import '../../features/friends/people_root_chrome_test.dart'
     show withPeopleRowProviders;
@@ -288,7 +288,7 @@ Future<Map<String, Rect>> _measure(
   near(description.top - identity.bottom, 12, 'Request row gap');
   final footer = action(
     'Request footer',
-    find.byType(TenturaTextAction),
+    _in(request, find.byType(TenturaTextAction)),
     gutter + cardInset,
     requestText,
   );
@@ -340,10 +340,17 @@ Future<Map<String, Rect>> _measure(
 
   final l10n = L10n.of(tester.element(post))!;
   final summary = tester.widget<PostFeedCard>(post).post;
+  // Meta line leads with the relative-time label (finding #1712).
+  final relativeStamp = relativeOrDate(
+    when: summary.lastActivityAt,
+    now: summary.lastActivityAt,
+    l10n: l10n,
+  );
+  final timestamp = _in(post, find.text(relativeStamp));
   final postText = pair(
     'Post',
-    _in(post, find.text(summary.authorName)),
-    _in(post, find.text(l10n.postConversationYours)),
+    _in(post, find.text(summary.authorName)).first,
+    timestamp,
   );
   leading(
     'Post avatar',
@@ -354,10 +361,6 @@ Future<Map<String, Rect>> _measure(
   final excerpt = slot(
     'Post body',
     _in(post, find.textContaining(summary.rootExcerpt.split('\n').first)),
-  );
-  final timestamp = _in(
-    _in(post, find.byType(TenturaTechCard)),
-    find.byType(RelativeTimestampTicker),
   );
   final head = measured['Post avatar']!.expandToInclude(
     tester.getRect(timestamp),

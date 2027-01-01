@@ -42,8 +42,9 @@ class PostsFilterPane extends StatelessWidget {
     return BlocBuilder<PostsCubit, PostsState>(
       builder: (context, state) => TenturaFilterPane<PostsFilter>(
         key: paneKey,
+        panePageTitle: true,
         title: l10n.activityTabConversations,
-        subtitle: state.loaded
+        subtitle: state.loaded && state.loadError == null
             ? _postsSummary(l10n, state.filter, state.visiblePosts.length)
             : null,
         otherSubtitles: [
@@ -170,13 +171,7 @@ class _PostsTabViewState extends State<PostsTabView> {
     return BlocBuilder<PostsCubit, PostsState>(
       builder: (context, state) {
         final loadError = state.loadError;
-        if (loadError != null) {
-          return ScreenLoadErrorPanel(
-            details: describeScreenLoadError(error: loadError, l10n: l10n),
-            onRetry: () => unawaited(context.read<PostsCubit>().fetch()),
-          );
-        }
-        if (!state.loaded) {
+        if (!state.loaded && loadError == null) {
           return const Center(child: TenturaCircularProgress());
         }
         final posts = state.visiblePosts;
@@ -206,7 +201,9 @@ class _PostsTabViewState extends State<PostsTabView> {
             if (widget.showHeader) ...[
               TenturaPageTitle.sliver(
                 title: l10n.activityTabConversations,
-                subtitle: _postsSummary(l10n, state.filter, posts.length),
+                subtitle: loadError == null
+                    ? _postsSummary(l10n, state.filter, posts.length)
+                    : null,
               ),
               SliverPadding(
                 padding: EdgeInsetsDirectional.only(
@@ -226,7 +223,18 @@ class _PostsTabViewState extends State<PostsTabView> {
               const SliverToBoxAdapter(
                 child: SizedBox(height: TenturaSpacing.topBarToTitle),
               ),
-            if (posts.isEmpty)
+            if (loadError != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: ScreenLoadErrorPanel(
+                  details: describeScreenLoadError(
+                    error: loadError,
+                    l10n: l10n,
+                  ),
+                  onRetry: () => unawaited(context.read<PostsCubit>().fetch()),
+                ),
+              )
+            else if (posts.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: _emptyState(l10n, cubit, state),

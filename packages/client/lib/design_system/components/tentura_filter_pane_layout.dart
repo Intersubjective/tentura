@@ -131,6 +131,7 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
     this.header,
     this.footer,
     this.itemKey,
+    this.panePageTitle = false,
     super.key,
   });
 
@@ -162,6 +163,10 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
   final ValueChanged<T> onSelected;
   final Key Function(T value)? itemKey;
 
+  /// When true the pane heading uses [TenturaText.pageTitle] like the compact
+  /// content column, not the smaller toolbar title.
+  final bool panePageTitle;
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -179,7 +184,7 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
               subtitle: subtitle,
               reservedSubtitle: reservedSubtitle,
               otherSubtitles: otherSubtitles,
-              narrow: true,
+              narrow: !panePageTitle,
               subtitleTrailing: subtitleTrailing,
             ),
           ),

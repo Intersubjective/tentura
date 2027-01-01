@@ -97,10 +97,12 @@ class TenturaFilterChipRow<T extends Object> {
           : KeyedSubtree(key: itemKey(item.value), child: chip);
     }
 
+    final surface = Theme.of(context).colorScheme.surface;
     return TenturaEdgeFadedRow(
       fadeKeyPrefix: fadeKeyPrefix,
-      // The hosting screens put the row on the scaffold surface.
-      color: Theme.of(context).scaffoldBackgroundColor,
+      // Match nested scaffolds that paint [ColorScheme.surface], not only the
+      // root scaffold background (#1712 chip-row scroll cue).
+      color: surface,
       child: SingleChildScrollView(
         key: scrollKey,
         scrollDirection: Axis.horizontal,

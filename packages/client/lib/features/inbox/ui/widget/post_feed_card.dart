@@ -244,11 +244,6 @@ class PostFeedCard extends StatelessWidget {
     final draft = post.isDraft;
     final style = TenturaText.bodySmall(tt.textMuted);
     final facts = [
-      if (!draft && post.isAuthor && showOwnership)
-        Text(
-          attribution,
-          style: TenturaText.labelLarge(Theme.of(context).colorScheme.primary),
-        ),
       RelativeTimestampTicker(
         builder: (context) => Text(
           relativeOrDate(
@@ -261,6 +256,11 @@ class PostFeedCard extends StatelessWidget {
           style: style,
         ),
       ),
+      if (!draft && post.isAuthor && showOwnership)
+        Text(
+          attribution,
+          style: TenturaText.labelLarge(Theme.of(context).colorScheme.primary),
+        ),
       if (!draft && !post.isAuthor) Text(attribution, style: style),
       if (ended != null) Text(ended, style: style),
       if (post.isClosed) Text(l10n.postClosedMarker, style: style),
@@ -386,76 +386,89 @@ class _PostCardFooter extends StatelessWidget {
     return faces;
   }
 
+  Widget _openAction(BuildContext context, L10n l10n) => TenturaTextAction(
+    label: readOnly ? l10n.postCardView : l10n.postCardOpen,
+    flushEnd: true,
+    inActionRow: context.windowClass != WindowClass.compact,
+    icon: readOnly ? null : const Icon(Icons.chat_bubble_outline),
+    onPressed: onOpen,
+  );
+
+  Widget _countsRow(BuildContext context, double maxWidth) {
+    final tt = context.tt;
+    final faces = _facesThatFit(context, maxWidth);
+    return Row(
+      children: [
+        if (faces > 0) ...[
+          TenturaAvatarStack(
+            profiles: [
+              for (final peer in post.previewParticipants.take(faces))
+                peer.toProfile(),
+            ],
+            max: faces,
+            sizeBucket: TenturaAvatarSize.tiny,
+          ),
+          SizedBox(width: tt.iconTextGap),
+        ],
+        Expanded(
+          child: Wrap(
+            spacing: tt.iconTextGap,
+            runSpacing: tt.tightGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(counts, style: TenturaText.bodySmall(tt.textMuted)),
+              if (unread != null)
+                TenturaCountBadge.unread(
+                  count: post.unreadCount,
+                  text: unread,
+                ),
+              if (muted)
+                Icon(
+                  Icons.notifications_off_outlined,
+                  size: tt.iconSize,
+                  color: tt.textFaint,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    return Row(
-      children: [
-        Expanded(
-          child: ExcludeSemantics(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final faces = _facesThatFit(context, constraints.maxWidth);
-                return Row(
-                  children: [
-                    if (faces > 0) ...[
-                      TenturaAvatarStack(
-                        profiles: [
-                          for (final peer in post.previewParticipants.take(
-                            faces,
-                          ))
-                            peer.toProfile(),
-                        ],
-                        max: faces,
-                        overlap: _faceOverlap,
-                        sizeBucket: TenturaAvatarSize.tiny,
-                      ),
-                      SizedBox(width: tt.iconTextGap),
-                    ],
-                    Expanded(
-                      child: Wrap(
-                        spacing: tt.iconTextGap,
-                        runSpacing: tt.tightGap,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            counts,
-                            style: TenturaText.bodySmall(tt.textMuted),
-                          ),
-                          if (unread != null)
-                            TenturaCountBadge.unread(
-                              count: post.unreadCount,
-                              text: unread,
-                            ),
-                          if (muted)
-                            Icon(
-                              Icons.notifications_off_outlined,
-                              size: tt.iconSize,
-                              color: tt.textFaint,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-        SizedBox(width: tt.iconTextGap),
-        Semantics(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final reflowOpen =
+            constraints.maxWidth < 600 ||
+            context.windowClass == WindowClass.compact;
+        final countsRow = ExcludeSemantics(
+          child: _countsRow(context, constraints.maxWidth),
+        );
+        final open = Semantics(
           container: true,
-          child: TextButton.icon(
-            onPressed: onOpen,
-            style: TextButton.styleFrom(
-              minimumSize: TenturaSpacing.interactiveMinConstraints.smallest,
-            ),
-            icon: readOnly ? null : const Icon(Icons.chat_bubble_outline),
-            label: Text(readOnly ? l10n.postCardView : l10n.postCardOpen),
-          ),
-        ),
-      ],
+          child: _openAction(context, l10n),
+        );
+        if (reflowOpen) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              countsRow,
+              SizedBox(height: tt.tightGap),
+              Align(alignment: AlignmentDirectional.centerEnd, child: open),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: countsRow),
+            SizedBox(width: tt.iconTextGap),
+            open,
+          ],
+        );
+      },
     );
   }
 }

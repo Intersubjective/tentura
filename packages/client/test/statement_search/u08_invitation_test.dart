@@ -825,6 +825,13 @@ void main() {
           'subjectUserId': _lena.id,
           'contactName': _privateName,
         });
+        await inviter.app.until(
+          'the setup title shows the saved private name',
+          () => _Containing(
+            inviter.onSurface(_joinedTitle),
+            _privateName,
+          ).evaluate().isNotEmpty,
+        );
         expect(
           _Containing(inviter.onSurface(_joinedTitle), _privateName),
           findsOneWidget,
