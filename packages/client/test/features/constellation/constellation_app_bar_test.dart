@@ -276,6 +276,19 @@ void registerFieldControlContrast() {
 void main() {
   group('Field creation', () {
     for (final (locale, size, scaler, labels) in [
+      for (final size in [kPhoneSurface, const Size(1440, 900)])
+        (
+          const Locale('en'),
+          size,
+          TextScaler.noScaling,
+          ['New request', 'New chat', 'Add person'],
+        ),
+      (
+        const Locale('ru'),
+        const Size(1440, 900),
+        TextScaler.noScaling,
+        ['Новый запрос', 'Новый чат', 'Добавить человека'],
+      ),
       (
         const Locale('ru'),
         kPhoneSurface,

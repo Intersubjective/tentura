@@ -108,7 +108,7 @@ void expectRailFab(WidgetTester tester) {
   expect(
     railFab,
     findsOneWidget,
-    reason: 'New request FAB in the navigation rail',
+    reason: 'Create FAB in the navigation rail',
   );
   final leading = tester.widget<NavigationRail>(rail).leading;
   expect(leading, isNotNull);
@@ -146,7 +146,14 @@ void expectRailFab(WidgetTester tester) {
     icon.color ?? IconTheme.of(iconContext).color,
     scheme.onPrimaryContainer,
   );
-  expect(railCreate(l10n.newBeacon), findsOneWidget);
+  expect(
+    railCreate(
+      tester.widget<NavigationRail>(rail).extended
+          ? l10n.buttonCreate
+          : l10n.newBeacon,
+    ),
+    findsOneWidget,
+  );
 }
 
 void expectRailAndPaneFrame(WidgetTester tester) {

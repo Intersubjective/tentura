@@ -12,6 +12,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
@@ -196,24 +197,29 @@ class _InboxScreenState extends State<InboxScreen> {
                     context,
                     constraints.maxWidth,
                   );
+                  final desktop = HomeRailLayout.usesExtendedRail(context);
                   final scheme = Theme.of(context).colorScheme;
                   final l10n = L10n.of(context)!;
 
                   return Scaffold(
                     backgroundColor: scheme.surface,
-                    appBar: TenturaTopBar.of(
-                      context,
-                      tone: TenturaTopBarTone.primary,
-                      title: TenturaPageTitle.toolbarTitle(
-                        context,
-                        _titleScrolledOff && !hasFilterPane ? l10n.inbox : null,
-                      ),
-                      // The filter pane lists all that the menu holds.
-                      actions: hasFilterPane
-                          ? null
-                          : const [_InboxOverflowMenu()],
-                      account: OwnPausedChip.compactToolbar(context),
-                    ),
+                    appBar: desktop
+                        ? null
+                        : TenturaTopBar.of(
+                            context,
+                            tone: TenturaTopBarTone.primary,
+                            title: TenturaPageTitle.toolbarTitle(
+                              context,
+                              _titleScrolledOff && !hasFilterPane
+                                  ? l10n.inbox
+                                  : null,
+                            ),
+                            // The filter pane lists all that the menu holds.
+                            actions: hasFilterPane
+                                ? null
+                                : const [_InboxOverflowMenu()],
+                            account: OwnPausedChip.compactToolbar(context),
+                          ),
                     body: SafeArea(
                       minimum: TenturaFilterPaneLayout.screenPadding(
                         context,
@@ -251,6 +257,11 @@ class _InboxScreenState extends State<InboxScreen> {
                                   pageTitleKey: hasFilterPane
                                       ? null
                                       : _pageTitleKey,
+                                  // Large text can displace the filter pane even
+                                  // beside a desktop rail. Keep its menu in the heading.
+                                  titleTrailing: desktop && !hasFilterPane
+                                      ? const _InboxOverflowMenu()
+                                      : null,
                                   summary: _activitySummary,
                                 ),
                               ),
@@ -328,6 +339,7 @@ Widget _inboxActivityFeedBody(
   BuildContext context, {
   required ScrollController scrollController,
   required GlobalKey? pageTitleKey,
+  required Widget? titleTrailing,
   required ValueNotifier<String?> summary,
 }) {
   final userId = context.read<ProfileCubit>().state.profile.id;
@@ -349,6 +361,7 @@ Widget _inboxActivityFeedBody(
     child: ActivityStreamView(
       scrollController: scrollController,
       pageTitleKey: pageTitleKey,
+      titleTrailing: titleTrailing,
       summary: summary,
       // Only the route provides them.
       statements: context.read<StatementActivityCubit?>(),

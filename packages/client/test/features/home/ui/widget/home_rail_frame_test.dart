@@ -3,16 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 
 import '../../../../support/fake_app_navigator.dart';
+import '../../../profile/profile_people_test_fixture.dart';
 import '../rail_expectations.dart';
 
 Future<void> _pump(
   WidgetTester tester, {
   Size size = expandedWindow,
   ThemeData? theme,
+  ProfileCubit? viewer,
   Locale locale = const Locale('en'),
 }) async {
   tester.view
@@ -21,6 +24,9 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      builder: (_, child) => viewer == null
+          ? child!
+          : BlocProvider.value(value: viewer, child: child),
       theme: theme ?? TenturaTheme.light(),
       locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
@@ -36,6 +42,42 @@ Future<void> _pump(
 }
 
 void main() {
+  for (final (locale, labels) in const [
+    (Locale('en'), ['Post', 'Request', 'Person']),
+    (Locale('ru'), ['Пост', 'Запрос', 'Человек']),
+  ]) {
+    testWidgets('1440×900 $locale rail opens each creation flow', (
+      tester,
+    ) async {
+      await withWireOwnProfile(tester, (viewer, sent) async {
+        final navigator = registerFakeAppNavigator();
+        await _pump(tester, locale: locale, viewer: viewer);
+        await tester.pumpAndSettle();
+        for (final label in labels) {
+          await tester.tap(railFab);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<TenturaMenuItemLabel>(
+                  find.byType(TenturaMenuItemLabel),
+                )
+                .map((item) => item.label),
+            labels,
+          );
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
+        expect(navigator.named('createPost'), hasLength(1));
+        expect(navigator.named('createBeacon'), hasLength(1));
+        final l10n = lookupL10n(locale);
+        expect(find.text(l10n.personCreateTitle), findsOneWidget);
+        expect(personNameField(l10n), findsOneWidget);
+        expectNoInviteWrite(sent);
+        expect(tester.takeException(), isNull);
+      }, surface: expandedWindow);
+    });
+  }
+
   for (final (size, extended) in [
     (regularWindow, false),
     (expandedWindow, true),
@@ -49,17 +91,22 @@ void main() {
     );
 
     testWidgets(
-      'pushed route has a styled New request FAB at ${size.width.toInt()} pixels',
+      'pushed route has a styled create FAB at ${size.width.toInt()} pixels',
       (tester) async {
         final navigator = registerFakeAppNavigator();
         final locale = extended ? const Locale('ru') : const Locale('en');
         await _pump(tester, size: size, locale: locale);
         expectRailFab(tester);
-        final name = lookupL10n(locale).newBeacon;
+        final l10n = lookupL10n(locale);
+        final name = extended ? l10n.buttonCreate : l10n.newBeacon;
         expect(find.bySemanticsLabel(name), findsOneWidget);
         expect(railCreate(name).hitTestable(), findsOneWidget);
         await tester.tap(railCreate(name));
-        await tester.pump();
+        await tester.pumpAndSettle();
+        if (extended) {
+          await tester.tap(find.text(l10n.postCreateMenuRequest));
+          await tester.pumpAndSettle();
+        }
         expect(navigator.intents, [const NavIntent('createBeacon')]);
       },
     );

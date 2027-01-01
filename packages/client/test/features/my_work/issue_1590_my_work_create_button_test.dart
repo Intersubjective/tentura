@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_empty_body.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
@@ -51,6 +52,42 @@ void _expectOneComposerPush(FakeUiEffectPort effects) {
 }
 
 void main() {
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    for (final size in [_smallPhone, requestsDesktop]) {
+      testWidgets(
+        '$size $locale Requests retains filters and only phones have a bar',
+        (tester) async {
+          await mountRequests(
+            tester,
+            stubRequestsDesk(loadedRequests(inProgress: 1)),
+            size: size,
+            locale: locale,
+          );
+          final l10n = lookupL10n(locale);
+          expect(find.text(l10n.myWork), findsOneWidget);
+          if (size == requestsDesktop) {
+            expect(requestsBar, findsNothing);
+            expect(
+              descendantOf(
+                find.byKey(MyWorkScreen.filterPaneKey),
+                find.text(l10n.myWorkSortOldest),
+              ),
+              findsOneWidget,
+            );
+            expect(find.byTooltip(l10n.newBeacon), findsNothing);
+          } else {
+            expect(requestsAdd(l10n.newBeacon).hitTestable(), findsOneWidget);
+            expect(
+              find.byTooltip(l10n.myWorkFilterSortTitle).hitTestable(),
+              findsOneWidget,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   setUpRequestsTitleTests();
 
   for (final size in [
@@ -58,7 +95,6 @@ void main() {
     _smallPhone,
     _tablet,
     shortWindow,
-    requestsDesktop,
   ]) {
     testWidgets(
       '$size has one hit-testable add action inside the Requests bar',
@@ -77,7 +113,7 @@ void main() {
     );
   }
 
-  for (final size in [_smallPhone, _tablet, requestsDesktop]) {
+  for (final size in [_smallPhone, _tablet]) {
     testWidgets('$size opens the composer directly with one bar tap', (
       tester,
     ) async {
@@ -170,7 +206,7 @@ void main() {
     await mountRequests(
       tester,
       stubRequestsDesk(loadedRequests()),
-      size: requestsDesktop,
+      size: _tablet,
       screen: _screen(effects),
     );
     final bodyAdd = descendantOf(

@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
-import 'package:get_it/get_it.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/phantoms/ui/widget/add_person_entry.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'home_nav_destinations.dart';
 import 'own_paused_chip.dart';
@@ -125,8 +128,45 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
     child: FocusTraversalGroup(child: nav),
   );
 
+  Future<void> _showCreateMenu(BuildContext anchor, L10n l10n) async {
+    final open = await showAnchoredPopupMenu<VoidCallback>(
+      anchorContext: anchor,
+      items: [
+        if (kPostsEnabled)
+          PopupMenuItem(
+            value: () => unawaited(GetIt.I<AppNavigator>().createPost()),
+            child: TenturaMenuItemLabel(
+              icon: Icons.edit_square,
+              label: l10n.postCreateMenuPost,
+            ),
+          ),
+        PopupMenuItem(
+          value: () => unawaited(GetIt.I<AppNavigator>().createBeacon()),
+          child: TenturaMenuItemLabel(
+            icon: Icons.work_outline,
+            label: l10n.postCreateMenuRequest,
+          ),
+        ),
+        PopupMenuItem(
+          value: () => unawaited(
+            showAccountAddPerson(
+              anchor,
+              GetIt.I<ProfileCubit>().state.profile.id,
+            ),
+          ),
+          child: TenturaMenuItemLabel(
+            icon: Icons.person_add,
+            label: l10n.postCreateMenuPerson,
+          ),
+        ),
+      ],
+    );
+    if (anchor.mounted) open?.call();
+  }
+
   Widget _rail(L10n l10n) {
     final extended = HomeRailLayout.usesExtendedRail(context);
+    final createLabel = extended ? l10n.buttonCreate : l10n.newBeacon;
     final selectedTabIndex = widget.selectedTabIndex;
     final onTabSelected = widget.onTabSelected;
     final tt = context.tt;
@@ -165,21 +205,25 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
             leadingAtTop: !short,
             trailingAtBottom: !short,
             leading: Tooltip(
-              message: l10n.newBeacon,
+              message: createLabel,
               excludeFromSemantics: true,
               child: SizedBox.square(
                 dimension: tt.railFabSize,
-                child: FloatingActionButton(
-                  heroTag: null,
-                  backgroundColor: scheme.primaryContainer,
-                  foregroundColor: scheme.onPrimaryContainer,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(TenturaRadii.railFab),
+                child: Builder(
+                  builder: (anchor) => FloatingActionButton(
+                    heroTag: null,
+                    backgroundColor: scheme.primaryContainer,
+                    foregroundColor: scheme.onPrimaryContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(TenturaRadii.railFab),
+                    ),
+                    onPressed: extended
+                        ? () => unawaited(_showCreateMenu(anchor, l10n))
+                        : () =>
+                              unawaited(GetIt.I<AppNavigator>().createBeacon()),
+                    // The FAB merges its child's label into the button node.
+                    child: Icon(Icons.add, semanticLabel: createLabel),
                   ),
-                  onPressed: () =>
-                      unawaited(GetIt.I<AppNavigator>().createBeacon()),
-                  // The FAB merges its child's label into the button node.
-                  child: Icon(Icons.add, semanticLabel: l10n.newBeacon),
                 ),
               ),
             ),

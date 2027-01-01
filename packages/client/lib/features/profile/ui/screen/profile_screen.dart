@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_statements_sliver.dart';
 import 'package:tentura/features/profile_view/ui/widget/write_statement_action.dart';
@@ -61,11 +62,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (context, profile) => TenturaSupportingPaneScope(
           splitContentMaxWidth: TenturaSpacing.ownProfileContentMaxWidth,
           builder: (context) => Scaffold(
-            appBar: buildProfileAppBar(
-              context,
-              profile: profile,
-              showTitle: _identityScrolledOff,
-            ),
+            appBar: HomeRailLayout.usesExtendedRail(context)
+                ? null
+                : buildProfileAppBar(
+                    context,
+                    profile: profile,
+                    showTitle: _identityScrolledOff,
+                  ),
             body: SafeArea(
               child: TenturaSupportingPaneLayout(
                 onRefresh: () => Future.wait([

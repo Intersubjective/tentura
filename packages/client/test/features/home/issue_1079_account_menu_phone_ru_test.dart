@@ -36,7 +36,9 @@ void main() {
     (Size(390, 844), Locale('en'), 1.0),
     (Size(1024, 768), Locale('en'), 1.0),
     (Size(1440, 900), Locale('en'), 1.0),
+    (Size(1440, 900), Locale('ru'), 1.0),
   ]) {
+    final desktop = size == const Size(1440, 900);
     testWidgets(
       'Profile account controls are reachable and sign-out requires confirmation at $size ($locale)',
       (tester) async {
@@ -61,7 +63,7 @@ void main() {
         final overflow = inside(bar, overflowMenuButton);
         final share = inside(
           find.byType(ShareCodeIconButton),
-          find.byType(IconButton),
+          find.byType(desktop ? TenturaCommandButton : IconButton),
         );
         final edit = inside(
           find.byType(ProfileBody),
@@ -72,7 +74,27 @@ void main() {
           find.widgetWithText(TenturaMenuTile, l10n.labelSettings),
         );
         final screen = find.byType(ProfileScreen);
-        for (final target in [edit, settings, share, overflow]) {
+        Finder menuTile(String label) =>
+            find.widgetWithText(TenturaMenuTile, label);
+        Future<void> tapAccountAction(String label) async {
+          if (desktop) {
+            await tapProfileControl(tester, menuTile(label));
+          } else {
+            await tapOverflowMenuTrigger(tester, overflow);
+            await tapOverflowMenuLabel(tester, label);
+          }
+        }
+
+        for (final target in [
+          edit,
+          settings,
+          share,
+          if (desktop) ...[
+            menuTile(l10n.rating),
+            menuTile(l10n.logout),
+          ] else
+            overflow,
+        ]) {
           await revealProfileControl(tester, screen, target);
           expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
         }
@@ -97,16 +119,14 @@ void main() {
         );
         Navigator.of(tester.element(dialog)).pop();
         await tester.pumpAndSettle();
-        await tapOverflowMenuTrigger(tester, overflow);
-        await tapOverflowMenuLabel(tester, l10n.rating);
+        await tapAccountAction(l10n.rating);
         expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
           kPathProfileEdit,
           kPathSettings,
           kPathRating,
         ]);
         for (final confirm in [false, true]) {
-          await tapOverflowMenuTrigger(tester, overflow);
-          await tapOverflowMenuLabel(tester, l10n.logout);
+          await tapAccountAction(l10n.logout);
           final confirmation = find.byType(TenturaConfirmDialog);
           expect(
             inside(

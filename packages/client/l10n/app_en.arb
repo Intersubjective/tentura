@@ -7761,6 +7761,10 @@
   "@postCreateMenuPost": {
     "description": "My Work «+» menu entry that starts a Post."
   },
+  "postCreateMenuPerson": "Person",
+  "@postCreateMenuPerson": {
+    "description": "Desktop Create menu item that opens Add person."
+  },
   "postCreateMenuRequest": "Request",
   "@postCreateMenuRequest": {
     "description": "My Work «+» menu entry that starts a Request."

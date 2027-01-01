@@ -172,7 +172,11 @@ void main() {
           await tester.pumpAndSettle();
           expect(desk.filters, [MyWorkFilter.drafts]);
           expect(find.text('Garden project open-0'), findsNothing);
-          expect(requestsAdd('New request').hitTestable(), findsOneWidget);
+          if (expanded) {
+            expect(requestsBar, findsNothing);
+          } else {
+            expect(requestsAdd('New request').hitTestable(), findsOneWidget);
+          }
         },
       );
     }

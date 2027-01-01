@@ -1042,64 +1042,89 @@ void main() {
 }
 
 void _activityChromeTests() {
-  for (final size in const [Size(375, 667), Size(1440, 900)]) {
+  for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(
-      '$size Activity chrome offers its archive controls, not Request creation',
+      '$locale desktop Activity moves overflow to heading when large text displaces pane',
       (tester) async {
-        final l10n = L10nEn();
+        final l10n = lookupL10n(locale);
         await _pumpInbox(
           tester,
           attentionRepo: _countedActivity(forYou: 1, updates: 5),
           router: _HarnessRouter(),
-          logicalSize: size,
-          watching: [
-            InboxItem(
-              beaconId: 'followed-request',
-              latestForwardAt: DateTime.utc(2026, 6, 20),
-              status: InboxItemStatus.watching,
-            ),
-          ],
+          logicalSize: _desktopSize,
+          locale: locale,
+          textScaler: const TextScaler.linear(3),
         );
-        expect(_activityBar, findsOneWidget);
-        expect(_inBar(find.byTooltip(l10n.newBeacon)), findsNothing);
-        expect(_inBar(find.bySemanticsLabel(l10n.newBeacon)), findsNothing);
-        expect(find.byType(ActivityStreamView), findsOneWidget);
-        expect(find.text('Garden'), findsOneWidget);
+        expect(_activityBar, findsNothing);
+        expect(find.byKey(ActivityFilterPane.paneKey), findsNothing);
+        await tester.tap(find.byTooltip(l10n.inboxOverflowMenuTooltip));
+        await tester.pumpAndSettle();
+        expect(_menuItem(l10n.inboxRejectedTitle), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+    for (final size in const [Size(375, 667), Size(1440, 900)]) {
+      testWidgets(
+        '$locale $size Activity chrome offers its archive controls, not Request creation',
+        (tester) async {
+          final l10n = lookupL10n(locale);
+          await _pumpInbox(
+            tester,
+            locale: locale,
+            attentionRepo: _countedActivity(forYou: 1, updates: 5),
+            router: _HarnessRouter(),
+            logicalSize: size,
+            watching: [
+              InboxItem(
+                beaconId: 'followed-request',
+                latestForwardAt: DateTime.utc(2026, 6, 20),
+                status: InboxItemStatus.watching,
+              ),
+            ],
+          );
+          expect(
+            _activityBar,
+            size == _desktopSize ? findsNothing : findsOneWidget,
+          );
+          expect(_inBar(find.byTooltip(l10n.newBeacon)), findsNothing);
+          expect(_inBar(find.bySemanticsLabel(l10n.newBeacon)), findsNothing);
+          expect(find.byType(ActivityStreamView), findsOneWidget);
+          expect(find.text('Garden'), findsOneWidget);
 
-        if (size.width < 600) {
-          await _openOverflow(tester);
-          expect(_menuItem('${l10n.inboxWatching} (1)'), findsOneWidget);
-          expect(_menuItem(l10n.inboxRejectedTitle), findsOneWidget);
-          expect(_menuItem(l10n.notificationHistoryTitle), findsOneWidget);
-          expect(_menuItem(l10n.inboxDismissAllMenuItem), findsOneWidget);
-        } else {
-          final pane = find.byKey(ActivityFilterPane.paneKey);
-          expect(pane, findsOneWidget);
-          for (final label in [
-            l10n.activityFilterCurrent,
-            l10n.inboxWatching,
-            l10n.inboxRejectedTitle,
-            l10n.notificationHistoryScreenTitle,
-          ]) {
+          if (size.width < 600) {
+            await _openOverflow(tester, l10n: l10n);
+            expect(_menuItem('${l10n.inboxWatching} (1)'), findsOneWidget);
+            expect(_menuItem(l10n.inboxRejectedTitle), findsOneWidget);
+            expect(_menuItem(l10n.notificationHistoryTitle), findsOneWidget);
+            expect(_menuItem(l10n.inboxDismissAllMenuItem), findsOneWidget);
+          } else {
+            final pane = find.byKey(ActivityFilterPane.paneKey);
+            expect(pane, findsOneWidget);
+            for (final label in [
+              l10n.activityFilterCurrent,
+              l10n.inboxWatching,
+              l10n.inboxRejectedTitle,
+              l10n.notificationHistoryScreenTitle,
+            ]) {
+              expect(
+                find
+                    .descendant(of: pane, matching: find.text(label))
+                    .hitTestable(),
+                findsOneWidget,
+              );
+            }
             expect(
-              find
-                  .descendant(of: pane, matching: find.text(label))
-                  .hitTestable(),
+              find.descendant(
+                of: pane,
+                matching: find.text(l10n.inboxDismissAllMenuItem),
+              ),
               findsOneWidget,
             );
           }
-          expect(
-            find.descendant(
-              of: pane,
-              matching: find.text(l10n.inboxDismissAllMenuItem),
-            ),
-            findsOneWidget,
-          );
-        }
-      },
-    );
+        },
+      );
+    }
   }
-
   group('Activity sweep undo', () {
     testWidgets(
       'replaces earlier feedback and undoes the same sweep once',
@@ -1582,7 +1607,11 @@ void _activityChromeTests() {
           expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
           expect(_inBar(find.text('Dismiss all')), findsNothing);
           if (!beside) expect(_overflow().hitTestable(), findsOneWidget);
-          expectNoToolbarAccount(_activityBar, L10nEn());
+          if (beside) {
+            expect(_activityBar, findsNothing);
+          } else {
+            expectNoToolbarAccount(_activityBar, L10nEn());
+          }
           // The pane is the same for every section and sums up none of them.
           if (!beside) {
             _expectActivitySubtitle(tester, L10nEn(), forYou: 1, updates: 5);

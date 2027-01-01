@@ -32,6 +32,7 @@ void main() {
 
   for (final (size, locale, scale, people, invitations) in const [
     (kPhoneSurface, Locale('ru'), 1.3, 'Мои люди', 'Приглашения'),
+    (kPhoneSurface, Locale('en'), 1.0, 'My People', 'Invitations'),
     (Size(390, 844), Locale('en'), 1.0, 'My People', 'Invitations'),
     (Size(1440, 900), Locale('en'), 1.0, 'My People', 'Invitations'),
     (Size(1440, 900), Locale('ru'), 1.0, 'Мои люди', 'Приглашения'),
@@ -61,12 +62,37 @@ void main() {
           );
         }
         final bar = find.byType(TenturaTopBar);
-        for (final action in [
-          find.byTooltip(lookupL10n(locale).tooltipShareCode),
-          overflowMenuButton,
-          find.widgetWithIcon(IconButton, Icons.person_add),
-        ]) {
-          expect(inside(bar, action).hitTestable(), findsOneWidget);
+        final l10n = lookupL10n(locale);
+        if (expanded) {
+          expect(bar, findsNothing);
+          expect(overflowMenuButton, findsNothing);
+          for (final label in [
+            l10n.profileOverflowEdit,
+            l10n.tooltipShareCode,
+            l10n.personCreateEntry,
+          ]) {
+            expect(find.text(label).hitTestable(), findsOneWidget);
+          }
+          final settings = _menu(l10n.settingsSectionApp);
+          expect(inside(network, find.text(l10n.rating)), findsOneWidget);
+          expect(inside(network, find.text(l10n.logout)), findsNothing);
+          expect(inside(settings, find.text(l10n.logout)), findsNothing);
+          expect(
+            tester
+                .widget<TenturaMenuTile>(
+                  find.widgetWithText(TenturaMenuTile, l10n.logout),
+                )
+                .destructive,
+            isTrue,
+          );
+        } else {
+          for (final action in [
+            find.byTooltip(lookupL10n(locale).tooltipShareCode),
+            overflowMenuButton,
+            find.widgetWithIcon(IconButton, Icons.person_add),
+          ]) {
+            expect(inside(bar, action).hitTestable(), findsOneWidget);
+          }
         }
         for (final label in [people, invitations]) {
           final tile = find.widgetWithText(TenturaMenuTile, label);
@@ -106,7 +132,10 @@ void main() {
             dark: dark,
           );
           expect(tester.takeException(), isNull);
-          expect(find.byType(TenturaMenuGroup), findsNWidgets(2));
+          expect(
+            find.byType(TenturaMenuGroup),
+            findsNWidgets(size.width == 1440 ? 3 : 2),
+          );
           expect(
             inside(
               find.byType(TenturaTechCard),

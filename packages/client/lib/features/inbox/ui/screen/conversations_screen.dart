@@ -6,6 +6,7 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -66,23 +67,26 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final canCreatePost = widget.canCreatePost ?? kPostsEnabled;
     return Scaffold(
       backgroundColor: scheme.surface,
-      appBar: TenturaTopBar.of(
-        context,
-        title: const SizedBox.shrink(),
-        tone: TenturaTopBarTone.primary,
-        alignment: hasFilterPane
-            ? TenturaTopBarAlignment.besideFilterPane
-            : TenturaTopBarAlignment.content,
-        actions: [
-          if (canCreatePost)
-            IconButton(
-              icon: const Icon(Icons.edit_square),
-              tooltip: l10n.postsTabNewPost,
-              onPressed: () => context.read<ScreenCubit>().showPostCreate(),
+      appBar: HomeRailLayout.usesExtendedRail(context)
+          ? null
+          : TenturaTopBar.of(
+              context,
+              title: const SizedBox.shrink(),
+              tone: TenturaTopBarTone.primary,
+              alignment: hasFilterPane
+                  ? TenturaTopBarAlignment.besideFilterPane
+                  : TenturaTopBarAlignment.content,
+              actions: [
+                if (canCreatePost)
+                  IconButton(
+                    icon: const Icon(Icons.edit_square),
+                    tooltip: l10n.postsTabNewPost,
+                    onPressed: () =>
+                        context.read<ScreenCubit>().showPostCreate(),
+                  ),
+              ],
+              account: OwnPausedChip.compactToolbar(context),
             ),
-        ],
-        account: OwnPausedChip.compactToolbar(context),
-      ),
       body: SafeArea(
         minimum: TenturaFilterPaneLayout.screenPadding(
           context,

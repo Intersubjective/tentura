@@ -360,17 +360,22 @@ Future<String> _openAndCloseFreshComposer(
   WidgetTester tester,
   PostsTabHarness h,
   Finder action,
-  Size viewport,
-) async {
+  Size viewport, {
+  bool fromRail = false,
+}) async {
   _expectOnScreen(tester, action, viewport);
   final before = h.pushedRoutes.length;
   h.effects.clear();
   await tester.tap(action);
   await settlePostsTab(tester);
 
-  expect(h.effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
-    kPathPostNew,
-  ]);
+  if (fromRail) {
+    expect(h.navigator.named('createPost').single.args, isEmpty);
+  } else {
+    expect(h.effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
+      kPathPostNew,
+    ]);
+  }
   expect(h.pushedRoutes.skip(before), [isA<PageRoute<dynamic>>()]);
   expect(find.byType(MenuItemButton).hitTestable(), findsNothing);
   final composer = find.byType(PostCreateScreen);
@@ -409,7 +414,10 @@ Future<String> _openAndCloseFreshComposer(
 
 void main() {
   group('Direct Posts composition', () {
-    for (final viewport in postsTabViewports) {
+    for (final viewport in [
+      ...postsTabViewports,
+      (name: 'desktop 1440×900', size: const Size(1440, 900)),
+    ]) {
       for (final (language, action, posts, active, mine, scale) in [
         ('en', 'New chat', 'Posts', 'Active', 'Mine', 1.0),
         ('ru', 'Новый чат', 'Посты', 'Активные', 'Мои', 1.3),
@@ -418,7 +426,7 @@ void main() {
         final size = viewport.size;
         final desktop = size.width >= 1024;
         testWidgets(
-          'the toolbar opens an empty composer and returns to the same '
+          'the creation shortcut opens an empty composer and returns to the same '
           'authored Posts at ${viewport.name} ($language)',
           (tester) async {
             await tester.runAsync(loadBundledBodyFont);
@@ -469,6 +477,22 @@ void main() {
                 }
 
                 expectAuthoredRows();
+                if (desktop) {
+                  expect(find.byType(TenturaTopBar), findsNothing);
+                  await tester.tap(find.byType(FloatingActionButton));
+                  await settlePostsTab(tester);
+                  final title = await _openAndCloseFreshComposer(
+                    tester,
+                    h,
+                    find.text(lookupL10n(locale).postCreateMenuPost),
+                    size,
+                    fromRail: true,
+                  );
+                  expect(title, action);
+                  expectAuthoredRows();
+                  return;
+                }
+                expect(find.byType(NavigationRail), findsNothing);
                 final button = tester.widget<IconButton>(_postsToolbarAction);
                 final glyphs = tester
                     .widgetList<Icon>(

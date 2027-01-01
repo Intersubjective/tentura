@@ -16,6 +16,7 @@ import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.da
 import 'package:tentura/features/context/data/repository/context_repository.dart';
 import 'package:tentura/features/context/domain/entity/context_entity.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -27,6 +28,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/remote_wire_harness.dart';
 import '../auth/auth_test_helpers.dart';
+import '../home/ui/rail_expectations.dart';
 import 'my_work_offer_wire_support.dart';
 import 'requests_title_test_support.dart';
 
@@ -158,13 +160,23 @@ void main() {
                 (title) => find.text(title).hitTestable().evaluate().isNotEmpty,
               );
 
-              final add = requestsAdd('New request');
+              final desktop = size == requestsDesktop;
+              if (desktop) {
+                expect(requestsBar, findsNothing);
+                await tester.tap(railFab);
+                await tester.pumpAndSettle();
+              }
+              final add = desktop
+                  ? find.text('Request')
+                  : requestsAdd('New request');
               expect(add.hitTestable(), findsOneWidget);
               await tester.tap(add);
               await tester.pumpAndSettle();
               final composer = find.byType(BeaconCreateScreen);
               expect(composer, findsOneWidget);
-              expect(router.currentUrl, kPathBeaconNew);
+              final location = Uri.parse(router.currentUrl);
+              expect(location.path, kPathBeaconNew);
+              expect(location.queryParameters, isEmpty);
               final back = descendantOf(
                 composer,
                 find.byIcon(Icons.arrow_back),
@@ -194,7 +206,10 @@ void main() {
               screen: screen,
               size: size,
               shell: (requests) {
-                router = _RequestsRouter(requests, postJoin);
+                router = _RequestsRouter(
+                  HomeRailFrame(selectedTab: HomeTab.work, child: requests),
+                  postJoin,
+                );
                 addTearDown(router.dispose);
                 GetIt.I.registerSingleton<AppNavigator>(router);
                 return MaterialApp.router(
