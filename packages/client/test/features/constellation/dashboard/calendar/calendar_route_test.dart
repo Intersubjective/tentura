@@ -80,6 +80,18 @@ void main() {
           'month': [0, 1, 1, 1, 0],
         },
       );
+      await field.choose(find.text('11'));
+      await replaceDashboardHides(field.app, {'B-apples'});
+      for (final day in [12, 13, 14]) {
+        expect(_hasDateTint(field.tester, day), isFalse);
+        expect(await _rowsOn(field, day, 'Сбор яблок'), 0);
+      }
+      await replaceDashboardHides(field.app, {});
+      expect(_agendaRow('Сбор яблок'), findsOneWidget);
+      await field.choose(find.text('11'));
+      for (final day in [12, 13, 14]) {
+        expect(_hasDateTint(field.tester, day), isTrue);
+      }
     },
     locale: const Locale('ru'),
     window: const Size(375, 667),

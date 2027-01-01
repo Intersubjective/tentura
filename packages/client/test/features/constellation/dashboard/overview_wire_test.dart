@@ -189,6 +189,41 @@ RootStackRouter _homeWithField(Widget field) {
 
 void main() {
   fieldTest(
+    'Remote hides clamp the last page and refill the preview without resetting filters',
+    (field) async {
+      await field.showOverview();
+      final dashboard = field.tester
+          .element(find.byType(FieldOverview))
+          .read<FieldDashboardCubit>();
+      final day = dashboardDay(dashboard.state.today, 1);
+      dashboard
+        ..selectDay(day)
+        ..setFilter(DashboardFilter.weekend)
+        ..selectCard(4);
+      await field.app.settle();
+      await replaceDashboardHides(field.app, {'B-tools-4'});
+      expect(dashboard.state.carousel.last.id, 'B-tools-5');
+      expect(dashboard.state.cardIndex, 4);
+      await replaceDashboardHides(field.app, {'B-tools-4', 'B-tools-5'});
+      expect(dashboard.state.cardIndex, 3);
+      expect(dashboard.state.newCount, 4);
+      await replaceDashboardHides(field.app, {});
+      expect(dashboard.state.newCount, 6);
+      expect(dashboard.state.selectedDay, day);
+      expect(dashboard.state.filter, DashboardFilter.weekend);
+      expect(field.tester.takeException(), isNull);
+    },
+    locale: const Locale('ru'),
+    window: const Size(375, 667),
+    arrange: (server) => server.parts = {
+      'requests': [
+        for (var i = 0; i < 6; i++)
+          fieldRequest('B-tools-$i', 'Нужны инструменты $i'),
+      ],
+    },
+  );
+
+  fieldTest(
     'default Overview keeps its day, filter, carousel, scroll and map after Requests',
     (field) async {
       final tester = field.tester;
