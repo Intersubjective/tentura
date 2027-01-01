@@ -301,7 +301,11 @@ WHERE id = @id
     await hide('Bpersonhider1', 0);
     await hide('Bpersonhidep1', 1);
     // Other viewers' hides must not move our readable active item to Hidden.
-    await hide('Bpersonopen01', 0, viewer: _peer);
+    await writer.execute('''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES ('$_outsider', '$_peer', 1), ('$_peer', '$_outsider', 1)
+''');
+    await hide('Bpersonopen01', 0, viewer: _outsider);
     for (final bucket in unreadableRequests.keys) {
       for (final (id, status) in unreadableRequests[bucket]!) {
         // Hide while readable, then lose discovery access. A persisted hide
@@ -343,6 +347,89 @@ WHERE id = @id
     await readable('Bpersonpriv01', expected: false);
     await readable('Bpersonnoadm1', expected: false);
   });
+
+  test(
+    'Field hide terms expose canHide for readable items even outside the Field snapshot',
+    () async {
+      await request('Bpersonplain1', _peer);
+      await request('Bpersonrole01', _peer);
+      await request('Bpersonroom01', _peer);
+      await admit('Bpersonroom01');
+      await writer.execute('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES ('Bpersonrole01', '$_viewer', 1, 0, 0)
+''');
+      await writer.execute('''
+INSERT INTO public.beacon_help_offer (beacon_id, user_id, message, status, created_at, updated_at)
+VALUES ('Bpersonopen01', '$_viewer', 'I can help', 0, now(), now())
+''');
+      await post('Bpersonmine01', _viewer);
+      final snapshot = await run('''
+query { constellationField(projection: FULL) {
+  requests { id } anchorProjection { pinnedRequests { id } }
+} }
+''');
+      final field = snapshot['constellationField'] as Map;
+      final shown = [
+        ...field['requests'] as List,
+        ...(field['anchorProjection'] as Map)['pinnedRequests'] as List,
+      ].map((row) => (row as Map)['id']);
+      expect(shown, contains('Bpersonother1'));
+      expect(shown, isNot(contains('Bpersonhider1')));
+      expect(shown, isNot(contains('Bpersonclose1')));
+
+      Future<Map<String, bool>> flags(String person, String bucket) async {
+        final result = await run('''
+query { personFieldItems(personId: "$person", bucket: "$bucket") {
+  items { id canHide expiresAt }
+} }
+''');
+        final items = ((result['personFieldItems'] as Map)['items'] as List)
+            .cast<Map>();
+        for (final item in items) {
+          final id = item['id'] as String;
+          final expires = (await writer.execute(
+            "SELECT expires_at FROM public.beacon WHERE id = '$id'",
+          )).single.single;
+          expect(
+            item['expiresAt'] == null
+                ? null
+                : DateTime.parse(item['expiresAt'] as String),
+            expires,
+            reason: 'Item expiry belongs to the content, not the hide',
+          );
+        }
+        return {
+          for (final item in items)
+            item['id'] as String: item['canHide'] as bool,
+        };
+      }
+
+      expect(await flags(_viewer, 'active'), {
+        'Bpersonother1': false,
+        'Bpersonmine01': true,
+      });
+      expect(await flags(_peer, 'active'), {
+        'Bpersonplain1': true,
+        'Bpersonrole01': false,
+        'Bpersonroom01': false,
+        'Bpersonopen01': true,
+        'Bpersonneeds1': true,
+        'Bpersonenough': true,
+        'Bpersonpost01': true,
+      });
+      expect(await flags(_peer, 'hidden'), {
+        'Bpersonhider1': true,
+        'Bpersonhidep1': true,
+      });
+      expect(await flags(_peer, 'closed'), {
+        'Bpersonclose1': false,
+        'Bpersonrev01': false,
+        'Bpersonarch01': true,
+        'Bpersonexp01': true,
+      });
+    },
+  );
 
   group('Person Field items', () {
     for (final bucket in expected.keys) {

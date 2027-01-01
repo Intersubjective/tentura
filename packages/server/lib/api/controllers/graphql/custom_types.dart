@@ -222,6 +222,7 @@ final gqlTypeFieldHiddenItem = GraphQLObjectType('FieldHiddenItem', null)
     field('title', graphQLString.nonNullable()),
     field('authorId', graphQLString.nonNullable()),
     field('hiddenAt', graphQLString.nonNullable()),
+    field('expiresAt', graphQLString),
   ]);
 
 /// Account notification preferences (channel × category matrix + controls).
@@ -2962,6 +2963,7 @@ final gqlTypePersonFieldItem = GraphQLObjectType('PersonFieldItem', null)
     field('rootExcerpt', graphQLString.nonNullable()),
     field('status', graphQLInt.nonNullable()),
     field('hidden', graphQLBoolean.nonNullable()),
+    field('canHide', graphQLBoolean.nonNullable()),
     field('lastActivityAt', graphQLString.nonNullable()),
     field('expiresAt', graphQLString),
   ]);

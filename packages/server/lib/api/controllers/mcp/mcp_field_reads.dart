@@ -132,6 +132,7 @@ extension _FieldReads on McpPeopleReads {
               'authorId': r.authorId,
               'title': _authored(r.title, r.authorId, null),
               'hiddenAt': r.hiddenAt.toIso8601String(),
+              'expiresAt': r.expiresAt?.toIso8601String(),
             },
           ),
         );
@@ -288,6 +289,7 @@ extension _FieldReads on McpPeopleReads {
             'rootExcerpt': _authored(r.rootExcerpt, r.authorId, null),
             'status': r.status,
             'hidden': r.hidden,
+            'canHide': r.canHide,
             'lastActivityAt': r.lastActivityAt.toIso8601String(),
           },
       ],

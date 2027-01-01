@@ -52,6 +52,7 @@ final class QueryPersonFieldItems extends GqlNodeBase {
                 'rootExcerpt': item.rootExcerpt,
                 'status': item.status,
                 'hidden': item.hidden,
+                'canHide': item.canHide,
                 'lastActivityAt': item.lastActivityAt.toIso8601String(),
                 'expiresAt': item.expiresAt?.toIso8601String(),
               },

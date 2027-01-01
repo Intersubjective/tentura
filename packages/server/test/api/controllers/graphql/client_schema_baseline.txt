@@ -30,7 +30,7 @@ v2_AgentOperationPage.nextCursor(): String
 mutation_root.postUpdateDraft(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int): v2_Beacon!
 mutation_root.postDraftAttachmentAdd(beaconId: String!, upload: v2_Upload): String!
 mutation_root.postDraftAttachmentRemove(attachmentId: String!, beaconId: String!): Boolean!
-mutation_root.fieldHide(targetId: String!, targetKind: Int!): Boolean!
+mutation_root.fieldHide(duration: String, targetId: String!, targetKind: Int!): Boolean!
 mutation_root.fieldUnhide(targetId: String!, targetKind: Int!): Boolean!
 mutation_root.BeaconLobbyBan(beaconId: String!, userId: String!): Boolean!
 mutation_root.BeaconLobbyUnban(beaconId: String!, userId: String!): Boolean!
@@ -1500,6 +1500,7 @@ v2_FieldHiddenItem.targetId(): String!
 v2_FieldHiddenItem.title(): String!
 v2_FieldHiddenItem.authorId(): String!
 v2_FieldHiddenItem.hiddenAt(): String!
+v2_FieldHiddenItem.expiresAt(): String
 v2_PhantomHiddenEntry.id(): String!
 v2_PhantomHiddenEntry.displayName(): String!
 v2_PhantomHiddenEntry.ownerDisplayName(): String!
@@ -1529,6 +1530,7 @@ v2_PersonFieldItem.title(): String!
 v2_PersonFieldItem.rootExcerpt(): String!
 v2_PersonFieldItem.status(): Int!
 v2_PersonFieldItem.hidden(): Boolean!
+v2_PersonFieldItem.canHide(): Boolean!
 v2_PersonFieldItem.lastActivityAt(): String!
 v2_PersonFieldItem.expiresAt(): String
 v2_PersonFieldCounts.active(): Int!

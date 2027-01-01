@@ -7,16 +7,18 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
-import 'package:tentura_server/api/controllers/graphql/query/query_constellation_field.dart';
 import 'package:tentura_server/api/controllers/graphql/schema.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
+import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/pg_test_public_keys.dart';
 
 const _viewer = 'Ufieldedge001';
+const _other = 'Ufieldedge003';
 const _author = 'Ufieldedge002';
 const _request = 'Bfieldedge001';
 
@@ -77,7 +79,7 @@ Future<void> main() async {
 
   setUp(() async {
     await writer.execute('TRUNCATE public."user" CASCADE');
-    for (final (index, id) in [_viewer, _author].indexed) {
+    for (final (index, id) in [_viewer, _author, _other].indexed) {
       await writer.execute(
         Sql.named('''
 INSERT INTO public."user" (id, display_name, public_key)
@@ -92,7 +94,7 @@ VALUES (@id, @id, @key)
     await writer.execute(
       Sql.named('''
 INSERT INTO public.vote_user (subject, object, amount)
-VALUES (@viewer, @author, 1), (@author, @viewer, 1)
+VALUES (@viewer, @author, 1), (@author, @viewer, 1), ('$_other', @author, 1), (@author, '$_other', 1)
 '''),
       parameters: {'viewer': _viewer, 'author': _author},
     );
@@ -116,9 +118,15 @@ VALUES ('$_request', '$_author', 'Help with the garden', '', 0, 0, true, now(), 
           )
           as Map<String, dynamic>;
 
-  Future<void> change(String operation) async {
+  Future<void> change(
+    String operation, {
+    String viewer = _viewer,
+    String? duration,
+  }) async {
+    final term = duration == null ? '' : ', duration: "$duration"';
     final result = await run(
-      'mutation { $operation(targetKind: 0, targetId: "$_request") }',
+      'mutation { $operation(targetKind: 0, targetId: "$_request"$term) }',
+      as: viewer,
     );
     expect(
       result[operation],
@@ -128,14 +136,10 @@ VALUES ('$_request', '$_author', 'Help with the garden', '', 0, 0, true, now(), 
   }
 
   Future<bool> inField() async {
-    final payload =
-        await QueryConstellationField().constellationField.resolve!(null, {
-              kGlobalInputQueryJwt: const JwtEntity(sub: _viewer),
-              'showClosed': false,
-              'participatedOnly': false,
-              'projection': 'FULL',
-            })
-            as Map<String, dynamic>;
+    final result = await run(
+      'query { constellationField(projection: FULL) { requests { id } } }',
+    );
+    final payload = result['constellationField'] as Map;
     return (payload['requests'] as List).any(
       (row) => (row as Map)['id'] == _request,
     );
@@ -153,7 +157,7 @@ VALUES ('$_request', '$_author', 'Help with the garden', '', 0, 0, true, now(), 
   Future<Map<String, dynamic>> authorItems(String bucket) async {
     final result = await run(
       'query { personFieldItems(personId: "$_author", bucket: "$bucket") '
-      '{ items { id } counts { active closed hidden } } }',
+      '{ items { id hidden } counts { active closed hidden } } }',
     );
     expect(
       result['personFieldItems'],
@@ -177,29 +181,208 @@ VALUES ('$_request', '$_author', 'Help with the garden', '', 0, 0, true, now(), 
     );
   }
 
+  Future<List<String>> stored() async => [
+    for (final row in await writer.execute('''
+SELECT to_jsonb(h)::text FROM public.field_hidden h ORDER BY viewer_id
+'''))
+      row.single! as String,
+  ];
+
+  Future<void> expire() async {
+    final changed = await writer.execute('''
+UPDATE public.field_hidden SET hidden_at = hidden_at - interval '2 days',
+  expires_at = expires_at - interval '2 days'
+WHERE viewer_id = '$_viewer' RETURNING expires_at < now()
+''');
+    expect(changed.single.single, isTrue);
+  }
+
+  Future<Map<String, dynamic>> termRow() async {
+    final result = await run(
+      'query { fieldHiddenItems { targetId hiddenAt expiresAt } }',
+    );
+    final item =
+        (result['fieldHiddenItems'] as List).single as Map<String, dynamic>;
+    expect(item['targetId'], _request);
+    expect(item, contains('expiresAt'));
+    return item;
+  }
+
+  group('Field hide terms', () {
+    test(
+      'the SQL hide ends at transaction time, not one instant later',
+      () async {
+        await change('fieldHide');
+        await writer.runTx((tx) async {
+          for (final seconds in [1, 0, -1]) {
+            await tx.execute('''
+UPDATE public.field_hidden SET hidden_at = now() + interval '$seconds seconds' - interval '24 hours',
+  expires_at = now() + interval '$seconds seconds' WHERE viewer_id = '$_viewer'
+''');
+            final rows = await tx.execute('''
+SELECT public.field_item_hidden('$_viewer', 0, '$_request'),
+       public.field_item_visible('$_viewer', 0, '$_request')
+''');
+            expect(rows.single.toList(), [
+              seconds > 0,
+              seconds <= 0,
+            ], reason: 'expires_at - now() = $seconds s');
+          }
+        });
+      },
+    );
+
+    test(
+      'expiry alone restores the Field and active person bucket without rewriting the row',
+      () async {
+        await change('fieldHide', duration: 'DAY');
+        expect(await inField(), isFalse);
+        expect(await hiddenItemIds(), [_request]);
+        expect((await authorItems('hidden'))['counts'], {
+          'active': 0,
+          'closed': 0,
+          'hidden': 1,
+        });
+        await expire();
+        final before = await stored();
+        expect(before, hasLength(1));
+        expect(await inField(), isTrue);
+        expect(await hiddenItemIds(), isEmpty);
+        final page = await authorItems('active');
+        expect(page['items'], [
+          {'id': _request, 'hidden': false},
+        ]);
+        expect(page['counts'], {'active': 1, 'closed': 0, 'hidden': 0});
+        expect((await authorItems('hidden'))['items'], isEmpty);
+        expect(await stored(), before);
+      },
+    );
+
+    for (final event in ['expiry', 'a new forward', 'a declined offer']) {
+      test('hiding again after $event starts one fresh DAY', () async {
+        if (event == 'a declined offer') {
+          await getIt<HelpOfferRepositoryPort>().upsert(
+            beaconId: _request,
+            userId: _viewer,
+            message: 'I can help',
+          );
+        }
+        await change(
+          'fieldHide',
+          duration: event == 'expiry' ? 'DAY' : 'FOREVER',
+        );
+        final first = await termRow();
+        expect(await inField(), isFalse);
+        switch (event) {
+          case 'expiry':
+            await expire();
+          case 'a new forward':
+            await forwardToViewer();
+          case 'a declined offer':
+            final result = await run(
+              'mutation { declineHelpOffer(id: "$_request", offerUserId: "$_viewer", reason: "other") { status } }',
+              as: _author,
+            );
+            expect(result['declineHelpOffer'], isNotNull);
+        }
+        expect(await inField(), isTrue);
+        expect(await hiddenItemIds(), isEmpty);
+        final start =
+            (await writer.execute('SELECT clock_timestamp()')).single.single!
+                as DateTime;
+        await change('fieldHide', duration: 'DAY');
+        final row = await termRow();
+        final hidden = DateTime.parse(row['hiddenAt'] as String);
+        final expires = DateTime.parse(row['expiresAt'] as String);
+        expect(
+          hidden.isAfter(DateTime.parse(first['hiddenAt'] as String)),
+          isTrue,
+        );
+        expect(hidden.isBefore(start), isFalse);
+        expect(expires.difference(hidden), const Duration(hours: 24));
+        final rows = await writer.execute(
+          'SELECT hidden_at, expires_at FROM public.field_hidden',
+        );
+        expect(rows.single.toList(), [hidden, expires]);
+        expect(await inField(), isFalse);
+      });
+    }
+
+    for (final event in ['expiry', 'admission', 'lost read access']) {
+      test('unhide after $event deletes only the callers row', () async {
+        await change('fieldHide', viewer: _other, duration: 'WEEK');
+        final other = await stored();
+        expect(other, hasLength(1));
+        expect(
+          (await writer.execute('''
+SELECT expires_at - hidden_at = interval '168 hours' FROM public.field_hidden WHERE viewer_id = '$_other'
+''')).single.single,
+          isTrue,
+        );
+        await change('fieldHide', duration: 'DAY');
+        switch (event) {
+          case 'expiry':
+            await expire();
+          case 'admission':
+            await getIt<BeaconRoomRepositoryPort>().inviteOfferUserToBeaconRoom(
+              beaconId: _request,
+              offerUserId: _viewer,
+              authorUserId: _author,
+            );
+            expect(
+              (await writer.execute(
+                "SELECT room_access FROM public.beacon_participant WHERE beacon_id = '$_request' AND user_id = '$_viewer'",
+              )).single.single,
+              3,
+            );
+          case 'lost read access':
+            await writer.execute(
+              "UPDATE public.beacon SET is_discoverable = false WHERE id = '$_request'",
+            );
+            expect(
+              (await writer.execute(
+                "SELECT public.beacon_can_read_content('$_request', '$_viewer')",
+              )).single.single,
+              isFalse,
+            );
+        }
+        expect(await hiddenItemIds(), isEmpty);
+        expect(await stored(), hasLength(2));
+        await change('fieldUnhide');
+        expect(await stored(), other);
+        await change('fieldUnhide');
+        expect(await stored(), other);
+      });
+    }
+  });
+
   group('Cancelled forwards after a hide', () {
-    test('a forward that was cancelled keeps the Request hidden', () async {
-      await change('fieldHide');
-      expect(await inField(), isFalse);
-      await forwardToViewer();
-      // The new forward brings the Request back while it is active...
-      expect(await inField(), isTrue);
-      final edgeId = await writer.execute('''
+    test(
+      'a forward that was cancelled keeps the Request hidden FOREVER',
+      () async {
+        await change('fieldHide', duration: 'FOREVER');
+        expect(await termRow(), containsPair('expiresAt', null));
+        expect(await inField(), isFalse);
+        await forwardToViewer();
+        // The new forward brings the Request back while it is active...
+        expect(await inField(), isTrue);
+        final edgeId = await writer.execute('''
 SELECT id FROM public.beacon_forward_edge WHERE beacon_id = '$_request'
 ''');
-      final cancelled = await run(
-        'mutation { beaconForwardCancel(id: "${edgeId.single.single}") }',
-        as: _author,
-      );
-      expect(cancelled['beaconForwardCancel'], isTrue, reason: '$cancelled');
-      // ...and a cancelled forward is no addressed event at all.
-      expect(
-        await inField(),
-        isFalse,
-        reason: 'a cancelled forward must not keep undoing the hide',
-      );
-      expect(await hiddenItemIds(), [_request]);
-    });
+        final cancelled = await run(
+          'mutation { beaconForwardCancel(id: "${edgeId.single.single}") }',
+          as: _author,
+        );
+        expect(cancelled['beaconForwardCancel'], isTrue, reason: '$cancelled');
+        // ...and a cancelled forward is no addressed event at all.
+        expect(
+          await inField(),
+          isFalse,
+          reason: 'a cancelled forward must not keep undoing the hide',
+        );
+        expect(await hiddenItemIds(), [_request]);
+      },
+    );
   });
 
   group('A For-you rejection is not a Field hide', () {
@@ -209,6 +392,55 @@ SELECT id FROM public.beacon_forward_edge WHERE beacon_id = '$_request'
         'mutation { beaconCantHelp(id: "$_request", message: "Busy this week") }',
       );
       expect(result['beaconCantHelp'], isTrue, reason: '$result');
+    }
+
+    for (final term in ['DAY', 'WEEK', 'FOREVER']) {
+      test(
+        'Field hide terms: $term leaves a rejection in force through unhide',
+        () async {
+          await forwardToViewer();
+          await reject();
+          Future<List<String>> snapshot() async => [
+            for (final row in await writer.execute('''
+SELECT to_jsonb(i)::text FROM public.inbox_item i
+UNION ALL SELECT to_jsonb(n)::text FROM public.notification_outbox n ORDER BY 1
+'''))
+              row.single! as String,
+          ];
+          expect(
+            (await writer.execute(
+              "SELECT status FROM public.inbox_item WHERE user_id = '$_viewer' AND beacon_id = '$_request'",
+            )).single.single,
+            2,
+          );
+          final before = await snapshot();
+          await change('fieldHide', duration: term);
+          expect(await hiddenItemIds(), [_request]);
+          expect(await snapshot(), before);
+          expect(await inField(), isFalse);
+          expect(
+            await termRow(),
+            containsPair(
+              'expiresAt',
+              term == 'FOREVER' ? isNull : isA<String>(),
+            ),
+          );
+          if (term != 'FOREVER') {
+            await writer.execute(
+              "UPDATE public.field_hidden SET expires_at = now() WHERE viewer_id = '$_viewer'",
+            );
+            expect(await hiddenItemIds(), isEmpty);
+            expect(await inField(), isFalse);
+            expect(await stored(), hasLength(1));
+            expect(await snapshot(), before);
+          }
+          await change('fieldUnhide');
+          expect(await stored(), isEmpty);
+          expect(await snapshot(), before);
+          expect(await inField(), isFalse);
+          expect(await hiddenItemIds(), isEmpty);
+        },
+      );
     }
 
     test(

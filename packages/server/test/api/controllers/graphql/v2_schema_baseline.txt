@@ -201,7 +201,7 @@ mutation_root.beaconForwardPreapprovalRevoke(id: String!): Boolean!
 mutation_root.beaconForwardUpdate(id: String!, note: String): Boolean!
 mutation_root.beaconCantHelp(id: String!, message: String): Boolean!
 mutation_root.beaconForwardMarkRead(id: String!): Boolean!
-mutation_root.fieldHide(targetId: String!, targetKind: Int!): Boolean!
+mutation_root.fieldHide(duration: String, targetId: String!, targetKind: Int!): Boolean!
 mutation_root.fieldUnhide(targetId: String!, targetKind: Int!): Boolean!
 mutation_root.invitationCreate(addresseeName: String!, beaconId: String): v2_Invitation!
 mutation_root.invitationUpdate(addresseeName: String!, id: String!): v2_Invitation!
@@ -1060,6 +1060,7 @@ v2_FieldHiddenItem.targetId(): String!
 v2_FieldHiddenItem.title(): String!
 v2_FieldHiddenItem.authorId(): String!
 v2_FieldHiddenItem.hiddenAt(): String!
+v2_FieldHiddenItem.expiresAt(): String
 v2_PhantomHiddenEntry.id(): String!
 v2_PhantomHiddenEntry.displayName(): String!
 v2_PhantomHiddenEntry.ownerDisplayName(): String!
@@ -1092,6 +1093,7 @@ v2_PersonFieldItem.title(): String!
 v2_PersonFieldItem.rootExcerpt(): String!
 v2_PersonFieldItem.status(): Int!
 v2_PersonFieldItem.hidden(): Boolean!
+v2_PersonFieldItem.canHide(): Boolean!
 v2_PersonFieldItem.lastActivityAt(): String!
 v2_PersonFieldItem.expiresAt(): String
 v2_PersonFieldCounts.active(): Int!

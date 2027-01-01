@@ -56,6 +56,7 @@ final class FieldVisibilityCase {
     required FieldTargetKind targetKind,
     required String targetId,
     required bool hidden,
+    FieldHideDuration duration = FieldHideDuration.forever,
   }) {
     if (targetId.trim().isEmpty) throw IdWrongException(id: targetId);
     return _repository.setHidden(
@@ -63,6 +64,9 @@ final class FieldVisibilityCase {
       targetKind: targetKind,
       targetId: targetId,
       hidden: hidden,
+      duration: hidden && targetKind == FieldTargetKind.request
+          ? duration
+          : null,
     );
   }
 

@@ -73,6 +73,7 @@ final class FieldVisibilityRepository implements FieldVisibilityRepositoryPort {
     required FieldTargetKind targetKind,
     required String targetId,
     required bool hidden,
+    FieldHideDuration? duration,
   }) => _database.withMutatingUser(viewerId, () async {
     final variables = [
       Variable.withString(viewerId),
@@ -91,6 +92,7 @@ final class FieldVisibilityRepository implements FieldVisibilityRepositoryPort {
 SELECT b.id FROM public.beacon b
 WHERE b.id = $3 AND b.kind = $2
   AND public.beacon_can_read_content(b.id, $1)
+  AND public.field_can_hide($1, b.kind, b.id, b.user_id)
 FOR SHARE
 ''',
             variables: person
@@ -104,27 +106,27 @@ FOR SHARE
           .get();
       if (readable.isEmpty) {
         throw const UnauthorizedException(
-          description: 'Viewer cannot read target',
+          description: 'Viewer cannot hide target',
         );
       }
     }
     await _database.customUpdate(
       hidden
           ? r'''
-INSERT INTO public.field_hidden (viewer_id, target_kind, target_id)
-VALUES ($1, $2, $3)
+INSERT INTO public.field_hidden (viewer_id, target_kind, target_id, expires_at)
+VALUES ($1, $2, $3, now() + $4::integer * interval '1 hour')
 ON CONFLICT (viewer_id, target_kind, target_id) DO UPDATE
-SET hidden_at = EXCLUDED.hidden_at
+SET hidden_at = EXCLUDED.hidden_at, expires_at = EXCLUDED.expires_at
 WHERE NOT public.field_hide_is_effective(
   field_hidden.viewer_id, field_hidden.target_kind,
-  field_hidden.target_id, field_hidden.hidden_at
+  field_hidden.target_id, field_hidden.hidden_at, field_hidden.expires_at
 )
 '''
           : r'''
 DELETE FROM public.field_hidden
 WHERE viewer_id = $1 AND target_kind = $2 AND target_id = $3
 ''',
-      variables: variables,
+      variables: [...variables, if (hidden) Variable<int>(duration?.hours)],
     );
   });
 
@@ -139,19 +141,19 @@ WHERE viewer_id = $1 AND target_kind = $2 AND target_id = $3
 WITH $_fieldPeople, hidden AS (
   SELECT * FROM public.field_hidden h
   WHERE h.viewer_id = \$1
+    AND public.field_hide_is_effective(h.viewer_id, h.target_kind, h.target_id, h.hidden_at, h.expires_at)
     AND (\$3::timestamptz IS NULL OR h.hidden_at < \$3::timestamptz)
 )
 SELECT h.target_kind::int, h.target_id, h.hidden_at::text AS hidden_at,
-       b.user_id AS author_id,
+       h.expires_at::text AS expires_at, b.user_id AS author_id,
        CASE WHEN b.kind = 1 THEN COALESCE(root.body, '') ELSE b.title END AS title
 FROM hidden h
 JOIN public.beacon b ON b.id = h.target_id AND b.kind = h.target_kind
 LEFT JOIN public.beacon_room_message root
   ON root.id = b.post_root_message_id AND root.beacon_id = b.id
-WHERE public.field_hide_is_effective(h.viewer_id, h.target_kind, h.target_id, h.hidden_at)
-  AND public.beacon_can_read_content(b.id, \$1)
+WHERE public.beacon_can_read_content(b.id, \$1)
 UNION ALL
-SELECT h.target_kind::int, h.target_id, h.hidden_at::text, p.id, COALESCE(p.display_name, p.id)
+SELECT h.target_kind::int, h.target_id, h.hidden_at::text, h.expires_at::text, p.id, COALESCE(p.display_name, p.id)
 FROM hidden h JOIN people p ON p.id = h.target_id
 WHERE h.target_kind = ${FieldTargetKind.person.value}
 ORDER BY hidden_at DESC, target_kind DESC, target_id DESC
@@ -171,6 +173,10 @@ ORDER BY hidden_at DESC, target_kind DESC, target_id DESC
           title: row.read<String>('title'),
           authorId: row.read<String>('author_id'),
           hiddenAt: DateTime.parse(row.read<String>('hidden_at')).toUtc(),
+          expiresAt: switch (row.readNullable<String>('expires_at')) {
+            final String at => DateTime.parse(at).toUtc(),
+            null => null,
+          },
         ),
     ];
   }

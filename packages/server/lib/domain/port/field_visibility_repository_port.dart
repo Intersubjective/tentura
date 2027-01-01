@@ -26,6 +26,7 @@ abstract class FieldVisibilityRepositoryPort {
     required FieldTargetKind targetKind,
     required String targetId,
     required bool hidden,
+    FieldHideDuration? duration,
   });
 
   Future<List<FieldHiddenItem>> hiddenItems({

@@ -6,6 +6,33 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 void main() {
+  group('Field hide terms in the client schema', () {
+    final schema = File(
+      '../client/lib/data/gql/schema.graphql',
+    ).readAsStringSync();
+    String fields(String type) =>
+        schema.split('type $type {').last.split('\n}').first;
+
+    test('fieldHide accepts an optional duration string', () {
+      expect(
+        fields('mutation_root'),
+        matches(r'\bfieldHide\s*\([^)]*\bduration\s*:\s*String\b(?!\s*!)'),
+      );
+    });
+    test('a hidden item has a nullable expiry string', () {
+      expect(
+        fields('v2_FieldHiddenItem'),
+        matches(r'\bexpiresAt\s*:\s*String\b(?!\s*!)'),
+      );
+    });
+    test('a person panel item always reports hide permission', () {
+      expect(
+        fields('v2_PersonFieldItem'),
+        matches(r'\bcanHide\s*:\s*Boolean\s*!'),
+      );
+    });
+  });
+
   test(
     'client codegen can query a persons Field item buckets search and continuation with tab counts',
     () {

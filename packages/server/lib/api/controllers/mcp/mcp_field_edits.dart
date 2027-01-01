@@ -209,16 +209,28 @@ Map<String, McpPrincipalTool> mcpFieldEdits({
     edit(
       'tentura_field_$verb',
       'Field: $verb a Request (0), post (1) or person (2)',
-      const {'target_kind': _integer, 'target_id': _text},
+      {
+        'target_kind': _integer,
+        'target_id': _text,
+        if (hidden)
+          'duration': {
+            'type': 'string',
+            'enum': [
+              for (final term in FieldHideDuration.values) term.wireName,
+            ],
+          },
+      },
       (owner, op, args) async {
         await visibility.setHidden(
           viewerId: owner,
           targetKind: FieldTargetKind.parse(args.value<int>('target_kind')),
           targetId: args.value<String>('target_id'),
           hidden: hidden,
+          duration: FieldHideDuration.parse(args.optional<String>('duration')),
         );
         return {};
       },
+      requiredFields: const ['target_kind', 'target_id'],
     );
   }
   edit(

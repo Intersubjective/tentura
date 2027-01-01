@@ -18,10 +18,29 @@ enum FieldTargetKind {
   };
 }
 
+enum FieldHideDuration {
+  day('DAY', 24),
+  week('WEEK', 168),
+  forever('FOREVER', null);
+
+  const FieldHideDuration(this.wireName, this.hours);
+  final String wireName;
+  final int? hours;
+
+  static FieldHideDuration parse(String? value) => value == null
+      ? forever
+      : values.firstWhere(
+          (term) => term.wireName == value,
+          orElse: () =>
+              throw const FormatException('Unknown Field hide duration'),
+        );
+}
+
 typedef FieldHiddenItem = ({
   FieldTargetKind targetKind,
   String targetId,
   String title,
   String authorId,
   DateTime hiddenAt,
+  DateTime? expiresAt,
 });

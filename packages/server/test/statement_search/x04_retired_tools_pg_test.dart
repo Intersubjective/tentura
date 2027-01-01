@@ -21,7 +21,8 @@ import '../agent/evals/todos_to_requests_test_support.dart';
 import '../../tool/mcp_conformance/probe.dart';
 import '../agent/token/oauth_token_pg_fixture.dart';
 import '../agent/authorize/oauth_authorize_pg_fixture.dart';
-import '../agent/mcp/mcp_coverage_fixture.dart' show beforeCloseConfirmation;
+import '../agent/mcp/mcp_coverage_fixture.dart'
+    show beforeCloseConfirmation, beforeFieldHideDuration;
 import '../agent/mcp/mcp_knowledge_pg_fixture.dart';
 import '../agent/mcp/mcp_parity_ci_pg_test.dart' as parity;
 import '../agent/mcp/mcp_parity_fixture.dart' as audit;

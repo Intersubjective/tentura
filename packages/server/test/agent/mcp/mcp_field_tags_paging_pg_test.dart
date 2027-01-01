@@ -60,15 +60,20 @@ Future<void> main() => fieldTests('field_pages', actor, (owner) {
               args.addAll({'person_id': me.id, 'bucket': 'active'});
             }
             if (tool == fieldSearch) args['query'] = 'Festival';
+            final author = tool == fieldHidden
+                ? await me.mutual('Author')
+                : me.id;
             for (var i = 0; i <= max; i++) {
-              final id = await me.people.createRequest(me.id, 'Festival');
+              final id = tool == fieldHidden
+                  ? await me.discoverableRequest(author, 'Festival')
+                  : await me.people.createRequest(author, 'Festival');
               // Active items, search hits and hides are newest first.
               expected.insert(0, id);
               if (tool == fieldHidden) {
                 expect(
                   await me.mutate(
                     'fieldHide',
-                    'targetKind: 0, targetId: "$id"',
+                    'targetKind: 0, targetId: "$id", duration: "DAY"',
                   ),
                   isTrue,
                 );
@@ -134,6 +139,20 @@ Future<void> main() => fieldTests('field_pages', actor, (owner) {
         final next = {...args, 'cursor': cursor};
         final last = await me.read(tool, next);
         expect(pageIds(last), hasLength(1));
+        if (tool == fieldHidden) {
+          for (final row in [
+            ...jsonRows(first['items']),
+            ...jsonRows(last['items']),
+          ]) {
+            expect(row['expiresAt'], isA<String>());
+            expect(
+              DateTime.parse(
+                row['expiresAt']! as String,
+              ).difference(DateTime.parse(row['hiddenAt']! as String)),
+              const Duration(hours: 24),
+            );
+          }
+        }
         expect(last, containsPair('nextCursor', null));
         expect([
           ...pageIds(first),

@@ -4045,6 +4045,14 @@
           "target_id": {
             "type": "string",
             "minLength": 1
+          },
+          "duration": {
+            "type": "string",
+            "enum": [
+              "DAY",
+              "WEEK",
+              "FOREVER"
+            ]
           }
         },
         "required": [
