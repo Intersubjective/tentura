@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
+import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/pending_help_offer.dart';
@@ -43,6 +45,8 @@ class MyWorkCubit extends Cubit<MyWorkState> {
                ? GetIt.I<MyWorkSortPreferencePort>()
                : null),
        super(const MyWorkState()) {
+    _hidden = hides?.requestIds ?? const {};
+    _hideChanges = hides?.changes.listen((_) => _onHidesChanged());
     unawaited(_restoreSort());
     _beaconChanges = _myWorkCase.beaconChanges.listen(
       _onBeaconChanged,
@@ -118,6 +122,37 @@ class MyWorkCubit extends Cubit<MyWorkState> {
   static const _pendingRetryDelay = Duration(milliseconds: 400);
 
   final String _userId;
+  StreamSubscription<void>? _hideChanges;
+  late Set<String> _hidden;
+  ConstellationFieldHideCase? get hides => _myWorkCase.hides;
+
+  bool canHide(Beacon beacon) =>
+      hides != null &&
+      beacon.author.id != _userId &&
+      beacon.accessReasons & BeaconAccessReason.admitted.bit == 0;
+
+  void _onHidesChanged() {
+    final next = hides!.requestIds;
+    if (isClosed || setEquals(_hidden, next)) return;
+    _hidden = next;
+    _pendingDeskBeaconIds.removeAll(next);
+    // Invalidate both in-flight loads, even when archived data isn't mounted.
+    ++_fetchSeq;
+    emit(
+      state.copyWith(
+        nonArchivedCards: state.nonArchivedCards
+            .where((c) => !next.contains(c.beaconId))
+            .toList(),
+        archivedCards: state.archivedCards
+            .where((c) => !next.contains(c.beaconId))
+            .toList(),
+        attentionByBeacon: {...state.attentionByBeacon}
+          ..removeWhere((id, _) => next.contains(id)),
+      ),
+    );
+    unawaited(fetch(showLoading: false));
+  }
+
   final MyWorkCase _myWorkCase;
 
   /// The order saved on this device (#431); null = no persistence.
@@ -177,6 +212,7 @@ class MyWorkCubit extends Cubit<MyWorkState> {
 
   @override
   Future<void> close() async {
+    await _hideChanges?.cancel();
     _busyRefreshRetry?.cancel();
     _pendingRetryTimer?.cancel();
     await _reloadWhenOnline.close();

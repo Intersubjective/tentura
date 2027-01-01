@@ -1221,6 +1221,9 @@ final class AttentionCase implements AttentionReconcilePort {
     }
   }
 
+  /// A personal exclusion affects Requests counters, not the Activity feed.
+  Future<void> refreshRequestIndicators() => _requestSurfaceSummaryRefresh();
+
   Future<void> _requestSurfaceSummaryRefresh({
     _SurfaceSummaryRefresh reason = _SurfaceSummaryRefresh.standard,
   }) async {

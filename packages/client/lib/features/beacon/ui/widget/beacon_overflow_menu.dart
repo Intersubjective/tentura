@@ -36,6 +36,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onOfferHelp,
     this.onWithdraw,
     this.onArchive,
+    this.onHideRequest,
     this.onForward,
     this.onForwardsGraph,
     this.onTagParticipants,
@@ -80,6 +81,7 @@ class BeaconOverflowMenu extends StatelessWidget {
   final Future<void> Function()? onOfferHelp;
   final Future<void> Function()? onWithdraw;
   final Future<void> Function()? onArchive;
+  final Future<void> Function()? onHideRequest;
   final VoidCallback? onForward;
   final VoidCallback? onForwardsGraph;
   final Future<void> Function()? onTagParticipants;
@@ -252,6 +254,9 @@ class BeaconOverflowMenu extends StatelessWidget {
         l10n.dialogWithdrawHelpOfferTitle,
       );
     }
+    if (onHideRequest != null) {
+      add('hide_request', Icons.visibility_off_outlined, l10n.hideRequest);
+    }
     if (onArchive != null) {
       add('archive', Icons.archive_outlined, l10n.myWorkArchive);
     }
@@ -360,6 +365,8 @@ class BeaconOverflowMenu extends StatelessWidget {
           _deferSync(context, onAddPlan);
         case 'offerHelp':
           unawaited(_deferPopupAction(context, onOfferHelp));
+        case 'hide_request':
+          unawaited(_deferPopupAction(context, onHideRequest));
         case 'archive':
           unawaited(_deferPopupAction(context, onArchive));
         case 'withdraw':

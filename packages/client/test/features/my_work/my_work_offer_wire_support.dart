@@ -21,6 +21,9 @@ import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/data/repository/coordination_repository.dart';
 import 'package:tentura/features/beacon_view/domain/use_case/beacon_view_case.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_field_hide_repository.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/my_work/data/repository/archive_repository.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
@@ -31,6 +34,7 @@ import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/burst_coalescer_test_timing.dart';
+import '../../support/constellation_store_fixture.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -511,6 +515,7 @@ Future<void> withOfferDesk(
     FakeForwardRepository forwards,
   )
   check, {
+  bool enableHiding = false,
   Locale locale = const Locale('en'),
   Size size = requestsPhone,
   LocalizationsDelegate<L10n>? localizationsOverride,
@@ -559,6 +564,15 @@ Future<void> withOfferDesk(
         final desk = MyWorkCubit(
           userId: requestsTestViewerId,
           myWorkCase: buildTestMyWorkCase(
+            hides: enableHiding
+                ? ConstellationFieldHideCase(
+                    ConstellationFieldHideRepository(remote),
+                    ConstellationStoreFixture(
+                      ConstellationRepository(remote),
+                      accountId: requestsTestViewerId,
+                    ).store,
+                  )
+                : null,
             repo: MyWorkRepository(remote),
             archiveRepo: ArchiveRepository(remote),
             beaconRepo: beacons,
