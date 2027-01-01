@@ -190,6 +190,10 @@ OAUTH_PRELOAD_ENABLED=true
 # server rate-limits per proxy address, so every email sign-in on the host shares
 # one bucket. Use the actual subnet: `docker network inspect tentura_frontend`.
 TRUSTED_PROXY_CIDRS=172.19.0.0/16
+# Behind Cloudflare (proxied DNS) also list its ranges (https://www.cloudflare.com/ips/)
+# in TRUSTED_PROXY_CIDRS (comma separated) and here (space separated, quoted),
+# or every visitor shares the rate limits of a few Cloudflare addresses.
+# CADDY_TRUSTED_PROXIES="173.245.48.0/20 103.21.244.0/22 ..."
 
 # === AGENT API (MCP + OAuth, off by default) ===
 # Both reach the container through compose.prod.yaml. When on, /mcp and the

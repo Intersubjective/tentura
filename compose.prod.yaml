@@ -41,6 +41,7 @@ services:
       - ACME_EMAIL
       - CORS
       - CLIENT_MAX_BODY_SIZE
+      - 'CADDY_TRUSTED_PROXIES=${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}'
       - 'CADDY_AGREE=true'
 
   hasura:

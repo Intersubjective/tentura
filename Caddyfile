@@ -6,6 +6,11 @@
 {
 	auto_https disable_redirects
 	admin off
+	# Proxies in front of Caddy (e.g. Cloudflare ranges), space separated: their
+	# X-Forwarded-For is kept, so the server sees the visitor address.
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+	}
 }
 
 (api) {
