@@ -276,7 +276,7 @@ _atRanks(
             by: 'dina',
             text: 'Restored our database',
           ),
-          1 - rank * 0.05,
+          1 - rank * 0.02,
         ),
     ],
   );
@@ -398,7 +398,7 @@ void main() {
                   _ => 'other-$rank',
                 },
               ),
-              1 - rank * 0.05,
+              1 - rank * 0.02,
             ),
         ],
       );
@@ -555,8 +555,23 @@ void main() {
   });
 
   group('similarity by type', () {
-    const similar = (0.8, 0.75);
-    const specific = (0.6, 0.30);
+    test(
+      'keeps cross-language bread and solar hits, not background noise',
+      () async {
+        final people = await _rankPeople(
+          semantic: [
+            _vector(_statement('bread', about: 'a'), 0.725, mean: 0.6525),
+            _vector(_statement('solar', about: 'b'), 0.732, mean: 0.5696),
+            _vector(_statement('noise', about: 'c'), 0.707, mean: 0.6264),
+            _vector(_statement('generic', about: 'd'), 0.74, mean: 0.68),
+          ],
+        );
+        expect(_ids(people), ['b', 'a']);
+      },
+    );
+
+    const similar = (0.85, 0.75);
+    const specific = (0.75, 0.30);
 
     test('people are ranked by similarity above the statement mean', () async {
       final people = await _rankPeople(
@@ -588,11 +603,11 @@ void main() {
         final content = (
           direct: <String>[],
           keyword: <ContentHitFixture>[],
-          semantic: [_contentVector('a', 0.8), _contentVector('b', 0.6)],
+          semantic: [_contentVector('a', 0.9), _contentVector('b', 0.75)],
         );
         for (final (query, expected) in [
           ([1.0, 0.0], ['a', 'b']),
-          ([0.0, 1.0], ['b', 'a']),
+          ([0.73, 0.68], ['b', 'a']),
         ]) {
           final groups = await _rank(
             queryVector: query,
@@ -600,8 +615,8 @@ void main() {
               direct: const [],
               keyword: const [],
               semantic: [
-                _vector(_statement('A', about: 'a'), 0.8, mean: 0.2),
-                _vector(_statement('B', about: 'b'), 0.6, mean: 0.2),
+                _vector(_statement('A', about: 'a'), 0.9, mean: 0.2),
+                _vector(_statement('B', about: 'b'), 0.75, mean: 0.2),
               ],
             ),
             requests: content,
@@ -624,22 +639,22 @@ void main() {
           ),
           _vector(
             _statement('specific', about: 'b', text: 'Restored our database'),
-            0.55,
+            0.75,
             mean: 0.20,
           ),
         ],
       );
-      expect(_quotes(people), [('b', 'specific'), ('a', 'praise')]);
+      expect(_quotes(people), [('b', 'specific')]);
     });
 
-    test('a statement below its mean is ranked last, not dropped', () async {
+    test('a high cosine below its background is dropped', () async {
       final people = await _rankPeople(
         semantic: [
-          _vector(_statement('below', about: 'a'), 0.1, mean: 0.4),
-          _vector(_statement('above', about: 'b'), 0.3, mean: 0.1),
+          _vector(_statement('below', about: 'a'), 0.8, mean: 0.84),
+          _vector(_statement('above', about: 'b'), 0.75, mean: 0.6),
         ],
       );
-      expect(_ids(people), ['b', 'a']);
+      expect(_ids(people), ['b']);
     });
   });
 
@@ -649,23 +664,26 @@ void main() {
       people: (
         direct: const [],
         keyword: [_twoTerms('S', about: 'same')],
-        semantic: [_vector(_statement('T', about: 'person'), 0.5)],
+        semantic: [_vector(_statement('T', about: 'person'), 0.8)],
       ),
       requests: (
         direct: const [],
         keyword: const [],
-        semantic: [_contentVector('same', 0.4), _contentVector('request', 0.6)],
+        semantic: [
+          _contentVector('same', 0.76),
+          _contentVector('request', 0.82),
+        ],
       ),
       posts: (
         direct: const [],
         keyword: const [],
         semantic: [
           _contentVector('same', similarity),
-          _contentVector('p', 0.5),
+          _contentVector('p', 0.8),
         ],
       ),
     );
-    final low = await withPost(0.1);
+    final low = await withPost(0.75);
     final high = await withPost(0.9);
     expect(_ids(low.posts), ['p', 'same']);
     expect(_ids(high.posts), ['same', 'p']);
@@ -685,9 +703,9 @@ void main() {
     test('a weak second statement does not dilute the best one', () async {
       final people = await _rankPeople(
         semantic: [
-          _vector(_statement('single', about: 'a'), 0.20),
-          _vector(_statement('weak', about: 'b'), 0.10),
-          _vector(_statement('best', about: 'b'), 0.30),
+          _vector(_statement('single', about: 'a'), 0.80),
+          _vector(_statement('weak', about: 'b'), 0.75),
+          _vector(_statement('best', about: 'b'), 0.90),
         ],
       );
       expect(_quotes(people), [('b', 'best'), ('a', 'single')]);
@@ -698,8 +716,8 @@ void main() {
       final people = await _rankPeople(
         semantic: [
           for (final author in ['x', 'y', 'z'])
-            _vector(_statement('by-$author', about: 'a', by: author), 0.20),
-          _vector(_statement('closer', about: 'b'), 0.25),
+            _vector(_statement('by-$author', about: 'a', by: author), 0.80),
+          _vector(_statement('closer', about: 'b'), 0.85),
         ],
       );
       expect(_ids(people), ['b', 'a']);
@@ -765,7 +783,7 @@ void main() {
         keyword: [maria],
         semantic: [
           _vector(_statement('by-dina', about: 'alex', by: 'dina'), 0.9),
-          _vector(maria.statement, 0.1),
+          _vector(maria.statement, 0.75),
         ],
       );
       expect(_quotes(people), [('alex', 'by-maria')]);
@@ -796,7 +814,7 @@ void main() {
       final people = await _rankPeople(
         direct: ['named'],
         keyword: [_twoTerms('worded', about: 'a-worded')],
-        semantic: [_vector(_statement('meant', about: 'b-meant'), 0.5)],
+        semantic: [_vector(_statement('meant', about: 'b-meant'), 0.8)],
       );
       expect(_ids(people), ['named', 'a-worded', 'b-meant']);
       expect(_quotes(people), [
@@ -817,7 +835,7 @@ void main() {
       for (final (worded, meant) in [('a', 'b'), ('b', 'a')]) {
         final people = await _rankPeople(
           keyword: [_twoTerms('worded', about: worded)],
-          semantic: [_vector(_statement('meant', about: meant), 0.5)],
+          semantic: [_vector(_statement('meant', about: meant), 0.8)],
         );
         expect(_ids(people), ['a', 'b'], reason: 'keyword match is $worded');
       }
@@ -836,7 +854,7 @@ void main() {
         // revisions; d's semantic candidates really are other statements.
         for (final hit in keyword)
           if (hit.statement.subjectId == 'c')
-            _vector(hit.statement, 0.5, mean: 0.1),
+            _vector(hit.statement, 0.8, mean: 0.1),
         for (final about in ['d', 'e', 'f'])
           for (final author in ['x', 'y'])
             _vector(
@@ -846,7 +864,7 @@ void main() {
                 by: author,
                 text: 'Restored our database',
               ),
-              0.5,
+              0.8,
               mean: 0.1,
             ),
       ];
@@ -855,7 +873,7 @@ void main() {
           _contentHit(id, 'PostgreSQL backup', ['PostgreSQL', 'backup']),
       ];
       final vectors = [
-        for (final id in ['r2', 'r3', 'r4']) _contentVector(id, 0.5),
+        for (final id in ['r2', 'r3', 'r4']) _contentVector(id, 0.8),
       ];
       Future<List<Object?>> shown(List<T> Function<T>(List<T>) arrange) async {
         final content = (
@@ -1096,7 +1114,7 @@ void main() {
           final byA = _twoTerms('A-about-B', about: 'B', by: 'A');
           final byE = _twoTerms('F-about-E', about: 'E', by: 'F', distance: 1);
           final byD = _twoTerms('D-about-B', about: 'B', by: 'D', distance: 2);
-          final similarities = {byA: 0.9, byE: 0.6, byD: 0.3};
+          final similarities = {byA: 0.9, byE: 0.8, byD: 0.75};
 
           Future<RankedGroups> search(List<StatementSearchHit> eligible) =>
               _rank(

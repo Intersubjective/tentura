@@ -6,6 +6,14 @@ import 'package:tentura_server/domain/port/statement_repository_port.dart';
 /// Reciprocal rank fusion adds `1 / (this + rank)` for each path of a result.
 const kRankFusionConstant = 10;
 
+// Calibrated for kEncoderVersion (Gemma Mini20 int8a4), not a
+// percentile of the current result set: an unrelated query can return none.
+// Statements have a measured per-document background; content doesn't.
+// See docs/plans/statement-search/semantic-cutoff.md.
+const _statementCosineFloor = 0.71;
+const _statementLiftFloor = 0.07;
+const _contentCosineFloor = 0.72;
+
 /// A query token credited by the lexical matcher, not the spelling in the
 /// passage. A single occurrence can match several distinct query tokens.
 typedef QueryTermMatch = ({String term, bool exact});
@@ -103,11 +111,14 @@ RankedSearchResults rankSearchResults({
     semantic: [
       if (queryVector != null)
         for (final hit in people.semantic)
-          (
-            id: hit.statement.subjectId,
-            quality: _dot(queryVector, hit.vector) - hit.mean,
-            statement: hit.statement,
-          ),
+          if (_dot(queryVector, hit.vector) case final cosine
+              when cosine >= _statementCosineFloor &&
+                  cosine - hit.mean >= _statementLiftFloor)
+            (
+              id: hit.statement.subjectId,
+              quality: cosine - hit.mean,
+              statement: hit.statement,
+            ),
     ],
     highlights: highlights,
     k: k,
@@ -134,7 +145,9 @@ RankedSearchResults rankSearchResults({
     semantic: [
       if (queryVector != null)
         for (final hit in input.semantic)
-          (id: hit.id, quality: _dot(queryVector, hit.vector), statement: null),
+          if (_dot(queryVector, hit.vector) case final cosine
+              when cosine >= _contentCosineFloor)
+            (id: hit.id, quality: cosine, statement: null),
     ],
     k: k,
     limit: limit,
