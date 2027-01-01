@@ -181,7 +181,11 @@ def main():
     refs.add_argument("--base", dest="base_ref", metavar="REF", help="Git base ref")
     parser.add_argument("--forbid-additions", action="store_true",
                         help="Reject Widget additions since base (or ALLOY_GATE_BASE) except exact approved replacements")
+    parser.add_argument("--feature", metavar="NAME",
+                        help="Report changes only under client/lib/features/NAME")
     args = parser.parse_args()
+    if args.feature is not None and not re.fullmatch(r"[a-z][a-z0-9_]*", args.feature):
+        parser.error("--feature requires a feature directory name")
     base_ref = args.base_ref if args.base_ref is not None else args.base
     if args.forbid_additions and base_ref is None:
         base_ref = os.environ.get("ALLOY_GATE_BASE")
@@ -209,6 +213,10 @@ def main():
     existing = [after[key] for key in before.keys() & after.keys()]
     added = after.keys() - before.keys()
     removed = before.keys() - after.keys()
+    if args.feature:
+        prefix = f"{CLIENT_LIB}/features/{args.feature}/"
+        added = {key for key in added if key[0].startswith(prefix)}
+        removed = {key for key in removed if key[0].startswith(prefix)}
     print_changes("Added", [after[key] for key in added], existing)
     print_changes("Removed", [before[key] for key in removed], existing)
     if args.forbid_additions and added:

@@ -32,7 +32,11 @@ Future<void> main() async {
         {
           'query': document,
           'operationName': 'UserVote',
-          'variables': {'objectId': person, 'amount': 0},
+          'variables': {
+            'objectId': person,
+            'amount': 0,
+            'confirmTrustLoss': false,
+          },
         },
         actorId: actor,
       ),

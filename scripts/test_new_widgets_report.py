@@ -347,6 +347,13 @@ class NewWidgetsReportTest(unittest.TestCase):
             timeout=10,
         )
 
+    def test_feature_gate_rejects_local_additions_but_not_sibling_features(self):
+        self.add_foo_header()
+        self.commit("Add a widget in foo")
+        self.assertEqual(self.run_reuse_gate(self.base, "--feature", "foo").returncode, 1)
+        self.assertEqual(self.run_reuse_gate(self.base, "--feature", "foobar").returncode, 0)
+        self.assertEqual(self.run_reuse_gate(self.base).returncode, 1)
+
     def test_reuse_gate_ignores_widgets_already_committed_at_task_start(self):
         task_base = self.start_lane_task()
         self.write(f"{CLIENT_LIB}/model.dart", "class ParticipantModel {}\n")

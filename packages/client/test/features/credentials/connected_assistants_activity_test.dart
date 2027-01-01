@@ -146,7 +146,10 @@ void main() {
             await tapAccessControl(tester, undoIn(dialog));
             expect(dialog, findsNothing);
 
-            expectedRequests.add({'id': drafts[index]['id']});
+            expectedRequests.add({
+              'id': drafts[index]['id'],
+              'confirmTrustLoss': false,
+            });
             expect(
               app.server.undoRequests.map((payload) => payload['variables']),
               expectedRequests,
@@ -274,7 +277,10 @@ void main() {
             await tapAccessControl(tester, undoIn(dialog));
             expect(dialog, findsNothing);
 
-            expectedVariables.add({'id': drafts[index]['id']});
+            expectedVariables.add({
+              'id': drafts[index]['id'],
+              'confirmTrustLoss': false,
+            });
             expect(
               app.server.undoRequests.map((payload) => payload['variables']),
               expectedVariables,
@@ -690,6 +696,9 @@ void main() {
         await _runRepoCheck('python3', [
           'scripts/new_widgets_report.py',
           '--forbid-additions',
+          // A release diff can include unrelated work in other features.
+          '--feature',
+          'credentials',
           base,
         ]);
         for (final (locale, current) in [(_en, en), (_ru, ru)]) {
@@ -740,7 +749,7 @@ void _expectUndoRequest(AccessApp app, {String id = _draftId}) {
   expect(app.server.undoRequests, hasLength(1));
   final payload = app.server.undoRequests.single;
   expect(payload['operationName'], 'AgentOperationUndo');
-  expect(payload['variables'], {'id': id});
+  expect(payload['variables'], {'id': id, 'confirmTrustLoss': false});
   final operation =
       parseString(
         payload['query'] as String,

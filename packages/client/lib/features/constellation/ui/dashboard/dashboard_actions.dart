@@ -49,7 +49,7 @@ final class DashboardActions {
           (e) =>
               e.type == DashboardEventType.closure &&
               e.beaconId == id &&
-              e.occurredAt?.isAtSameMomentAs(result.closedAt) == true,
+              e.occurredAt.isAtSameMomentAs(result.closedAt),
         )
         .firstOrNull;
     if (closure != null) {

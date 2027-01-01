@@ -133,7 +133,7 @@ JOIN public."user" a ON a.id = b.user_id
 WITH $fieldPopulationCtesSql, $fieldPinnedCteSql,
 hidden AS MATERIALIZED (
   SELECT target_kind, target_id FROM public.field_hidden
-  WHERE viewer_id = \$1 AND public.field_hide_is_effective(\$1, target_kind, target_id, hidden_at)
+  WHERE viewer_id = \$1 AND public.field_hide_is_effective(\$1, target_kind, target_id, hidden_at, expires_at)
 ), pairs AS MATERIALIZED (
   SELECT bp.user_id, bp.beacon_id, bp.created_at
   FROM public.beacon_participant bp
