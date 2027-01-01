@@ -304,7 +304,6 @@ void main() {
           await withPostsTab(
             tester,
             size: kPhoneSurface,
-            locale: const Locale('ru'),
             brightness: brightness,
             textScale: 2,
             wire: PostsTabWire([row]),

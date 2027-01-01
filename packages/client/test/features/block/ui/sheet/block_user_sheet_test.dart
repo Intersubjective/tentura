@@ -195,7 +195,7 @@ void main() {
     ) async {
       final fakeCase = FakeBlockCase()
         ..previewResults = [
-          const BlockPreview(willWithdrawEdge: false),
+          const BlockPreview(),
         ];
 
       await pumpBlockUserSheet(tester, fakeCase: fakeCase);
@@ -231,7 +231,7 @@ void main() {
     ) async {
       final fakeCase = FakeBlockCase()
         ..previewResults = [
-          const BlockPreview(openCommitmentCount: 0),
+          const BlockPreview(),
         ];
 
       await pumpBlockUserSheet(tester, fakeCase: fakeCase);
@@ -283,7 +283,7 @@ void main() {
         final fakeCase = FakeBlockCase()
           ..previewResults = [
             const BlockPreview(),
-            const BlockPreview(cascadeCandidateCount: 3, cascadeCapped: false),
+            const BlockPreview(cascadeCandidateCount: 3),
           ];
 
         await pumpBlockUserSheet(tester, fakeCase: fakeCase);

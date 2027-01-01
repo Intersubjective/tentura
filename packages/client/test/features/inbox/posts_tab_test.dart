@@ -572,7 +572,6 @@ void main() {
         await withPostsTab(
           tester,
           size: kPhoneSurface,
-          locale: ru,
           clock: () => now,
           wire: PostsTabWire([
             myPostsWireRow(
@@ -623,7 +622,6 @@ void main() {
         await withPostsTab(
           tester,
           size: kPhoneSurface,
-          locale: ru,
           clock: () => now,
           wire: PostsTabWire([
             myPostsWireRow(
@@ -676,7 +674,6 @@ void main() {
           await withPostsTab(
             tester,
             size: kPhoneSurface,
-            locale: ru,
             wire: PostsTabWire([]),
             body: (_) async {
               if (filter != PostsFilter.active) {
@@ -1267,7 +1264,6 @@ void main() {
         await pumpTab(
           tester,
           view: PostsTabView(
-            canCreatePost: true,
             onCreatePost: () => created++,
           ),
         );
@@ -1314,7 +1310,7 @@ void main() {
       repository.posts = [_post('Pa')];
       await pumpTab(
         tester,
-        view: PostsTabView(canCreatePost: true, onCreatePost: () {}),
+        view: PostsTabView(onCreatePost: () {}),
       );
 
       expect(find.text('Новый чат'), findsNothing);

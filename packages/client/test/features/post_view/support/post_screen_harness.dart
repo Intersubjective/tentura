@@ -62,8 +62,6 @@ Beacon fixturePost({
   kind: BeaconKind.post,
   createdAt: postFixtureCreatedAt,
   updatedAt: postFixtureCreatedAt,
-  status: BeaconStatus.open,
-  canReadContent: true,
   author: postFixtureAuthor,
   postRootMessageId: postFixtureRootId,
   viewerCanForward: viewerCanForward,
@@ -407,7 +405,6 @@ Future<PostScreenHarness> pumpPostScreen(
                     ThreadsState(
                       threads: [general],
                       myUserId: viewer.id,
-                      status: const StateIsSuccess(),
                     ),
                   ),
                 ),

@@ -146,16 +146,17 @@ void _liveRoutes() {
         }
 
         sameSession();
-        final list = inSurface(
+        double? saved;
+        Finder list() => inSurface(
           page,
           find.byWidgetPredicate(
             (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
           ),
         ).first;
-        double offset() => tester.state<ScrollableState>(list).position.pixels;
-        double? saved;
+        double offset() =>
+            tester.state<ScrollableState>(list()).position.pixels;
         if (section == DashboardPage.news) {
-          await tester.drag(list, const Offset(0, -180));
+          await tester.drag(list(), const Offset(0, -180));
           await field.app.settle();
           saved = offset();
           expect(saved, greaterThan(0));
@@ -168,8 +169,12 @@ void _liveRoutes() {
           DashboardPage.news => unreadCount(peer.rows.length),
           DashboardPage.network => inSurface(page, find.text('Новое')),
           DashboardPage.month => inSurface(page, find.byType(TenturaUnreadDot)),
+          DashboardPage.results ||
+          DashboardPage.friends ||
+          DashboardPage.friendRequests => null,
         };
-        expect(marker, findsOneWidget);
+        if (marker != null) expect(marker, findsOneWidget);
+        expect(cubit.state.totalUnread, 25);
         peer.rows.removeAt(0);
         field.app.realtime.emitChange(
           const RealtimeEntityChange(
@@ -183,7 +188,7 @@ void _liveRoutes() {
         await tester.pump(burstCoalescerSettleTimeout);
         await field.app.settle(rounds: 20);
         sameSession();
-        expect(marker, findsNothing);
+        if (marker != null) expect(marker, findsNothing);
         expect(cubit.state.totalUnread, 24);
         expect(cubit.state.news.first.title, 'Ферма 0');
         expect(cubit.state.newCount, 0);

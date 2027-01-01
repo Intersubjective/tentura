@@ -114,7 +114,8 @@ class _Removal extends Fake implements ProfileViewCubit {
   final FriendsCubit friends;
 
   @override
-  Future<void> removeFriend() => friends.removeFriend(_friend);
+  Future<void> removeFriend({bool confirmTrustLoss = false}) =>
+      friends.removeFriend(_friend, confirmTrustLoss: confirmTrustLoss);
 }
 
 class _DialogObserver extends NavigatorObserver {

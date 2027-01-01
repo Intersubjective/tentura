@@ -197,7 +197,6 @@ Future<void> _pumpInboxOverflow(
   final inboxCubit = _TestInboxCubit(
     InboxState(
       items: items,
-      status: const StateIsSuccess(),
       projectionLoaded: true,
       currentUserId: 'viewer',
     ),
@@ -290,7 +289,6 @@ void main() {
       final state = InboxState(
         items: [_watchingItem('b-muted', 'Muted request')],
         currentUserId: 'viewer',
-        status: const StateIsSuccess(),
         projectionLoaded: true,
       );
       expect(state.watching, hasLength(1));
@@ -303,12 +301,10 @@ void main() {
           _watchingItem('b-visible', 'Still visible'),
         ],
         currentUserId: 'viewer',
-        status: const StateIsSuccess(),
         projectionLoaded: true,
       );
       expect(state.watching.map((e) => e.beaconId), ['b-visible']);
       const withoutBlocked = InboxState(
-        items: const [],
         currentUserId: 'viewer',
       );
       expect(withoutBlocked.watching, isEmpty);
@@ -355,7 +351,6 @@ void main() {
     final cubit = _TestInboxCubit(
       InboxState(
         items: items,
-        status: const StateIsSuccess(),
         projectionLoaded: true,
         currentUserId: 'viewer',
       ),
@@ -409,7 +404,6 @@ void main() {
     final cubit = _TestInboxCubit(
       InboxState(
         items: [_watchingItem('b1', 'First'), _watchingItem('b2', 'Second')],
-        status: const StateIsSuccess(),
         projectionLoaded: true,
         currentUserId: 'viewer',
       ),

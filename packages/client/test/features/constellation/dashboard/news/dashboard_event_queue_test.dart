@@ -26,6 +26,7 @@ import '../../../../support/fake_app_navigator.dart';
 import '../../../../support/field_journey.dart';
 import '../../../../support/field_search_wire.dart';
 import '../../../../support/statement_app_harness.dart';
+import '../dashboard_fixture.dart' show replaceDashboardHides;
 import '../dashboard_server_fixture.dart';
 import 'news_expectations.dart';
 

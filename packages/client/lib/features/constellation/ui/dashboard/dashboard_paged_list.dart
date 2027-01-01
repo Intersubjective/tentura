@@ -51,6 +51,7 @@ class DashboardPagedList<T> extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TenturaSectionHeader(
+            spacing: SectionSpacing.flushTop,
             label: title,
             trailing: items.isEmpty
                 ? null

@@ -6,23 +6,28 @@ import 'dashboard_fixture.dart';
 void main() {
   test(
     'hidden ranges leave every calendar day, queue and carousel before counting',
-    () {
+    () async {
       final marks = DashboardMemoryStore();
+      final range = dashboardRequest(
+        'range',
+        start: dashboardMonday,
+      ).copyWith(endAt: DateTime(2028, 9, 16));
       final state = FieldDashboardCase(marks).project(
         field: dashboardField(
           capped: true,
           requests: [
-            dashboardRequest(
-              'range',
-              start: dashboardMonday,
-            ).copyWith(endAt: DateTime(2028, 9, 16)),
+            range,
             dashboardRequest('read'),
           ],
         ),
         today: dashboardMonday,
         selectedDay: dashboardMonday,
         hiddenRequestIds: {'range'},
-        readIds: {'read'},
+        snapshot: await marks.fetch(
+          displayed: [
+            DashboardEntry(request: range, author: null, isNew: true),
+          ],
+        ),
         cardIndex: 1,
       );
       expect(state.newCount, 0);
@@ -30,7 +35,7 @@ void main() {
       expect(state.carousel.single.id, 'read');
       expect(state.cardIndex, 0);
       expect(state.filtered(DashboardFilter.week), isEmpty);
-      expect(state.eventCount, '0+');
+      expect(state.eventCount, '0');
       for (final day in state.week) {
         expect(state.onDay(day), isEmpty);
       }
