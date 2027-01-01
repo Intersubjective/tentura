@@ -89,6 +89,7 @@ final class UserBlockCase extends UseCaseBase {
     required String blockerId,
     required String blockedId,
     required int cascadeMode,
+    bool confirmTrustLoss = false,
   }) {
     if (blockerId == blockedId) {
       throw ArgumentError.value(
@@ -103,6 +104,7 @@ final class UserBlockCase extends UseCaseBase {
       await _enforceRateLimit(blockerId);
       if (_blocks case final UserBlockWriteLocks locks) {
         await locks.lockForBlockCleanup(
+          confirmTrustLoss: confirmTrustLoss,
           blockerId: blockerId,
           blockedId: blockedId,
         );

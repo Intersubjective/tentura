@@ -139,6 +139,7 @@ abstract interface class PhantomMergeRepositoryPort {
   /// Reverses the current merge locked in [scope].
   Future<void> unmerge(
     OwnerGraphScope scope, {
+    bool confirmTrustLoss = false,
     required String ownerId,
     required String mergeId,
   });

@@ -34,6 +34,7 @@ final class UserTrustEdgeCase extends UseCaseBase {
     required String subjectUserId,
     required String objectUserId,
     required int amount,
+    bool confirmTrustLoss = false,
   }) {
     return _attention!.runAction<void>(
       actorUserId: subjectUserId,
@@ -43,6 +44,7 @@ final class UserTrustEdgeCase extends UseCaseBase {
               subjectUserId: subjectUserId,
               objectUserId: objectUserId,
               newAmount: amount,
+              confirmTrustLoss: confirmTrustLoss,
             );
         if (!formed) return;
         await transaction.record(

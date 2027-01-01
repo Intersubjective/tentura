@@ -15,6 +15,7 @@ class UserTrustEdgeRepositoryMock implements UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   }) async {}
 
   @override
@@ -22,6 +23,7 @@ class UserTrustEdgeRepositoryMock implements UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   }) async {}
 
   @override
@@ -29,5 +31,6 @@ class UserTrustEdgeRepositoryMock implements UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   }) async => false;
 }

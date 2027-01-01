@@ -41,6 +41,9 @@ final _page = GraphQLObjectType('AgentOperationPage', null)
 final class AgentActivityFields extends GqlNodeBase {
   const AgentActivityFields();
 
+  static final _confirmTrustLoss = InputFieldBool(
+    fieldName: 'confirmTrustLoss',
+  );
   static final _id = InputFieldString(fieldName: 'id');
   static final _grant = InputFieldString(fieldName: 'grantId');
   static final _cursor = InputFieldString(fieldName: 'cursor');
@@ -90,7 +93,7 @@ final class AgentActivityFields extends GqlNodeBase {
   GraphQLObjectField<dynamic, dynamic> get undo => GraphQLObjectField(
     'agentOperationUndo',
     graphQLBoolean.nonNullable(),
-    arguments: [_id.field],
+    arguments: [_id.field, _confirmTrustLoss.fieldNullable],
     resolve: (_, args) =>
         AgentOperationUndoCase(
           GetIt.I<AgentActivityPort>(),
@@ -104,6 +107,7 @@ final class AgentActivityFields extends GqlNodeBase {
         ).undo(
           getCredentials(args).sub,
           _uuid(_id.fromArgsNonNullable(args)),
+          confirmTrustLoss: _confirmTrustLoss.fromArgs(args) ?? false,
         ),
   );
 }

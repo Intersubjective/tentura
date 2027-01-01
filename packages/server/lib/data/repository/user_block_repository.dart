@@ -9,6 +9,7 @@ import 'package:tentura_server/env.dart';
 import '../database/tentura_db.dart';
 import 'post_lock_repository.dart';
 import 'statement_review_delivery_repository.dart';
+import 'trust_removal_guard.dart';
 
 @Injectable(
   as: UserBlockRepositoryPort,
@@ -27,10 +28,18 @@ class UserBlockRepository
 
   @override
   Future<void> lockForBlockCleanup({
+    bool confirmTrustLoss = false,
     required String blockerId,
     required String blockedId,
   }) async {
     await _lockBlockPair(blockerId, blockedId);
+    await guardTrustRemoval(
+      _db,
+      blockerId,
+      blockedId,
+      confirmed: confirmTrustLoss,
+      blocking: true,
+    );
     // Delivery takes the sender barrier before the Post lock. Take both users'
     // barriers before reading the edge inventory and keep them through commit.
     final posts = await _db

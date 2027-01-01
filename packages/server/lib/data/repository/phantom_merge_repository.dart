@@ -29,6 +29,7 @@ import 'phantom_tag_transfer.dart';
 import 'post_availability_sql.dart';
 import 'post_lock_repository.dart';
 import 'statement_review_delivery_repository.dart';
+import 'trust_removal_guard.dart';
 
 // Separate keys and lifetimes, but identical claim, fencing and retry rules.
 enum _Queue {
@@ -837,6 +838,7 @@ FOR UPDATE OF p, m
   @override
   Future<void> unmerge(
     OwnerGraphScope scope, {
+    bool confirmTrustLoss = false,
     required String ownerId,
     required String mergeId,
   }) async {
@@ -937,6 +939,12 @@ WHERE id = \$2 AND phantom_id IN (SELECT id FROM reactivated)
     );
     if (origin != PhantomMergeOrigin.manualLink) {
       final pair = [ownerId, target.userId];
+      await guardTrustRemoval(
+        _database,
+        ownerId,
+        target.userId,
+        confirmed: confirmTrustLoss,
+      );
       // Like vote writes and Block, change the vote before locking its
       // projection. Projecting takes the pair lock itself.
       await _database.customStatement(

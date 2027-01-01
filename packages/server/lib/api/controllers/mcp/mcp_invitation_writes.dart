@@ -124,6 +124,11 @@ enum InvitationWrite {
       this == create || this == rename || this == delete || this == accept;
 
   void validate(Map<String, Object?> args) {
+    if (this == unlink && args.containsKey('confirm_trust_loss')) {
+      if (args['confirm_trust_loss'] is! bool)
+        throw const FormatException('Expected boolean');
+      args = {...args}..remove('confirm_trust_loss');
+    }
     if (!args.keys.every(fields.containsKey) ||
         !fields.keys.every(args.containsKey)) {
       throw const FormatException('Unexpected arguments');
@@ -169,6 +174,8 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
         'properties': {
           'operation_id': _string,
           if (edit.outward || edit.destructive) 'confirm': {'type': 'boolean'},
+          if (edit == InvitationWrite.unlink)
+            'confirm_trust_loss': {'type': 'boolean'},
           ...edit.fields,
         },
         'required': ['operation_id', ...edit.fields.keys],
@@ -265,7 +272,11 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
                 userId: text('user_id'),
               );
             case InvitationWrite.unlink:
-              await merges.unmerge(ownerId: owner, phantomId: phantom);
+              await merges.unmerge(
+                ownerId: owner,
+                phantomId: phantom,
+                confirmTrustLoss: args['confirm_trust_loss'] == true,
+              );
             case InvitationWrite.acknowledge:
               await merges.acknowledgeJoinerReview(
                 userId: owner,

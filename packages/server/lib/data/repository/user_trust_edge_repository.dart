@@ -6,6 +6,7 @@ import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart'
 
 import '../database/tentura_db.dart';
 import 'statement_review_delivery_repository.dart';
+import 'trust_removal_guard.dart';
 
 @Injectable(
   as: UserTrustEdgeRepositoryPort,
@@ -29,8 +30,14 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   }) => _db.withTransaction(
-    () => _setVoteAmountCore(subjectUserId, objectUserId, newAmount),
+    () => _setVoteAmountCore(
+      subjectUserId,
+      objectUserId,
+      newAmount,
+      confirmTrustLoss,
+    ),
     actorUserId: subjectUserId,
   );
 
@@ -39,13 +46,20 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
-  }) => _setVoteAmountCore(subjectUserId, objectUserId, newAmount);
+    bool confirmTrustLoss = false,
+  }) => _setVoteAmountCore(
+    subjectUserId,
+    objectUserId,
+    newAmount,
+    confirmTrustLoss,
+  );
 
   @override
   Future<bool> setVoteAmountAndDetectMutualFormationInTransaction({
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   }) async {
     final pair = [subjectUserId, objectUserId]..sort();
     await _db.customStatement(
@@ -60,7 +74,12 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
       subjectUserId: objectUserId,
       objectUserId: subjectUserId,
     );
-    await _setVoteAmountCore(subjectUserId, objectUserId, newAmount);
+    await _setVoteAmountCore(
+      subjectUserId,
+      objectUserId,
+      newAmount,
+      confirmTrustLoss,
+    );
     return previousAmount <= 0 && newAmount > 0 && reverseAmount > 0;
   }
 
@@ -68,7 +87,16 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     String subjectUserId,
     String objectUserId,
     int newAmount,
+    bool confirmTrustLoss,
   ) async {
+    if (newAmount <= 0) {
+      await guardTrustRemoval(
+        _db,
+        subjectUserId,
+        objectUserId,
+        confirmed: confirmTrustLoss,
+      );
+    }
     // A direct block can remove an automatic vote. Lock an existing vote
     // through the update that makes it an explicit vote.
     final existing = await _db

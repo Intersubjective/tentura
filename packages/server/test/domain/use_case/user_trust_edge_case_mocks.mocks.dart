@@ -468,12 +468,14 @@ class MockUserTrustEdgeRepositoryPort extends _i1.Mock
     required String? subjectUserId,
     required String? objectUserId,
     required int? newAmount,
+    bool? confirmTrustLoss = false,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#setVoteAmountAndApplyEvidence, [], {
               #subjectUserId: subjectUserId,
               #objectUserId: objectUserId,
               #newAmount: newAmount,
+              #confirmTrustLoss: confirmTrustLoss,
             }),
             returnValue: _i5.Future<void>.value(),
             returnValueForMissingStub: _i5.Future<void>.value(),
@@ -485,12 +487,14 @@ class MockUserTrustEdgeRepositoryPort extends _i1.Mock
     required String? subjectUserId,
     required String? objectUserId,
     required int? newAmount,
+    bool? confirmTrustLoss = false,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#setVoteAmountAndApplyEvidenceInTransaction, [], {
               #subjectUserId: subjectUserId,
               #objectUserId: objectUserId,
               #newAmount: newAmount,
+              #confirmTrustLoss: confirmTrustLoss,
             }),
             returnValue: _i5.Future<void>.value(),
             returnValueForMissingStub: _i5.Future<void>.value(),
@@ -502,6 +506,7 @@ class MockUserTrustEdgeRepositoryPort extends _i1.Mock
     required String? subjectUserId,
     required String? objectUserId,
     required int? newAmount,
+    bool? confirmTrustLoss = false,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -511,6 +516,7 @@ class MockUserTrustEdgeRepositoryPort extends _i1.Mock
                 #subjectUserId: subjectUserId,
                 #objectUserId: objectUserId,
                 #newAmount: newAmount,
+                #confirmTrustLoss: confirmTrustLoss,
               },
             ),
             returnValue: _i5.Future<bool>.value(false),

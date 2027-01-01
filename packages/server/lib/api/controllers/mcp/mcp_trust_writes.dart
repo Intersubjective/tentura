@@ -17,11 +17,15 @@ enum TrustWrite {
   disconnect(
     'tentura_disconnect',
     'Disconnect from a person',
-    _confirmed,
+    {
+      ..._confirmed,
+      'confirm_trust_loss': {'type': 'boolean'},
+    },
     destructive: true,
   ),
   block('tentura_block', 'Block a person', {
     ..._confirmed,
+    'confirm_trust_loss': {'type': 'boolean'},
     'cascade': {
       'type': 'boolean',
       'description':
@@ -62,7 +66,7 @@ enum TrustWrite {
         !_userId.hasMatch(person) ||
         operation is! String ||
         operation.isEmpty ||
-        const ['confirm', 'cascade'].any(
+        const ['confirm', 'cascade', 'confirm_trust_loss'].any(
           (key) => arguments.containsKey(key) && arguments[key] is! bool,
         ) ||
         !arguments.keys.every(properties.containsKey)) {
@@ -120,12 +124,14 @@ Map<String, McpPrincipalTool> mcpTrustWrites(
                 subjectUserId: owner,
                 objectUserId: person,
                 amount: connecting ? 1 : 0,
+                confirmTrustLoss: arguments['confirm_trust_loss'] == true,
               );
             case TrustWrite.block:
               await blocks.block(
                 blockerId: owner,
                 blockedId: person,
                 cascadeMode: arguments['cascade'] == true ? 1 : 0,
+                confirmTrustLoss: arguments['confirm_trust_loss'] == true,
               );
             case TrustWrite.unblock:
               await blocks.unblock(blockerId: owner, blockedId: person);

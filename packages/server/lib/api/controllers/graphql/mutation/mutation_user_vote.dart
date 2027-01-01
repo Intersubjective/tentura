@@ -10,6 +10,9 @@ final class MutationUserVote extends GqlNodeBase {
   final UserTrustEdgeCase _trustEdgeCase;
 
   final _objectIdField = InputFieldString(fieldName: 'objectId');
+  static final _confirmTrustLoss = InputFieldBool(
+    fieldName: 'confirmTrustLoss',
+  );
   final _amountField = InputFieldInt(fieldName: 'amount');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
@@ -18,33 +21,37 @@ final class MutationUserVote extends GqlNodeBase {
     userVote,
   ];
 
-  GraphQLObjectField<dynamic, dynamic> get userSubscribe =>
-      GraphQLObjectField(
-        'userSubscribe',
-        graphQLInt.nonNullable(),
-        arguments: [_objectIdField.field],
-        resolve: (_, args) {
-          final credentials = getCredentials(args);
-          return _trustEdgeCase.setUserVote(
+  GraphQLObjectField<dynamic, dynamic> get userSubscribe => GraphQLObjectField(
+    'userSubscribe',
+    graphQLInt.nonNullable(),
+    arguments: [_objectIdField.field],
+    resolve: (_, args) {
+      final credentials = getCredentials(args);
+      return _trustEdgeCase
+          .setUserVote(
             subjectUserId: credentials.sub,
             objectUserId: _objectIdField.fromArgsNonNullable(args),
             amount: 1,
-          ).then((_) => 1);
-        },
-      );
+          )
+          .then((_) => 1);
+    },
+  );
 
   GraphQLObjectField<dynamic, dynamic> get userUnsubscribe =>
       GraphQLObjectField(
         'userUnsubscribe',
         graphQLInt.nonNullable(),
-        arguments: [_objectIdField.field],
+        arguments: [_objectIdField.field, _confirmTrustLoss.fieldNullable],
         resolve: (_, args) {
           final credentials = getCredentials(args);
-          return _trustEdgeCase.setUserVote(
-            subjectUserId: credentials.sub,
-            objectUserId: _objectIdField.fromArgsNonNullable(args),
-            amount: 0,
-          ).then((_) => 0);
+          return _trustEdgeCase
+              .setUserVote(
+                subjectUserId: credentials.sub,
+                objectUserId: _objectIdField.fromArgsNonNullable(args),
+                amount: 0,
+                confirmTrustLoss: _confirmTrustLoss.fromArgs(args) ?? false,
+              )
+              .then((_) => 0);
         },
       );
 
@@ -54,6 +61,7 @@ final class MutationUserVote extends GqlNodeBase {
     arguments: [
       _objectIdField.field,
       _amountField.fieldNullable,
+      _confirmTrustLoss.fieldNullable,
     ],
     resolve: (_, args) {
       final credentials = getCredentials(args);
@@ -66,6 +74,7 @@ final class MutationUserVote extends GqlNodeBase {
             subjectUserId: credentials.sub,
             objectUserId: _objectIdField.fromArgsNonNullable(args),
             amount: amount,
+            confirmTrustLoss: _confirmTrustLoss.fromArgs(args) ?? false,
           )
           .then((_) => amount);
     },

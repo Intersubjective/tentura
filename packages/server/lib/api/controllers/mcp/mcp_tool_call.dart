@@ -675,6 +675,16 @@ final class McpToolCall {
             }
             outcome = await _ownerGraph.run({owner}, owner, (_) => dispatch());
           }
+        } on TrustRemovalException catch (warning) {
+          await operations.releaseForRetry(key, fence);
+          return _result({
+            'code': warning.reason,
+            'message': warning.description,
+            if (warning.reason == 'sole_trust_source' ||
+                trust == TrustWrite.block)
+              'hint':
+                  'Only after the user explicitly agrees, retry with a new operation_id and confirm_trust_loss: true.',
+          }, error: true);
         } on McpPrivateWriteRefusal catch (refusal) {
           await operations.releaseForRetry(key, fence);
           return _result(refusal.output, error: true);
