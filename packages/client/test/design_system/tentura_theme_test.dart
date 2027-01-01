@@ -36,6 +36,19 @@ void main() {
       final tokens = theme.extension<TenturaTokens>()!;
       final card = scheme.surfaceContainerLowest;
 
+      test('$mode small labels keep secondary ink on page and card', () {
+        final ink = theme.textTheme.labelSmall!.color!;
+        expect(ink, scheme.onSurfaceVariant);
+        for (final surface in [scheme.surface, card]) {
+          final levels = [ink.computeLuminance(), surface.computeLuminance()]
+            ..sort();
+          expect(
+            (levels.last + 0.05) / (levels.first + 0.05),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      });
+
       test('$mode expansion panel theme uses 16 px divider frames', () {
         expect(TenturaRadii.inset, 16);
         final style = theme.expansionTileTheme;

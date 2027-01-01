@@ -227,6 +227,18 @@ Do **not** scale the whole UI proportionally from screen width (no `fontSize: 14
 
 **Compact width:** reflow actions (e.g. second row for tertiary) and use ellipsis on tabs — do **not** visually shrink tab or action text with `FittedBox` / proportional font hacks.
 
+### Metadata roles outside Field and Graph
+
+| Content | Role |
+|---|---|
+| Profile secondary identity, Forward tag hint, draft attribution, departure and thread status | `meta` / `bodySmall` (14); muted unless the status carries a tone |
+| Discussion author, reply preview, time, edited mark, lifecycle label and time | `bodySmall` (14). Use the same role and text scaler when measuring the bubble and painting it. |
+| Thread, poll, composer, unread, gallery and people counts; chart ticks and overflow counts | Compact numeric `labelSmall`. Measure the thread count independently of its timestamp. |
+| Parent and preview kickers, review, plan and discussion eyebrows, matrix headings, pause chip | `eyebrow` or `labelSmall`, not a substitute for readable descriptions |
+
+`labelSmall` defaults to `onSurfaceVariant`; use the corresponding foreground
+on coloured containers. Do not reapply a blanket body colour to the text theme.
+
 ## Beacon detail — type hierarchy
 
 On **Beacon view** (`features/beacon_view`), tabs are **Overview**, **Plan**, **Discussion**, **People**. Keep a clear ladder:
@@ -252,7 +264,7 @@ On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecip
 
 | Element | Role |
 |--------|------|
-| Screen title (top bar) | `TenturaText.title` / `titleMedium` (18 / 700) — same as other modal-style titles |
+| Screen title (top bar) | `TenturaText.title` / `titleMedium` (18 / 600) — same as other modal-style titles |
 | Subtitle (beacon title · lifecycle) | `bodySmall` muted |
 | Recipient display name | `titleSmall` (16 / 600), not `title` — use `SelfUserHighlight.nameStyle` with `TenturaText.titleSmall` as base |
 | Caption, one line at most | `ForwardRecipientCaptionText`: the status in its `TenturaTone`, then a muted `bodySmall` detail. Absent for a direct contact |
