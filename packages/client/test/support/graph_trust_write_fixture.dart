@@ -25,7 +25,9 @@ import 'test_realtime_sync.dart';
 
 /// One `setLike` request seen by [TrustLikeRepository].
 final class TrustLikeCall {
-  TrustLikeCall(this.id, this.amount);
+  TrustLikeCall(this.id, this.amount, this.confirmed);
+
+  final bool confirmed;
 
   final String id;
   final int amount;
@@ -50,8 +52,12 @@ final class TrustLikeRepository implements LikeRemoteRepository {
   Stream<RepositoryEvent<Likable>> get changes => const Stream.empty();
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
-    final call = TrustLikeCall(entity.id, amount);
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
+    final call = TrustLikeCall(entity.id, amount, confirmTrustLoss);
     calls.add(call);
     if (autoAck) {
       call.result.complete();

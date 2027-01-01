@@ -196,6 +196,7 @@ final class PhantomMergeCase {
   }
 
   Future<bool> unmerge({
+    bool confirmTrustLoss = false,
     required String ownerId,
     required String phantomId,
     String? mergeId,
@@ -220,7 +221,12 @@ final class PhantomMergeCase {
       throw IdNotFoundException(id: phantomId);
     }
     await _lockStepHook?.pause(LockStepHook.unmergeAfterCurrentMerge);
-    await _merges.unmerge(scope, ownerId: ownerId, mergeId: currentMergeId);
+    await _merges.unmerge(
+      scope,
+      ownerId: ownerId,
+      mergeId: currentMergeId,
+      confirmTrustLoss: confirmTrustLoss,
+    );
     return true;
   });
 

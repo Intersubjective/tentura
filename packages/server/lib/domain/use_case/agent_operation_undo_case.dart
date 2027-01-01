@@ -31,7 +31,11 @@ final class AgentOperationUndoCase {
 
   // Layout restore requires repeatable read. The operation lock, domain
   // mutation and receipt must all commit together, including for batch shares.
-  Future<bool> undo(String owner, String id) async {
+  Future<bool> undo(
+    String owner,
+    String id, {
+    bool confirmTrustLoss = false,
+  }) async {
     final cleanup = await _owners.runRepeatableRead(
       owner,
       owner,
@@ -82,6 +86,7 @@ final class AgentOperationUndoCase {
               subjectUserId: owner,
               objectUserId: personId,
               amount: 0,
+              confirmTrustLoss: confirmTrustLoss,
             );
           case null:
             throw IdWrongException(id: id);

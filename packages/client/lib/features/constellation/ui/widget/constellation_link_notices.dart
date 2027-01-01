@@ -6,6 +6,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/phantoms/domain/exception.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
@@ -313,11 +314,15 @@ Future<void> unlinkConstellationPerson(
     if (confirmed != true || !context.mounted) return;
   }
   try {
-    await PhantomActions().unmerge(
-      phantomId: phantomId,
-      mergeId: mergeId,
+    final applied = await runWithTrustWarning(
+      context,
+      (confirmed) => PhantomActions().unmerge(
+        confirmTrustLoss: confirmed,
+        phantomId: phantomId,
+        mergeId: mergeId,
+      ),
     );
-    await cubit.refreshAfterPhantomWrite();
+    if (applied) await cubit.refreshAfterPhantomWrite();
   } on Exception catch (error, stackTrace) {
     if (context.mounted) _showLinkError(context, error, stackTrace);
   }

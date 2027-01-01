@@ -11,6 +11,9 @@ final class MutationUserBlock extends GqlNodeBase {
   final UserBlockCase _userBlockCase;
 
   static final _objectId = InputFieldString(fieldName: 'objectId');
+  static final _confirmTrustLoss = InputFieldBool(
+    fieldName: 'confirmTrustLoss',
+  );
   static final _cascadeMode = InputFieldInt(fieldName: 'cascadeMode');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
@@ -22,13 +25,18 @@ final class MutationUserBlock extends GqlNodeBase {
   GraphQLObjectField<dynamic, dynamic> get userBlock => GraphQLObjectField(
     'userBlock',
     graphQLBoolean.nonNullable(),
-    arguments: [_objectId.field, _cascadeMode.fieldNullable],
+    arguments: [
+      _objectId.field,
+      _cascadeMode.fieldNullable,
+      _confirmTrustLoss.fieldNullable,
+    ],
     resolve: (_, args) async {
       final jwt = getCredentials(args);
       await _userBlockCase.block(
         blockerId: jwt.sub,
         blockedId: _objectId.fromArgsNonNullable(args),
         cascadeMode: _cascadeMode.fromArgs(args) ?? 0,
+        confirmTrustLoss: _confirmTrustLoss.fromArgs(args) ?? false,
       );
       return true;
     },

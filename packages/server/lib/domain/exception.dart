@@ -40,6 +40,27 @@ final class UnspecifiedException extends ExceptionBase {
        );
 }
 
+final class TrustRemovalException extends ExceptionBase {
+  const TrustRemovalException.lastTie({required bool blocking})
+    : reason = 'last_connection',
+      super(
+        code: const UserExceptionCodes(UserExceptionCode.lastConnection),
+        description: blocking
+            ? 'Blocking this person will end your last connection.'
+            : 'This is your last connection. Connect with someone else first.',
+      );
+
+  const TrustRemovalException.soleSupport()
+    : reason = 'sole_trust_source',
+      super(
+        code: const UserExceptionCodes(UserExceptionCode.soleTrustSource),
+        description:
+            'This person is connected only through you. Removing the connection will leave them without any trust or access.',
+      );
+
+  final String reason;
+}
+
 final class IdNotFoundException extends ExceptionBase {
   const IdNotFoundException({
     String id = '',

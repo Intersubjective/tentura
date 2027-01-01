@@ -21,6 +21,9 @@ final class MutationPhantom extends GqlNodeBase {
 
   static final _id = InputFieldString(fieldName: 'id');
   static final _name = InputFieldString(fieldName: 'name');
+  static final _confirmTrustLoss = InputFieldBool(
+    fieldName: 'confirmTrustLoss',
+  );
   static final _preapprove = InputFieldBool(fieldName: 'preapprove');
   static final _keepContacts = InputFieldBool(fieldName: 'keepContacts');
   static final _clientOpId = InputFieldString(fieldName: 'clientOpId');
@@ -300,8 +303,13 @@ final class MutationPhantom extends GqlNodeBase {
     GraphQLObjectField(
       'phantomUnmerge',
       graphQLBoolean.nonNullable(),
-      arguments: [_phantomId.field, _mergeId.fieldNullable],
+      arguments: [
+        _phantomId.field,
+        _mergeId.fieldNullable,
+        _confirmTrustLoss.fieldNullable,
+      ],
       resolve: (_, args) => GetIt.I<PhantomMergeCase>().unmerge(
+        confirmTrustLoss: _confirmTrustLoss.fromArgs(args) ?? false,
         ownerId: getCredentials(args).sub,
         phantomId: _phantomId.fromArgsNonNullable(args),
         mergeId: _mergeId.fromArgs(args),

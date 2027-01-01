@@ -60,6 +60,8 @@ class AuthExceptionCodes extends ExceptionCodes {
 // User
 enum UserExceptionCode {
   unspecifiedException,
+  lastConnection,
+  soleTrustSource,
 }
 
 class UserExceptionCodes extends ExceptionCodes {

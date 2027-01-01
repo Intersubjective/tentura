@@ -125,7 +125,8 @@ final class FriendsCase {
 
   Future<void> addFriend(Profile user) => _likes.setLike(user, amount: 1);
 
-  Future<void> removeFriend(Profile user) => _likes.setLike(user, amount: 0);
+  Future<void> removeFriend(Profile user, {bool confirmTrustLoss = false}) =>
+      _likes.setLike(user, amount: 0, confirmTrustLoss: confirmTrustLoss);
 
   Future<void> acceptInvitation(String id) => _invitations.accept(id);
 }

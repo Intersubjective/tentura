@@ -50,7 +50,11 @@ class _TrustWrites extends Fake implements LikeRemoteRepository {
   Stream<RepositoryEvent<Likable>> get changes => updates.stream;
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
     final person = entity as Profile;
     writes.add((person.id, amount));
     await pending.future;

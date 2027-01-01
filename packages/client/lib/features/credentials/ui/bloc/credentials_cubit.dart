@@ -178,8 +178,10 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     () => _case.fetchAgentOperations(grantId, cursor: cursor),
   );
 
-  Future<void> undoAgentOperation(String id) =>
-      _grantLock.synchronized(() => _case.undoAgentOperation(id));
+  Future<void> undoAgentOperation(String id, {bool confirmTrustLoss = false}) =>
+      _grantLock.synchronized(
+        () => _case.undoAgentOperation(id, confirmTrustLoss: confirmTrustLoss),
+      );
 
   Future<void> remove(String id) async {
     emit(state.copyWith(status: StateStatus.isLoading));

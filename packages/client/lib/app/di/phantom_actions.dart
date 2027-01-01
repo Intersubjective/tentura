@@ -117,8 +117,15 @@ final class PhantomActions {
   Future<void> link({required String phantomId, required String userId}) =>
       _people.link(phantomId: phantomId, userId: userId);
 
-  Future<void> unmerge({required String phantomId, String? mergeId}) =>
-      _people.unmerge(phantomId: phantomId, mergeId: mergeId);
+  Future<void> unmerge({
+    required String phantomId,
+    bool confirmTrustLoss = false,
+    String? mergeId,
+  }) => _people.unmerge(
+    confirmTrustLoss: confirmTrustLoss,
+    phantomId: phantomId,
+    mergeId: mergeId,
+  );
 
   Future<void> hintDismiss({
     required String phantomId,

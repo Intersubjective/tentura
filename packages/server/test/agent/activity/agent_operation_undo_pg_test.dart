@@ -135,6 +135,7 @@ void _connectUndoTests(McpPgFixture Function() fixture) {
       subjectUserId: grantOwner,
       objectUserId: person,
       amount: amount,
+      confirmTrustLoss: amount == 0,
     );
     expect(await trust.vote(person), amount);
   }
@@ -377,6 +378,10 @@ Future<_Action> _perform(McpPgFixture api, String tool) async {
       final writer = await api.writerFor([readScope, trustScope]);
       final trust = TrustPeoplePgFixture(api, grantOwner);
       final person = await trust.createPerson();
+      // This undo exercises the normal path, not sole-support consent.
+      if (tool == connectTool) {
+        await people.voteFor(await trust.createPerson(), person);
+      }
       await trust.makeVisible([person]);
       final args = {'person_id': person};
       if (tool == connectTool) {

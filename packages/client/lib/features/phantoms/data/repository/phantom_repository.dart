@@ -260,9 +260,14 @@ final class PhantomRepository implements PhantomRepositoryPort {
       );
 
   @override
-  Future<void> unmerge({required String phantomId, String? mergeId}) => _write(
+  Future<void> unmerge({
+    required String phantomId,
+    bool confirmTrustLoss = false,
+    String? mergeId,
+  }) => _write(
     GPhantomUnmergeReq(
       (builder) => builder.vars
+        ..confirmTrustLoss = confirmTrustLoss
         ..phantomId = phantomId
         ..mergeId = mergeId,
     ),

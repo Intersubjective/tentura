@@ -239,6 +239,7 @@ ON CONFLICT (id) DO NOTHING
     subjectUserId: a,
     objectUserId: b,
     newAmount: amount,
+    confirmTrustLoss: amount == 0,
   );
 
   Future<void> insertHelpedEvidence() async {

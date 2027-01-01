@@ -208,11 +208,16 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
     onProfilePatched?.call(profile);
   }
 
-  Future<void> retryTrust([GraphTrustRevert? revert]) async {
+  Future<void> retryTrust([GraphTrustRevert? revert]) => _retryTrust(revert);
+
+  Future<void> _retryTrust(
+    GraphTrustRevert? revert, {
+    bool confirmed = false,
+  }) async {
     if (isClosed) return;
     final error = revert ?? state.trustError;
     if (error is GraphTrustRevert) {
-      final profile = _trustWrites.retry(error);
+      final profile = _trustWrites.retry(error, confirmed: confirmed);
       if (profile == null) return;
       if (state.selectedProfile?.id == profile.id) {
         _patchTrust(
@@ -252,4 +257,9 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
       ),
     );
   }
+}
+
+extension GraphTrustConsent on GraphPersonContextCubit {
+  Future<void> confirmTrustRemoval(GraphTrustRevert revert) =>
+      _retryTrust(revert, confirmed: true);
 }

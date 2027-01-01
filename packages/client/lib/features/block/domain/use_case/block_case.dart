@@ -15,10 +15,14 @@ class BlockCase {
   Stream<RepositoryEvent<BlockIntent>> get changes => _repository.changes;
 
   Future<void> block({
+    bool confirmTrustLoss = false,
     required String objectId,
     required int cascadeMode,
-  }) =>
-      _repository.block(objectId: objectId, cascadeMode: cascadeMode);
+  }) => _repository.block(
+    confirmTrustLoss: confirmTrustLoss,
+    objectId: objectId,
+    cascadeMode: cascadeMode,
+  );
 
   Future<void> unblock({required String objectId}) =>
       _repository.unblock(objectId: objectId);
@@ -34,6 +38,5 @@ class BlockCase {
   Future<BlockPreview> preview({
     required String objectId,
     required int cascadeMode,
-  }) =>
-      _repository.preview(objectId: objectId, cascadeMode: cascadeMode);
+  }) => _repository.preview(objectId: objectId, cascadeMode: cascadeMode);
 }

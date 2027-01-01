@@ -1,14 +1,13 @@
-// The plan specifies revert payloads, but does not bind an event class name.
-// Validate their public fields without requiring another new production type.
-// ignore_for_file: avoid_dynamic_calls
-
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/domain/exception/trust_removal.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart'
     show kLazyWriteAckTimeout;
+import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/features/like/domain/exception.dart';
 
 import '../../support/graph_trust_write_fixture.dart';
@@ -23,7 +22,7 @@ final _transport = TimeoutException('no acknowledgement');
 void main() {
   group('Account-owned graph trust writer', () {
     late GraphTrustWriteFixture fixture;
-    late List<dynamic> reverts;
+    late List<GraphTrustRevert> reverts;
     late List<LazyWriteNotice> notices;
 
     setUp(() async {
@@ -62,6 +61,30 @@ void main() {
       expect(fixture.profiles.fetchCalls, reads);
       expect(reverts, isEmpty);
     });
+
+    test(
+      'sole support reverts immediately; consent applies to that removal only',
+      () async {
+        final writer = fixture.trustWriteCase;
+        writer.setTrust(_aliceTrusted, add: false);
+        fixture.likes.fail(0, const RemoteApiException('sole', code: '1202'));
+        await _settle();
+        expect(writer.overlay(_aliceTrusted).myVote, 1);
+        expect(reverts.single.warning, TrustRemovalWarning.soleSupport);
+        expect(fixture.likes.calls.single.confirmed, isFalse);
+        writer.retry(reverts.single, confirmed: true);
+        expect(fixture.likes.calls.last.confirmed, isTrue);
+        fixture.likes.fail(1, const RemoteApiException('last', code: '1201'));
+        await _settle();
+        expect(reverts.last.warning, TrustRemovalWarning.lastConnection);
+        expect(writer.overlay(_aliceTrusted).myVote, 1);
+        expect(writer.retry(reverts.first, confirmed: true), isNull);
+        writer.setTrust(_aliceTrusted, add: false);
+        expect(fixture.likes.calls.last.confirmed, isFalse);
+        expect(fixture.likes.amounts, [0, 0, 0]);
+        fixture.likes.ack(2);
+      },
+    );
 
     test('a toggle back waits behind the one request in flight', () async {
       fixture.trustWriteCase.setTrust(_alice, add: true);

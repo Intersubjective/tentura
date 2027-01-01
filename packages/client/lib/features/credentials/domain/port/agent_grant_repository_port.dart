@@ -10,5 +10,5 @@ abstract interface class AgentGrantRepositoryPort {
 
   Future<AgentOperationPage> fetchOperations(String grantId, {String? cursor});
 
-  Future<void> undoOperation(String id);
+  Future<void> undoOperation(String id, {bool confirmTrustLoss = false});
 }

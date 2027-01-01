@@ -1293,7 +1293,11 @@ final class _FakeLikeRepository implements LikeRemoteRepository {
   void emit(Profile profile) => _changes.add(RepositoryEventUpdate(profile));
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) async {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) async {
     amounts.add(amount);
     return entity;
   }

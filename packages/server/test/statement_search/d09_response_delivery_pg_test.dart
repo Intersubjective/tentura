@@ -63,6 +63,10 @@ void main() {
   Future<void> commit(_Loss loss, {required bool visible}) async {
     final (from, to) = loss == _Loss.authorBlock ? (a, b) : (b, a);
     if (loss == _Loss.trust) {
+      if (!visible) {
+        await f.trust(b, c);
+        await f.trust(a, c);
+      }
       await getIt<UserTrustEdgeRepositoryPort>().setVoteAmountAndApplyEvidence(
         subjectUserId: from,
         objectUserId: to,

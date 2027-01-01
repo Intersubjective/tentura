@@ -7,6 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -97,11 +98,22 @@ class _BlockUserSheetBodyState extends State<BlockUserSheetBody> {
   Future<void> _confirmBlock() async {
     setState(() => _blocking = true);
     try {
-      await widget.blockCase.block(
-        objectId: widget.profile.id,
-        cascadeMode: _effectiveCascadeMode,
+      final id = widget.profile.id;
+      final mode = _effectiveCascadeMode;
+      final applied = await runWithTrustWarning(
+        context,
+        (confirmed) => widget.blockCase.block(
+          objectId: id,
+          cascadeMode: mode,
+          confirmTrustLoss: confirmed,
+        ),
+        blocking: true,
       );
       if (!mounted) return;
+      if (!applied) {
+        setState(() => _blocking = false);
+        return;
+      }
       final l10n = L10n.of(context)!;
       showSnackBar(
         context,
@@ -228,7 +240,11 @@ class _OpenCommitmentWarning extends StatelessWidget {
       key: const Key('block_open_commitment_warning'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.warning_amber_outlined, color: color, size: context.tt.iconSize),
+        Icon(
+          Icons.warning_amber_outlined,
+          color: color,
+          size: context.tt.iconSize,
+        ),
         SizedBox(width: iconGap),
         Expanded(child: Text(text, style: style)),
       ],

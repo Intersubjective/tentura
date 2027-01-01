@@ -3,12 +3,14 @@ abstract class UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   });
 
   Future<void> setVoteAmountAndApplyEvidenceInTransaction({
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   });
 
   /// Applies the vote while serializing the unordered user pair and returns
@@ -17,5 +19,6 @@ abstract class UserTrustEdgeRepositoryPort {
     required String subjectUserId,
     required String objectUserId,
     required int newAmount,
+    bool confirmTrustLoss = false,
   });
 }

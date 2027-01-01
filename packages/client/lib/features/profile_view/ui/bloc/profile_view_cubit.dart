@@ -5,6 +5,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/profile_relationship_reconcile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/exception/trust_removal.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/profile/domain/exception.dart';
@@ -295,9 +296,13 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
 
   Future<void> addFriend() => _setRelationship(add: true);
 
-  Future<void> removeFriend() => _setRelationship(add: false);
+  Future<void> removeFriend({bool confirmTrustLoss = false}) =>
+      _setRelationship(add: false, confirmTrustLoss: confirmTrustLoss);
 
-  Future<void> _setRelationship({required bool add}) async {
+  Future<void> _setRelationship({
+    required bool add,
+    bool confirmTrustLoss = false,
+  }) async {
     if (state.trustWritePending) return;
     final sequence = ++_fetchSequence;
     emit(
@@ -307,7 +312,10 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       final before = state.profile;
       final profile = add
           ? await _case.addFriend(before)
-          : await _case.removeFriend(before);
+          : await _case.removeFriend(
+              before,
+              confirmTrustLoss: confirmTrustLoss,
+            );
       if (isClosed || sequence != _fetchSequence) return;
       if (!add && before.viewerExplicitlyTrustsSubject) {
         _trackRelationship(before, restoresVouch: false);
@@ -317,6 +325,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       // Connection facts are fetched separately and can lag this write.
       emit(state.copyWith(profile: profile, preferLiveTrust: true));
     } catch (e) {
+      if (!add && TrustRemovalWarning.from(e) != null) rethrow;
       if (!isClosed) _effects.emit(ShowError(e));
     } finally {
       if (!isClosed) emit(state.copyWith(trustWritePending: false));

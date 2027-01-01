@@ -29,6 +29,7 @@ import 'phantom_tag_transfer.dart';
 import 'post_availability_sql.dart';
 import 'post_lock_repository.dart';
 import 'statement_review_delivery_repository.dart';
+import 'trust_removal_guard.dart';
 
 // Separate keys and lifetimes, but identical claim, fencing and retry rules.
 enum _Queue {
@@ -801,7 +802,14 @@ WHERE (p.owner_id, p.id) IN (
         phantomId: phantomId,
       );
       if (mergeId != null) {
-        await unmerge(scope, ownerId: ownerId, mergeId: mergeId);
+        // Removing myself from other maps must not withdraw someone else's
+        // vote. Only the owner can consent to deleting that connection.
+        await _unmerge(
+          scope,
+          ownerId: ownerId,
+          mergeId: mergeId,
+          removeVote: false,
+        );
       }
     }
     return const {};
@@ -837,8 +845,23 @@ FOR UPDATE OF p, m
   @override
   Future<void> unmerge(
     OwnerGraphScope scope, {
+    bool confirmTrustLoss = false,
     required String ownerId,
     required String mergeId,
+  }) => _unmerge(
+    scope,
+    ownerId: ownerId,
+    mergeId: mergeId,
+    removeVote: true,
+    confirmTrustLoss: confirmTrustLoss,
+  );
+
+  Future<void> _unmerge(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String mergeId,
+    required bool removeVote,
+    bool confirmTrustLoss = false,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     await _phantoms.requireActiveCapacity(scope, ownerId);
@@ -935,8 +958,14 @@ WHERE id = \$2 AND phantom_id IN (SELECT id FROM reactivated)
       previous: merge.readNullable<String>('previous_name'),
       written: merge.readNullable<String>('written_name'),
     );
-    if (origin != PhantomMergeOrigin.manualLink) {
+    if (removeVote && origin != PhantomMergeOrigin.manualLink) {
       final pair = [ownerId, target.userId];
+      await guardTrustRemoval(
+        _database,
+        ownerId,
+        target.userId,
+        confirmed: confirmTrustLoss,
+      );
       // Like vote writes and Block, change the vote before locking its
       // projection. Projecting takes the pair lock itself.
       await _database.customStatement(

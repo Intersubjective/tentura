@@ -355,6 +355,8 @@ void main() {
               objectUserId: to,
               newAmount: amount,
             );
+        await f.trust(b, c);
+        await f.trust(a, c);
         await vote(a, b, 1);
         final r = await f.send();
         expect(await f.storedCards(), isEmpty);

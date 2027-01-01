@@ -459,7 +459,7 @@ void main() {
                 .where((request) => request.operationName == 'UserVote')
                 .map((request) => request.variables),
             [
-              {'objectId': _peer.id, 'amount': 0},
+              {'objectId': _peer.id, 'amount': 0, 'confirmTrustLoss': false},
             ],
           );
           expect(find.text(l10n.profileTrustNotYet), findsOneWidget);
@@ -1042,9 +1042,17 @@ final class _RecordingLikes extends LikeRemoteRepository {
   final List<(String, int)> writes;
 
   @override
-  Future<T> setLike<T extends Likable>(T entity, {required int amount}) {
+  Future<T> setLike<T extends Likable>(
+    T entity, {
+    required int amount,
+    bool confirmTrustLoss = false,
+  }) {
     writes.add((entity.id, amount));
-    return super.setLike(entity, amount: amount);
+    return super.setLike(
+      entity,
+      amount: amount,
+      confirmTrustLoss: confirmTrustLoss,
+    );
   }
 }
 

@@ -38,6 +38,7 @@ Future<void> main() => TrustPgFixture.register('trust_tools', (fixture) {
           'operation_id',
           'confirm',
           if (tool == blockTool) 'cascade',
+          if (tool == disconnectTool || tool == blockTool) 'confirm_trust_loss',
         ]),
       );
       expect(properties['person_id'], containsPair('type', 'string'));
@@ -91,7 +92,7 @@ Future<void> main() => TrustPgFixture.register('trust_tools', (fixture) {
       final data = fixture();
       final target = await data.people.createPerson();
       await data.people.prepareTargets(disconnectTool, [target]);
-      final args = {'person_id': target};
+      final args = {'person_id': target, 'confirm_trust_loss': true};
       const operation = 'disconnect-neighbour';
       expect(await data.people.vote(target), 1);
 

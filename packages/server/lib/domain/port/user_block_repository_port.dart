@@ -21,6 +21,7 @@ typedef BlockReleaseSweepBatch = ({
 abstract interface class UserBlockWriteLocks {
   /// After the hierarchy lock, protects pair cleanup against new delivery.
   Future<void> lockForBlockCleanup({
+    bool confirmTrustLoss = false,
     required String blockerId,
     required String blockedId,
   });

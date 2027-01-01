@@ -1,4 +1,9 @@
 {
+  "lastConnectionTitle": "Your last connection",
+  "lastConnectionBody": "This is your last connection. Connect with someone else before removing it.",
+  "blockLastConnection": "Blocking this person will end your last connection. Block them anyway?",
+  "soleSupportTitle": "Only you trust this person",
+  "soleSupportBody": "This person is connected only through you. If you remove the connection, they will lose all trust and access to Tentura.",
   "requestHelpersLabel": "Helpers",
   "requestReachLabel": "Reach",
   "requestStepNotSet": "Not set yet",
