@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/port/constellation_field_repository_port.d
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 
 import '../database/tentura_db.dart' hide ConstellationAnchor;
+import 'admitted_helpers_sql.dart';
 import 'constellation_anchor_projection_reader.dart';
 import 'constellation_field_repository.dart';
 import 'field_activity_eligibility_sql.dart';
@@ -343,21 +344,18 @@ final class ConstellationFieldSnapshotReader {
     if (ids.isEmpty) return const {};
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 WITH readable AS MATERIALIZED (
   SELECT id FROM public.beacon
-  WHERE id = ANY($2::text[]) AND kind = 0
-    AND CASE WHEN id = ANY($3::text[]) THEN true
-             ELSE public.beacon_can_read_admitted_helpers(id, $1) END
+  WHERE id = ANY(\$2::text[]) AND kind = 0
+    AND CASE WHEN id = ANY(\$3::text[]) THEN true
+             ELSE public.beacon_can_read_admitted_helpers(id, \$1) END
 ), ranked AS (
-  SELECT h.beacon_id, h.user_id, u.display_name, u.image_id::text AS avatar,
+  SELECT h.*,
          count(*) OVER (PARTITION BY h.beacon_id)::int AS total,
          row_number() OVER (PARTITION BY h.beacon_id ORDER BY h.user_id) AS rn
   FROM readable b
-  JOIN public.beacon_admitted_helper h ON h.beacon_id = b.id
-  JOIN public."user" u ON u.id = h.user_id
-  WHERE NOT public.user_hidden_for_viewer(u, json_build_object('x-hasura-user-id', $1::text))
-    AND u.display_name ~ '[^[:space:]]'
+  JOIN ($visibleAdmittedHelpersSql) h ON h.beacon_id = b.id
 )
 SELECT * FROM ranked WHERE rn <= 3 ORDER BY beacon_id, rn
 ''',
@@ -377,13 +375,7 @@ SELECT * FROM ranked WHERE rn <= 3 ORDER BY beacon_id, rn
           people: <BeaconHierarchyOwnerSummary>[],
         ),
       );
-      summary.people.add(
-        BeaconHierarchyOwnerSummary(
-          id: row.read<String>('user_id'),
-          displayName: row.read<String>('display_name'),
-          avatarImageId: row.readNullable<String>('avatar'),
-        ),
-      );
+      summary.people.add(readAdmittedHelper(row));
     }
     return result;
   }

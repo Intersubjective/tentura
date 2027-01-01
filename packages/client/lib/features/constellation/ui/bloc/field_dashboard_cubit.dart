@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura_root/domain/constellation/constellation_field_event.dart';
 import '../../domain/entity/constellation_field.dart';
+import '../../domain/entity/dashboard_friend.dart';
+import '../../domain/entity/dashboard_result.dart';
 import '../../domain/entity/field_dashboard.dart';
 import '../../domain/use_case/field_dashboard_case.dart';
 
@@ -28,7 +31,11 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
        ) {
     ready = _load();
     _scheduleMidnight();
-    if (initial != null) unawaited(_refreshEvents());
+    if (initial != null) {
+      unawaited(_refreshEvents());
+      unawaited(refreshResults());
+      unawaited(refreshFriends());
+    }
   }
   final FieldDashboardCase _case;
   final String viewerId;
@@ -40,6 +47,10 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   );
   ConstellationFieldEvents<ImageEntity> _events = _noEvents;
   int _eventsGeneration = 0;
+  final _results = _Pages<DashboardResult>();
+  final _friends = _Pages<DashboardFriend>();
+  final _friendRequests = _Pages<DashboardFriendRequest>();
+  Profile? _selectedFriend;
   late final Future<void> ready;
   Timer? _midnight;
   Set<String>? _read;
@@ -75,11 +86,136 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     _field = field;
     if (field == null) {
       _eventsGeneration++;
+      _results.clear();
+      _friends.clear();
+      _friendRequests.clear();
+      _selectedFriend = null;
       _events = _noEvents;
     } else {
       unawaited(_refreshEvents());
+      unawaited(refreshResults());
+      unawaited(refreshFriends());
     }
     _refresh();
+  }
+
+  Future<void> refreshResults() {
+    _results.clear();
+    return moreResults();
+  }
+
+  Future<void> moreResults() =>
+      _loadPage(_results, _case.fetchResults, (r) => r.beaconId);
+
+  Future<void> refreshFriends() {
+    _friends.clear();
+    _friendRequests.clear();
+    _selectedFriend = null;
+    return moreFriends();
+  }
+
+  Future<void> moreFriends() =>
+      _loadPage(_friends, _case.fetchFriends, (p) => p.person.id);
+
+  Future<void> selectFriend(Profile person) {
+    _friendRequests.clear();
+    _selectedFriend = person;
+    return moreFriendRequests();
+  }
+
+  Future<void> moreFriendRequests() async {
+    final id = _selectedFriend?.id;
+    if (id == null) return;
+    final generation = _friendRequests.generation;
+    await _loadPage(
+      _friendRequests,
+      (after) => _case.fetchFriendRequests(id, after),
+      (r) => r.beaconId,
+    );
+    if (isClosed ||
+        generation != _friendRequests.generation ||
+        _friendRequests.section.visible) {
+      return;
+    }
+    // An empty first page means the person no longer has visible admissions.
+    _selectedFriend = null;
+    final page = _friends.section;
+    _friends.section = page.update(
+      page.items.where((p) => p.person.id != id).toList(),
+      loading: page.loading,
+      failed: page.failed,
+    );
+    _refresh();
+  }
+
+  Future<void> _loadPage<T>(
+    _Pages<T> pages,
+    Future<DashboardSlice<T>> Function(String?) fetch,
+    String Function(T) key,
+  ) async {
+    if (_field == null ||
+        isClosed ||
+        pages.section.loading ||
+        (pages.section.items.isNotEmpty &&
+            pages.section.continuation == null)) {
+      return;
+    }
+    final generation = pages.generation;
+    pages.section = pages.section.update(pages.section.items, loading: true);
+    _refresh();
+    try {
+      final page = await fetch(pages.section.continuation);
+      if (isClosed || generation != pages.generation) return;
+      pages.section = pages.section.append(page, key);
+    } on Object {
+      if (isClosed || generation != pages.generation) return;
+      pages.section = pages.section.update(pages.section.items, failed: true);
+    }
+    _refresh();
+  }
+
+  Future<void> moreHelpers(DashboardResult result) async {
+    final roster = result.helpers;
+    final cursor = roster.continuation;
+    if (isClosed ||
+        cursor == null ||
+        roster.loading ||
+        !_results.section.items.contains(result)) {
+      return;
+    }
+    final generation = _results.generation;
+    void replace(DashboardSection<Profile>? helpers) {
+      if (isClosed || generation != _results.generation) return;
+      _results.section = _results.section.update(
+        [
+          for (final row in _results.section.items)
+            if (row.beaconId != result.beaconId)
+              row
+            else if (helpers != null)
+              (
+                beaconId: row.beaconId,
+                title: row.title,
+                author: row.author,
+                closedAt: row.closedAt,
+                total: helpers.continuation == null
+                    ? helpers.items.length
+                    : row.total,
+                helpers: helpers,
+              ),
+        ],
+        loading: _results.section.loading,
+        failed: _results.section.failed,
+      );
+      _refresh();
+    }
+
+    replace(roster.update(roster.items, loading: true));
+    try {
+      final page = await _case.fetchHelpers(result.beaconId, cursor);
+      replace(page == null ? null : roster.append(page, (p) => p.id));
+    } on Object {
+      replace(roster.update(roster.items, failed: true));
+    }
   }
 
   Future<void> _refreshEvents() async {
@@ -120,6 +256,10 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
       filter: filter ?? state.filter,
       cardIndex: index ?? state.cardIndex,
       events: _events,
+      results: _results.section,
+      friends: _friends.section,
+      friendRequests: _friendRequests.section,
+      selectedFriend: _selectedFriend,
       undoIds: _undo,
     );
     _undo = next.undoableIds;
@@ -191,5 +331,16 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   Future<void> close() {
     _midnight?.cancel();
     return super.close();
+  }
+}
+
+/// Each independently refreshed section rejects stale pages, even if an old
+/// continuation resolves after the new preview.
+final class _Pages<T> {
+  int generation = 0;
+  DashboardSection<T> section = DashboardSection<T>();
+  void clear() {
+    generation++;
+    section = DashboardSection<T>();
   }
 }

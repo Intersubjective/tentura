@@ -1573,6 +1573,12 @@
       }
     }
   },
+  "dashboardFriends": "Активность друзей",
+  "dashboardNoFriends": "Пока нет активности друзей",
+  "dashboardFriendMore": "{count, plural, one{Ещё {count} запрос} few{Ещё {count} запроса} many{Ещё {count} запросов} other{Ещё {count} запроса}}",
+  "dashboardResults": "Сделано вместе",
+  "dashboardNoResults": "Пока нет результатов",
+  "dashboardMoreHelpers": "Показать ещё участников",
   "dashboardNetwork": "Запросы",
   "dashboardOpen": "Открыто",
   "dashboardWeek": "На неделе",

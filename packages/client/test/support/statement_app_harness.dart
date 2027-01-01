@@ -259,6 +259,16 @@ class StatementPeer {
           for (final id in people.keys)
             if (jsonEncode(variables).contains(id)) _person(id),
         ],
+        'dashboardFriends' => const {
+          '__typename': 'v2_DashboardFriendsPage',
+          'people': <Object?>[],
+          'continuation': null,
+        },
+        'dashboardResults' => const {
+          '__typename': 'v2_DashboardResultsPage',
+          'results': <Object?>[],
+          'continuation': null,
+        },
         'constellationFieldEvents' => const {
           '__typename': 'v2_ConstellationFieldEvents',
           'capped': false,

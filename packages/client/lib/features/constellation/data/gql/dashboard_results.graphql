@@ -1,0 +1,27 @@
+# import '/data/gql/image_model_v2.graphql'
+
+query DashboardResults($limit: Int!, $continuation: String) {
+  dashboardResults(limit: $limit, continuation: $continuation) {
+    results {
+      beaconId
+      title
+      closedAt
+      authorId
+      authorName
+      authorImage { ...ImageModelV2 }
+      helpers {
+        total
+        people { id displayName avatarImageId }
+        continuation
+      }
+    }
+    continuation
+  }
+}
+
+query DashboardResultHelpers($beaconId: String!, $continuation: String!) {
+  dashboardResultHelpers(beaconId: $beaconId, continuation: $continuation) {
+    people { id displayName avatarImageId }
+    continuation
+  }
+}

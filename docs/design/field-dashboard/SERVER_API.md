@@ -1,4 +1,4 @@
-# Dashboard events: V2 GraphQL
+# Dashboard events and results: V2 GraphQL
 
 Send operations to `POST /api/v2/graphql` with an access JWT in the bearer
 header. The authenticated account is the viewer; no field accepts a viewer or
@@ -40,6 +40,32 @@ omitted even when resuming a page or explicitly requesting their badges.
 The original `constellationFieldEvents` query is unchanged and ignores
 Dashboard read marks.
 
+## Together results
+
+`dashboardResults(limit: Int, continuation: String)` returns `results` and a
+nullable opaque `continuation`. Omit the cursor for the first page. The default
+limit is 20 (range 1–50); pass 2 for the preview. Order is `closedAt` descending,
+then `beaconId` ascending. Unlike the event snapshot, this is a live list with
+no age or unread filter. Every page rechecks Request access (including the
+author's), effective Field hides and inbox rejections.
+
+Only published Requests currently closed with success confirmed on the final
+attempt and at least one accepted helper qualify. Each result contains
+`beaconId`, the stored `title`, `closedAt` (latest transition into Closed,
+including review finalization, ISO 8601 UTC ending in `Z`), `authorId`,
+`authorName`, nullable `authorImage` as above, and `helpers`.
+
+`helpers` contains `total`, `people` (first three in ascending user ID order)
+and a nullable `continuation`. Only permitted, nonblank names count, so a
+result can have zero visible helpers. Each person has `id`, `displayName`
+and nullable `avatarImageId`.
+
+`dashboardResultHelpers(beaconId: String!, continuation: String!)` resumes
+that roster with at most 50 `people` and a nullable `continuation`. Request
+and helper visibility are checked again. Both queries return null for the
+last continuation. Malformed cursors give `1001`; unknown or inaccessible
+results give the same `1002` without roster data.
+
 ## Read commands
 
 | Mutation and arguments | Effect |
@@ -65,3 +91,26 @@ successful field data:
 | `1001` | An input exceeded a bound or a required value was blank. |
 | `1002` | The selection, continuation or undo receipt is unavailable (unknown, expired or belongs to a different account). The response does not distinguish these cases or expose Request IDs or event keys. |
 | `1102` | No valid access credentials. |
+
+## Friends participation
+
+Both queries use the session JWT only. They are independent of graph activity,
+create no events or read marks, and recompute Field population, accepted
+participation, hides, blocks and Request content access on every page.
+
+* `dashboardFriends(limit: Int, continuation: String)` returns `people` and
+  nullable `continuation`. The first page is capped at three people. Each row
+  contains `personId`, `displayName`, nullable `avatarImageId`, one
+  `representative` and `additionalCount` (other eligible Requests only).
+  People sort by latest acceptance descending, then person ID ascending.
+* `dashboardFriendRequests(personId: String!, limit: Int, continuation: String)`
+  returns `requests` (including the representative) and nullable `continuation`.
+  Unknown or inaccessible people have an empty list. Requests sort by latest
+  acceptance descending, then Request ID ascending. Each Request summary,
+  including `representative`, contains `beaconId`, `title`, `authorId`,
+  `authorName` and nullable `authorImageId`.
+
+Limits are 1–50, default 20 before the preview cap. Pass the opaque continuation
+unchanged to the same query for the same viewer and person. Invalid input,
+including a cursor outside its scope or over 1024 characters, returns 1001;
+missing credentials return 1102. A cursor is a position, not a read grant.

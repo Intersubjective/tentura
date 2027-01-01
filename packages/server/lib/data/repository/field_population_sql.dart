@@ -1,3 +1,5 @@
+import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
+
 /// Uncapped Field population with the viewer at $1 and context at $2.
 /// Consumers exclude blocked accounts when selecting from this population.
 const fieldPopulationCtesSql = r'''
@@ -39,4 +41,12 @@ const fieldRequestSourceSql = '''
 const fieldContentMatchesSql = r'''
 SELECT beacon_id, source_revision FROM public.field_content_lexical
 WHERE keys && (SELECT public.field_content_keys(array_to_string($3::text[], ' ')))
+''';
+
+/// A public change of status, excluding same-status lifecycle entries.
+const fieldPublicTransitionSql =
+    '''
+  e.type = ${BeaconActivityEventTypeBits.beaconLifecycleChanged}
+  AND e.visibility = ${BeaconActivityEventVisibilityBits.public}
+  AND e.diff->>'fromStatus' IS DISTINCT FROM e.diff->>'toStatus'
 ''';
