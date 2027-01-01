@@ -12,6 +12,7 @@ class PersonSearchQuote extends StatelessWidget {
     required this.quote,
     required this.isSelfDescription,
     required this.name,
+    this.maxLines,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class PersonSearchQuote extends StatelessWidget {
 
   /// Whom the words are about.
   final String name;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,8 @@ class PersonSearchQuote extends StatelessWidget {
         Text.rich(
           searchMatchSpan(context, quote.text, quote.highlights),
           style: style,
+          maxLines: maxLines,
+          overflow: maxLines == null ? null : TextOverflow.ellipsis,
         ),
         Text(
           isSelfDescription
