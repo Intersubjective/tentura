@@ -2022,10 +2022,10 @@ class RoomMessageTile extends StatelessWidget {
           }
 
           final footerGap = tt.iconTextGap / 4;
-          final lifecycleLabelStyle = theme.textTheme.labelSmall?.copyWith(
+          final lifecycleLabelStyle = theme.textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w600,
           );
-          final lifecycleTimeStyle = theme.textTheme.labelSmall?.copyWith(
+          final lifecycleTimeStyle = theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           );
           final hasItemTap = linkedCoord != null;
@@ -2035,7 +2035,7 @@ class RoomMessageTile extends StatelessWidget {
               ? measureLifecycleThreadMarkWidth(
                   count: linkedCoord.messageCount,
                   hasUnread: linkedCoord.hasUnread,
-                  countStyle: lifecycleTimeStyle ?? const TextStyle(),
+                  countStyle: theme.textTheme.labelSmall ?? const TextStyle(),
                   itemGap: footerGap,
                   textDirection: textDirection,
                   textScaler: textScaler,
@@ -2692,7 +2692,7 @@ class _MessageLifecycleFooter extends StatelessWidget {
             SizedBox(width: tokens.iconTextGap / 4),
             Text(
               l10n.beaconRoomSemanticDone,
-              style: textTheme.labelSmall?.copyWith(
+              style: textTheme.bodySmall?.copyWith(
                 color: tokens.good,
                 fontWeight: FontWeight.w600,
               ),
@@ -2879,7 +2879,7 @@ class _MessageLifecycleFooter extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: textTheme.labelSmall?.copyWith(
+            style: textTheme.bodySmall?.copyWith(
               color: accent,
               fontWeight: FontWeight.w600,
             ),
@@ -2890,7 +2890,7 @@ class _MessageLifecycleFooter extends StatelessWidget {
           time,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: textTheme.labelSmall?.copyWith(
+          style: textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
         ),
