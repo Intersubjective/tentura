@@ -157,7 +157,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
                         style: theme.textTheme.bodyMedium,
                       ),
                     )
-            : TenturaMenuGroup(
+            : TenturaMenuGroup.section(
                 title: l10n.signInMethodsYours,
                 children: [
                   for (final credential in state.credentials)
@@ -182,7 +182,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
               ),
       ),
       if (state.showAddSection) ...[
-        TenturaMenuGroup(
+        TenturaMenuGroup.section(
           title: l10n.addSignInMethod,
           children: [
             if (state.canAddGoogle)
@@ -237,7 +237,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
     final connectorUrl = serverAbsoluteUri('/mcp').toString();
     final guide = assistantConnectionHelpUri;
     final cubit = context.read<CredentialsCubit>();
-    return TenturaMenuGroup(
+    return TenturaMenuGroup.section(
       title: l10n.connectedAssistants,
       children: [
         if (active.isEmpty)

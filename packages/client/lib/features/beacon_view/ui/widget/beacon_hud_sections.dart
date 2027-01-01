@@ -48,7 +48,7 @@ class BeaconHudOutcomeSection extends StatelessWidget {
       children: [
         TenturaSectionHeader(
           label: l10n.beaconOutcomeSection,
-          flushTop: true,
+          spacing: SectionSpacing.flushTop,
         ),
         Row(
           children: [

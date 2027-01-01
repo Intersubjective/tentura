@@ -7,6 +7,18 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
 
+/// Exactly one owner of the vertical space around a heading.
+enum SectionSpacing {
+  /// Start a new section; no preceding spacer or parent Column.spacing.
+  separated,
+
+  /// Card or preceding content already supplies the top gap.
+  flushTop,
+
+  /// Both edges are owned by the host (e.g. an accordion's tap target).
+  embedded,
+}
+
 /// Section title with an optional count badge, inline hint, subtitle, and
 /// trailing widget. With [onToggle] it is the button that opens and closes the
 /// section below it.
@@ -21,7 +33,7 @@ class TenturaSectionHeader extends StatelessWidget {
     this.helperText,
     this.trailing,
     this.inset = false,
-    this.flushTop = false,
+    this.spacing = SectionSpacing.separated,
     this.semanticsIdentifier,
     this.expanded = false,
     this.onToggle,
@@ -47,8 +59,7 @@ class TenturaSectionHeader extends StatelessWidget {
   /// Applies the responsive screen gutter on both sides.
   final bool inset;
 
-  /// What stands before it already gives the space above.
-  final bool flushTop;
+  final SectionSpacing spacing;
 
   final String? semanticsIdentifier;
 
@@ -124,8 +135,8 @@ class TenturaSectionHeader extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(
         start: inset ? tt.screenHPadding : 0,
         end: inset ? tt.screenHPadding : 0,
-        top: flushTop ? 0 : tt.sectionGap,
-        bottom: TenturaSpacing.headingGap,
+        top: spacing == SectionSpacing.separated ? tt.sectionGap : 0,
+        bottom: spacing == SectionSpacing.embedded ? 0 : TenturaSpacing.headingGap,
       ),
       child: action == null
           ? header

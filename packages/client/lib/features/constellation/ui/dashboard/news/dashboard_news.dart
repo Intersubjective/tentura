@@ -80,7 +80,7 @@ class _DashboardNewsState extends State<DashboardNews>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TenturaSectionHeader(
-          flushTop: true,
+          spacing: SectionSpacing.flushTop,
           label: l10n.dashboardNews,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
