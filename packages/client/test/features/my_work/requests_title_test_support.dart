@@ -14,6 +14,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/home/domain/entity/home_activation.dart';
 import 'package:tentura/features/home/domain/port/home_orientation_preferences_port.dart';
 import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
@@ -41,6 +42,12 @@ const requestsTablet = Size(800, 900);
 
 class RequestsDeskStub extends Cubit<MyWorkState> implements MyWorkCubit {
   RequestsDeskStub(super.initialState);
+
+  @override
+  ConstellationFieldHideCase? get hides => null;
+
+  @override
+  bool canHide(Beacon beacon) => false;
 
   final filters = <MyWorkFilter>[];
   final sorts = <MyWorkSort>[];

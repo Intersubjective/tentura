@@ -32,6 +32,9 @@ class _Viewer extends Fake implements ProfileCubit {
 
 class _Work extends Fake implements MyWorkCubit {
   @override
+  bool canHide(Beacon beacon) => false;
+
+  @override
   MyWorkState get state => const MyWorkState();
 
   @override

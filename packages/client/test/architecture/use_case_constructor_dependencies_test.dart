@@ -454,13 +454,20 @@ void main() {
         bookkeepingRefresh,
         my_work.buildStubAttentionCase(realtimeSyncCase: realtime.case_),
         FakeBeaconPlanRepository(BeaconPlan.decode(planJson())),
+        ConstellationFieldHideCase(
+          _FakeConstellationFieldHidePort(),
+          ConstellationStoreFixture(
+            _FakeConstellationRepository(),
+            accountId: '',
+          ).store,
+        ),
       ];
 
       _expectFeatureDependenciesOnly<MyWorkCase>(MyWorkCase.new, dependencies);
       expect(
         () => Function.apply(MyWorkCase.new, [...dependencies, null]),
         throwsNoSuchMethodError,
-        reason: 'MyWorkCase must reject a thirteenth positional argument',
+        reason: 'MyWorkCase must reject a fourteenth positional argument',
       );
     });
   });

@@ -475,15 +475,16 @@ void main() {
           ]) {
             expect(_inPreview(false, find.text(action)), findsNothing);
           }
-          for (final id in [
-            TestIds.constellationPinTarget,
-            TestIds.constellationHideFromField,
-          ]) {
-            expect(
-              _inPreview(false, find.byKey(TestIds.key(id))),
-              findsOneWidget,
-            );
-          }
+          Finder action(String id) =>
+              _inPreview(false, find.byKey(TestIds.key(id)));
+          expect(action(TestIds.constellationPinTarget), findsOneWidget);
+          expect(
+            action(TestIds.constellationHideFromField),
+            held == ConstellationHeldState.mine ||
+                    held == ConstellationHeldState.participant
+                ? findsNothing
+                : findsOneWidget,
+          );
         },
       );
     }

@@ -73,7 +73,19 @@ Future<void> _withField(
     },
     responseFor: (request) async {
       if (request.operationName == 'FieldHiddenItems') {
-        return {'fieldHiddenItems': <Object?>[]};
+        return {
+          'fieldHiddenItems': [
+            for (final write in reads.sent)
+              if (write.operationName == 'FieldHide')
+                {
+                  'targetKind': 2,
+                  'targetId': write.variables['targetId'],
+                  'title': 'Bob',
+                  'authorId': '',
+                  'hiddenAt': '2026-12-30T00:00:00Z',
+                },
+          ],
+        };
       }
       if (request.operationName == 'FieldHide') return {'fieldHide': true};
       await reads.hold?.future;
