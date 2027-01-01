@@ -383,10 +383,7 @@ VALUES ('$_legacyRequest', '$a', 'Old request', '', now())
     for (final row in await f.pg.execute('''
 SELECT 'statement', s.id, s.current_revision_id
 FROM public.attributed_statement s
-JOIN public.statement_decision x
-  ON x.statement_id = s.id AND x.revision_id = s.current_revision_id
 WHERE s.withdrawn_at IS NULL AND s.subject_id IS NOT NULL
-  AND x.decision = 'approved' AND x.removed_at IS NULL
 UNION ALL
 SELECT CASE b.kind WHEN 0 THEN 'request' ELSE 'post' END, b.id,
        b.field_content_revision::text
@@ -550,10 +547,10 @@ WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
 
   final writes = <_Change>[
     (
-      name: 'approving a statement',
-      actor: b,
-      seed: () => submit(_old),
-      apply: decide,
+      name: 'submitting a statement',
+      actor: a,
+      seed: () async => '',
+      apply: (_) => submit(_old),
     ),
     (
       name: 'publishing a self-description',
@@ -562,14 +559,10 @@ WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
       apply: (_) => describeSelf(_old),
     ),
     (
-      name: 'approving an edited statement',
-      actor: b,
-      seed: () async {
-        final statement = await approved(_old);
-        await unlimited(() => editStatement(statement));
-        return statement;
-      },
-      apply: decide,
+      name: 'editing a statement',
+      actor: a,
+      seed: () => approved(_old),
+      apply: editStatement,
     ),
     (
       name: 'publishing a Request',
@@ -611,12 +604,6 @@ WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
       actor: a,
       seed: () => approved(_old),
       apply: withdraw,
-    ),
-    (
-      name: 'removal by the subject',
-      actor: b,
-      seed: () => approved(_old),
-      apply: remove,
     ),
   ];
   final contentChanges = <_Change>[
@@ -715,7 +702,7 @@ WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
   });
 
   test(
-    'unapproved, unpublished and removed texts, replies, discussion and '
+    'withdrawn statements, unpublished items, replies, discussion and '
     'Questions are never queued, and no row holds any wording',
     () async {
       const marker = 'Zqprivatewording';
@@ -727,12 +714,11 @@ WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
       await publishPost(post, '$marker Post');
       final asked = await seed.request('$marker asked');
 
-      await submit('$marker submitted');
-      await decide(
-        await submit('$marker declined'),
-        outcome: StatementOutcome.declined,
-      );
-      await remove(await approved('$marker removed'));
+      final pending = await submit('$marker submitted');
+      final declined = await submit('$marker declined');
+      await decide(declined, outcome: StatementOutcome.declined);
+      final removed = await approved('$marker removed');
+      await remove(removed);
       await withdraw(await approved('$marker withdrawn'));
       await draft('$marker draft Request');
       await draftPost('$marker draft Post');
@@ -759,7 +745,15 @@ INSERT INTO public.beacon_room_message (beacon_id, author_id, body, thread_item_
 VALUES ('$asked','$a','$marker question','Q$asked')
 ''');
 
-      final allowed = [statement, request, post, asked];
+      final allowed = [
+        statement,
+        pending,
+        declined,
+        removed,
+        request,
+        post,
+        asked,
+      ];
       expect(
         (await eligible()).map((source) => source.id),
         unorderedEquals(allowed),
@@ -793,7 +787,7 @@ VALUES ('$asked','$a','$marker question','Q$asked')
       await post();
       await submit('$_old pending');
       await seed.request(_old, status: 3);
-      return 8;
+      return 9;
     }
 
     test(
@@ -822,7 +816,7 @@ VALUES ('$asked','$a','$marker question','Q$asked')
         for (var batch = 0; batch < 4; batch++) {
           counts.add(await resumed.backfill(3));
         }
-        expect(counts, [3, 2, 0, 0]);
+        expect(counts, [3, 3, 0, 0]);
         final jobs = await index.jobs();
         expect(jobs, hasLength(total - 1));
         for (final MapEntry(key: job, value: written) in committed.entries) {
@@ -1199,7 +1193,7 @@ VALUES ('$asked','$a','$marker question','Q$asked')
       await settle(limit: 2);
       await expectIndexed([first]);
       expect(await index.vectors(), {
-        for (final id in kept)
+        for (final id in [...kept, pending, removed])
           (first, await sourceOf(id)): missed[(first, await sourceOf(id))],
       });
       expect(
@@ -1207,7 +1201,6 @@ VALUES ('$asked','$a','$marker question','Q$asked')
         unorderedEquals([
           for (final id in [
             edited,
-            pending,
             editedRequest,
             published,
             editedPost,
@@ -1229,7 +1222,7 @@ VALUES ('$asked','$a','$marker question','Q$asked')
       await switchTo(second);
       final retained = await index.vectors();
 
-      await decide(pending);
+      await editStatement(pending);
       await editRequest(edited);
       await withdraw(withdrawn);
       final changed = [await sourceOf(pending), await sourceOf(edited)];
@@ -1269,7 +1262,7 @@ VALUES ('$asked','$a','$marker question','Q$asked')
 
   group('concurrent changes', () {
     final racing = <_Change>[
-      (name: 'an approval', actor: b, seed: () => submit(_old), apply: decide),
+      writes.first, // Submission, not approval, creates the job.
       ...statementChanges,
       (
         name: 'a Request publication',

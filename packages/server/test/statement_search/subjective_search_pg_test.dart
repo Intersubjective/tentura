@@ -159,6 +159,130 @@ VALUES ('$owner', '$subjectId', '$text')
     },
   );
 
+  group('meaning alone', () {
+    const query = 'Orchard';
+    const text = 'Tending apple trees';
+    setUp(encoder.ready);
+
+    Future<String> embedPrivatePassage() async {
+      final claimed = (await api.f.pg.execute('''
+SELECT source_id, passage FROM public.claim_search_index_job(
+  1, '${currentGeneration.encoder}', '${currentGeneration.background}')
+''')).single;
+      expect(claimed[1], text);
+      final id = claimed[0]! as String;
+      await api.embed(id, 0.9);
+      return id;
+    }
+
+    void expectSemantic(Json response, String source) {
+      expect(people(response).single, isHit(subjectId, 'semantic'));
+      expect(quote(response, source)['text'], text);
+    }
+
+    test(
+      'only the author sees a pending or declined vector; withdrawal purges it',
+      () async {
+        final ids = await api.submitted(text, by: seekerId);
+        expect(await embedPrivatePassage(), ids.statementId);
+        final request = await forward.request();
+        Future<void> private() async {
+          expectSemantic(await api.search(query), 'ownUnapproved');
+          expectSemantic(
+            await forward.suggest(request, {'query': query}),
+            'ownUnapproved',
+          );
+          expect(
+            people(await api.search(query, actor: otherAuthorId)),
+            isEmpty,
+          );
+          expect(people(await api.search(query, actor: subjectId)), isEmpty);
+        }
+
+        await private();
+        await api.f.store.decide(
+          statementId: ids.statementId,
+          revisionId: ids.revisionId,
+          decision: 'declined',
+        );
+        await private();
+        await api.withdraw(ids, by: seekerId);
+        expect(people(await api.search(query)), isEmpty);
+        expect(await api.index.vectors(), isEmpty);
+      },
+    );
+
+    test(
+      'removing approval hides the vector from others without reindexing',
+      () async {
+        final ids = await api.approved(text, by: seekerId);
+        await embedPrivatePassage();
+        expectSemantic(
+          await api.search(query, actor: otherAuthorId),
+          'published',
+        );
+        await api.f.store.removeApproval(ids.revisionId);
+        expectSemantic(await api.search(query), 'ownUnapproved');
+        expect(people(await api.search(query, actor: otherAuthorId)), isEmpty);
+        await api.f.store.revise(
+          authorId: seekerId,
+          statementId: ids.statementId,
+          text: 'Plumbing',
+          submissionKey: 'edited',
+        );
+        expect(people(await api.search(query)), isEmpty);
+        expect(await api.index.vectors(), isEmpty);
+      },
+    );
+
+    test(
+      'only the note owner sees its vector; edits and deletion invalidate it',
+      () async {
+        final before = await api.search(query, actor: otherAuthorId);
+        final subjectBefore = await api.search(query, actor: subjectId);
+        await note(text);
+        final id = await embedPrivatePassage();
+        expectSemantic(await api.search(query), 'ownNote');
+        expect(await api.search(query, actor: otherAuthorId), before);
+        expect(await api.search(query, actor: subjectId), subjectBefore);
+        final request = await forward.request();
+        expectSemantic(
+          await forward.suggest(request, {'query': query}),
+          'ownNote',
+        );
+        await api.f.pg.executeWithOwnerScopes(
+          [seekerId],
+          "UPDATE public.person_note SET body = 'Plumbing', revision = revision + 1 WHERE owner_id = '$seekerId'",
+        );
+        expect(people(await api.search(query)), isEmpty);
+        expect(await api.index.vectors(), isEmpty);
+        await api.embed(id, 0.9);
+        await api.f.pg.execute(
+          "DELETE FROM public.person_note WHERE owner_id = '$seekerId'",
+        );
+        expect(await api.index.vectors(), isEmpty);
+        expect(people(await api.search(query)), isEmpty);
+      },
+    );
+
+    test(
+      'a block excludes even a strong semantic match on private text',
+      () async {
+        await api.submitted(text, by: seekerId);
+        await embedPrivatePassage();
+        await note(text);
+        await embedPrivatePassage();
+        final request = await forward.request();
+        await api.f.block(seekerId, subjectId);
+        expect(people(await api.search(query)), isEmpty);
+        expect(
+          people(await forward.suggest(request, {'query': query})),
+          isEmpty,
+        );
+      },
+    );
+  });
+
   test('private text grants no visibility', () async {
     await api.reset();
     await note('Gardening');

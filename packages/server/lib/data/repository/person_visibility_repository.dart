@@ -139,15 +139,7 @@ ORDER BY a.id
       return [
         for (final row in rows)
           (
-            statement: row.readNullable<int>('revision_number') == null
-                ? OwnNotePassage(
-                    statementId: row.read<String>('id'),
-                    revisionId: row.read<String>('revision_id'),
-                    authorId: row.read<String>('author_id'),
-                    subjectId: row.read<String>('subject_id'),
-                    text: row.read<String>('body'),
-                  )
-                : visibleStatementFromRow(row),
+            statement: _passageFromRow(row),
             matchedTerms: row.read<int>('matched_terms'),
             totalTerms: row.read<int>('total_terms'),
             exactPhrase: row.read<bool>('exact_phrase'),
@@ -157,12 +149,23 @@ ORDER BY a.id
     });
   }
 
-  /// Every current statement that [viewerId] may discover. A statement has an
+  static SearchPassage _passageFromRow(QueryRow row) =>
+      row.readNullable<int>('revision_number') == null
+      ? OwnNotePassage(
+          statementId: row.read<String>('id'),
+          revisionId: row.read<String>('revision_id'),
+          authorId: row.read<String>('author_id'),
+          subjectId: row.read<String>('subject_id'),
+          text: row.read<String>('body'),
+        )
+      : visibleStatementFromRow(row);
+
+  /// Every current passage that [viewerId] may discover. A passage has an
   /// embedding only [withEmbeddings] and once this release has indexed it.
   Future<
     List<
       ({
-        VisibleStatementRevision statement,
+        SearchPassage statement,
         List<StatementEmbedding> embeddings,
       })
     >
@@ -185,6 +188,9 @@ $visibleStatementSelect
 $_currentStatement AND $_discoveryScope
   AND (s.author_id = \$1 OR s.author_id IN (SELECT id FROM seen))
   AND s.subject_id IN (SELECT id FROM seen)
+UNION ALL
+$_ownNotes
+  AND coalesce(n.subject_user_id, m.user_id) IN (SELECT id FROM seen)
 )
 $_beforePairs$_discoveryPairs$_afterPairs
 )
@@ -205,7 +211,7 @@ ORDER BY a.id
         .get();
     return [
       for (final row in rows)
-        if (visibleStatementFromRow(row) case final statement)
+        if (_passageFromRow(row) case final statement)
           (
             statement: statement,
             embeddings: [
@@ -324,7 +330,8 @@ ORDER BY created_at DESC, id
 
   // Same columns as visibleStatementSelect. A note has no revision_number,
   // review or Request. Linked notes follow only an active owner-scoped merge.
-  static const _ownNotes = '''
+  static const _ownNotes =
+      '''
 SELECT n.search_id AS id, n.owner_id AS author_id, NULL AS withdrawn_at,
        n.search_id || ':' || n.revision AS revision_id,
        coalesce(n.subject_user_id, m.user_id) AS subject_id, NULL AS revision_number,
@@ -333,7 +340,7 @@ SELECT n.search_id AS id, n.owner_id AS author_id, NULL AS withdrawn_at,
 FROM public.person_note n
 LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
 ${PersonNoteRepository.activeMergeJoin}
-WHERE n.owner_id = \$1 AND coalesce(n.subject_user_id, m.user_id) <> \$1
+WHERE n.owner_id = \$1 AND n.body ~ '[^[:space:]]' AND coalesce(n.subject_user_id, m.user_id) <> \$1
 ''';
 
   // Both preselected IDs and lexical candidates pass through this same wall.
