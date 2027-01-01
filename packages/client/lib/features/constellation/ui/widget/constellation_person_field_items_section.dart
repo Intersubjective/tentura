@@ -18,6 +18,7 @@ import '../../domain/entity/constellation_field_target_kind.dart';
 import '../../domain/entity/constellation_person_field_item.dart';
 import '../../domain/use_case/constellation_person_field_items_case.dart';
 import '../bloc/constellation_cubit.dart';
+import 'constellation_field_item_actions.dart';
 
 /// Server-backed Requests and Posts for the Field person panel (#255 l9k5.10).
 class ConstellationPersonFieldItemsSection extends StatefulWidget {
@@ -172,21 +173,16 @@ class _ConstellationPersonFieldItemsSectionState
   Future<void> _toggleHidden(ConstellationPersonFieldItem item) async {
     final cubit = context.read<ConstellationCubit>();
     final hiddenTab = _bucket == ConstellationPersonFieldBucket.hidden;
-    final ok = hiddenTab
-        ? await cubit.showAgainBeaconFromPersonPanel(
-            targetKind: item.kind,
-            beaconId: item.id,
-            title: item.label,
-            authorId: item.authorId,
-          )
-        : await cubit.hideBeaconFromPersonPanel(
-            targetKind: item.kind,
-            beaconId: item.id,
-          );
-    if (!mounted || !ok) {
-      return;
-    }
-    await _reload(reset: true);
+    await hideFieldItem(
+      context,
+      hideCase: cubit.fieldHideCase,
+      beaconId: item.id,
+      targetKind: item.kind,
+      restore: hiddenTab,
+      onChanged: () {
+        if (mounted) unawaited(_reload(reset: true));
+      },
+    );
   }
 
   @override
@@ -315,7 +311,8 @@ class _ConstellationPersonFieldItemsSectionState
         activity: activity,
         showAgain: _bucket == ConstellationPersonFieldBucket.hidden,
         onOpen: () => unawaited(_openItem(id)),
-        onToggleHidden: authored == null
+        onToggleHidden:
+            authored == null || (!authored.canHide && !authored.hidden)
             ? null
             : () => unawaited(_toggleHidden(authored)),
       ),
@@ -446,6 +443,8 @@ class _PersonFieldItemRow extends StatelessWidget {
                           ),
                           label: showAgain
                               ? l10n.constellationShowAgain
+                              : kind == ConstellationFieldTargetKind.request
+                              ? l10n.hideRequest
                               : l10n.constellationHideFromField,
                           onPressed: toggle,
                           flushStart: true,

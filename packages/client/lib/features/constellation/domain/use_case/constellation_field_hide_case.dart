@@ -19,7 +19,7 @@ final class ConstellationFieldHideCase {
     _invalidations = _store.hideInvalidations.listen((_) {
       _checkViewer();
       if (_store.hasViewer) unawaited(refresh());
-    }, onDone: _dispose);
+    }, onDone: dispose);
     if (_store.hasViewer) unawaited(refresh());
   }
 
@@ -46,6 +46,10 @@ final class ConstellationFieldHideCase {
       List.unmodifiable(_rows.values);
   Set<_Key> get _keys => {..._rows.keys, ..._adding};
   int get count => _keys.length;
+  Set<String> get confirmedRequestIds => {
+    for (final (kind, id) in _rows.keys)
+      if (kind == 0) id,
+  };
   Set<String> get requestIds => {
     for (final (kind, id) in _keys)
       if (kind == 0) id,
@@ -56,7 +60,9 @@ final class ConstellationFieldHideCase {
   };
   bool pending(int kind, String id) => _pending.containsKey((kind, id));
 
-  void _dispose() {
+  @disposeMethod
+  void dispose() {
+    if (_changes.isClosed) return;
     ++_revision;
     _timer?.cancel();
     unawaited(_invalidations.cancel());

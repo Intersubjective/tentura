@@ -95,7 +95,11 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
   final unhideCalls = <({int targetKind, String targetId})>[];
 
   @override
-  Future<void> hide({String? duration, required int targetKind, required String targetId}) async {
+  Future<void> hide({
+    String? duration,
+    required int targetKind,
+    required String targetId,
+  }) async {
     hideCalls.add((targetKind: targetKind, targetId: targetId));
   }
 
@@ -824,7 +828,8 @@ void main() {
         await switchTo('am');
         expect(_row('joint'), findsOneWidget);
         expect(_row('other'), findsNothing);
-        await _press(tester, find.text('Hide from Field'));
+        await _press(tester, find.text('Hide Request'));
+        await _press(tester, find.text('For 1 day'));
         expect(hide.hideCalls.single.targetId, 'req-active');
         refreshed('hide');
         await _press(tester, _tab('hidden'));
@@ -853,7 +858,7 @@ void main() {
       'person change',
       'tab change',
       'committed search',
-      'Hide from Field',
+      'Hide Request',
       'Show again',
       'reopen',
     ]) {
@@ -865,8 +870,7 @@ void main() {
           var readable = true;
           // Manage a different, closed Request so that Hide/Show themselves
           // cannot explain the disappearance of the one active Request.
-          final manage =
-              trigger == 'Hide from Field' || trigger == 'Show again';
+          final manage = trigger == 'Hide Request' || trigger == 'Show again';
           final initiallyHidden = trigger == 'Show again';
           final authored = _FakeItemsPort(({
             required personId,
@@ -963,8 +967,9 @@ void main() {
               await tester.pump(const Duration(milliseconds: 350));
               await tester.pumpAndSettle();
               expect(authored.calls.last.query, 'Garden');
-            case 'Hide from Field':
+            case 'Hide Request':
               await _press(tester, find.text(trigger));
+              await _press(tester, find.text('Forever'));
               expect(hide.hideCalls.single.targetId, 'managed');
             case 'Show again':
               await _press(tester, find.text(trigger));
@@ -1221,7 +1226,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Hide from Field'));
+      await tester.tap(find.text('Hide Request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('For a week'));
       await tester.pumpAndSettle();
 
       expect(hidePort.hideCalls, hasLength(1));
@@ -1397,7 +1404,8 @@ void main() {
           expect(
             paragraph.didExceedMaxLines,
             isFalse,
-            reason: 'Item title must not ellipsize when the hide action is shown',
+            reason:
+                'Item title must not ellipsize when the hide action is shown',
           );
         }
 

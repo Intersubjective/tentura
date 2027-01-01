@@ -63,7 +63,6 @@ import '../../domain/use_case/constellation_field_hide_case.dart';
 import '../../domain/use_case/constellation_field_search_case.dart';
 import '../../domain/entity/constellation_field_search_result.dart';
 import '../../domain/use_case/constellation_person_field_items_case.dart';
-import '../../domain/entity/constellation_field_hidden_item.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import '../../domain/constellation_forward_tree_marker.dart';
 import '../../domain/constellation_forward_tree_overlay.dart';
@@ -220,6 +219,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _anchorLifecycleToken = _anchorCase?.activate(viewerAccountId: viewer.id);
     _storeLease = _case.lease();
     _storeSub = _case.changes.listen(_onStoreChanged);
+    _hideSub = _fieldHideCase?.changes.listen((_) => _syncHidden());
     _placementSub = _placementCase?.changes.listen(_onPlacementChanged);
     _magnetHintSub = _tagMagnetCase?.changes.listen(
       (_) => _loadTagMagnets(),
@@ -295,6 +295,31 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   final ConstellationMemberWebsCase? _memberWebsCase;
   final ConstellationVisibilityCase? _visibilityCase;
   final ConstellationFieldHideCase? _fieldHideCase;
+  StreamSubscription<void>? _hideSub;
+
+  bool canHideRequest(String id) {
+    final field = state.field;
+    if (field == null) return false;
+    return _fieldForPresentation(field).requests.any(
+      (r) => r.id == id && r.canHide,
+    );
+  }
+
+  void _syncHidden() {
+    final hides = _fieldHideCase;
+    if (isClosed || hides == null) return;
+    _setHiddenPeople(hides.personIds);
+    final selected = state.selectedRequestId;
+    final hidden = selected != null &&
+        hides.requestIds.contains(selected) &&
+        !isSearchRevealedHiddenBeacon(selected);
+    emit(
+      state.copyWith(
+        hiddenByYouCount: hides.count,
+        selectedRequestId: hidden ? null : selected,
+      ),
+    );
+  }
   final ConstellationFieldSearchCase? _fieldSearchCase;
   final ConstellationPersonFieldItemsCase? _personFieldItemsCase;
   final ConstellationMutualTrustCase? _mutualTrustCase;
@@ -1356,6 +1381,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   @override
   Future<void> close() async {
+    unawaited(_hideSub?.cancel());
     if (isClosed) return;
     _scene.rearrangePreviewScheduler?.cancel();
     _cancelForwardTreeReplay(bumpPulseTicker: false);
@@ -1635,7 +1661,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (state.field != null) _recomposeAndLayout();
   }
 
-  /// Locally hides a Field target before the server answers (#255).
+  @visibleForTesting
   ConstellationFieldHideSnapshot? beginHideFromField({
     required ConstellationFieldTargetKind targetKind,
     required String beaconId,
@@ -1668,7 +1694,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   /// Rolls back [beginHideFromField] after a failed mutation or for tests.
-  void cancelHideFromField(
+  void _cancelHideFromField(
     ConstellationFieldHideSnapshot snapshot, {
     required String beaconId,
   }) {
@@ -1689,22 +1715,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   /// Restores a hidden item after Undo (#255).
+  @visibleForTesting
   void restoreHideFromField(
     ConstellationFieldHideSnapshot snapshot, {
     required String beaconId,
   }) {
-    cancelHideFromField(snapshot, beaconId: beaconId);
-  }
-
-  void noteHiddenByYouCountDelta(int delta) {
-    if (isClosed || delta == 0) {
-      return;
-    }
-    final next = state.hiddenByYouCount + delta;
-    if (next < 0) {
-      return;
-    }
-    emit(state.copyWith(hiddenByYouCount: next));
+    _cancelHideFromField(snapshot, beaconId: beaconId);
   }
 
   @visibleForTesting
@@ -1757,92 +1773,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   Future<void> refreshHiddenByYouCount() async {
-    final hideCase = _fieldHideCase;
-    if (hideCase == null || isClosed) {
-      return;
-    }
-    try {
-      final previous = state.hiddenPersonIds;
-      final items = await hideCase.fetchHiddenItems();
-      if (isClosed || !setEquals(previous, state.hiddenPersonIds)) {
-        return;
-      }
-      _setHiddenPeople({
-        for (final item in items)
-          if (item.targetKind == ConstellationFieldTargetKind.person)
-            item.targetId,
-      });
-      emit(state.copyWith(hiddenByYouCount: items.length));
-    } on Object {
-      // Count is optional; the filter row stays at the last known value.
-    }
-  }
-
-  Future<bool> showHiddenFieldItem(ConstellationFieldHiddenItem item) async {
-    final hideCase = _fieldHideCase;
-    if (hideCase == null || isClosed) {
-      return false;
-    }
-    try {
-      await hideCase.showHiddenItemOnField(item);
-    } on Object {
-      return false;
-    }
-    if (isClosed) return false;
-    noteHiddenByYouCountDelta(-1);
-    if (item.targetKind == ConstellationFieldTargetKind.person) {
-      _setHiddenPeople({...state.hiddenPersonIds}..remove(item.targetId));
-      return true;
-    }
-    final field = _case.current.field;
-    if (field != null) {
-      _applyLoadedField(field);
-    } else {
-      _recomposeAndLayout();
-    }
-    return true;
-  }
-
-  Future<bool> hideBeaconFromPersonPanel({
-    required ConstellationFieldTargetKind targetKind,
-    required String beaconId,
-  }) async {
-    final hideCase = _fieldHideCase;
-    final snapshot = beginHideFromField(
-      targetKind: targetKind,
-      beaconId: beaconId,
-    );
-    if (snapshot == null || hideCase == null) {
-      return false;
-    }
-    try {
-      await hideCase.hide(
-        targetKind: targetKind.wireValue,
-        targetId: beaconId,
-      );
-    } on Object {
-      cancelHideFromField(snapshot, beaconId: beaconId);
-      return false;
-    }
-    noteHiddenByYouCountDelta(1);
-    return true;
-  }
-
-  Future<bool> showAgainBeaconFromPersonPanel({
-    required ConstellationFieldTargetKind targetKind,
-    required String beaconId,
-    required String title,
-    required String authorId,
-  }) async {
-    return showHiddenFieldItem(
-      ConstellationFieldHiddenItem(
-        targetKind: targetKind,
-        targetId: beaconId,
-        title: title,
-        authorId: authorId,
-        hiddenAt: DateTime.now().toUtc(),
-      ),
-    );
+    await _fieldHideCase?.ensureLoaded();
+    _syncHidden();
   }
 
   void _onStoreChanged(ConstellationFieldStoreState snapshot) {
@@ -6364,6 +6296,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       targetKind: kind.wireValue,
       targetId: beaconId,
     );
+    if (isClosed) return;
     _clearSearchPickSession();
     await load();
   }

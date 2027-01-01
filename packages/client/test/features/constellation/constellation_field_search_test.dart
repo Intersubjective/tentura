@@ -142,6 +142,7 @@ final class _PendingSearchPort implements ConstellationFieldSearchPort {
 }
 
 final class _RecordingHidePort implements ConstellationFieldHidePort {
+  ConstellationFieldHiddenItem? item;
   final unhideCalls = <({int targetKind, String targetId})>[];
 
   @override
@@ -149,20 +150,29 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
     String? duration,
     required int targetKind,
     required String targetId,
-  }) async {}
+  }) async {
+    item = ConstellationFieldHiddenItem(
+      targetKind: ConstellationFieldTargetKind.fromWireValue(targetKind),
+      targetId: targetId,
+      authorId: 'am',
+      title: 'Ladder',
+      hiddenAt: _loadedAt,
+    );
+  }
 
   @override
   Future<void> unhide({
     required int targetKind,
     required String targetId,
   }) async {
+    item = null;
     unhideCalls.add((targetKind: targetKind, targetId: targetId));
   }
 
   @override
   Future<List<ConstellationFieldHiddenItem>> fetchHiddenItems({
     String? cursor,
-  }) async => const [];
+  }) async => [?item];
 }
 
 ConstellationField _fieldWithFilteredRequest() => ConstellationField(

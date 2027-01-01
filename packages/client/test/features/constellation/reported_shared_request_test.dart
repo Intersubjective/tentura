@@ -55,11 +55,7 @@ void main() {
     ) async {
       final sent = <WireSent>[];
       await withRemoteWire(
-        {
-          'ConstellationFieldFetch': _fieldResponse(isPost: isPost),
-          'CreateComplaint': {'complaintCreate': true},
-          'FieldHide': {'fieldHide': true},
-        },
+        {},
         sent,
         (remote) async {
           final repository = ConstellationRepository(remote);
@@ -227,6 +223,26 @@ void main() {
             reason:
                 'The successful report removes the entry before returning to the map',
           );
+        },
+        responseFor: (request) async {
+          return switch (request.operationName) {
+            'FieldHiddenItems' => {
+              'fieldHiddenItems': [
+                if (sent.any((r) => r.operationName == 'FieldHide'))
+                  {
+                    'targetKind': isPost ? 1 : 0,
+                    'targetId': _id,
+                    'title': _title,
+                    'authorId': 'other',
+                    'hiddenAt': _now.toIso8601String(),
+                  },
+              ],
+            },
+            'ConstellationFieldFetch' => _fieldResponse(isPost: isPost),
+            'CreateComplaint' => {'complaintCreate': true},
+            'FieldHide' => {'fieldHide': true},
+            _ => throw StateError(request.operationName),
+          };
         },
       );
     });
