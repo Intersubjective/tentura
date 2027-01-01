@@ -151,7 +151,7 @@ class PostFeedCard extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: draft
-                                  ? TenturaText.labelSmall(tt.textMuted)
+                                  ? TenturaText.meta(tt.textMuted)
                                   : TenturaText.titleSmall(tt.text),
                             ),
                             SizedBox(height: tt.tightGap),

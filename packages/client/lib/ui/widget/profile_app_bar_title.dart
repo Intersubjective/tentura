@@ -15,7 +15,6 @@ class ProfileAppBarTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final textTheme = theme.textTheme;
     final l10n = L10n.of(context)!;
     final primary = profile.shownName.isEmpty ? l10n.noName : profile.shownName;
     final secondary = profile.canonicalSecondaryLabel;
@@ -32,9 +31,7 @@ class ProfileAppBarTitle extends StatelessWidget {
         if (secondary.isNotEmpty)
           Text(
             secondary,
-            style: textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
-            ),
+            style: TenturaText.meta(context.tt.textMuted),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

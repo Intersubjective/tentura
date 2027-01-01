@@ -49,24 +49,23 @@ class ClosureMemberRow extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: TenturaSpacing.row),
-          child: Row(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: TenturaSpacing.iconText,
             children: [
-              Flexible(
-                child: Text(
-                  name,
-                  style: theme.textTheme.titleSmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              Text(
+                name,
+                style: theme.textTheme.titleSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              if (departure != null) ...[
-                const SizedBox(width: TenturaSpacing.iconText),
+              if (departure != null)
                 Text(
                   departure,
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ],
             ],
           ),
         ),
