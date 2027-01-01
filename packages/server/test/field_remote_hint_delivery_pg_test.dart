@@ -72,6 +72,7 @@ Future<void> main() async {
         final changes = server.notificationsReceived
             .skip(start)
             .where((hint) => hint['entity'] == 'constellation_field');
+        expect(changes.map((hint) => hint['id']), ['global', 'global']);
         expect(changes.map((hint) => hint['user_ids']), [
           [viewerId],
           [viewerId],

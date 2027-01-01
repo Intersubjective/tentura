@@ -9,7 +9,9 @@ DECLARE
   viewer text := CASE WHEN TG_OP = 'DELETE' THEN OLD.viewer_id ELSE NEW.viewer_id END;
 BEGIN
   IF TG_OP <> 'UPDATE' OR NEW IS DISTINCT FROM OLD THEN
-    PERFORM public.emit_realtime_entity_change('constellation_field', viewer, 'update', ARRAY[viewer]);
+    -- Like dashboard_activation, 'global' means refresh the whole Field;
+    -- a nonempty recipient array scopes fanout. User IDs denote blocks.
+    PERFORM public.emit_realtime_entity_change('constellation_field', 'global', 'update', ARRAY[viewer]);
   END IF;
   RETURN NULL;
 END
