@@ -302,13 +302,19 @@ VALUES ('Cprivate',@user,'email_otp','private@example.test')
       expect(await c.trust.vote(id), 1);
       // Existing contract: disconnect is a destructive tool, so this grant's
       // negative-only mode asks first for it and not for connect.
+      final disconnect = {...args, 'confirm_trust_loss': true};
       const op = 'remove-mark';
       expectConfirmationRequired(
-        await c.write('tentura_disconnect', args, operation: op),
+        await c.write('tentura_disconnect', disconnect, operation: op),
       );
       expect(await c.trust.vote(id), 1);
       expectApplied(
-        await c.write('tentura_disconnect', args, operation: op, confirm: true),
+        await c.write(
+          'tentura_disconnect',
+          disconnect,
+          operation: op,
+          confirm: true,
+        ),
       );
       expect(await c.trust.vote(id), 0);
     },

@@ -878,13 +878,22 @@ void main({bool auditLiveCoverage = false}) {
       (frozen['outputSchema']! as InventoryJson)['required'],
       containsAll(['items', 'nextCursor']),
     );
-    // The existing list contract stays frozen as it was.
+    // The existing list contract stays frozen, including the pagination help.
     expect(tools['tentura_requests_list'], {
       'inputSchema': {
         'type': 'object',
         'properties': {
-          'cursor': {'type': 'string'},
-          'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+          'cursor': {
+            'type': 'string',
+            'description':
+                'Opaque next cursor from this tool with the same filters; omit for the first page.',
+          },
+          'limit': {
+            'type': 'integer',
+            'minimum': 1,
+            'maximum': 100,
+            'description': 'Page size; default 50. 1–100.',
+          },
         },
       },
       'outputSchema': {
