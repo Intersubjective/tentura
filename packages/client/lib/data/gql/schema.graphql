@@ -10082,6 +10082,7 @@ type v2_FieldHiddenItem {
   targetId: String!
   title: String!
   authorId: String!
+  authorName: String
   hiddenAt: String!
   expiresAt: String
 }

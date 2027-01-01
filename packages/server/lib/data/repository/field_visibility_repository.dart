@@ -145,15 +145,16 @@ WITH $_fieldPeople, hidden AS (
     AND (\$3::timestamptz IS NULL OR h.hidden_at < \$3::timestamptz)
 )
 SELECT h.target_kind::int, h.target_id, h.hidden_at::text AS hidden_at,
-       h.expires_at::text AS expires_at, b.user_id AS author_id,
+       h.expires_at::text AS expires_at, b.user_id AS author_id, author.display_name AS author_name,
        CASE WHEN b.kind = 1 THEN COALESCE(root.body, '') ELSE b.title END AS title
 FROM hidden h
 JOIN public.beacon b ON b.id = h.target_id AND b.kind = h.target_kind
+LEFT JOIN public."user" author ON author.id = b.user_id
 LEFT JOIN public.beacon_room_message root
   ON root.id = b.post_root_message_id AND root.beacon_id = b.id
 WHERE public.beacon_can_read_content(b.id, \$1)
 UNION ALL
-SELECT h.target_kind::int, h.target_id, h.hidden_at::text, h.expires_at::text, p.id, COALESCE(p.display_name, p.id)
+SELECT h.target_kind::int, h.target_id, h.hidden_at::text, h.expires_at::text, p.id, p.display_name, COALESCE(p.display_name, p.id)
 FROM hidden h JOIN people p ON p.id = h.target_id
 WHERE h.target_kind = ${FieldTargetKind.person.value}
 ORDER BY hidden_at DESC, target_kind DESC, target_id DESC
@@ -172,6 +173,7 @@ ORDER BY hidden_at DESC, target_kind DESC, target_id DESC
           targetId: row.read<String>('target_id'),
           title: row.read<String>('title'),
           authorId: row.read<String>('author_id'),
+          authorName: row.readNullable<String>('author_name'),
           hiddenAt: DateTime.parse(row.read<String>('hidden_at')).toUtc(),
           expiresAt: switch (row.readNullable<String>('expires_at')) {
             final String at => DateTime.parse(at).toUtc(),

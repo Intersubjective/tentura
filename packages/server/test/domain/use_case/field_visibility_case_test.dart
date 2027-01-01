@@ -34,6 +34,7 @@ final class _FakeRepository implements FieldVisibilityRepositoryPort {
       authorId: 'Ua',
       hiddenAt: DateTime.utc(2026, 11, 2),
       expiresAt: null,
+      authorName: null,
     ),
   ];
 

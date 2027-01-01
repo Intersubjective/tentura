@@ -41,6 +41,7 @@ typedef FieldHiddenItem = ({
   String targetId,
   String title,
   String authorId,
+  String? authorName,
   DateTime hiddenAt,
   DateTime? expiresAt,
 });

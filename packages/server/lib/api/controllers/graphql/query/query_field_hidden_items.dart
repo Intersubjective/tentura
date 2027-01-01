@@ -26,6 +26,7 @@ final class QueryFieldHiddenItems extends GqlNodeBase {
             'targetId': item.targetId,
             'title': item.title,
             'authorId': item.authorId,
+            'authorName': item.authorName,
             'hiddenAt': item.hiddenAt.toIso8601String(),
             'expiresAt': item.expiresAt?.toIso8601String(),
           },

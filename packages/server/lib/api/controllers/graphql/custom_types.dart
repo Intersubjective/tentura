@@ -221,6 +221,7 @@ final gqlTypeFieldHiddenItem = GraphQLObjectType('FieldHiddenItem', null)
     field('targetId', graphQLString.nonNullable()),
     field('title', graphQLString.nonNullable()),
     field('authorId', graphQLString.nonNullable()),
+    field('authorName', graphQLString),
     field('hiddenAt', graphQLString.nonNullable()),
     field('expiresAt', graphQLString),
   ]);
