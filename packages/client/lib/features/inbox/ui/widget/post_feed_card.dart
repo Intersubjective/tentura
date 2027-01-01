@@ -406,7 +406,6 @@ class _PostCardFooter extends StatelessWidget {
                 peer.toProfile(),
             ],
             max: faces,
-            overlap: _faceOverlap,
             sizeBucket: TenturaAvatarSize.tiny,
           ),
           SizedBox(width: tt.iconTextGap),
@@ -440,36 +439,36 @@ class _PostCardFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    return ExcludeSemantics(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final reflowOpen =
-              constraints.maxWidth < 600 ||
-              context.windowClass == WindowClass.compact;
-          final countsRow = _countsRow(context, constraints.maxWidth);
-          final open = Semantics(
-            container: true,
-            child: _openAction(context, l10n),
-          );
-          if (reflowOpen) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                countsRow,
-                SizedBox(height: tt.tightGap),
-                Align(alignment: AlignmentDirectional.centerEnd, child: open),
-              ],
-            );
-          }
-          return Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final reflowOpen =
+            constraints.maxWidth < 600 ||
+            context.windowClass == WindowClass.compact;
+        final countsRow = ExcludeSemantics(
+          child: _countsRow(context, constraints.maxWidth),
+        );
+        final open = Semantics(
+          container: true,
+          child: _openAction(context, l10n),
+        );
+        if (reflowOpen) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: countsRow),
-              SizedBox(width: tt.iconTextGap),
-              open,
+              countsRow,
+              SizedBox(height: tt.tightGap),
+              Align(alignment: AlignmentDirectional.centerEnd, child: open),
             ],
           );
-        },
-      ),
+        }
+        return Row(
+          children: [
+            Expanded(child: countsRow),
+            SizedBox(width: tt.iconTextGap),
+            open,
+          ],
+        );
+      },
     );
   }
 }
