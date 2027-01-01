@@ -63,6 +63,10 @@ Future<void> exerciseRailPausedStatus(
   expect(railFab.hitTestable(), findsOneWidget);
   await tester.tap(railFab.hitTestable());
   await tester.pumpAndSettle();
+  if (size == expandedWindow) {
+    await tester.tap(find.text('Request'));
+    await tester.pumpAndSettle();
+  }
   expect(navigator.intents, [const NavIntent('createBeacon')]);
   final l10n = lookupL10n(const Locale('en'));
   final label = l10n.availabilityPausedChip(

@@ -24,6 +24,47 @@ void main() {
     (Locale('ru'), 'Добавить человека'),
   ]) {
     testWidgets(
+      '1440×900 $locale profile actions in content keep their original destinations',
+      (tester) async {
+        await withWireOwnProfile(tester, (viewer, _) async {
+          final effects = FakeUiEffectPort();
+          await mountOwnProfileScreen(
+            tester,
+            viewer: viewer,
+            locale: locale,
+            effects: effects,
+          );
+          final l10n = lookupL10n(locale);
+          expect(find.byType(TenturaTopBar), findsNothing);
+          await tapProfileControl(tester, find.text(l10n.tooltipShareCode));
+          final share = find.byType(ShareCodeDialog);
+          expect(
+            tester.widget<ShareCodeDialog>(share).link,
+            endsWith('$kPathProfileView/${viewer.state.profile.id}'),
+          );
+          Navigator.of(tester.element(share)).pop();
+          await tester.pumpAndSettle();
+          await tapProfileControl(tester, find.text(l10n.rating));
+          expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
+            kPathRating,
+          ]);
+          await tapProfileControl(tester, find.text(l10n.logout));
+          final confirmation = find.byType(TenturaConfirmDialog);
+          expect(
+            inside(confirmation, find.text(l10n.logoutConfirmTitle)),
+            findsOneWidget,
+          );
+          await tapProfileControl(
+            tester,
+            inside(confirmation, find.text(l10n.buttonCancel)),
+          );
+          await tapProfileControl(tester, find.text(addLabel));
+          expect(personNameField(l10n), findsOneWidget);
+          expectNoFriendsMounted();
+        }, surface: const Size(1440, 900));
+      },
+    );
+    testWidgets(
       'Profile management toolbar opens the add-person sheet directly and keeps sharing, Rating and Log out ($locale)',
       (tester) async {
         await withWireOwnProfile(tester, (viewer, _) async {

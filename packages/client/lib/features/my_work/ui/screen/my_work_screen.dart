@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/util/availability_presets.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
@@ -134,7 +135,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     final firstLoadDone = context.select<MyWorkCubit, bool>(
       (cubit) => cubit.state.firstLoadDone,
     );
-    // Work is about Requests: «+» starts one. Posts start from Posts' «+».
+    // Below desktop width each tab keeps its direct create shortcut.
     final createButton = IconButton(
       tooltip: l10n.newBeacon,
       onPressed: () => context.read<ScreenCubit>().showBeaconCreate(),
@@ -149,38 +150,40 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
       required bool hasFilterPane,
     }) => Scaffold(
       backgroundColor: scheme.surface,
-      appBar: TenturaTopBar.of(
-        context,
-        tone: TenturaTopBarTone.primary,
-        alignment: useExpandedPane
-            ? TenturaTopBarAlignment.fullWidth
-            : TenturaTopBarAlignment.content,
-        title: TenturaPageTitle.toolbarTitle(
-          context,
-          // A phone keeps the title in the bar: the first decision starts
-          // right under the filters.
-          // The filter pane keeps the title in view on a wide window.
-          useCompactTopBar ||
-                  (_titleScrolledOff && !hasFilterPane) ||
-                  !firstLoadDone
-              ? l10n.myWork
-              : null,
-        ),
-        actions: [
-          // First: it comes and goes, and the others keep their places.
-          if (useCompactTopBar) const _SetupButton(),
-          createButton,
-          if (useCompactTopBar)
-            IconButton(
-              tooltip: l10n.myWorkFilterSortTitle,
-              onPressed: () => unawaited(_showMyWorkFilterSort(context)),
-              icon: const Icon(Icons.tune),
+      appBar: HomeRailLayout.usesExtendedRail(context)
+          ? null
+          : TenturaTopBar.of(
+              context,
+              tone: TenturaTopBarTone.primary,
+              alignment: useExpandedPane
+                  ? TenturaTopBarAlignment.fullWidth
+                  : TenturaTopBarAlignment.content,
+              title: TenturaPageTitle.toolbarTitle(
+                context,
+                // A phone keeps the title in the bar: the first decision starts
+                // right under the filters.
+                // The filter pane keeps the title in view on a wide window.
+                useCompactTopBar ||
+                        (_titleScrolledOff && !hasFilterPane) ||
+                        !firstLoadDone
+                    ? l10n.myWork
+                    : null,
+              ),
+              actions: [
+                // First: it comes and goes, and the others keep their places.
+                if (useCompactTopBar) const _SetupButton(),
+                createButton,
+                if (useCompactTopBar)
+                  IconButton(
+                    tooltip: l10n.myWorkFilterSortTitle,
+                    onPressed: () => unawaited(_showMyWorkFilterSort(context)),
+                    icon: const Icon(Icons.tune),
+                  ),
+              ],
+              bottom: useCompactTopBar && isPaused
+                  ? const _MyWorkTopBarPausedBottom()
+                  : null,
             ),
-        ],
-        bottom: useCompactTopBar && isPaused
-            ? const _MyWorkTopBarPausedBottom()
-            : null,
-      ),
       body: SafeArea(
         minimum: TenturaFilterPaneLayout.screenPadding(
           context,

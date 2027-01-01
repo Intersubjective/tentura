@@ -340,7 +340,7 @@ void main() {
     (Size(667, 375), 1.0),
   ]) {
     testWidgets(
-      'Russian Requests at $size and ${scale}x text fits its add action in the window',
+      'Russian Requests at $size and ${scale}x text fits its heading and controls',
       (tester) async {
         await mountRequests(
           tester,
@@ -351,6 +351,10 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(find.text('Запросы').hitTestable(), findsOneWidget);
+        if (size == requestsDesktop) {
+          expect(requestsBar, findsNothing);
+          return;
+        }
         final add = requestsAdd('Новый запрос');
         expect(add, findsOneWidget);
         expect(add.hitTestable(), findsOneWidget);

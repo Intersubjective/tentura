@@ -3,14 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/auth/ui/dialog/sign_out_dialog.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/phantoms/ui/widget/add_person_entry.dart';
 import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/availability_line.dart';
+import 'package:tentura/ui/widget/share_code_icon_button.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura_root/domain/enums.dart';
 
@@ -131,7 +135,8 @@ class ProfileBody extends StatelessWidget {
       onPressed: screenCubit.showProfileEditor,
       child: Text(l10n.profileOverflowEdit),
     );
-    final inlineEdit = context.windowClass != WindowClass.compact;
+    final desktop = HomeRailLayout.usesExtendedRail(context);
+    final inlineEdit = !desktop && context.windowClass != WindowClass.compact;
     return SliverToBoxAdapter(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,7 +159,31 @@ class ProfileBody extends StatelessWidget {
                 style: TenturaText.bodySmall(tt.textMuted),
               ),
             ],
-            if (!inlineEdit) ...[
+            if (desktop) ...[
+              SizedBox(height: tt.rowGap),
+              Wrap(
+                spacing: tt.iconTextGap,
+                runSpacing: tt.rowGap,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  edit,
+                  ShareCodeIconButton.id(
+                    profile.id,
+                    displayName: profile.displayName,
+                    showLabel: true,
+                  ),
+                  TenturaCommandButton(
+                    label: l10n.personCreateEntry,
+                    icon: const Icon(Icons.person_add),
+                    onPressed: profile.id.isEmpty
+                        ? null
+                        : () => unawaited(
+                            showAccountAddPerson(context, profile.id),
+                          ),
+                  ),
+                ],
+              ),
+            ] else if (!inlineEdit) ...[
               SizedBox(height: tt.rowGap),
               Align(alignment: AlignmentDirectional.centerStart, child: edit),
             ],
@@ -223,6 +252,12 @@ class ProfileBody extends StatelessWidget {
                     title: l10n.showBeacons,
                     onTap: () => screenCubit.showBeaconsOf(profile.id),
                   ),
+                  if (desktop)
+                    TenturaMenuTile(
+                      icon: Icons.leaderboard,
+                      title: l10n.rating,
+                      onTap: screenCubit.showRating,
+                    ),
                   TenturaMenuTile(
                     icon: Icons.fact_check_outlined,
                     title: l10n.myFactsTitle,
@@ -253,6 +288,20 @@ class ProfileBody extends StatelessWidget {
                 ],
               ),
             ),
+            if (desktop)
+              Padding(
+                padding: sectionTop,
+                child: TenturaMenuGroup(
+                  children: [
+                    TenturaMenuTile(
+                      icon: Icons.logout,
+                      title: l10n.logout,
+                      destructive: true,
+                      onTap: () => unawaited(confirmAndSignOut(context)),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ],
       ),

@@ -432,8 +432,8 @@ void main() {
 
   group('Requests rail composer accessibility', () {
     for (final (language, name) in [
-      ('en', 'New request'),
-      ('ru', 'Новый запрос'),
+      ('en', 'Create'),
+      ('ru', 'Создать'),
     ]) {
       testWidgets('the rail exposes one focusable create button named $name', (
         tester,
@@ -517,7 +517,7 @@ void main() {
       });
     }
 
-    testWidgets('activating the named create button opens one composer', (
+    testWidgets('activating Create and choosing Request opens one composer', (
       tester,
     ) async {
       final navigator = registerFakeAppNavigator();
@@ -527,9 +527,12 @@ void main() {
       final name = button.getSemanticsData().label;
       expect(navigator.intents, isEmpty);
       button.owner!.performAction(button.id, SemanticsAction.tap);
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(name, 'Create');
+      expect(navigator.intents, isEmpty);
+      await tester.tap(find.text('Request'));
+      await tester.pumpAndSettle();
       expect(navigator.intents, [const NavIntent('createBeacon')]);
-      expect(name, 'New request');
     });
   });
 
@@ -545,7 +548,7 @@ void main() {
     });
 
     testWidgets(
-      'home has a styled New request FAB at ${size.width.toInt()} pixels',
+      'home has a styled create FAB at ${size.width.toInt()} pixels',
       (tester) async {
         registerFakeAppNavigator();
         await _pump(tester, size: size);
@@ -563,13 +566,18 @@ void main() {
 
   for (final size in [regularWindow, expandedWindow]) {
     testWidgets(
-      '$size Requests has its own add action alongside the working rail FAB',
+      '$size Requests keeps its direct add only below desktop width',
       (tester) async {
         final navigator = registerFakeAppNavigator();
         await _pump(tester, size: size);
         final topBar = find.byType(TenturaTopBar);
-        expect(topBar, findsOneWidget);
         expectRailFab(tester);
+        if (size == expandedWindow) {
+          expect(topBar, findsNothing);
+          expect(railCreate('Create').hitTestable(), findsOneWidget);
+          return;
+        }
+        expect(topBar, findsOneWidget);
         final addInRail = railCreate('New request');
         expect(addInRail.hitTestable(), findsOneWidget);
         await tester.tap(addInRail);
@@ -616,16 +624,19 @@ void main() {
         positions.add(tester.widget<NavigationRail>(rail).selectedIndex);
         expectRailFab(tester);
         expect(
-          find.byTooltip(l10n.newBeacon),
-          findsNWidgets(tab == HomeTab.work ? 2 : 1),
+          find.byTooltip(l10n.buttonCreate),
+          findsOneWidget,
         );
-        expect(inRail(find.bySemanticsLabel(l10n.newBeacon)), findsOneWidget);
+        expect(
+          inRail(find.bySemanticsLabel(l10n.buttonCreate)),
+          findsOneWidget,
+        );
         expect(navigator.intents, isEmpty);
         expect(find.byType(BottomSheet), findsNothing);
       }
       expectRailAvatar(tester, selected: true);
-      expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
-      expect(find.bySemanticsLabel(l10n.newBeacon), findsOneWidget);
+      expect(find.byTooltip(l10n.buttonCreate), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.buttonCreate), findsOneWidget);
       expectRailFab(tester);
       expect(positions, [0, 1, 2, 3, 4]);
     },

@@ -65,6 +65,7 @@ class ActivityStreamView extends StatefulWidget {
   const ActivityStreamView({
     this.scrollController,
     this.pageTitleKey,
+    this.titleTrailing,
     this.summary,
     this.statements,
     this.feedback,
@@ -74,6 +75,7 @@ class ActivityStreamView extends StatefulWidget {
 
   final ScrollController? scrollController;
   final GlobalKey? pageTitleKey;
+  final Widget? titleTrailing;
 
   /// Told [activitySummary], for the filters beside the stream.
   final ValueNotifier<String?>? summary;
@@ -651,6 +653,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                     _ActivityStreamScrollBody(
                       scrollController: _scrollController,
                       pageTitleKey: widget.pageTitleKey,
+                      titleTrailing: widget.titleTrailing,
                       offersState: offersState,
                       streamState: streamState,
                       onRefresh: _refreshBoth,
@@ -733,6 +736,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   const _ActivityStreamScrollBody({
     required this.scrollController,
     required this.pageTitleKey,
+    required this.titleTrailing,
     required this.offersState,
     required this.streamState,
     required this.onRefresh,
@@ -757,6 +761,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
 
   final ScrollController scrollController;
   final GlobalKey? pageTitleKey;
+  final Widget? titleTrailing;
   final ActivityOffersState offersState;
   final UpdatesFeedState streamState;
   final Future<void> Function() onRefresh;
@@ -854,6 +859,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           key: key,
           title: l10n.inbox,
           titleFocusNode: headingFocusNode,
+          trailing: titleTrailing,
           subtitle: summary,
         )
       else

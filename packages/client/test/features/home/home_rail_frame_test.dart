@@ -147,8 +147,8 @@ void main() {
 
   group('Root route rail composer accessibility', () {
     for (final (language, name) in [
-      ('en', 'New request'),
-      ('ru', 'Новый запрос'),
+      ('en', 'Create'),
+      ('ru', 'Создать'),
     ]) {
       testWidgets('the create button beside a root route is named $name', (
         tester,
@@ -188,7 +188,7 @@ void main() {
       expect(focused, isSemantics(isFocused: true));
       expect(
         [name, focused.getSemanticsData().label],
-        ['New request', 'New request'],
+        ['Create', 'Create'],
       );
     });
   });

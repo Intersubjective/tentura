@@ -266,7 +266,7 @@ void _expectNavLandmark(WidgetTester tester, {bool hasRail = false}) {
   final labels = _labelsUnder(nav).expand((label) => label.split('\n'));
   expect(labels.where(_destinationLabels.contains), _destinationLabels);
   expect(
-    labels.where((label) => label == _l10n.newBeacon),
+    labels.where((label) => label == _l10n.buttonCreate),
     hasLength(hasRail ? 1 : 0),
   );
   expect(inside, isNot(contains(_pageButton)), reason: 'the page is not');

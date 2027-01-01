@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 
 import '../dialog/share_code_dialog.dart';
 import '../l10n/l10n.dart';
@@ -10,6 +11,7 @@ class ShareCodeIconButton extends StatelessWidget {
     required this.header,
     required this.link,
     this.icon = Icons.qr_code,
+    this.showLabel = false,
     super.key,
   });
 
@@ -20,6 +22,7 @@ class ShareCodeIconButton extends StatelessWidget {
     String? displayName,
     Key? key,
     IconData icon = Icons.qr_code,
+    bool showLabel = false,
   }) : this(
          key: key,
          header: (displayName == null || displayName.trim().isEmpty)
@@ -30,20 +33,26 @@ class ShareCodeIconButton extends StatelessWidget {
          // extractEntityIdFromText, which still accepts legacy `?id=` links.
          link: Uri.parse(kServerName).replace(path: '$kPathProfileView/$id'),
          icon: icon,
+         showLabel: showLabel,
        );
 
   final String header;
   final Uri link;
   final IconData icon;
 
+  final bool showLabel;
+
   @override
-  Widget build(BuildContext context) => IconButton(
-    icon: Icon(icon),
-    tooltip: L10n.of(context)?.tooltipShareCode,
-    onPressed: () => ShareCodeDialog.show(
-      context,
-      link: link,
-      header: header,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final label = L10n.of(context)?.tooltipShareCode;
+    void share() => ShareCodeDialog.show(context, link: link, header: header);
+    if (showLabel && label != null) {
+      return TenturaCommandButton(
+        icon: Icon(icon),
+        label: label,
+        onPressed: share,
+      );
+    }
+    return IconButton(icon: Icon(icon), tooltip: label, onPressed: share);
+  }
 }
