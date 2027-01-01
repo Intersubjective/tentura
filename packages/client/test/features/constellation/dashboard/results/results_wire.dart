@@ -60,7 +60,7 @@ class ResultsWire {
 
   void withEvents(StatementApp app) {
     install(app);
-    app.peer.surroundings['constellationFieldEvents'] = {
+    app.peer.surroundings['constellationFieldEvents'] = (String _) => {
       '__typename': 'v2_ConstellationFieldEvents',
       'capped': false,
       'events': [

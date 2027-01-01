@@ -114,6 +114,12 @@ class _Removal extends Fake implements ProfileViewCubit {
   final FriendsCubit friends;
 
   @override
+  ProfileViewState get state => const ProfileViewState(profile: _friend);
+
+  @override
+  bool get isClosed => friends.isClosed;
+
+  @override
   Future<void> removeFriend({bool confirmTrustLoss = false}) =>
       friends.removeFriend(_friend, confirmTrustLoss: confirmTrustLoss);
 }
