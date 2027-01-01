@@ -24,7 +24,6 @@ import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
-import 'package:tentura/ui/navigation/home_tab.dart';
 
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/remote_wire_harness.dart';
