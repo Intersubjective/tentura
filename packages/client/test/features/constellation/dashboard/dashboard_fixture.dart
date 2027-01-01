@@ -2,6 +2,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/domain/port/clock_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/dashboard_read_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/field_dashboard_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/field_dashboard_cubit.dart';
 
@@ -85,9 +86,11 @@ class DashboardMemoryStore implements DashboardReadPort {
 FieldDashboardCubit dashboardCubit({
   ConstellationField? field,
   DashboardReadPort? store,
+  ConstellationFieldHideCase? hideCase,
   String viewerId = 'viewer',
   DateTime Function()? now,
 }) => FieldDashboardCubit(
+  hideCase: hideCase,
   dashboardCase: FieldDashboardCase(store ?? DashboardMemoryStore()),
   viewerId: viewerId,
   initial: field ?? dashboardField(),
