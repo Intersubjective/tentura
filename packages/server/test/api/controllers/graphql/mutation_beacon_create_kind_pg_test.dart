@@ -141,7 +141,7 @@ Future<void> main() async {
       return r.single.first! as int;
     }
 
-    test('creates an untitled Post draft with its forward policy', () async {
+    test('creates an untitled Chat draft with its forward policy', () async {
       final data = await run(_createPost, {'kind': 1, 'forwardPolicy': 0});
       final id = (data['beaconCreate'] as Map)['id'] as String;
       final rows = await writer.execute(
@@ -155,25 +155,25 @@ Future<void> main() async {
       expect(rows.single.toList(), [1, 0, 3, '', '', false]);
     });
 
-    test('rejects a Post that carries a title', () async {
+    test('rejects a Chat that carries a title', () async {
       await expectLater(
-        run(_createPostWithTitle, {'kind': 1, 'title': 'Hello post'}),
+        run(_createPostWithTitle, {'kind': 1, 'title': 'Hello chat'}),
         throwsA(
           predicate<Object>(
             (e) =>
-                RegExp('post', caseSensitive: false).hasMatch(_errorText(e)) &&
+                RegExp('chat', caseSensitive: false).hasMatch(_errorText(e)) &&
                 RegExp('title', caseSensitive: false).hasMatch(_errorText(e)) &&
                 !_errorText(e).contains('Unknown argument') &&
                 !_errorText(e).contains('Type coercion') &&
                 !_errorText(e).contains(_missingTitleMessage),
-            'rejects because a Post must not have a title',
+            'rejects because a Chat must not have a title',
           ),
         ),
       );
       expect(await beaconCount(), 0);
     });
 
-    test('rejects a discoverable Post', () async {
+    test('rejects a discoverable Chat', () async {
       await expectLater(
         run(_createDiscoverablePost, {'kind': 1, 'isDiscoverable': true}),
         throwsA(
@@ -184,7 +184,7 @@ Future<void> main() async {
                   caseSensitive: false,
                 ).hasMatch(_errorText(e)) &&
                 !_errorText(e).contains('Unknown argument'),
-            'rejects because a Post must not be discoverable',
+            'rejects because a Chat must not be discoverable',
           ),
         ),
       );

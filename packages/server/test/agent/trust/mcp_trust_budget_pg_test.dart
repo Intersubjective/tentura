@@ -19,12 +19,13 @@ Future<void> main() => TrustPgFixture.register('trust_budget', (fixture) {
     expectApplied(await data.call(connectTool, 'connect', args));
     expect(await data.usage(), 1, reason: 'Connect costs one unit');
 
+    final disconnect = {...args, 'confirm_trust_loss': true};
     expectConfirmationRequired(
-      await data.call(disconnectTool, 'disconnect', args),
+      await data.call(disconnectTool, 'disconnect', disconnect),
     );
     expect(await data.usage(), 1, reason: 'Pending disconnect costs nothing');
     expectApplied(
-      await data.call(disconnectTool, 'disconnect', args, confirm: true),
+      await data.call(disconnectTool, 'disconnect', disconnect, confirm: true),
     );
     expect(
       await data.usage(),
