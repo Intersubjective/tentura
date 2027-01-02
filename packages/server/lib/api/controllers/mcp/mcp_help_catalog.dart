@@ -1867,7 +1867,8 @@ const _catalog = {
   ),
   'tentura_person_remove': _Help(
     'Permanently remove a saved person not yet on Tentura from '
-    'tentura_people_list. Returns ID and notice.',
+    'tentura_people_list. Returns ID and notice. Use tentura_field_hide to '
+    'hide instead.',
     {
       'person_id': 'Person ID from tentura_people_list with kind phantom.',
     },

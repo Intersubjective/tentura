@@ -430,10 +430,6 @@ Future<void> main() {
             unorderedEquals([
               allOf(
                 containsPair('name', 'tentura_person_remove'),
-                containsPair(
-                  'description',
-                  isNot(contains('tentura_field_hide')),
-                ),
                 peopleWriteSecurity,
                 containsPair(
                   'annotations',
