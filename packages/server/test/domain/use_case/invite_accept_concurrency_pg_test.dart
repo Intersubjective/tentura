@@ -16,10 +16,12 @@ import 'package:tentura_server/data/repository/invite_genealogy_repository.dart'
 import 'package:tentura_server/data/repository/invite_seed_prompt_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
+import 'package:tentura_server/data/repository/user_trust_edge_repository.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
@@ -691,6 +693,41 @@ SELECT id FROM public.beacon_forward_edge WHERE beacon_id = @id AND cancelled_at
   );
 
   test(
+    'concurrent first invitation cannot be undone by an in-flight unsubscribe',
+    () async {
+      await invite(_firstInvite);
+      final edges = UserTrustEdgeRepository(
+        recordingDb,
+        getIt<MeritrankRepositoryPort>(),
+      );
+      // Commit on a separate connection after the ordered locks found no
+      // votes, just before the unsubscribe reads the row it will update.
+      trustCalls.beforeVoteRead = () async {
+        expect(await accept(_firstInvite, _alice), InviteAcceptance.accepted);
+      };
+      addTearDown(() => trustCalls.beforeVoteRead = null);
+      await expectLater(
+        recordingDb.withMutatingUser(
+          _inviter,
+          () => edges.setVoteAmountAndDetectMutualFormationInTransaction(
+            subjectUserId: _inviter,
+            objectUserId: _alice,
+            newAmount: 0,
+          ),
+        ),
+        throwsA(
+          isA<TrustRemovalException>().having(
+            (e) => e.reason,
+            'reason',
+            'last_connection',
+          ),
+        ),
+      );
+      await expectPair(_inviter, _alice);
+    },
+  );
+
+  test(
     'Friendship acceptance keeps existing votes and fills missing directions',
     () async {
       await invite(_firstInvite);
@@ -902,6 +939,7 @@ Future<_Outcome<T>> _settle<T>(Future<T> operation) async {
 
 final class _TrustProjectionRecorder extends QueryInterceptor {
   final calls = <String>[];
+  Future<void> Function()? beforeVoteRead;
 
   @override
   Future<void> runCustom(
@@ -918,7 +956,12 @@ final class _TrustProjectionRecorder extends QueryInterceptor {
     QueryExecutor executor,
     String statement,
     List<Object?> args,
-  ) {
+  ) async {
+    if (statement.contains(
+      'SELECT amount, from_existing_invite FROM public.vote_user',
+    )) {
+      await beforeVoteRead?.call();
+    }
     _record(statement);
     return super.runSelect(executor, statement, args);
   }

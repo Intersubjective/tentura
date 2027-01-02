@@ -90,12 +90,7 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     bool confirmTrustLoss,
   ) async {
     if (newAmount <= 0) {
-      await guardTrustRemoval(
-        _db,
-        subjectUserId,
-        objectUserId,
-        confirmed: confirmTrustLoss,
-      );
+      await lockTrustRemovalVotes(_db, subjectUserId, objectUserId);
     }
     // A direct block can remove an automatic vote. Lock an existing vote
     // through the update that makes it an explicit vote.
@@ -112,6 +107,16 @@ FOR UPDATE
           ],
         )
         .getSingleOrNull();
+    // An invitation can insert the first pair after the ordered locks found
+    // nothing. Check only after locking the exact vote we are about to update.
+    if (newAmount <= 0 && existing != null) {
+      await checkLockedTrustRemoval(
+        _db,
+        subjectUserId,
+        objectUserId,
+        confirmed: confirmTrustLoss,
+      );
+    }
     final voteChanged = (existing?.read<int>('amount') ?? 0) != newAmount;
 
     if (voteChanged && existing == null) {

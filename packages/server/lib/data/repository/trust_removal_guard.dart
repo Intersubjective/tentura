@@ -5,9 +5,6 @@ import '../database/tentura_db.dart';
 /// Must run in the write transaction, before changing a vote. Lock the votes
 /// that can keep either person connected, not just the pair being removed.
 /// Two withdrawals with a common endpoint thus serialize even across pairs.
-/// Read blocks in a *new statement* after waiting: a block can leave both
-/// vote rows untouched. At REPEATABLE READ the shared generation update
-/// (m0235, triggered by votes and blocks) forces stale writers to retry.
 Future<void> guardTrustRemoval(
   TenturaDb db,
   String subject,
@@ -15,14 +12,39 @@ Future<void> guardTrustRemoval(
   required bool confirmed,
   bool blocking = false,
 }) async {
-  await db.customStatement(
-    r'''
+  await lockTrustRemovalVotes(db, subject, object);
+  await checkLockedTrustRemoval(
+    db,
+    subject,
+    object,
+    confirmed: confirmed,
+    blocking: blocking,
+  );
+}
+
+Future<void> lockTrustRemovalVotes(
+  TenturaDb db,
+  String subject,
+  String object,
+) => db.customStatement(
+  r'''
 SELECT FROM public.vote_user
 WHERE subject = $1 OR object IN ($1, $2)
 ORDER BY subject, object FOR UPDATE
 ''',
-    [subject, object],
-  );
+  [subject, object],
+);
+
+/// Read blocks in a *new statement* after waiting: a block can leave both
+/// vote rows untouched. At REPEATABLE READ the shared generation update
+/// (m0235, triggered by votes and blocks) forces stale writers to retry.
+Future<void> checkLockedTrustRemoval(
+  TenturaDb db,
+  String subject,
+  String object, {
+  required bool confirmed,
+  bool blocking = false,
+}) async {
   final row = await db
       .customSelect(
         r'''
