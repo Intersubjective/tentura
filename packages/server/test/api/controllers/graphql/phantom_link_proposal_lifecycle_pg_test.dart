@@ -196,7 +196,7 @@ Future<void> main() async {
         'maps', () {
       test(
         'without a pending proposal, an invitation merge returns to a marked '
-        'placeholder and the owner’s trust is withdrawn',
+        'placeholder without withdrawing either vote',
         () async {
           final entry = await fixture.acceptInviteFrom(_ownerB);
           await fixture.addNote(_ownerB, entry);
@@ -238,19 +238,12 @@ Future<void> main() async {
                 'The mark moves to the placeholder; the account’s own node '
                 'no longer shows «Someone asked to remove it».',
           );
-          // Design D23 (issue-781-phantoms-architecture.md): unlinking an
-          // invitation merge removes vote_user(owner -> account) and
-          // re-projects the pair; the account's edge to the owner stays.
+          // A privacy request unlinks the placeholder, not the owner's vote.
           expect(
             await fixture.voteSubjects(_ownerB, _friend),
-            [_friend],
-            reason: 'The owner’s trust goes; the account’s own vote stays.',
+            unorderedEquals([_ownerB, _friend]),
           );
-          expect(
-            await fixture.trustTarget(_ownerB, _friend),
-            lessThanOrEqualTo(0),
-            reason: 'MeritRank no longer receives the owner’s trust.',
-          );
+          expect(await fixture.trustTarget(_ownerB, _friend), greaterThan(0));
           expect(
             await fixture.trustTarget(_friend, _ownerB),
             friendTrust,
@@ -310,14 +303,10 @@ Future<void> main() async {
           for (final owner in [_ownerA, _ownerB]) {
             expect(
               await fixture.voteSubjects(owner, _friend),
-              [_friend],
-              reason: '$owner’s invitation trust is withdrawn',
+              unorderedEquals([owner, _friend]),
+              reason: 'Only $owner can withdraw their invitation trust.',
             );
-            expect(
-              await fixture.trustTarget(owner, _friend),
-              lessThanOrEqualTo(0),
-              reason: 'MeritRank no longer receives $owner’s trust.',
-            );
+            expect(await fixture.trustTarget(owner, _friend), greaterThan(0));
           }
         },
       );

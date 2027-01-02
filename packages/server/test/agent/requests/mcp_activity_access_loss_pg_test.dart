@@ -47,6 +47,7 @@ Future<void> main() => registerGrantTests('activity_visibility', (fixture) {
             blockerId: room.author,
             blockedId: user,
             cascadeMode: 0,
+            confirmTrustLoss: true,
           );
         } else {
           expect(

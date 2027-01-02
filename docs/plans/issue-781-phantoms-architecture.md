@@ -134,12 +134,13 @@ All decisions below are binding. D1–D27 are the owner's (walk-through
   keep their private pin/tags/note on me. Each affected phantom gets a mark
   visible only to its owner: *"Someone asked to remove it."*
   *Amended 2026-12-20 (#1572, #1341 step 14):* it also unmerges every current
-  merge into me (Unlink rules of §5.3, so invite-origin trust is withdrawn per
-  D23); each of those entries becomes a marked placeholder again.
+  merge into me; each of those entries becomes a marked placeholder again.
+  *Last-connection guard:* this privacy action preserves both votes. It
+  cannot withdraw the map owner's trust on their behalf.
 - **D22 "Ask Vadim to remove this placeholder" shows who asked:** the owner
   gets a card "Ivan asked you to remove «Anna K.» from your map";
   rate-limited.
-- **D23 Unmerge withdraws the owner's trust.** Undo/Unlink of an
+- **D23 Owner-initiated unmerge.** A permitted Undo/Unlink of an
   invite-origin merge always removes `vote_user(owner → U)` and re-projects
   the pair, even if that edge existed before the merge. `U`'s edge to the
   owner stays — it is `U`'s own outflow. Delivered Request forwards stay.
@@ -816,7 +817,7 @@ then contact, then trust last:
   what the merge wrote. Notes need nothing (§5.2b step 5).
 - **Avatar:** delete the U row the merge inserted, if still present (the
   object survives — `h` still references it).
-- **Trust (D23):** invite origins: remove `vote_user(o → U)`, then re-project the pair
+- **Trust (D23):** owner-initiated invite unlink only: remove `vote_user(o → U)`, then re-project the pair
   (`trust_project_pair`, which takes `trust_pair_lock` — the existing
   writers' order, §5.2a rule 2), regardless of whether the edge predated
   the merge. `U → o` stays. Delivered forwards stay.
