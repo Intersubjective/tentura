@@ -1849,7 +1849,7 @@ SELECT current_merge_id FROM public.phantom WHERE id = @entry AND owner_id = @ow
       'phantomUnmerge',
       r'mutation Undo($phantomId: String!, $mergeId: String) {'
           r' phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId,'
-          r' confirmTrustLoss: true) }',
+          ' confirmTrustLoss: true) }',
       {'phantomId': entry, 'mergeId': mergeId},
       actor: owner,
     );

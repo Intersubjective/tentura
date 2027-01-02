@@ -1152,7 +1152,7 @@ final class _TieApi {
     final reply = await _post(
       r'mutation UndoLink($id: String!, $merge: String!) {'
       r' phantomUnmerge(phantomId: $id, mergeId: $merge,'
-      r' confirmTrustLoss: true) }',
+      ' confirmTrustLoss: true) }',
       {'id': id, 'merge': mergeId},
     );
     expect(_success(reply, 'phantomUnmerge'), isTrue);
