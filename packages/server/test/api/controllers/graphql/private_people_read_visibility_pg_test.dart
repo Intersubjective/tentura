@@ -56,6 +56,13 @@ const _accountNote = 'Pickup schedule for GardenLedger731';
 const _pendingForwardNote = 'Bring the blue watering can from Plot 43';
 const _ownerAvatarPrefix = 'private/$_owner/';
 
+// The inviter is the new account's only source of trust.
+const _unlinkInvite = r'''
+mutation Unlink($id: String!) {
+  phantomUnmerge(phantomId: $id, confirmTrustLoss: true)
+}
+''';
+
 final _phantomIdPattern = RegExp('PH[0-9a-f]{12}');
 
 Future<void> main() async {
@@ -144,7 +151,7 @@ Future<void> main() async {
       Future<void> unlink(String placeholderId) async {
         final reply = await api.query(
           _owner,
-          r'mutation Unlink($id: String!) { phantomUnmerge(phantomId: $id) }',
+          _unlinkInvite,
           {'id': placeholderId},
         );
         expect(reply['phantomUnmerge'], isTrue);
@@ -376,7 +383,7 @@ VALUES (@request, @account, 1, 0, 3)
 
       final unlink = await api.query(
         _owner,
-        r'mutation Unlink($id: String!) { phantomUnmerge(phantomId: $id) }',
+        _unlinkInvite,
         {'id': person},
       );
       expect(unlink['phantomUnmerge'], isTrue);
