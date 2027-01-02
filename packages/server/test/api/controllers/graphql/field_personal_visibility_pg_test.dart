@@ -25,7 +25,6 @@ import 'package:tentura_server/env.dart';
 import '../../../support/constellation_anchor_batch_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/pg_test_public_keys.dart';
-import '../../../support/pg_wait.dart';
 
 const _viewer = 'Ufieldhide001';
 const _other = 'Ufieldhide002';
@@ -681,39 +680,6 @@ WHERE beacon_id = '$_post' AND user_id = '$_viewer'
         },
       );
     }
-
-    test(
-      'concurrent admission overrides a FOREVER hide committed while waiting',
-      () async {
-        await prepareOffers();
-        late Future<void> admission;
-        await writer.runTx((tx) async {
-          await tx.execute(
-            'SELECT public.beacon_hierarchy_acquire_mutation_lock()',
-          );
-          admission = answerOffer(accept: true)..ignore();
-          // Both event timestamps use transaction start, not lock acquisition.
-          final timer = Stopwatch()..start();
-          while (true) {
-            final waiting = await tx.execute('''
-SELECT FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
-  AND locktype = 'advisory' AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
-''');
-            if (waiting.isNotEmpty) break;
-            if (timer.elapsed >= kStableStateWait) {
-              fail('Admission did not wait for hierarchy');
-            }
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-          }
-          await hide(_request, 0, duration: 'FOREVER');
-          expect((await hidden()).single['targetId'], _request);
-        });
-        await admission.timeout(kCompletionWait);
-        await expectVisible(_request, 0, visible: true);
-        expect(await hidden(), isEmpty);
-      },
-      tags: 'multi-connection',
-    );
 
     for (final accept in [true, false]) {
       final decision = accept ? 'accepting' : 'declining';

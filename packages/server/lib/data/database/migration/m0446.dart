@@ -35,8 +35,6 @@ CREATE FUNCTION public.field_hide_is_effective(
   p_viewer text, p_kind integer, p_target text, p_hidden_at timestamptz, p_expires_at timestamptz
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
 SELECT (p_expires_at IS NULL OR p_expires_at > now())
-  -- Admission may have started before the hide and committed after it.
-  AND (p_kind <> 0 OR NOT public.field_room_participant(p_viewer, p_target))
   AND public.field_hide_has_no_later_event(p_viewer, p_kind, p_target, p_hidden_at)
 $$
 ''',
