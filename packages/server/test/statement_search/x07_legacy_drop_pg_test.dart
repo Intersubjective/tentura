@@ -204,6 +204,8 @@ Future<Json> _retained(Connection db, {bool before = false}) async {
       'beacon_forward_edge' =>
         'jsonb_build_array(id,beacon_id,sender_id,recipient_id,note)',
       'beacon_room_message' => 'jsonb_build_array(id,beacon_id,author_id,body)',
+      // m0455 adds an opaque lookup key; compare all original note columns.
+      'person_note' => "to_jsonb(t) - 'search_id'",
       'phantom_merge' =>
         before
             ? "jsonb_build_array(id,undo - 'copiedLabels')"

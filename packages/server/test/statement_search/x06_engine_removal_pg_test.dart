@@ -450,7 +450,11 @@ VALUES (@owner,@id,'transport')''',
           for (final op in ['userVote', 'userBlock', 'userUnblock']) {
             final vote = op == 'userVote';
             expect(
-              await voter.mutate(op, vote ? '$target amount:1' : target),
+              await voter.mutate(op, switch (op) {
+                'userVote' => '$target amount:1',
+                'userBlock' => '$target confirmTrustLoss:true',
+                _ => target,
+              }),
               vote ? 1 : true,
             );
             // Compare both directions, normalizing generated IDs and excluding
