@@ -560,7 +560,9 @@ VALUES (@event,@recipient,@sender,'pets',1,@edge,@id)
         expect(
           await author.mutate(
             operation,
-            operation == 'userBlock' ? 'objectId:"${helper.id}"' : 'id:"$edge"',
+            operation == 'userBlock'
+                ? 'objectId:"${helper.id}" confirmTrustLoss:true'
+                : 'id:"$edge"',
           ),
           isTrue,
         );

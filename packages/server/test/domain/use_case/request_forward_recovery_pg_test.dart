@@ -350,9 +350,11 @@ Future<void> main() async {
           () async {
             final request = await fixture.prepareForward();
             final claim = (await fixture.acceptInviteWithoutDelivery()).single;
+            await fixture.seedMutualTrust(_oldRecipient);
             Future<void> undo() async {
               expect(
                 await getIt<PhantomMergeCase>().unmerge(
+                  confirmTrustLoss: true,
                   ownerId: _sender,
                   phantomId: fixture.person,
                   mergeId: claim.mergeId,
@@ -740,6 +742,7 @@ SELECT id, state FROM public.phantom_pending_forward WHERE beacon_id = @request
         )).single;
         expect(
           await getIt<PhantomMergeCase>().unmerge(
+            confirmTrustLoss: true,
             ownerId: _sender,
             phantomId: pendingPerson,
             mergeId: undoneClaim.mergeId,

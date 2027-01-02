@@ -34,6 +34,7 @@ import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/invite_unlink_fixture.dart';
 import '../../support/owner_graph_contention.dart' show enforceOwnerScope;
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
@@ -458,6 +459,7 @@ RETURNING id
             addresseeName: '',
             beaconId: _request,
           );
+          await seedOtherConnection(fixture.writer, _owner);
           await fixture.countAcceptAttempts(invite.id, failFirstCommit: true);
 
           final (acceptError, unlinkError) = await fixture.race(
@@ -472,6 +474,7 @@ RETURNING id
             second: () async {
               expect(
                 await getIt<PhantomMergeCase>().unmerge(
+                  confirmTrustLoss: true,
                   ownerId: _owner,
                   phantomId: entry.id,
                 ),
@@ -526,9 +529,14 @@ WHERE source_key = @source AND retracted_at IS NULL
           );
           expect(await fixture.contacts(), isEmpty);
           await fixture.expectUndone(entry);
-          expect(await fixture.allVotes(), [
-            [_joiner, _owner, 1],
-          ]);
+          expect(
+            await fixture.allVotes(),
+            unorderedEquals([
+              [_joiner, _owner, 1],
+              [_owner, otherConnectionId, 1],
+              [otherConnectionId, _owner, 1],
+            ]),
+          );
           expect(
             await fixture.activeTrust(),
             unorderedEquals([
@@ -824,6 +832,7 @@ WHERE source_key = @source AND retracted_at IS NULL
           expect(await fixture.accept(entry.code), InviteAcceptance.accepted);
           await fixture.runWorker();
           await fixture.expectDone(entry);
+          await seedOtherConnection(fixture.writer, _owner);
           final pending = blocking ? await fixture.createInvite() : null;
           if (pending != null) {
             expect(
@@ -863,6 +872,7 @@ WHERE source_key = @source AND retracted_at IS NULL
             second: () async {
               expect(
                 await getIt<PhantomMergeCase>().unmerge(
+                  confirmTrustLoss: true,
                   ownerId: _owner,
                   phantomId: entry.id,
                 ),
@@ -871,11 +881,13 @@ WHERE source_key = @source AND retracted_at IS NULL
             },
             first: blocking
                 ? () => getIt<UserBlockCase>().block(
+                    confirmTrustLoss: true,
                     blockerId: _owner,
                     blockedId: _joiner,
                     cascadeMode: 0,
                   )
                 : () => getIt<UserTrustEdgeCase>().setUserVote(
+                    confirmTrustLoss: true,
                     subjectUserId: _owner,
                     objectUserId: _joiner,
                     amount: -1,
@@ -1134,6 +1146,7 @@ WHERE (sender_id, recipient_id) IN ((@owner, @user), (@user, @owner))
 ''', _pair);
 
   Future<void> block() => getIt<UserBlockCase>().block(
+    confirmTrustLoss: true,
     blockerId: _owner,
     blockedId: _joiner,
     cascadeMode: 0,

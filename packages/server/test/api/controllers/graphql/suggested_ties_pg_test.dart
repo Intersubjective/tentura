@@ -18,6 +18,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/invite_unlink_fixture.dart';
 import '../../../support/link_proposal_confirm.dart';
 import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_test_public_keys.dart';
@@ -840,6 +841,7 @@ Future<void> main() async {
           });
           final afterLink = await readTie(id);
 
+          await seedOtherConnection(fixtures._writer, _author);
           await api.unmergeEntry(_ownEntry, await fixtures.mergeId(_ownEntry));
           expect(await fixtures.entryLink(_ownEntry), {
             'linked': false,
@@ -1149,7 +1151,8 @@ final class _TieApi {
   Future<void> unmergeEntry(String id, String mergeId) async {
     final reply = await _post(
       r'mutation UndoLink($id: String!, $merge: String!) {'
-      r' phantomUnmerge(phantomId: $id, mergeId: $merge) }',
+      r' phantomUnmerge(phantomId: $id, mergeId: $merge,'
+      r' confirmTrustLoss: true) }',
       {'id': id, 'merge': mergeId},
     );
     expect(_success(reply, 'phantomUnmerge'), isTrue);

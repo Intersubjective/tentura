@@ -43,6 +43,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/lock_gate/scenario_registry.dart' as lock_gate;
 import '../../support/disposable_pg_target.dart';
+import '../../support/invite_unlink_fixture.dart';
 import '../../support/ledger_pair_checkpoint.dart';
 import '../../support/lock_step_hook_contract.dart';
 import '../../support/mocks/barrier_lock_step_hook.dart';
@@ -534,6 +535,7 @@ WHERE (viewer_id, subject_id) IN ((@owner, @joiner), (@joiner, @owner))
               expect(await fixture.deliveryEdges(post, pair.joiner), isEmpty);
               final delivery = getIt<PhantomForwardDeliveryCase>();
               Future<void> block() => getIt<UserBlockCase>().block(
+                confirmTrustLoss: true,
                 blockerId: authorBlocks ? pair.owner : pair.joiner,
                 blockedId: authorBlocks ? pair.joiner : pair.owner,
                 cascadeMode: 0,
@@ -1120,6 +1122,7 @@ WHERE j.invitation_id = @code
     final person = invitation?.person ?? await _person(pair);
     final merges = getIt<PhantomMergeCase>();
     if (invitation != null) {
+      await seedOtherConnection(observer, pair.owner);
       await _acceptInvite(pair, invitation.code);
       await _runMerge();
     } else {
@@ -1139,7 +1142,11 @@ WHERE j.invitation_id = @code
       run: undo
           ? () async {
               expect(
-                await merges.unmerge(ownerId: pair.owner, phantomId: person),
+                await merges.unmerge(
+                  confirmTrustLoss: true,
+                  ownerId: pair.owner,
+                  phantomId: person,
+                ),
                 isTrue,
               );
             }

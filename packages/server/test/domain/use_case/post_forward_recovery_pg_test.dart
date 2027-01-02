@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/invite_unlink_fixture.dart';
 import '../../support/post_forward_delivery_fixture.dart';
 
 Future<void> main() => postDeliveryGroup(
@@ -199,12 +200,14 @@ SELECT current_merge_id, merged_user_id FROM public.phantom WHERE id = @contact
     );
 
     test(
-      'undo restores the pending Post while sweeps deliver other current claims',
+      'undo restores the pending Chat while sweeps deliver other current claims',
       () async {
+        await seedOtherConnection(db.writer, author);
         final share = await db.publish();
         final merge = await db.interrupt(share);
         expect(
           await getIt<PhantomMergeCase>().unmerge(
+            confirmTrustLoss: true,
             ownerId: author,
             phantomId: share.contact,
             mergeId: merge,
@@ -233,6 +236,7 @@ SELECT current_merge_id, merged_user_id FROM public.phantom WHERE id = @contact
       Future<void> unmerge(PendingPost share, String merge) async {
         expect(
           await getIt<PhantomMergeCase>().unmerge(
+            confirmTrustLoss: true,
             ownerId: author,
             phantomId: share.contact,
             mergeId: merge,
@@ -260,6 +264,7 @@ SELECT current_merge_id, merged_user_id FROM public.phantom WHERE id = @contact
                 }),
               );
               await db.makeUnavailable(share.post, cause);
+              if (!offered) await seedOtherConnection(db.writer, author);
               await unmerge(share, merge);
               await db.expectUnavailable(share.post, joiner);
               final lapsed = await db.pending(share.post);

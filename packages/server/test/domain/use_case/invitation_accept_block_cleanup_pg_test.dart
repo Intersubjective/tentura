@@ -147,6 +147,7 @@ SELECT 'invitation', id, invited_id FROM public.invitation WHERE id = @invitatio
 
   Future<void> block(_Pair pair) => getIt<UserBlockCase>().block(
     blockerId: pair.inviter,
+    confirmTrustLoss: true,
     blockedId: pair.invitee,
     cascadeMode: 0,
   );

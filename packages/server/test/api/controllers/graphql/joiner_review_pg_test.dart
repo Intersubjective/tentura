@@ -21,6 +21,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/invite_unlink_fixture.dart';
 import '../../../support/link_proposal_confirm.dart';
 import '../../../support/mocks/barrier_lock_step_hook.dart';
 import '../../../support/owner_graph_contention.dart';
@@ -1843,10 +1844,12 @@ SELECT current_merge_id FROM public.phantom WHERE id = @entry AND owner_id = @ow
     );
     // Without a merge, unlinking withdraws the pending proposal.
     final mergeId = current.single.single;
+    if (mergeId != null) await seedOtherConnection(_writer, owner);
     await _api.mutate(
       'phantomUnmerge',
       r'mutation Undo($phantomId: String!, $mergeId: String) {'
-          r' phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId) }',
+          r' phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId,'
+          r' confirmTrustLoss: true) }',
       {'phantomId': entry, 'mergeId': mergeId},
       actor: owner,
     );

@@ -33,6 +33,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../support/account_limit_override_fixture.dart';
 import '../../support/disposable_pg_target.dart';
+import '../../support/invite_unlink_fixture.dart';
 import '../../support/link_proposal_confirm.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/phantom_merge_limit_fixture.dart';
@@ -1243,7 +1244,8 @@ final class _UnlinkApi {
     String? mergeId,
   }) => _post(
     mergeId == null
-        ? r'mutation Unlink($phantomId: String!) { phantomUnmerge(phantomId: $phantomId) }'
+        ? r'mutation Unlink($phantomId: String!) {'
+              r' phantomUnmerge(phantomId: $phantomId, confirmTrustLoss: true) }'
         : r'mutation UndoLink($phantomId: String!, $mergeId: String!) { '
               r'phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId) }',
     {'phantomId': phantom, 'mergeId': ?mergeId},
@@ -1718,6 +1720,7 @@ extension on _Fixture {
       leaseOwner: 'unlink-test-worker',
       clock: () => DateTime.now().toUtc(),
     );
+    await seedOtherConnection(writer, _owner);
     await expectLinkedForUndo(origin, user: user);
     return user;
   }

@@ -1184,7 +1184,8 @@ WHERE o.account_id = @owner AND e.event_type <> 'phantomMerged'
   Future<void> unmerge(String entry, String merge) async {
     final reply = await _graphql(
       r'mutation Unlink($entry: String!, $merge: String!) {'
-      r' phantomUnmerge(phantomId: $entry, mergeId: $merge) }',
+      r' phantomUnmerge(phantomId: $entry, mergeId: $merge,'
+      r' confirmTrustLoss: true) }',
       {'entry': entry, 'merge': merge},
     );
     expect(reply['errors'], isNull, reason: jsonEncode(reply));

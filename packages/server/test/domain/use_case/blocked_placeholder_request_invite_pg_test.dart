@@ -350,6 +350,7 @@ mutation LinkForwardRecipient($person: String!, $user: String!) {
             blockerId: _owner,
             blockedId: _joiner,
             cascadeMode: 0,
+            confirmTrustLoss: true,
           );
           final directory = Platform.environment['TENTURA_NAME_WIRE_DIR'];
           if (directory != null) {
@@ -453,6 +454,7 @@ mutation Link($person: String!, $user: String!) {
               blockerId: blocker,
               blockedId: blocked,
               cascadeMode: 0,
+              confirmTrustLoss: true,
             );
             final afterBlock = await _authorForwardRows(api, request);
             Future<_Row> confirm(String id) => _authorGraphql(
