@@ -298,17 +298,6 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()
           },
         ),
         (
-          'edited and awaits approval',
-          (StatementIds ids) async {
-            await forward.f.store.revise(
-              authorId: authorId,
-              statementId: ids.statementId,
-              text: '$wholePhrase, revised',
-              submissionKey: 'revised',
-            );
-          },
-        ),
-        (
           'by an author whom the seeker blocked',
           (StatementIds _) => forward.f.block(seekerId, authorId),
         ),
@@ -330,6 +319,35 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()
           }
         });
       }
+
+      test('keeps only the approved version when its author edits while the '
+          'encoder works on the query', () async {
+        final shown = await control();
+        final best = await indexed(wholePhrase, 0.9);
+        final before = await run(operation);
+        expect(people(before), [
+          isQuoted(
+            subjectId,
+            'wholeQuery',
+            isQuote(best, by: authorId, text: wholePhrase),
+          ),
+          shown(),
+        ]);
+
+        late StatementIds pending;
+        encoder.readyAfter(() async {
+          pending = await forward.f.store.revise(
+            authorId: authorId,
+            statementId: best.statementId,
+            text: '$wholePhrase, revised',
+            submissionKey: 'revised',
+          );
+        });
+        final result = await run(operation);
+        expectAvailability(result, SemanticSearchState.ready);
+        expect(result, before);
+        expect(jsonEncode(result), isNot(contains(pending.revisionId)));
+      });
 
       test('finds a statement by its keywords that is approved while the '
           'encoder works on the query', () async {
