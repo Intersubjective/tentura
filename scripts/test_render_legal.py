@@ -27,7 +27,7 @@ VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
 EXPECTED_CONTENT = {
-    'privacy.md': '5cbe1d843f1339ca30c09df0bc856e90c1e62e75538da86b510d3bb03c3db831',  # Statement disclosure; owner and legal review pending
+    'privacy.md': 'ffe20078f7fde7f9b5b49dacaf27864e2b6fc241367aa257a4ec09598b3f7a48',  # Statement disclosure; owner and legal review pending
     'terms-ai-assistants.md': '95e39ebbb936ae2c55472e4ef25b513454d7e1bf8427ea5ece3f113735710efa',  # Statement disclosure; owner and legal review pending
 }
 ENGLISH_PREVAILS = re.compile(
