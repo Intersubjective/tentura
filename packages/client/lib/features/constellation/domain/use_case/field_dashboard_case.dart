@@ -234,11 +234,29 @@ final class FieldDashboardCase {
                 !hidden.contains(request.id),
           ),
     ];
+    // A personal hide can precede a page response or target a closed
+    // Request absent from the Field. Keep the underlying pages intact.
+    DashboardSection<T> visibleSection<T>(
+      DashboardSection<T> section,
+      String Function(T) id,
+    ) {
+      if (hiddenRequestIds.isEmpty) return section;
+      final items = section.items
+          .where((row) => !hiddenRequestIds.contains(id(row)))
+          .toList();
+      if (items.length == section.items.length) return section;
+      return section.update(
+        items,
+        loading: section.loading,
+        failed: section.failed,
+      );
+    }
+
     return FieldDashboard(
       entries: entries,
-      results: results,
-      friends: friends,
-      friendRequests: friendRequests,
+      results: visibleSection(results, (r) => r.beaconId),
+      friends: visibleSection(friends, (f) => f.representative.beaconId),
+      friendRequests: visibleSection(friendRequests, (r) => r.beaconId),
       selectedFriend: selectedFriend,
       news: news,
       totalUnread: (visible?.totalUnread ?? 0) - removed,

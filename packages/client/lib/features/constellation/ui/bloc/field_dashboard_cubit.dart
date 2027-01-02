@@ -49,7 +49,11 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
       _hidden = next;
       _refresh();
       // A closed Request may have no snapshot entry to trigger replaceField.
-      if (returned && _field != null) unawaited(_events.reload());
+      if (returned && _field != null) {
+        unawaited(_events.reload());
+        unawaited(refreshResults());
+        unawaited(refreshFriends());
+      }
     });
     ready = _events.reload();
     _scheduleMidnight();
@@ -117,11 +121,13 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
   Future<void> moreResults() =>
       _loadPage(_results, _case.fetchResults, (r) => r.beaconId);
 
-  Future<void> refreshFriends() {
+  Future<void> refreshFriends() async {
     _friends.clear();
-    _friendRequests.clear();
-    _selectedFriend = null;
-    return moreFriends();
+    final person = _selectedFriend;
+    await Future.wait([
+      moreFriends(),
+      if (person != null) selectFriend(person),
+    ]);
   }
 
   Future<void> moreFriends() =>
@@ -384,6 +390,9 @@ final class FieldDashboardCubit extends Cubit<FieldDashboard> {
     _refresh();
     final result = _writes.then((_) async {
       if (isClosed) return false;
+      // Invalidate the previous receipt in queue order, even if this mark
+      // fails. Undo waits on this queue and must never fall back to it.
+      if (undoable) _undo = null;
       final operation = _retryIds.putIfAbsent(key, () => const Uuid().v4());
       try {
         final result = await _case.apply(viewerId, command, operation);

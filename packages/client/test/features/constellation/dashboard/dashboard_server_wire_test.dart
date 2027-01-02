@@ -293,6 +293,50 @@ void main() {
 
     for (final all in [false, true]) {
       statementTest(
+        'Undo during a failed ${all ? 'batch' : 'dismissal'} never reverts the previous receipt',
+        (tester, app) async {
+          final traffic = DashboardTraffic(app);
+          app.peer
+            ..surroundings['dashboardEvents'] = snapshot([_orchard, _closed])
+            ..answer('dashboardEventRead', (_) {
+              app.peer.surroundings['dashboardEvents'] = snapshot([_closed]);
+              return readResult('first', 1);
+            })
+            ..answer('dashboardReadUndo', (_) => readResult('wrong', 2));
+          await withDashboard(app, (cubit) async {
+            expect(
+              await _finish(app, cubit.markRead('orchard:newRequest')),
+              isTrue,
+            );
+            final failure = Completer<WireRow>();
+            app.peer.answer(
+              all ? 'dashboardEventsReadAll' : 'dashboardEventRead',
+              (_) => failure.future,
+            );
+            final pending = all
+                ? cubit.markAll()
+                : cubit.markRead(cubit.state.news.single.id);
+            await app.until(
+              'the second mark is pending',
+              () => traffic.writes.length == 2,
+            );
+            final undo = cubit.undo();
+            failure.completeError(http.ClientException('offline'));
+            expect(await _finish(app, pending), isFalse);
+            expect(await _finish(app, undo), isFalse);
+            expect(
+              traffic.writes.map((c) => c.field.name.value),
+              isNot(contains('dashboardReadUndo')),
+            );
+            expect(cubit.state.canUndo, isFalse);
+            expect(cubit.state.news.single.id, _closed['key']);
+          });
+        },
+      );
+    }
+
+    for (final all in [false, true]) {
+      statementTest(
         '${all ? 'Mark all uses the frozen selection' : 'Dismiss uses the exact publication key'} and Undo sends the returned receipt',
         (tester, app) async {
           final traffic = DashboardTraffic(app);

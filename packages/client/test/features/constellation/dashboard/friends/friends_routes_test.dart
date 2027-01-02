@@ -3,10 +3,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart';
 
 import '../../../../support/field_journey.dart';
+import '../dashboard_fixture.dart';
 import '../results/results_wire.dart';
 import 'friends_wire.dart';
 
 void main() {
+  fieldTest(
+    'personal hides remove closed results, representatives and individual Requests without an open Field entry',
+    (field) async {
+      await field.app.settle();
+      final cubit = dashboard(field);
+      await press(field, find.text('Ещё 3 запроса'));
+      await field.app.settle();
+      expect(find.text('Название 11'), findsOneWidget);
+      expect(cubit.state.results.items.single.beaconId, 'done0');
+      expect(cubit.state.friends.items.first.person.id, 'person0');
+      await replaceDashboardHides(field.app, {'done0', 'B-0', 'B-11'});
+      expect(cubit.state.results.items, isEmpty);
+      expect(cubit.state.friends.items.single.person.id, 'person1');
+      expect(cubit.state.friendRequests.items, isEmpty);
+      expect(find.text('Название 11'), findsNothing);
+      await replaceDashboardHides(field.app, {});
+      expect(cubit.state.results.items.single.beaconId, 'done0');
+      expect(cubit.state.friends.items.first.person.id, 'person0');
+      expect(find.text('Название 11'), findsOneWidget);
+    },
+    before: FriendsWire(2).install,
+    arrange: noOpen,
+    window: phone,
+    locale: const Locale('ru'),
+    startInOverview: true,
+  );
+
   for (final size in [phone, desktop]) {
     final wire = FriendsWire(8);
     fieldTest(
@@ -44,6 +72,16 @@ void main() {
           field.app.address,
           '$kPathConstellation/overview/friendRequests',
         );
+        expect(find.text('Название 11'), findsOneWidget);
+        await field.tester.runAsync(() async {
+          cubit.replaceField(field.cubit.state.field!.copyWith());
+        });
+        await field.app.until(
+          'individual page reloaded',
+          () => !cubit.state.friendRequests.loading,
+        );
+        await field.app.settle();
+        expect(cubit.state.selectedFriend?.id, 'person0');
         expect(find.text('Название 11'), findsOneWidget);
         await press(field, find.text('Загрузить ещё'));
         expect(cubit.state.friendRequests.items.map((r) => r.beaconId), [
